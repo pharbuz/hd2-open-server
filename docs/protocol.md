@@ -133,3 +133,20 @@ encodings are not yet captured.
 
 Game name: the response has no `gamename` field; the query port is base port + 3
 (server binds base+1..base+3).
+
+## 4. DirectPlay 8 host enumeration (LAN) [CONFIRMED: experiment]
+
+Captured client↔server enumeration in `domain local` (LAN) mode (loopback capture,
+`captures/hd2_lan_loopback.pcapng`):
+
+* Client broadcasts an enum query from UDP **2302** (IPv4 `255.255.255.255`, IPv6
+  `ff02::130`) to the server's session port. Query payload: `00 02` (ENUM_QUERY),
+  2-byte sequence, then the application GUID.
+* Server replies from its session port with `00 03` (ENUM_RESPONSE): length/offset
+  fields, a zeroed instance GUID, the application GUID, the session name as a
+  0-terminated UTF-16-LE string, and a 16-byte session address blob.
+* **Application GUID** (constant, needed for client compatibility):
+  `82b0e52a-a0cf-d411-9e1d-0050fc213de6`.
+* In LAN mode the server binds EPHEMERAL session ports (e.g. `31567`), not the fixed
+  `base+1..base+3` layout used in `domain internet` mode. Full enum-response decode
+  (offset/size semantics) needs [MC-DPLHP]; the session address blob is still TODO.
