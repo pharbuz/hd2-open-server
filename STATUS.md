@@ -38,8 +38,10 @@ Updated: 2026-12-11
   and the client→server DP8 handshake capture are next.
 
 ## Blockers
-- None blocking; to capture the live DP8 handshake a real client must connect to the
-  local server (client GUI interaction, or `hd2.exe -join <ip>`).
+- None blocking. To capture the live DP8 handshake the client must first create a player
+  profile (multiplayer is grayed out until then) and then join the local server — being
+  driven via computer_use (gpt-6.2-sol subagent); client launches on the desktop but not
+  from the terminal (Session 0).
 
 ## Next actions
 1. Fetch [MC-DPL8R]/[MC-DPL8CS] specs; implement DP8 Reliable+Core UDP host layer.

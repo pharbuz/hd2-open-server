@@ -332,3 +332,16 @@ Patched strings and file offsets (``paddr``):
 exes were patched here. Originals of the Sabre Squadron exes backed up to
 `C:\hd2_multi\backup_original_exes\`. `gamestats.gamespy.com` (stats) was left
 unchanged — it is not needed for the server list.
+
+## 16. Client startup + player profiles [CONFIRMED: experiment]
+
+* The CLIENT (`HD2.exe`) exits immediately when launched from the bash terminal
+  (Session 0 / no interactive desktop) but runs fine when launched on the interactive
+  desktop (Explorer / computer_use). The dedicated server (`HD2DS.exe`) is unaffected.
+* Multiplayer (LAN/Internet) is GRAYED OUT in the main menu until a player profile
+  exists ("BRAK BIEŻĄCEGO PROFILU"). A profile must be created in-game before the client
+  can join a session.
+* Profile storage [CONFIRMED: static strings in HD2.exe]: a per-profile directory under
+  `PlayersProfiles\`, with `profile.sav` (`%s\%s\profile.sav`) and `profile.pr`; the
+  last-used profile is tracked via `LASTPROFIL`. Creation flow is in-game only
+  (`bcreate profile` / `text_profile00`).
