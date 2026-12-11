@@ -13,15 +13,25 @@ Updated: 2026-12-11
   server discovery. `rw_data.dll` = `.dta` archive library (ISD0/ISD1).
 - `ServerLauncher.exe` behavior: reads `.cfg`/`mpmaplist.txt`, port-check via bind,
   launches `HD2DS.exe` via CreateProcessA.
+- **`.dta` (ISD0) format fully reversed & verified** (keys, XOR obfuscation, layout).
+- **CLI, `mpmaplist.txt`, `ServerLauncher.dat` formats confirmed** (Readme.htm + files).
+- **M1 done**: `dta.py`, `config/maplist.py`, `config/launcher.py`, `cli.py`.
+  19 tests pass, incl. real-file tests against `Others.DTA`, `mpmaplist.txt`,
+  `ServerLauncher.dat`.
 
 ## In progress
-- M1: config/format parsers.
+- M2 (DirectPlay-8 network layer) — next.
 
 ## Blockers
-- None requiring user input yet.
+- None requiring user input.
 
 ## Next actions
-1. Write M1 parsers with real-file fixtures + tests (TDD).
-2. Set up `.venv` (uv, py3.15) and run quality gates.
-3. Deep RE of DirectPlay-8 framing (delegate) and GameSpy query (delegate).
-4. Expand `docs/reverse-engineering.md` with evidence as it is gathered.
+1. Implement DP8 Reliable/Core (MC-DPL8R/MC-DPL8CS) UDP host layer.
+2. Reverse GameSpy query (challenge/response) from HD2.exe; implement master/query responder.
+3. Disasm HD2DS.exe network functions to confirm dpnet-vs-private framing (delegate).
+4. Start M4 game-message payload RE (the hard part).
+
+## Known limitations (honest scope)
+- No end-to-end client interop yet; network layer not implemented.
+- ISD1 (Sabre Squadron patch) archive format not yet reversed.
+- Game session payloads (M4) are unverified.

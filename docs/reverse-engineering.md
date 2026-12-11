@@ -88,8 +88,27 @@ bport, hostport, localport, port %d, HD2 port %d
 brefresh status, brefresh list
 ```
 
-→ Server listing uses the GameSpy protocol (UDP query + challenge/response against the
-master server). The server browser is "GB_ServerList" (GameSpy-based).
+Community-confirmed HD2 GameSpy hosts [CONFIRMED: community]:
+`hd2.master.gamespy.com` (69.10.30.248), `hd2.available.gamespy.com`,
+`hd2.ms14.gamespy.com` (69.10.30.247, CD-key authorization). Master query goes to
+UDP port 27900; the server uses **3 consecutive UDP ports** (base `N`, `N+1`, `N+2`)
+with `N+2` used for the master-server link. [CONFIRMED: community + Readme port note]
+
+GameSpy query protocol strings [CONFIRMED: static — HD2.exe `.data`]:
+`\basic\info\`, `\status\`, `\echo\test` (client→server queries) and the final
+response template `final\queryid\1.1`. Client port constants 11000–11009 present
+in HD2.exe (default server/query port range).
+
+### 3.5 Networking architecture model
+
+- Raw WinSock (WSOCK32.dll, UDP+TCP) + `CoCreateInstance` (OLE32) + `DPN_MSGID_*`
+  strings, with **no** `dpnet.dll` in the import table.
+- Community confirms HD2 needs the Microsoft DirectPlay runtime installed.
+- Model [HYPOTHESIS, consistent but unproven]: DirectPlay-8 session runs over the
+  standard COM `dpnet.dll` (loaded dynamically), while WSOCK32 is used separately for
+  the GameSpy query. Microsoft published the DP8 wire protocol as open specs
+  `[MC-DPL8R]` (Reliable, UDP) and `[MC-DPL8CS]` (Core and Service Providers) —
+  this is the implementation reference for the network layer.
 
 ## 4. `rw_data.dll` = `.dta` archive library [CONFIRMED: static — exports + magic]
 
@@ -144,7 +163,81 @@ deathmatch`. ServerLauncher: `deathmatch, cooperative, occupation`.
 
 ## 9. Open questions
 
-- Exact DirectPlay-8 SP / framing (headers, GUIDs, checksums, encryption) — need disasm.
-- GameSpy query: game name/id, port, challenge-response details — need disasm/capture.
-- Command-line args HD2DS.exe accepts from ServerLauncher.
-- High-level game message payloads (M4) — the largest unknown.
+- Exact DirectPlay-8 service provider / framing (headers, GUIDs, checksums) — resolve via
+  `[MC-DPL8R]`/`[MC-DPL8CS]` + disasm of HD2DS.exe network code. [OPEN]
+- Whether the game uses COM `dpnet.dll` or a private DP8 reimplementation. [HYPOTHESIS]
+- GameSpy query: exact query strings, challenge algorithm. [OPEN]
+- High-level game message payloads (M4) — the largest unknown. [OPEN]
+
+## 10. `.dta` archive format (ISD0) [CONFIRMED: experiment + community source]
+
+Verified by decrypting `Others.DTA` and matching the header arithmetic
+(`num_files=2969`, `content_size = 2969*28`) and by reading real entries
+(`TABLES\anim.sav`, `TABLES\items.sav`, ...). Format matches the community
+`DTAUnpacker` reference (MassaSnygga / jovan-s).
+
+Layout:
+- 4 bytes magic `ISD0` (patch archives use `ISD1`, a different format).
+- 16-byte header (obfuscated): `num_files`, `content_offset`, `content_size`, `extra`.
+- Content table (`num_files` × 28 bytes, obfuscated): `extra1`, `file_offset`,
+  `extra2`, `name_hint[16]` (16-byte name hint, may truncate long names).
+- Per file at `file_offset`: 32-byte header (`extra1..4`, `file_size`, `extra5`,
+  `name_len`, `pad[7]`) + `name_len` obfuscated filename bytes + `file_size` raw bytes
+  (file payload is NOT obfuscated).
+
+Obfuscation (symmetric XOR): 8-byte chunks → `[dword0 ^ key2, dword1 ^ key1]`;
+trailing bytes XOR with `key2` then `key1` little-endian bytes. Equivalent to the
+original `~((~x) ^ key)`.
+
+Per-archive keys [CONFIRMED: community]:
+```
+Maps.dta        0xF26527FA 0xB438D0A5
+Missions.dta    0x22BCDA98 0x7654A3F0
+Models.dta      0x10ACB252 0x5D805259
+Others.dta      0x65F7AB23 0xEA85902A
+Sounds.dta      0x8D2965CA 0x4FE85106
+Scripts.dta     0xCF761298 0x0AB4E72D
+```
+
+Implemented and tested in `src/hd2server/dta.py`.
+
+## 11. Command-line interface [CONFIRMED: shipped Readme.htm, section 6]
+
+`hd2ds.exe` (dedicated server console) accepts:
+
+```
+-cmd / -c                       open the dedicated server console (flag)
+-server                         run as a server (flag)
+-restart                        restart (flag)
+-sessionname <name>
+-style <deathmatch|occupation|objectives|cooperative|teamplay|hd2multiplayer>
+-mapname <dir>                  add a map to the active list (repeatable)
+-dedicated <0|1>                dedicated server (host only, cannot play)
+-join <ip>                      connect to a server
+-port <n>                       UDP port; game also uses port n+1
+-password <pw>
+-friendlyfire <0|1>
+-voicechat <0|1>
+```
+
+Style names span sources: mpmaplist.txt uses `deathmatch|hd2multiplayer|teamplay`;
+the Readme and ServerLauncher use `deathmatch|occupation|objectives|cooperative`;
+`BALANCED` also appears near style names in HD2DS.exe strings (role unconfirmed).
+Implemented in `src/hd2server/cli.py`.
+
+## 12. `mpmaplist.txt` schema [CONFIRMED: shipped file]
+
+XML: `<MAP_LIST>` → `<GAMESTYLE type>` → `<MAP name dir>` containing
+`<ALLOWEDITEMS version>` (`<ITEM item_id item_num ammo_num>`),
+`<ALLOWEDPRESETS>` (space-separated quoted soldier preset names),
+`<BALANCED allied axis>`, `<OBJECTIVE type? allied_text axis_text value
+vip_uniform_id?>`, `<AIRCRAFTATACK allied axis>`. 30 maps across 3 styles.
+Implemented in `src/hd2server/config/maplist.py`.
+
+## 13. `ServerLauncher.dat` format [CONFIRMED: shipped file]
+
+UTF-16LE, CRLF. `;` = comment. Each line `<id> "<text>"` with printf-style
+`%i`/`%s` placeholders. Ids 1001–1094 (localization) + 2000–2147 (codec labels).
+Notable: 1064 "Port '%i' is not free…", 1093 "Coop mode is not supported by
+original server", 1094 "Map '%s' is not supported… for current game style".
+Implemented in `src/hd2server/config/launcher.py`.

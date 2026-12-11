@@ -10,12 +10,12 @@ Adaptive working plan. Re-evaluate after each milestone; this is not a rigid scr
 - Acceptance: `uv run black --check .`, `uv run ruff check .`, `uv run mypy`,
   `uv run pytest` all pass on a trivial package.
 
-## M1 — Config & file-format parsers (verified against real files)
-- `mpmaplist.txt` (XML) parser.
-- `ServerLauncher.dat` (UTF-16LE localization/ini) parser.
-- `ServerLauncher` `.cfg` format (ServerConfigs\*.cfg) parser.
-- `.dta` archive (ISD0/ISD1) reader — derive format from `rw_data.dll` exports + files.
-- Acceptance: parsers round-trip on real files; unit tests use real fixtures (read-only copies).
+## M1 — Config & file-format parsers (DONE)
+- `mpmaplist.txt` (XML) parser. ✅ `config/maplist.py`
+- `ServerLauncher.dat` (UTF-16LE) parser. ✅ `config/launcher.py`
+- `.dta` (ISD0) archive reader/writer. ✅ `dta.py` (format fully reversed + verified)
+- Server command-line parser (hd2ds.exe). ✅ `cli.py`
+- Acceptance: 19 tests pass, incl. real-file fixtures (read-only). ✅
 
 ## M2 — DirectPlay-8 network layer (enum hosts + connect handshake)
 - Implement DP8 wire protocol over UDP (and TCP where the game uses it).

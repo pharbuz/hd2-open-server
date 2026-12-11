@@ -43,8 +43,16 @@ confirmed and is the subject of the next RE step.)_
 ## 3. Server discovery (GameSpy)
 
 - Master server host template `%s.master.gamespy.com`, backups `%s.ms%d.gamespy.com`.
+  Community-confirmed HD2 hosts: `hd2.master.gamespy.com` (69.10.30.248),
+  `hd2.available.gamespy.com`, `hd2.ms14.gamespy.com` (69.10.30.247, CD-key auth).
+  Master query port UDP 27900. [CONFIRMED: community]
 - Challenge/response handshake confirmed by the string
   "No challenge value was received from the master server."
 - Config keys: `bport`, `hostport`, `localport`.
+- Query strings confirmed in HD2.exe (`.data`): `\basic\info\`, `\status\`,
+  `\echo\test`, and the final-response template `final\queryid\1.1`.
+  [CONFIRMED: static strings]
+- Client port constants 11000–11009 present in HD2.exe. [CONFIRMED: static]
 
-_(Specific query strings, game id, ports, and challenge algorithm are unconfirmed.)_
+_(Game id string, exact challenge algorithm, and which of the 3 consecutive UDP
+ports carries the query are still unconfirmed.)_
