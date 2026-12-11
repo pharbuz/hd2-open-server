@@ -99,14 +99,37 @@ FE FD 00 43 4F 52 59 FF FF FF      (0xFE 0xFD header, 0x00, "CORY", 0xFFFFFF)
 ```
 **Query port** = game session port + 2 (server on 11001 → query on 11003). [CONFIRMED: community]
 
-**Response** (server→client) is ASCII in `\key\value\...\final\` form; trailer
-`final\queryid\1.1`. Keys the game understands [CONFIRMED: static strings in HD2.exe]:
-`gamename`, `gamever`, `hostname`, `mapname`, `gametype`/`gamemode`, `numplayers`,
-`maxplayers`, `password`, `timelimit`, `fraglimit`, `teamfraglimit`, `roundtime`,
-`timeelapsed`, `roundelapsed`, `numteams`, `gamevariant`, `groupid`, `localport`,
-`localip%d`, and per-player `player_`/`score_`/`ping_`/`team_`/`deaths_`/`skill_`/`pid_`.
-Other query strings present: `\status\`, `\basic\info\`, `\echo\test`, `ping`.
-GameSpy SDK error strings confirm the standard GameSpy SDK is used.
+**Response** (server→client) is a NULL-separated key/value stream — NOT the classic
+GameSpy `\key\value\` text form. Byte-exact capture from the original dedicated server
+(`-port 11007 -sessionname testgame -mapname Africa1 -style deathmatch -dedicated 1`,
+238 bytes), field order:
 
-Game name inferred as `hd2` (from `hd2.master.gamespy.com`); version/patch level
-unconfirmed. Implemented in `src/hd2server/net/gamespy.py`.
+```
+\x00 CORY                      (leading null + "CORY" echo of the query)
+hostname testgame              (then key\x00value\x00 pairs)
+gamever 1.12
+hostport 11007
+mapname Africa1
+numplayers 0
+maxplayers 32
+gamemode 0
+gametype Deathmatch
+isdedicated 1
+password 0
+voicechat 0
+expansion 1
+\x00\x00\x00                    (end of fixed fields)
+player_ score_ deaths_ ping_ team_   (player field names; empty for 0 players)
+\x00\x00
+\x01 team_t score_t             (team fields; 0x01 = team marker)
+\x00
+axis 0
+\x00
+```
+
+Reimplemented byte-for-byte in `src/hd2server/net/gamespy.py` (verified by a
+byte-equality test against the captured response). The per-player/per-team populated
+encodings are not yet captured.
+
+Game name: the response has no `gamename` field; the query port is base port + 3
+(server binds base+1..base+3).

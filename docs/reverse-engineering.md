@@ -135,6 +135,24 @@ WSOCK32.dll is used separately for the GameSpy query, not the game session.
   Enabling the "Legacy Components > DirectPlay" Windows feature likely requires admin.
   [UNKNOWN — needs elevation or a cleaner environment to confirm]
 
+### 3.7 Binary patch — redirect GameSpy master to the community masterlist
+
+Applied to working copies (originals backed up to `backup/`). The game links the master
+server via two format strings; both were replaced with the RpR masterlist IP
+`78.47.255.224` (null-padded, no overflow):
+
+```
+HD2DS.exe  0x004864FC  %s.master.gamespy.com  -> 78.47.255.224
+HD2DS.exe  0x00486C48  %s.ms%d.gamespy.com    -> 78.47.255.224
+HD2.exe    0x00445694  %s.master.gamespy.com  -> 78.47.255.224
+HD2.exe    0x00445CC8  %s.ms%d.gamespy.com    -> 78.47.255.224
+```
+
+(`gamestats.gamespy.com` left as-is — non-blocking stats.) Since the strings are
+`sprintf` format strings, the literal IP is produced regardless of the `%s` game-name
+argument. Result: the server still does not bind after this patch, confirming the
+dynamic-analysis blocker is DirectPlay socket init, NOT the (dead) GameSpy master.
+
 ## 4. `rw_data.dll` = `.dta` archive library [CONFIRMED: static — exports + magic]
 
 Exports are all `dta*`: `dtaOpen, dtaClose, dtaCreate, dtaDelete, dtaRead, dtaWrite,
@@ -288,3 +306,29 @@ spawnonstart 0            teamlives 1              server
 Each line is a console command (`<cmd> [value]`); `server` (last) starts the server.
 `domain local` selects LAN vs internet. This is the authoritative config surface the
 reimplementation must support (see `docs/protocol.md` / M4).
+
+## 15. Binary patch — GameSpy master redirect [CONFIRMED: experiment]
+
+The game hardcodes the GameSpy master hostnames as printf templates. To redirect them
+to the live community masterlist (`78.47.255.224`) without editing the Windows hosts
+file, the templates are replaced by the literal IP (same length, null-padded). The
+server then resolves `78.47.255.224` directly via `gethostbyname` and — after this
+patch + DirectPlay enabled — the dedicated server binds its ports and answers queries.
+
+Patched strings and file offsets (``paddr``):
+
+| File | Original | Offset |
+|------|----------|--------|
+| HD2.exe | `%s.master.gamespy.com` | 0x00445694 |
+| HD2.exe | `%s.ms%d.gamespy.com` | 0x00445cc8 |
+| HD2_SabreSquadron.exe | `%s.master.gamespy.com` | 0x0044577c |
+| HD2_SabreSquadron.exe | `%s.ms%d.gamespy.com` | 0x00445db0 |
+| HD2DS.exe | `%s.master.gamespy.com` | 0x004864fc |
+| HD2DS.exe | `%s.ms%d.gamespy.com` | 0x00486c48 |
+| HD2DS_SabreSquadron.exe | `%s.master.gamespy.com` | 0x004865f4 |
+| HD2DS_SabreSquadron.exe | `%s.ms%d.gamespy.com` | 0x00486d40 |
+
+`HD2.exe` and `HD2DS.exe` were already patched on arrival; the two Sabre Squadron
+exes were patched here. Originals of the Sabre Squadron exes backed up to
+`C:\hd2_multi\backup_original_exes\`. `gamestats.gamespy.com` (stats) was left
+unchanged — it is not needed for the server list.

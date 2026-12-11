@@ -19,6 +19,8 @@ dist/
 *.i64
 /bins/
 /captures/
+/backup_original_exes/
+/backup/
 
 # Editors / OS
 .vscode/

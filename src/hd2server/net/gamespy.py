@@ -1,108 +1,105 @@
 """GameSpy query protocol — server-side responder (HD2).
 
-Confirmed facts (see ``docs/protocol.md`` §3 / ``docs/reverse-engineering.md`` §3.4):
+Confirmed against the ORIGINAL dedicated server (captured 2026-12-11):
 
 * Client→server query packet (from the community ``querying-C#.txt``):
   ``FE FD 00 43 4F 52 59 FF FF FF`` (0xFE 0xFD header, 0x00, ``"CORY"``, 0xFFFFFF).
-* Query port = game session port + 2 (server on 11001 → query on 11003).
-* Response is ASCII in the standard GameSpy ``\\key\\value\\...\\final\\`` format;
-  the query-id trailer is ``final\\queryid\\1.1``.
-* Keys the game understands (from HD2.exe strings): ``gamename``, ``gamever``,
-  ``hostname``, ``mapname``, ``gametype``/``gamemode``, ``numplayers``, ``maxplayers``,
-  ``timelimit``, ``fraglimit``, ``teamfraglimit``, ``roundtime``, ``timeelapsed``,
-  ``roundelapsed``, ``numteams``, ``gamevariant``, ``groupid``, ``localport``,
-  ``localip%d``, plus per-player ``player_``/``score_``/``ping_``/``team_``/``deaths_``/
-  ``skill_``/``pid_`` (and ``_t`` team-suffixed variants).
+* Query port = game session port + 2 (server on 11001 → query on 11003); equivalently
+  base port + 3. The dedicated server binds base+1..base+3.
+* Response is a NULL-separated key/value stream (NOT the classic ``\\key\\value\\``
+  GameSpy text form): ``\\x00`` + ``"CORY"`` echo, then ``key\\x00value\\x00`` pairs.
+
+Captured response for an empty server (``-port 11007 -mapname Africa1 -sessionname
+testgame -style deathmatch -dedicated 1``), 238 bytes, decoded field order:
+
+    \\x00 CORY
+    hostname testgame
+    gamever 1.12
+    hostport 11007
+    mapname Africa1
+    numplayers 0
+    maxplayers 32
+    gamemode 0
+    gametype Deathmatch
+    isdedicated 1
+    password 0
+    voicechat 0
+    expansion 1
+    \\x00\\x00\\x00
+    player_ score_ deaths_ ping_ team_        (field names; empty for 0 players)
+    \\x00\\x00
+    \\x01 team_t score_t                         (team fields; 0x01 = team marker)
+    \\x00
+    axis 0
+    \\x00
+
+The per-player / per-team populated encodings are NOT yet captured — reproduce the
+empty-server form byte-for-byte and revisit once a populated capture is available.
 """
 
 from __future__ import annotations
 
 import socket
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 QUERY_PACKET = bytes((0xFE, 0xFD, 0x00, 0x43, 0x4F, 0x52, 0x59, 0xFF, 0xFF, 0xFF))
 
-GAME_NAME = "hd2"  # inferred from hd2.master.gamespy.com — confirm against a live query
-GAME_VERSION = "1.12"  # patch level of the shipped build — confirm
-
-
-@dataclass(frozen=True)
-class Player:
-    """A single player slot reported in a ``\\status\\`` response."""
-
-    name: str
-    score: int = 0
-    ping: int = 0
-    team: int = 0
-    deaths: int = 0
-    skill: int = 0
-    player_id: int = 0
+GAME_VERSION = "1.12"  # captured from the original server response
 
 
 @dataclass
 class ServerInfo:
-    """Server state exposed to the GameSpy query."""
+    """Server state exposed to the GameSpy query (display names, not raw config)."""
 
     hostname: str = "HD2 Server"
     mapname: str = ""
-    gametype: str = "deathmatch"
+    gametype: str = "Deathmatch"  # display name, e.g. "Deathmatch", "Occupation"
     numplayers: int = 0
     maxplayers: int = 32
-    password: int = 0
-    timelimit: int = 20
-    fraglimit: int = 20
-    roundtime: int = 10
-    timeelapsed: int = 0
-    roundelapsed: int = 0
-    numteams: int = 2
-    gamevariant: str = "openplaying"
-    players: list[Player] = field(default_factory=list)
+    host_port: int = 11007  # base port reported in ``hostport``
+    dedicated: bool = True
+    password: bool = False
+    voicechat: bool = False
+    expansion: int = 1  # Sabre Squadron installed
 
 
-def _basic_response(info: ServerInfo) -> str:
-    """The ``\\basic\\info\\`` response body (no player list)."""
-    keys = (
-        ("gamename", GAME_NAME),
-        ("gamever", GAME_VERSION),
-        ("hostname", info.hostname),
-        ("mapname", info.mapname),
-        ("gametype", info.gametype),
-        ("numplayers", str(info.numplayers)),
-        ("maxplayers", str(info.maxplayers)),
-        ("gamemode", info.gamevariant),
-        ("password", str(info.password)),
-        ("timelimit", str(info.timelimit)),
-        ("fraglimit", str(info.fraglimit)),
-        ("roundtime", str(info.roundtime)),
-        ("timeelapsed", str(info.timeelapsed)),
-        ("numteams", str(info.numteams)),
-    )
-    return "".join(f"\\{k}\\{v}" for k, v in keys)
+def _encode_response(info: ServerInfo) -> bytes:
+    out = bytearray(b"\x00CORY")
 
+    def field(key: bytes, value: bytes) -> None:
+        out.extend(key)
+        out.extend(b"\x00")
+        out.extend(value)
+        out.extend(b"\x00")
 
-def _status_response(info: ServerInfo) -> str:
-    """The ``\\status\\`` response body (adds per-player fields)."""
-    body = _basic_response(info)
-    for i, player in enumerate(info.players):
-        n = str(i)
-        body += (
-            f"\\player_{n}\\{player.name}"
-            f"\\score_{n}\\{player.score}"
-            f"\\ping_{n}\\{player.ping}"
-            f"\\team_{n}\\{player.team}"
-            f"\\deaths_{n}\\{player.deaths}"
-            f"\\skill_{n}\\{player.skill}"
-            f"\\pid_{n}\\{player.player_id}"
-        )
-    return body
+    field(b"hostname", info.hostname.encode("latin-1"))
+    field(b"gamever", GAME_VERSION.encode("ascii"))
+    field(b"hostport", str(info.host_port).encode("ascii"))
+    field(b"mapname", info.mapname.encode("latin-1"))
+    field(b"numplayers", str(info.numplayers).encode("ascii"))
+    field(b"maxplayers", str(info.maxplayers).encode("ascii"))
+    field(b"gamemode", b"0")
+    field(b"gametype", info.gametype.encode("latin-1"))
+    field(b"isdedicated", b"1" if info.dedicated else b"0")
+    field(b"password", b"1" if info.password else b"0")
+    field(b"voicechat", b"1" if info.voicechat else b"0")
+    field(b"expansion", str(info.expansion).encode("ascii"))
+
+    out += b"\x00\x00\x00"
+    out += b"player_\x00score_\x00deaths_\x00ping_\x00team_\x00"
+    out += b"\x00\x00"
+    out += b"\x01"
+    out += b"team_t\x00score_t\x00"
+    out += b"\x00"
+    field(b"axis", b"0")
+    return bytes(out)
 
 
 def build_response(request: bytes, info: ServerInfo) -> bytes | None:
     """Return the response for a GameSpy query packet, or ``None`` if not a query."""
     if request != QUERY_PACKET:
         return None
-    body = _status_response(info) if b"status" in request else _basic_response(info)
-    return (body + "\\queryid\\1.1\\final\\").encode("ascii")
+    return _encode_response(info)
 
 
 class GameSpyResponder:

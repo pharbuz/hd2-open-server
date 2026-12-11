@@ -23,18 +23,23 @@ Updated: 2026-12-11
   = MS Open Specs [MC-DPL8R]/[MC-DPL8CS].
 - **Server config surface captured** (dynamic): full command set + defaults from
   `XDServer_11001.txt` (maxclients, pointlimit, warmup, … + `server` start command).
-- **M3 GameSpy query protocol confirmed**: query packet `FE FD 00 CORY FF FF FF`,
-  query port = game port + 2, response keys (gamename/hostname/mapname/numplayers/
-  fraglimit/roundtime/player_* …), live community masterlist `78.47.255.224` (RpR).
+- **M3 GameSpy query protocol confirmed & VERIFIED**: query packet `FE FD 00 CORY FF FF FF`,
+  query port = game port + 3 (server binds base+1..base+3), null-separated response
+  format captured byte-for-byte from the original server; responder in `net/gamespy.py`
+  reproduces it exactly (byte-equality test passes). Live masterlist `78.47.255.224` (RpR).
+- **Binary patch applied**: GameSpy master templates → `78.47.255.224` in all 4 exes
+  (Sabre Squadron exes patched here; originals in `backup_original_exes/`).
+- **Dynamic analysis UNBLOCKED**: with DirectPlay enabled + master redirect, HD2DS.exe
+  now binds UDP ports (base+1..base+3 + DirectPlay) and answers GameSpy queries.
 
 ## In progress
 - M2/M3 network layer: DP8 Reliable frame layer done (`net/reliable.py`); GameSpy query
-  responder done (`net/gamespy.py`); DP8 Core layer (MC-DPL8CS) and SACK/signing next.
+  responder done + byte-exact vs original (`net/gamespy.py`); DP8 Core layer (MC-DPL8CS)
+  and the client→server DP8 handshake capture are next.
 
 ## Blockers
-- Dynamic verification (running original server) is blocked: HD2DS.exe runs (LS3D inits,
-  writes config dump) but never binds a socket — DirectPlay 8 TCP/IP SP fails to init on
-  Windows 11. Enabling "Legacy Components > DirectPlay" likely needs admin.
+- None blocking; to capture the live DP8 handshake a real client must connect to the
+  local server (client GUI interaction, or `hd2.exe -join <ip>`).
 
 ## Next actions
 1. Fetch [MC-DPL8R]/[MC-DPL8CS] specs; implement DP8 Reliable+Core UDP host layer.
