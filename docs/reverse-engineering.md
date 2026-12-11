@@ -345,3 +345,6 @@ unchanged — it is not needed for the server list.
   `PlayersProfiles\`, with `profile.sav` (`%s\%s\profile.sav`) and `profile.pr`; the
   last-used profile is tracked via `LASTPROFIL`. Creation flow is in-game only
   (`bcreate profile` / `text_profile00`).
+* `profile.sav` observed format [CONFIRMED: experiment]: 168 bytes for a fresh profile
+  named "Test" — a custom tagged serialization (repeated `0x1e` field markers, the UTF-8
+  profile name at offset 0x0c). Full decode is TODO; a real profile can be created in-game.
