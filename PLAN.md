@@ -19,7 +19,8 @@ Adaptive working plan. Re-evaluate after each milestone; this is not a rigid scr
 
 ## M2 — DirectPlay-8 network layer (IN PROGRESS)
 - ✅ Prerequisite resolved: standard DP8 via COM confirmed (CLSID/IID GUIDs + SP CLSIDs).
-- Implement DP8 Reliable (MC-DPL8R) over UDP + DP8 Core host (MC-DPL8CS).
+- ✅ Reliable layer frame encode/decode + unsigned handshake (`net/reliable.py`).
+- Remaining: SACK/signing/coalescing/timers, then DP8 Core host (MC-DPL8CS).
 - Acceptance: an original client can enumerate/discover the reimplemented host.
 - Dynamic verification currently blocked by DirectPlay SP failing on Win11 (see STATUS.md).
 

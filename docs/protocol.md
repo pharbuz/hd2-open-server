@@ -45,6 +45,43 @@ DPN_MSGID_ADD_PLAYER_TO_GROUP
 _(Wire encoding of these ids, plus any game-specific framing/checksums, is NOT yet
 confirmed and is the subject of the next RE step.)_
 
+## 2b. DirectPlay 8 Reliable frame layer [CONFIRMED: MS Open Spec MC-DPL8R]
+
+Implemented in `src/hd2server/net/reliable.py`. Frame formats (little-endian):
+
+**CFRAME** (CONNECT/CONNECTED/HARD_DISCONNECT), 16-byte header:
+```
+offset 0  bCommand    0x80 CFRAME | 0x08 POLL (CONNECT/CONNECTED set POLL;
+                      HARD_DISCONNECT does not)
+offset 1  bExtOpCode  0x01 CONNECT, 0x02 CONNECTED, 0x03 CONNECTED_SIGNED,
+                      0x04 HARD_DISCONNECT, 0x06 SACK
+offset 2  bMsgID      echoed in bRspId by responder
+offset 3  bRspId      0 on CONNECT; echo of peer's bMsgID otherwise
+offset 4  dwCurrentProtocolVersion  = 0x00010006 (major 1, minor 6 = coalescence+signing)
+offset 8  dwSessID    random; echoed by responder
+offset 12 tTimestamp  tick count (ms)
+```
+
+**DFRAME** (data), minimum 4-byte header, then optional fields:
+```
+offset 0  bCommand  0x01 DATA | 0x02 RELIABLE | 0x04 SEQUENTIAL | 0x08 POLL |
+                    0x10 NEW_MSG | 0x20 END_MSG | 0x40 USER_1 | 0x80 USER_2
+offset 1  bControl  0x01 RETRY | 0x02 KEEPALIVE_OR_CORRELATE | 0x04 COALESCE |
+                    0x08 END_STREAM | 0x10 SACK1 | 0x20 SACK2 | 0x40 SEND1 | 0x80 SEND2
+offset 2  bSeq      sequence id (starts 0)
+offset 3  bNRcv     next expected seq (acks all lower)
+[+4B dwSACKMask1][+4B dwSACKMask2][+4B dwSendMask1][+4B dwSendMask2]  per bControl
+[+8B ullSignature]  when signing negotiated
+[+4B dwSessID]      on KeepAlive frames only
+payload (variable)
+```
+
+**Handshake** (unsigned): connector sends CONNECT → listener replies CONNECTED
+(POLL set) → connector replies CONNECTED (POLL clear) → established.
+
+**Not yet implemented**: SACK, CONNECTED_SIGNED/signing, coalesced payloads,
+retry/keepalive timers.
+
 ## 3. Server discovery (GameSpy)
 
 - Master server host template `%s.master.gamespy.com`, backups `%s.ms%d.gamespy.com`.

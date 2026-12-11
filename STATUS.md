@@ -25,7 +25,9 @@ Updated: 2026-12-11
   `XDServer_11001.txt` (maxclients, pointlimit, warmup, … + `server` start command).
 
 ## In progress
-- M2 (DirectPlay-8 network layer) — implementation from [MC-DPL8R]/[MC-DPL8CS].
+- M2 (DirectPlay-8 network layer) — Reliable layer frame encode/decode + handshake done
+  (`net/reliable.py`, 7 tests); SACK/signing/coalescing/timers pending; Core layer
+  (MC-DPL8CS) next.
 
 ## Blockers
 - Dynamic verification (running original server) is blocked: HD2DS.exe runs (LS3D inits,
