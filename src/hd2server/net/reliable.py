@@ -39,16 +39,18 @@ class CommandFlag(IntFlag):
 
 
 class ControlFlag(IntFlag):
-    """``bControl`` bits."""
+    """``bControl`` bits. RETRY/KEEPALIVE confirmed from [MC-DPL8R] §2.2.2; the
+    remaining bits are the standard DirectX 8 dpnet values and are marked for
+    verification against the captured frames in ``docs/reference/session-handshake.md``."""
 
-    RETRY = 0x01
-    KEEPALIVE_OR_CORRELATE = 0x02
-    COALESCE = 0x04
-    END_STREAM = 0x08
-    SACK1 = 0x10
-    SACK2 = 0x20
-    SEND1 = 0x40
-    SEND2 = 0x80
+    SEND2 = 0x01  # [VERIFY] high 32 bits of cancel-send mask (byte-form guess)
+    RETRY = 0x02  # confirmed: indicates the frame is a retry
+    KEEPALIVE_OR_CORRELATE = 0x04  # confirmed: keepalive (v>=1.5) / ACK request (v<1.5)
+    COALESCE = 0x08  # [VERIFY] multiple coalesced payloads
+    END_STREAM = 0x10  # [VERIFY] last packet in stream (disconnect)
+    SACK1 = 0x20  # [VERIFY] low 32 bits of SACK mask present
+    SACK2 = 0x40  # [VERIFY] high 32 bits of SACK mask present
+    SEND1 = 0x80  # [VERIFY] low 32 bits of cancel-send mask present
 
 
 class ExOpCode(IntEnum):
