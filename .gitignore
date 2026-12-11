@@ -1,0 +1,26 @@
+# Original game files (read-only reference material — never commit, never modify)
+/Hidden & Dangerous 2/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Analysis artifacts
+*.ghidra/
+*.idb
+*.i64
+/bins/
+
+# Editors / OS
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
