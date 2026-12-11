@@ -18,18 +18,25 @@ Updated: 2026-12-11
 - **M1 done**: `dta.py`, `config/maplist.py`, `config/launcher.py`, `cli.py`.
   19 tests pass, incl. real-file tests against `Others.DTA`, `mpmaplist.txt`,
   `ServerLauncher.dat`.
+- **M2 prerequisite RESOLVED**: standard Microsoft DirectPlay 8 confirmed via COM
+  (CLSID/IID GUIDs + SP CLSIDs TCPIP/IPX/Modem in HD2DS.exe/HD2.exe). Wire protocol
+  = MS Open Specs [MC-DPL8R]/[MC-DPL8CS].
+- **Server config surface captured** (dynamic): full command set + defaults from
+  `XDServer_11001.txt` (maxclients, pointlimit, warmup, … + `server` start command).
 
 ## In progress
-- M2 (DirectPlay-8 network layer) — next.
+- M2 (DirectPlay-8 network layer) — implementation from [MC-DPL8R]/[MC-DPL8CS].
 
 ## Blockers
-- None requiring user input.
+- Dynamic verification (running original server) is blocked: HD2DS.exe runs (LS3D inits,
+  writes config dump) but never binds a socket — DirectPlay 8 TCP/IP SP fails to init on
+  Windows 11. Enabling "Legacy Components > DirectPlay" likely needs admin.
 
 ## Next actions
-1. Implement DP8 Reliable/Core (MC-DPL8R/MC-DPL8CS) UDP host layer.
+1. Fetch [MC-DPL8R]/[MC-DPL8CS] specs; implement DP8 Reliable+Core UDP host layer.
 2. Reverse GameSpy query (challenge/response) from HD2.exe; implement master/query responder.
-3. Disasm HD2DS.exe network functions to confirm dpnet-vs-private framing (delegate).
-4. Start M4 game-message payload RE (the hard part).
+3. (Pending user) enable DirectPlay legacy feature / provide a cleaner env for dynamic verify.
+4. Start M4 game-message payload RE.
 
 ## Known limitations (honest scope)
 - No end-to-end client interop yet; network layer not implemented.

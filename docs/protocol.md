@@ -5,8 +5,13 @@ Hypotheses live in `docs/reverse-engineering.md` until verified.
 
 ## 1. Transport
 
-- UDP and TCP over WinSock 1.1 (WSOCK32.dll). [CONFIRMED: static imports]
-- DirectPlay-8 message-id vocabulary (see below). [CONFIRMED: static strings]
+- Game session: **standard Microsoft DirectPlay 8**, instantiated via COM
+  (`CoCreateInstance`) with `CLSID_DirectPlay8Server/Client/Peer`; transport via the
+  TCP/IP service provider (`CLSID_DP8SP_TCPIP`, also IPX + modem present).
+  [CONFIRMED: static GUIDs in HD2DS.exe/HD2.exe — see docs/reverse-engineering.md §3.5]
+- Wire protocol reference: Microsoft Open Specs `[MC-DPL8R]` (DirectPlay 8 Protocol:
+  Reliable, over UDP) and `[MC-DPL8CS]` (Core and Service Providers).
+- Server discovery: GameSpy over raw WinSock 1.1 (WSOCK32.dll), UDP. [CONFIRMED: static]
 
 ## 2. DirectPlay-8 message ids referenced by the game
 

@@ -18,6 +18,7 @@ dist/
 *.idb
 *.i64
 /bins/
+/captures/
 
 # Editors / OS
 .vscode/

@@ -17,9 +17,11 @@ Adaptive working plan. Re-evaluate after each milestone; this is not a rigid scr
 - Server command-line parser (hd2ds.exe). ✅ `cli.py`
 - Acceptance: 19 tests pass, incl. real-file fixtures (read-only). ✅
 
-## M2 — DirectPlay-8 network layer (enum hosts + connect handshake)
-- Implement DP8 wire protocol over UDP (and TCP where the game uses it).
+## M2 — DirectPlay-8 network layer (IN PROGRESS)
+- ✅ Prerequisite resolved: standard DP8 via COM confirmed (CLSID/IID GUIDs + SP CLSIDs).
+- Implement DP8 Reliable (MC-DPL8R) over UDP + DP8 Core host (MC-DPL8CS).
 - Acceptance: an original client can enumerate/discover the reimplemented host.
+- Dynamic verification currently blocked by DirectPlay SP failing on Win11 (see STATUS.md).
 
 ## M3 — GameSpy-compatible master server / query responder
 - Implement GameSpy challenge/response + server query so clients list the server.

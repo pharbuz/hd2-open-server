@@ -99,16 +99,41 @@ GameSpy query protocol strings [CONFIRMED: static — HD2.exe `.data`]:
 response template `final\queryid\1.1`. Client port constants 11000–11009 present
 in HD2.exe (default server/query port range).
 
-### 3.5 Networking architecture model
+### 3.5 Networking architecture — DirectPlay 8 CONFIRMED
 
 - Raw WinSock (WSOCK32.dll, UDP+TCP) + `CoCreateInstance` (OLE32) + `DPN_MSGID_*`
   strings, with **no** `dpnet.dll` in the import table.
-- Community confirms HD2 needs the Microsoft DirectPlay runtime installed.
-- Model [HYPOTHESIS, consistent but unproven]: DirectPlay-8 session runs over the
-  standard COM `dpnet.dll` (loaded dynamically), while WSOCK32 is used separately for
-  the GameSpy query. Microsoft published the DP8 wire protocol as open specs
-  `[MC-DPL8R]` (Reliable, UDP) and `[MC-DPL8CS]` (Core and Service Providers) —
-  this is the implementation reference for the network layer.
+- **CONFIRMED [static]**: both `HD2DS.exe` and `HD2.exe` embed the standard DirectPlay 8
+  COM GUIDs (found at `.rdata` offsets below) → the game instantiates the standard
+  Microsoft DP8 runtime (`dpnet.dll`) via COM, NOT a private reimplementation:
+
+```
+CLSID_DirectPlay8Server   HD2DS.exe@0x458f80  HD2.exe@0x4190a8
+CLSID_DirectPlay8Client   HD2DS.exe@0x458f90  HD2.exe@0x4190b8
+CLSID_DirectPlay8Peer     HD2DS.exe@0x458f70  HD2.exe@0x419098
+IID_IDirectPlay8Server    HD2DS.exe@0x458f40  HD2.exe@0x419068
+IID_IDirectPlay8Client    HD2DS.exe@0x458f20  HD2.exe@0x419048
+IID_IDirectPlay8LobbiedApplication  HD2DS.exe@0x458e80  HD2.exe@0x418fa8
+CLSID_DP8SP_TCPIP         HD2DS.exe@0x458ec0  HD2.exe@0x418fe8
+CLSID_DP8SP_IPX           HD2DS.exe@0x458ef0  HD2.exe@0x419018
+CLSID_DP8SP_MODEM         HD2DS.exe@0x458ee0  HD2.exe@0x419008
+```
+
+→ Session transport = DirectPlay 8 over the TCP/IP (and IPX/modem) service provider.
+Microsoft's open wire-protocol specs `[MC-DPL8R]` (Reliable, UDP) and `[MC-DPL8CS]`
+(Core and Service Providers) are the implementation reference for M2.
+WSOCK32.dll is used separately for the GameSpy query, not the game session.
+
+### 3.6 Dynamic analysis attempt (2026-12-11)
+
+- `HD2DS.exe` runs on Windows 11 (LS3D engine V5.59.5 initializes, `Log.txt`).
+- Server accepts the documented command line and writes a config dump to
+  `XDServer_<port+1>.txt` (default port 11000 → file `XDServer_11001.txt`).
+- **Blocker**: after engine init the process goes idle and never binds any UDP/TCP
+  socket (0 sockets; 0 GameSpy/DirectPlay packets captured on loopback). Consistent
+  with DirectPlay 8's TCP/IP SP failing to initialize on Windows 11 (legacy feature).
+  Enabling the "Legacy Components > DirectPlay" Windows feature likely requires admin.
+  [UNKNOWN — needs elevation or a cleaner environment to confirm]
 
 ## 4. `rw_data.dll` = `.dta` archive library [CONFIRMED: static — exports + magic]
 
@@ -241,3 +266,25 @@ UTF-16LE, CRLF. `;` = comment. Each line `<id> "<text>"` with printf-style
 Notable: 1064 "Port '%i' is not free…", 1093 "Coop mode is not supported by
 original server", 1094 "Map '%s' is not supported… for current game style".
 Implemented in `src/hd2server/config/launcher.py`.
+
+## 14. Dedicated-server configuration surface [CONFIRMED: experiment]
+
+Running `HD2DS.exe -cmd … -server` writes `XDServer_<port+1>.txt` (default port
+11000 → `XDServer_11001.txt`) — the full server command/config set with defaults:
+
+```
+sessionname "testgame"    style deathmatch         mapname Africa1
+domain local              dedicated 1              password ""
+maxclients 32             pointlimit 20            roundlimit 0
+roundcount 3              warmup 10                respawntime 5
+allowrespawn 1            friendlyfire 0           autoteambalance 0
+3rdpersonview 0           spawnprotection 5        inversedamage 100
+fallingdmg 1              maxfreq 50               maxping 0
+maxinactivity 300         allowvehicles 1          autorestart 0
+coopdifficulty 3          cooplives -1             allowcrosshair 1
+spawnonstart 0            teamlives 1              server
+```
+
+Each line is a console command (`<cmd> [value]`); `server` (last) starts the server.
+`domain local` selects LAN vs internet. This is the authoritative config surface the
+reimplementation must support (see `docs/protocol.md` / M4).
