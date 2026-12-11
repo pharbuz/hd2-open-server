@@ -23,11 +23,13 @@ Updated: 2026-12-11
   = MS Open Specs [MC-DPL8R]/[MC-DPL8CS].
 - **Server config surface captured** (dynamic): full command set + defaults from
   `XDServer_11001.txt` (maxclients, pointlimit, warmup, … + `server` start command).
+- **M3 GameSpy query protocol confirmed**: query packet `FE FD 00 CORY FF FF FF`,
+  query port = game port + 2, response keys (gamename/hostname/mapname/numplayers/
+  fraglimit/roundtime/player_* …), live community masterlist `78.47.255.224` (RpR).
 
 ## In progress
-- M2 (DirectPlay-8 network layer) — Reliable layer frame encode/decode + handshake done
-  (`net/reliable.py`, 7 tests); SACK/signing/coalescing/timers pending; Core layer
-  (MC-DPL8CS) next.
+- M2/M3 network layer: DP8 Reliable frame layer done (`net/reliable.py`); GameSpy query
+  responder done (`net/gamespy.py`); DP8 Core layer (MC-DPL8CS) and SACK/signing next.
 
 ## Blockers
 - Dynamic verification (running original server) is blocked: HD2DS.exe runs (LS3D inits,

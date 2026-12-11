@@ -88,13 +88,25 @@ retry/keepalive timers.
   Community-confirmed HD2 hosts: `hd2.master.gamespy.com` (69.10.30.248),
   `hd2.available.gamespy.com`, `hd2.ms14.gamespy.com` (69.10.30.247, CD-key auth).
   Master query port UDP 27900. [CONFIRMED: community]
+- Live community masterlist replacement: RpR Clan hosts `78.47.255.224`, reached by
+  redirecting the three gamespy domains in the Windows hosts file. [CONFIRMED: community]
 - Challenge/response handshake confirmed by the string
   "No challenge value was received from the master server."
-- Config keys: `bport`, `hostport`, `localport`.
-- Query strings confirmed in HD2.exe (`.data`): `\basic\info\`, `\status\`,
-  `\echo\test`, and the final-response template `final\queryid\1.1`.
-  [CONFIRMED: static strings]
-- Client port constants 11000–11009 present in HD2.exe. [CONFIRMED: static]
 
-_(Game id string, exact challenge algorithm, and which of the 3 consecutive UDP
-ports carries the query are still unconfirmed.)_
+**Query packet** (client→game-server), confirmed from the community `querying-C#.txt`:
+```
+FE FD 00 43 4F 52 59 FF FF FF      (0xFE 0xFD header, 0x00, "CORY", 0xFFFFFF)
+```
+**Query port** = game session port + 2 (server on 11001 → query on 11003). [CONFIRMED: community]
+
+**Response** (server→client) is ASCII in `\key\value\...\final\` form; trailer
+`final\queryid\1.1`. Keys the game understands [CONFIRMED: static strings in HD2.exe]:
+`gamename`, `gamever`, `hostname`, `mapname`, `gametype`/`gamemode`, `numplayers`,
+`maxplayers`, `password`, `timelimit`, `fraglimit`, `teamfraglimit`, `roundtime`,
+`timeelapsed`, `roundelapsed`, `numteams`, `gamevariant`, `groupid`, `localport`,
+`localip%d`, and per-player `player_`/`score_`/`ping_`/`team_`/`deaths_`/`skill_`/`pid_`.
+Other query strings present: `\status\`, `\basic\info\`, `\echo\test`, `ping`.
+GameSpy SDK error strings confirm the standard GameSpy SDK is used.
+
+Game name inferred as `hd2` (from `hd2.master.gamespy.com`); version/patch level
+unconfirmed. Implemented in `src/hd2server/net/gamespy.py`.

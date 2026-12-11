@@ -24,10 +24,11 @@ Adaptive working plan. Re-evaluate after each milestone; this is not a rigid scr
 - Acceptance: an original client can enumerate/discover the reimplemented host.
 - Dynamic verification currently blocked by DirectPlay SP failing on Win11 (see STATUS.md).
 
-## M3 — GameSpy-compatible master server / query responder
-- Implement GameSpy challenge/response + server query so clients list the server.
-- Acceptance: client "refreshes list" and sees the server (verify via real client or
-  captured traffic comparison).
+## M3 — GameSpy-compatible master/query responder (IN PROGRESS)
+- ✅ Query packet, query port, response keys, live masterlist confirmed.
+- ✅ GameSpy query responder implemented (`net/gamespy.py`, tested).
+- Remaining: master-server protocol (challenge/response) reverse + implement.
+- Acceptance: client "refreshes list" and sees the server.
 
 ## M4 — Session/game protocol (the hard part)
 - Reverse the game's higher-level message payloads (player join, state sync, map/mission).
