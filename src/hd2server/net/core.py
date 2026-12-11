@@ -9,7 +9,7 @@ Client/server connect sequence (HD2 uses a dedicated server, so only Figures 1+2
 
 1. client → ``DN_INTERNAL_MESSAGE_PLAYER_CONNECT_INFO`` (0x000000C1)
 2. server → ``DN_SEND_CONNECT_INFO`` (0x000000C2)
-3. client → ``DN_ACK_CONNECT_INFO`` (0x000000C4)
+3. client → ``DN_ACK_CONNECT_INFO`` (0x000000C3, bare 4-byte packet type)
 4. connection established
 
 This module currently implements the messages needed first (0xC1 encode/decode and the
@@ -30,7 +30,11 @@ from dataclasses import dataclass
 # --- Packet types ([MC-DPL8CS] §2.2.1) -----------------------------------------
 DN_MSG_INTERNAL_PLAYER_CONNECT_INFO = 0x000000C1
 DN_MSG_INTERNAL_SEND_CONNECT_INFO = 0x000000C2
-DN_MSG_INTERNAL_ACK_CONNECT_INFO = 0x000000C4
+DN_MSG_INTERNAL_ACK_CONNECT_INFO = 0x000000C3  # 4-byte packet type only, no payload
+DN_MSG_INTERNAL_INSTRUCT_CONNECT = 0x000000C6  # peer-to-peer mode only (not HD2)
+
+# The ACK is a bare dwPacketType with no further data (§2.2.1.8).
+ACK_CONNECT_INFO = struct.pack("<I", DN_MSG_INTERNAL_ACK_CONNECT_INFO)
 
 # --- dwFlags values for the connect-info message (§2.2.1.1) --------------------
 DP_OBJECT_TYPE_CLIENT = 0x00000002  # connecting application is a client

@@ -7,6 +7,8 @@ import struct
 import pytest
 
 from hd2server.net.core import (
+    ACK_CONNECT_INFO,
+    DN_MSG_INTERNAL_ACK_CONNECT_INFO,
     DN_MSG_INTERNAL_PLAYER_CONNECT_INFO,
     DN_OBJECT_TYPE_PEER,
     DP_OBJECT_TYPE_CLIENT,
@@ -79,6 +81,11 @@ def test_decode_packet_type() -> None:
     )
     with pytest.raises(ValueError, match="shorter"):
         decode_packet_type(b"\x00\x00")
+
+
+def test_ack_connect_info_is_bare_packet_type() -> None:
+    assert ACK_CONNECT_INFO == struct.pack("<I", DN_MSG_INTERNAL_ACK_CONNECT_INFO)
+    assert len(ACK_CONNECT_INFO) == 4
 
 
 def test_peer_flag_round_trips() -> None:
