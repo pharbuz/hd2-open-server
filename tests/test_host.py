@@ -1,0 +1,116 @@
+"""Loopback UDP integration tests for the DirectPlay 8 host."""
+
+from __future__ import annotations
+
+import asyncio
+import socket
+from uuid import UUID
+
+import pytest
+
+from hd2server.net.core import ACK_CONNECT_INFO, ConnectInfo, SendConnectInfo
+from hd2server.net.host import DP8Host
+from hd2server.net.reliable import (
+    PROTOCOL_VERSION,
+    CFrame,
+    DataFrame,
+    ExOpCode,
+    ReliableConnection,
+    SackFrame,
+)
+
+
+@pytest.mark.parametrize("initial_keepalive", [True, False], ids=["captured", "core-direct"])
+def test_host_completes_udp_handshake(initial_keepalive: bool) -> None:
+    asyncio.run(asyncio.wait_for(_handshake(initial_keepalive), timeout=5))
+
+
+async def _handshake(initial_keepalive: bool) -> None:
+    host = DP8Host("127.0.0.1", 0, session_name="Loopback", keepalive_interval=0.02)
+    await host.start()
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.connect(host.address)
+            sock.setblocking(False)
+            client_addr = sock.getsockname()
+            loop = asyncio.get_running_loop()
+
+            async def send(data: bytes) -> None:
+                await loop.sock_sendall(sock, data)
+
+            async def receive() -> bytes:
+                return await loop.sock_recv(sock, 4096)
+
+            client = ReliableConnection(session_id=0xD184C158, msg_id=7)
+            connect = client.connect(timestamp=123)
+            await send(connect)
+            reply = await receive()
+            connected = CFrame.decode(reply)
+            assert connected.opcode == ExOpCode.CONNECTED
+            assert connected.poll
+            assert connected.version == PROTOCOL_VERSION
+            assert connected.response_id == 7
+            assert connected.session_id == client.session_id
+            assert not host.is_established(client_addr)
+
+            if initial_keepalive:
+                confirm = client.handle(reply, timestamp=124)
+                assert confirm is not None
+                await send(confirm)
+                # Captured client and server each send a seq=0, nrcv=0 KeepAlive.
+                first_keepalive = DataFrame(
+                    command=0x3F, control=0x02, seq=0, next_receive=0, session_id=client.session_id
+                )
+                await send(first_keepalive.encode())
+                assert await receive() == first_keepalive.encode()
+
+            # A SACK must not overwrite the DFRAME sequence counters.
+            await send(SackFrame(ExOpCode.SACK, 1, 0, 100, 200, 125).encode())
+            info = ConnectInfo(name="Test Żółw")
+            await send(
+                DataFrame(command=0x7F, seq=1, next_receive=1, payload=info.encode()).encode()
+            )
+            response = await receive()
+            assert response[:4] == b"\x7f\x00\x01\x02"
+            payload = DataFrame.decode(response).payload
+            core = SendConnectInfo.decode(payload)
+            assert core.encode() == payload
+            assert core.guid_application == bytes.fromhex("82b0e52aa0cfd4119e1d0050fc213de6")
+            assert UUID(bytes_le=core.guid_instance).version == 4
+            assert core.session_name == "Loopback"
+            server, player = core.entries
+            assert server.flags == 0x402
+            assert player.flags == 0x200
+            assert player.name == "Test Żółw"
+            assert player.dpnid == core.dpnid != server.dpnid
+            assert not host.is_established(client_addr)
+
+            await send(
+                DataFrame(command=0x7F, seq=2, next_receive=2, payload=ACK_CONNECT_INFO).encode()
+            )
+            ack = SackFrame.decode(await receive())
+            assert (ack.nseq, ack.nrcv) == (2, 3)
+            assert host.is_established(client_addr)
+
+            for seq in (2, 3):
+                keepalive = await receive()
+                assert (
+                    keepalive
+                    == DataFrame(
+                        command=0x3F,
+                        control=0x02,
+                        seq=seq,
+                        next_receive=3,
+                        session_id=client.session_id,
+                    ).encode()
+                )
+
+            await send(CFrame(ExOpCode.HARD_DISCONNECT, 0, 0, client.session_id, 126).encode())
+            await send(connect)
+            # KeepAlives may already be queued. A new CONNECTED proves the disconnect was processed.
+            while (reply := await receive())[0] == 0x3F:
+                pass
+            assert CFrame.decode(reply).opcode == ExOpCode.CONNECTED
+            assert not host.is_established(client_addr)
+    finally:
+        host.close()

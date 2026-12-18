@@ -1,0 +1,290 @@
+"""Async UDP host for the unsigned DirectPlay 8 session handshake."""
+
+from __future__ import annotations
+
+import asyncio
+from math import isfinite
+from secrets import randbits
+from struct import error as StructError
+from time import monotonic_ns
+from typing import cast
+from uuid import uuid4
+
+from hd2server.net.core import (
+    ACK_CONNECT_INFO,
+    DN_MSG_INTERNAL_ACK_CONNECT_INFO,
+    DN_MSG_INTERNAL_PLAYER_CONNECT_INFO,
+    ConnectInfo,
+    NameTableEntry,
+    SendConnectInfo,
+    decode_packet_type,
+)
+from hd2server.net.reliable import (
+    CFRAME,
+    PROTOCOL_VERSION,
+    CFrame,
+    CommandFlag,
+    ControlFlag,
+    DataFrame,
+    ExOpCode,
+    ReliableConnection,
+    SackFrame,
+)
+
+type _Address = tuple[str, int] | tuple[str, int, int, int]
+type _Client = tuple[ReliableConnection, int]  # wire state, host-assigned player ID
+
+_APPLICATION_GUID = bytes.fromhex("82b0e52aa0cfd4119e1d0050fc213de6")
+_KEEPALIVE_COMMAND = (
+    CommandFlag.DATA
+    | CommandFlag.RELIABLE
+    | CommandFlag.SEQUENTIAL
+    | CommandFlag.POLL
+    | CommandFlag.NEW_MSG
+    | CommandFlag.END_MSG
+)
+_CORE_COMMAND = _KEEPALIVE_COMMAND | CommandFlag.USER_1
+_SERVER_ID = 1
+_SACK_RESPONSE = 0x01
+
+
+class DP8Host(asyncio.DatagramProtocol):
+    """Listen for DP8 clients on UDP; no discovery or gameplay processing."""
+
+    def __init__(
+        self,
+        host: str = "0.0.0.0",
+        port: int = 31567,
+        *,
+        session_name: str = "HD2 Server",
+        keepalive_interval: float = 3.0,
+    ) -> None:
+        if not isfinite(keepalive_interval) or keepalive_interval <= 0:
+            raise ValueError("keepalive_interval must be finite and positive")
+        self._bind_address = (host, port)
+        self._session_name = session_name
+        self._instance_guid = uuid4().bytes_le
+        self._keepalive_interval = keepalive_interval
+        self._clients: dict[_Address, _Client] = {}
+        self._transport: asyncio.DatagramTransport | None = None
+        self._keepalive_timer: asyncio.TimerHandle | None = None
+
+    async def start(self) -> None:
+        """Bind the UDP listener on the running event loop."""
+        if self._transport is not None:
+            raise RuntimeError("DP8Host is already listening")
+        loop = asyncio.get_running_loop()
+        await loop.create_datagram_endpoint(lambda: self, local_addr=self._bind_address)
+        self._schedule_keepalive()
+
+    @property
+    def address(self) -> _Address:
+        """The bound socket address, including the actual port if configured with 0."""
+        if self._transport is None:
+            raise RuntimeError("DP8Host is not listening")
+        return cast("_Address", self._transport.get_extra_info("sockname"))
+
+    def is_established(self, address: _Address) -> bool:
+        """Return whether the client at this UDP address completed the Core handshake."""
+        client = self._clients.get(address)
+        return client is not None and client[0].state == "established"
+
+    def close(self) -> None:
+        """Stop the listener and discard all connections."""
+        if self._keepalive_timer is not None:
+            self._keepalive_timer.cancel()
+            self._keepalive_timer = None
+        if self._transport is not None:
+            self._transport.close()
+            self._transport = None
+        self._clients.clear()
+
+    def connection_made(self, transport: asyncio.BaseTransport) -> None:
+        self._transport = cast("asyncio.DatagramTransport", transport)
+
+    def datagram_received(self, data: bytes, addr: _Address) -> None:
+        if not data or self._transport is None:
+            return
+        try:
+            if data[0] & CommandFlag.DATA:
+                self._handle_data(data, addr)
+            elif data[0] & CFRAME:
+                self._handle_command(data, addr)
+        except ValueError, StructError:
+            # Some codecs signal truncation with struct.error rather than ValueError.
+            return
+
+    def _handle_command(self, data: bytes, addr: _Address) -> None:
+        if len(data) >= 2 and data[1] == ExOpCode.SACK:
+            SackFrame.decode(data)
+            return
+
+        frame = CFrame.decode(data)
+        client = self._clients.get(addr)
+        if frame.opcode == ExOpCode.CONNECT:
+            # KeepAlive session-ID fields require Reliable v1.5 or later.
+            if frame.version >> 16 != PROTOCOL_VERSION >> 16 or frame.version & 0xFFFF < 5:
+                return
+            if not frame.session_id:
+                return
+            if client is None or client[0].session_id != frame.session_id:
+                # dwSessID is client-selected and MUST be echoed (MS-DPL8R §2.2.1.1).
+                # Generate a separate host ID for this connection's Core player entry.
+                connection = ReliableConnection(session_id=frame.session_id)
+                player_ids = {player_id for _, player_id in self._clients.values()}
+                while (player_id := randbits(32)) in player_ids or player_id <= _SERVER_ID:
+                    pass
+                self._clients[addr] = connection, player_id
+            else:
+                connection = client[0]
+
+            timestamp = self._timestamp()
+            if connection.state == "idle":
+                reply = connection.handle(data, timestamp)
+                if reply is not None:
+                    self._send(reply, addr)
+            elif connection.state == "connected":
+                self._send(
+                    CFrame(
+                        opcode=ExOpCode.CONNECTED,
+                        msg_id=connection.msg_id,
+                        response_id=frame.msg_id,
+                        session_id=connection.session_id,
+                        timestamp=timestamp,
+                    ).encode(),
+                    addr,
+                )
+        elif client is not None and frame.session_id == client[0].session_id:
+            connection = client[0]
+            if frame.opcode == ExOpCode.HARD_DISCONNECT:
+                del self._clients[addr]
+            elif (
+                frame.opcode == ExOpCode.CONNECTED
+                and not frame.poll
+                and frame.response_id == connection.msg_id
+                and connection.state == "connected"
+                and connection.next_send == 0
+            ):
+                # The original peer expects the initial seq=0 KeepAlive before Core data.
+                self._send_keepalive(addr, connection)
+
+    def _handle_data(self, data: bytes, addr: _Address) -> None:
+        client = self._clients.get(addr)
+        if client is None:
+            return
+        connection, player_id = client
+        frame = DataFrame.decode(data)
+        if frame.session_id is not None:
+            if frame.session_id != connection.session_id:
+                return
+            if connection.state == "connected" and connection.next_send == 0 and frame.seq == 0:
+                # A KeepAlive can arrive even if the client's final CONNECTED was lost.
+                self._send_keepalive(addr, connection)
+            if frame.seq == connection.next_receive:
+                connection.next_receive = (frame.seq + 1) & 0xFF
+            if connection.state == "established" and frame.command & CommandFlag.POLL:
+                self._send_ack(addr, connection)
+            return
+
+        packet_type = decode_packet_type(frame.payload)
+        if packet_type == DN_MSG_INTERNAL_PLAYER_CONNECT_INFO and connection.state == "connected":
+            info = ConnectInfo.decode(frame.payload)
+            response = SendConnectInfo(
+                current_players=2,
+                guid_instance=self._instance_guid,
+                guid_application=_APPLICATION_GUID,
+                session_name=self._session_name,
+                dpnid=player_id,
+                version=3,
+                entries=(
+                    NameTableEntry(
+                        dpnid=_SERVER_ID, flags=0x402, version=2, dnet_version=info.dnet_version
+                    ),
+                    NameTableEntry(
+                        dpnid=player_id,
+                        flags=0x200,
+                        version=3,
+                        dnet_version=info.dnet_version,
+                        name=info.name,
+                    ),
+                ),
+            ).encode()
+            connection.next_receive = (frame.seq + 1) & 0xFF
+            # A client can proceed directly to Core without exchanging seq=0 KeepAlives.
+            connection.next_send = 1
+            self._send_data(addr, connection, _CORE_COMMAND, payload=response)
+            connection.state = "awaiting_ack"
+        elif (
+            packet_type == DN_MSG_INTERNAL_ACK_CONNECT_INFO
+            and frame.payload == ACK_CONNECT_INFO
+            and connection.state == "awaiting_ack"
+            and frame.seq == connection.next_receive
+            and frame.next_receive == connection.next_send
+        ):
+            connection.next_receive = (frame.seq + 1) & 0xFF
+            connection.state = "established"
+            self._send_ack(addr, connection)
+
+    def _send_ack(self, addr: _Address, connection: ReliableConnection) -> None:
+        self._send(
+            SackFrame(
+                opcode=ExOpCode.SACK,
+                flags=_SACK_RESPONSE,
+                retry=0,
+                nseq=connection.next_send,
+                nrcv=connection.next_receive,
+                timestamp=self._timestamp(),
+            ).encode(),
+            addr,
+        )
+
+    @staticmethod
+    def _timestamp() -> int:
+        return (monotonic_ns() // 1_000_000) & 0xFFFFFFFF
+
+    def _send(self, data: bytes, addr: _Address) -> None:
+        if self._transport is not None:
+            self._transport.sendto(data, addr)
+
+    def _send_data(
+        self,
+        addr: _Address,
+        connection: ReliableConnection,
+        command: int,
+        *,
+        payload: bytes = b"",
+        control: int = 0,
+        session_id: int | None = None,
+    ) -> None:
+        self._send(
+            DataFrame(
+                seq=connection.next_send,
+                next_receive=connection.next_receive,
+                payload=payload,
+                command=command,
+                control=control,
+                session_id=session_id,
+            ).encode(),
+            addr,
+        )
+        connection.next_send = (connection.next_send + 1) & 0xFF
+
+    def _send_keepalive(self, addr: _Address, connection: ReliableConnection) -> None:
+        self._send_data(
+            addr,
+            connection,
+            _KEEPALIVE_COMMAND,
+            control=ControlFlag.KEEPALIVE_OR_CORRELATE,
+            session_id=connection.session_id,
+        )
+
+    def _schedule_keepalive(self) -> None:
+        self._keepalive_timer = asyncio.get_running_loop().call_later(
+            self._keepalive_interval, self._keepalive_tick
+        )
+
+    def _keepalive_tick(self) -> None:
+        for addr, (connection, _) in self._clients.items():
+            if connection.state == "established":
+                self._send_keepalive(addr, connection)
+        self._schedule_keepalive()
