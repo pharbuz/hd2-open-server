@@ -1,0 +1,269 @@
+"""HD2's UDP game-session transport, separate from the DirectPlay 8 handshake."""
+
+from __future__ import annotations
+
+import asyncio
+from dataclasses import dataclass
+from math import isfinite
+from time import monotonic
+from typing import cast
+
+_ACK_RECORD_CLASS = 1
+_HEADER_SIZE = 12
+_ACK_BASE = 0x400000
+_CHECKSUM_MASK = 0xFFFFFF
+_ACK_PREFIX = bytes.fromhex("0100ffff3f")
+_ACK_TERMINATOR = 0xCD  # Decoded value of the literal 00 at wire offset 11.
+_RECORD_HEADER_SIZE = 6
+_RECORD_MARKER = 0x40
+_RELIABLE_TAG = 2
+_PROBE_SIZE = 11
+_PROBE_PREFIX = b"\x02\x00"
+_PROBE_KEY = bytes.fromhex("fd4217cd")
+
+type _Address = tuple[str, int] | tuple[str, int, int, int]
+
+# Verbatim UDP payload from frame 190 of captures/hd2_v4_loopback.pcapng:
+# reliable record 0, containing the Africa1 deathmatch configuration.
+_RECORD_ZERO = bytes.fromhex(
+    "153b36cc4dade8f2b2ad28ccc3551fcd4d1203cd4d5257a1089815cd4d5217cd4d5697cf4d5277cd"
+    "0d53b7cd6d5217cd4d5217cded5297c16d5237cd6d5237cd4d5277cdadad28cd4d5237cd0d5417cd"
+    "cd773705017c7ae161543705017c7ae161b4bcc043b2e832b24df73212769f4060ff9bc1a9fed900"
+    "e01e59c909761fe2205cf361839fba81035653e9c5df3a60c15e7303605fb981035653e9457d7ac3"
+    "299c3ac0e31e59c909769f4060ff9bc1097cda41e0fe3a01005653e9457d7ac3097cda41e0fe3a01"
+    "005653e9c5df3a60c15e1360619e39c2a9fed900e01e59c909761fe2205c1360619e39c2a9fed900"
+    "e01e59c909769f4060ff9bc1693e79e3e1dc9ac3a9fed900e01e59c909761fe2205c33a1237cbb43"
+    "c05cf361839fba810356178d4b52378d6c52378d0c52374d2f52378dcc52374def52378d8c52374d"
+    "af52374d4f53374d6f53372d1253374d2f53374dcf53374def53374d8f53374daf53374d4f50374d"
+    "6f50374d0f50374d2f50374dcf50374def50374d8f50374daf50378d4c51374d6f51374d0f51374d"
+    "cf51374def51374daf51374def54372d9254b72d5255372d7255372dd255b72df255b72d9255b72d"
+    "b255b72d925a572d725e372d325e372d125c37edad5c37edcd5d37ed2d4337edcd4337eded4337ed"
+    "ad4337eded4137edcd4e372d72d2bda1c35c573001"
+)
+
+
+def _xor(payload: bytes) -> bytes:
+    size = len(payload)
+    if size == _PROBE_SIZE:
+        key = _PROBE_KEY
+    elif size >= _HEADER_SIZE:
+        x = 8 * (size - _HEADER_SIZE) + 5
+        key = bytes((x & 0xFF, ((0xBC - (x >> 8)) ^ 0xFF) & 0xFF, 0x17, 0xCD))
+    else:
+        raise ValueError("game-session datagram is too short")
+    return payload[:3] + bytes(payload[i] ^ key[i % 4] for i in range(3, size))
+
+
+def _checksum(decoded: bytes) -> bytes:
+    total = sum(int.from_bytes(decoded[i : i + 4], "little") for i in range(3, len(decoded) - 3, 4))
+    return (total & _CHECKSUM_MASK).to_bytes(3, "little")
+
+
+def decode(wire: bytes) -> bytes:
+    """Undo the wire XOR, retaining the validated checksum at offsets 0–2."""
+    decoded = _xor(wire)
+    if decoded[:3] != _checksum(decoded):
+        raise ValueError("invalid game-session checksum")
+    return decoded
+
+
+def encode(decoded: bytes) -> bytes:
+    """Apply the wire XOR and replace offsets 0–2 with the computed checksum."""
+    return _checksum(decoded) + _xor(decoded)[3:]
+
+
+@dataclass(frozen=True, slots=True)
+class Probe:
+    probe_id: int
+    tick: int
+    state: int
+
+
+def encode_probe(probe: Probe) -> bytes:
+    """Encode a probe or echo to its 11-byte wire form."""
+    fields = bytes((probe.probe_id,)) + probe.tick.to_bytes(4, "little") + bytes((probe.state,))
+    return encode(b"\0" * 3 + _PROBE_PREFIX + fields)
+
+
+def decode_probe(wire: bytes) -> Probe:
+    """Validate and unpack an 11-byte wire probe or echo."""
+    if len(wire) != _PROBE_SIZE:
+        raise ValueError("invalid probe size")
+    decoded = decode(wire)
+    if decoded[3:5] != _PROBE_PREFIX:
+        raise ValueError("invalid probe prefix")
+    return Probe(decoded[5], int.from_bytes(decoded[6:10], "little"), decoded[10])
+
+
+@dataclass(frozen=True, slots=True)
+class Record:
+    tag: int
+    record_class: int
+    sequence: int
+    body: bytes
+
+
+def encode_record(record: Record) -> bytes:
+    """Build one decoded record (six-byte header and body, no datagram envelope)."""
+    if not 0 <= record.tag <= 3 or len(record.body) > 0x3FFF:
+        raise ValueError("invalid record tag or body length")
+    length_tag = (len(record.body) << 2) | record.tag
+    return (
+        length_tag.to_bytes(2, "little")
+        + bytes((record.record_class,))
+        + record.sequence.to_bytes(2, "little")
+        + bytes((_RECORD_MARKER,))
+        + record.body
+    )
+
+
+def _check_header(decoded: bytes) -> None:
+    if len(decoded) < _HEADER_SIZE or decoded[3] != _ACK_RECORD_CLASS:
+        raise ValueError("invalid ACK/record header")
+
+
+def extract_ack(decoded: bytes) -> int:
+    """Read the ACK from a decoded ACK-only or record-bearing datagram."""
+    _check_header(decoded)
+    return int.from_bytes(decoded[8:11], "little") - _ACK_BASE
+
+
+def encode_ack(ack: int) -> bytes:
+    """Encode an ACK-only datagram, including its literal wire terminator."""
+    if not -1 <= ack <= _CHECKSUM_MASK - _ACK_BASE:
+        raise ValueError("ACK out of range")
+    return encode(
+        b"\0" * 3
+        + _ACK_PREFIX
+        + (ack + _ACK_BASE).to_bytes(3, "little")
+        + bytes((_ACK_TERMINATOR,))
+    )
+
+
+def parse_records(decoded: bytes) -> tuple[Record, ...]:
+    """Parse all records in a decoded datagram; an ACK-only frame has none."""
+    _check_header(decoded)
+    if len(decoded) == _HEADER_SIZE:
+        if decoded[11] != _ACK_TERMINATOR:
+            raise ValueError("invalid ACK terminator")
+        return ()
+
+    records = []
+    offset = _HEADER_SIZE
+    for _ in range(decoded[11]):
+        body_start = offset + _RECORD_HEADER_SIZE
+        if body_start > len(decoded) or decoded[offset + 5] != _RECORD_MARKER:
+            raise ValueError("invalid record header")
+        length_tag = int.from_bytes(decoded[offset : offset + 2], "little")
+        end = body_start + (length_tag >> 2)
+        if end > len(decoded):
+            raise ValueError("truncated record body")
+        records.append(
+            Record(
+                length_tag & 3,
+                decoded[offset + 2],
+                int.from_bytes(decoded[offset + 3 : offset + 5], "little"),
+                decoded[body_start:end],
+            )
+        )
+        offset = end
+    if offset != len(decoded):
+        raise ValueError("trailing bytes after game-session records")
+    return tuple(records)
+
+
+@dataclass(slots=True)
+class _Peer:
+    record_zero_sent_at: float
+    record_zero_acked: bool = False
+    last_received: int = -1
+
+
+class GameSessionHost(asyncio.DatagramProtocol):
+    """Serve the record-0 startup exchange and probes on a separate UDP socket."""
+
+    def __init__(
+        self, host: str = "127.0.0.1", port: int = 31568, *, retry_interval: float = 0.1
+    ) -> None:
+        if not isfinite(retry_interval) or retry_interval < 0:
+            raise ValueError("retry_interval must be finite and nonnegative")
+        self._bind_address = (host, port)
+        self._retry_interval = retry_interval
+        self._transport: asyncio.DatagramTransport | None = None
+        self._peers: dict[_Address, _Peer] = {}
+
+    async def start(self) -> None:
+        """Bind on the running event loop, independently of the DP8 listener."""
+        if self._transport is not None:
+            raise RuntimeError("GameSessionHost is already listening")
+        loop = asyncio.get_running_loop()
+        await loop.create_datagram_endpoint(lambda: self, local_addr=self._bind_address)
+
+    @property
+    def address(self) -> _Address:
+        """Return the bound socket address, including the assigned port for port 0."""
+        if self._transport is None:
+            raise RuntimeError("GameSessionHost is not listening")
+        return cast("_Address", self._transport.get_extra_info("sockname"))
+
+    def is_record_zero_acked(self, address: _Address) -> bool:
+        """Return whether the given UDP peer has acknowledged our record 0."""
+        peer = self._peers.get(address)
+        return peer is not None and peer.record_zero_acked
+
+    def close(self) -> None:
+        """Stop listening and discard peer state."""
+        if self._transport is not None:
+            self._transport.close()
+            self._transport = None
+        self._peers.clear()
+
+    def connection_made(self, transport: asyncio.BaseTransport) -> None:
+        self._transport = cast("asyncio.DatagramTransport", transport)
+
+    def datagram_received(self, data: bytes, addr: _Address) -> None:
+        transport = self._transport
+        if transport is None:
+            return
+        try:
+            if len(data) == _PROBE_SIZE:
+                probe = decode_probe(data)
+                if probe.probe_id % 2 == 0:
+                    transport.sendto(
+                        encode_probe(Probe(probe.probe_id + 1, probe.tick, probe.state)), addr
+                    )
+                return
+            decoded = decode(data)
+            ack = extract_ack(decoded)
+            records = parse_records(decoded)
+        except ValueError:
+            return
+
+        peer = self._peers.get(addr)
+        if not records and ack == -1:
+            now = monotonic()
+            if peer is None:
+                transport.sendto(_RECORD_ZERO, addr)
+                self._peers[addr] = _Peer(now)
+            elif (
+                not peer.record_zero_acked
+                and now - peer.record_zero_sent_at >= self._retry_interval
+            ):
+                # Retry on client polls only, not on an unsolicited periodic timer.
+                transport.sendto(_RECORD_ZERO, addr)
+                peer.record_zero_sent_at = now
+            return
+        if peer is None:
+            return
+        if ack == 0:
+            peer.record_zero_acked = True
+
+        # ACK contiguous reliable client records; ignore tag-0 updates and application bodies.
+        has_reliable = False
+        for record in records:
+            if record.tag == _RELIABLE_TAG:
+                has_reliable = True
+                if record.sequence == (peer.last_received + 1) & 0xFFFF:
+                    peer.last_received = record.sequence
+        if has_reliable:
+            transport.sendto(encode_ack(peer.last_received), addr)
