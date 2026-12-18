@@ -24,7 +24,7 @@ sessions. In the current session subagents run on gpt-6.2-sol (the prior
 | QA-1  | Tester           | DONE       | Test-coverage gap analysis for net/ layer. |
 | DEV-1 | Python Developer | DONE       | Fixed reliable.py (ControlFlag, CFRAME/DATA classification, SackFrame, keepalive session_id) — 49 tests. |
 | DEV-2 | Python Developer | DONE       | Implemented 0xC2 SendConnectInfo in core.py — byte-exact vs frame 185 (57 tests). |
-| DEV-3 | Python Developer | DISPATCHED | Build the DP8 host server (UDP + Reliable handshake + Core connect). |
+| DEV-3 | Python Developer | DONE       | Built DP8Host (asyncio UDP) — completes Reliable+Core handshake (59 tests, incl. loopback integration). |
 | DSG-1 | Designer         | QUEUED     | Architecture review (deferred; changes so far are small and focused). |
 
 ## Done (cumulative)

@@ -1,10 +1,11 @@
-"""Async UDP host for the unsigned DirectPlay 8 session handshake."""
+"""Async UDP host for DirectPlay 8 LAN discovery and the unsigned session handshake."""
 
 from __future__ import annotations
 
 import asyncio
 from math import isfinite
 from secrets import randbits
+from struct import Struct
 from struct import error as StructError
 from time import monotonic_ns
 from typing import cast
@@ -47,9 +48,18 @@ _CORE_COMMAND = _KEEPALIVE_COMMAND | CommandFlag.USER_1
 _SERVER_ID = 1
 _SACK_RESPONSE = 0x01
 
+_ENUM_QUERY = b"\x00\x02"
+_ENUM_RESPONSE = b"\x00\x03"
+_ENUM_QUERY_WITH_GUID = 0x01
+_ENUM_QUERY_WITHOUT_GUID = 0x02
+_ENUM_RESPONSE_HEADER = Struct("<2s2s14I16s16s")
+# HD2-specific ApplicationData from the original host, identical over IPv4 and IPv6.
+# DirectPlay uses the UDP reply's source endpoint, not this opaque game data, for joining.
+_ENUM_APPLICATION_DATA = bytes.fromhex("0499c9a58d85c5003004200878da1300")
+
 
 class DP8Host(asyncio.DatagramProtocol):
-    """Listen for DP8 clients on UDP; no discovery or gameplay processing."""
+    """Listen for DP8 discovery and session handshakes on the same UDP socket."""
 
     def __init__(
         self,
@@ -106,13 +116,50 @@ class DP8Host(asyncio.DatagramProtocol):
         if not data or self._transport is None:
             return
         try:
-            if data[0] & CommandFlag.DATA:
+            if data.startswith(_ENUM_QUERY):
+                self._handle_enum_query(data, addr)
+            elif data[0] & CommandFlag.DATA:
                 self._handle_data(data, addr)
             elif data[0] & CFRAME:
                 self._handle_command(data, addr)
         except ValueError, StructError:
             # Some codecs signal truncation with struct.error rather than ValueError.
             return
+
+    def _handle_enum_query(self, data: bytes, addr: _Address) -> None:
+        if len(data) < 5:
+            return
+        if data[4] == _ENUM_QUERY_WITH_GUID:
+            if data[5:21] != _APPLICATION_GUID:
+                return
+        elif data[4] != _ENUM_QUERY_WITHOUT_GUID:
+            return
+
+        name = (self._session_name + "\0").encode("utf-16le")
+        # [MC-DPLHP] §2.2.2: offsets start after the lead, command, and enum token.
+        name_offset = _ENUM_RESPONSE_HEADER.size - 4
+        current_players = 1 + sum(conn.state == "established" for conn, _ in self._clients.values())
+        header = _ENUM_RESPONSE_HEADER.pack(
+            _ENUM_RESPONSE,
+            data[2:4],  # Echo the query token unchanged.
+            name_offset + len(name),  # ReplyOffset
+            len(_ENUM_APPLICATION_DATA),  # ResponseSize
+            0x50,  # ApplicationDescSize
+            0x01,  # DPNSESSION_CLIENT_SERVER
+            0,  # MaxPlayers (matches the capture)
+            current_players,
+            name_offset,
+            len(name),
+            0,  # PasswordOffset
+            0,  # PasswordSize
+            0,  # ReservedDataOffset
+            0,  # ReservedDataSize
+            0,  # ApplicationReservedDataOffset
+            0,  # ApplicationReservedDataSize
+            self._instance_guid,
+            _APPLICATION_GUID,
+        )
+        self._send(header + name + _ENUM_APPLICATION_DATA, addr)
 
     def _handle_command(self, data: bytes, addr: _Address) -> None:
         if len(data) >= 2 and data[1] == ExOpCode.SACK:
