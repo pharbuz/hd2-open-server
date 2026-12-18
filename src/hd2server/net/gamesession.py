@@ -64,6 +64,18 @@ _RECORD_SIX = bytes.fromhex(
 )
 _RECORD_SIX_UPDATE = bytes.fromhex("002c716d9963d5f79fbffef39f02f83f")
 
+# Periodic 37-byte game-state "tick" records (records 7+ in the original flow).
+# Type 0x0114; x/y are a monotonically increasing tick counter (step 2500), not a
+# position. Byte-exact template from frame 987 (seq 7) of hd2_v4_loopback.pcapng.
+_PERIODIC_RECORD_TYPE = b"\x14\x01"
+_PERIODIC_CNT = b"\x00\x08"  # big-endian 2-byte field, byte-exact from the capture
+_PERIODIC_CONST = b"\x00\x42"
+_PERIODIC_X0 = 40050
+_PERIODIC_Y0 = 45100
+_PERIODIC_STEP = 2500
+_PERIODIC_TAIL = bytes.fromhex("8074")
+_PERIODIC_INTERVAL = 5.0  # seconds; the client flags a stall after ~60 s
+
 
 def _xor(payload: bytes) -> bytes:
     size = len(payload)
@@ -222,14 +234,25 @@ class GameSessionHost(asyncio.DatagramProtocol):
     """Serve the record-0 startup exchange and probes on a separate UDP socket."""
 
     def __init__(
-        self, host: str = "127.0.0.1", port: int = 31568, *, retry_interval: float = 0.1
+        self,
+        host: str = "127.0.0.1",
+        port: int = 31568,
+        *,
+        retry_interval: float = 0.1,
+        periodic_interval: float = _PERIODIC_INTERVAL,
     ) -> None:
         if not isfinite(retry_interval) or retry_interval < 0:
             raise ValueError("retry_interval must be finite and nonnegative")
+        if not isfinite(periodic_interval) or periodic_interval <= 0:
+            raise ValueError("periodic_interval must be finite and positive")
         self._bind_address = (host, port)
         self._retry_interval = retry_interval
+        self._periodic_interval = periodic_interval
         self._transport: asyncio.DatagramTransport | None = None
         self._peers: dict[_Address, _Peer] = {}
+        self._periodic_seq = 7
+        self._periodic_tick = 0
+        self._periodic_task: asyncio.Task[None] | None = None
 
     async def start(self) -> None:
         """Bind on the running event loop, independently of the DP8 listener."""
@@ -237,6 +260,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
             raise RuntimeError("GameSessionHost is already listening")
         loop = asyncio.get_running_loop()
         await loop.create_datagram_endpoint(lambda: self, local_addr=self._bind_address)
+        self._periodic_task = loop.create_task(self._periodic_loop())
 
     @property
     def address(self) -> _Address:
@@ -252,10 +276,47 @@ class GameSessionHost(asyncio.DatagramProtocol):
 
     def close(self) -> None:
         """Stop listening and discard peer state."""
+        if self._periodic_task is not None:
+            self._periodic_task.cancel()
+            self._periodic_task = None
         if self._transport is not None:
             self._transport.close()
             self._transport = None
         self._peers.clear()
+
+    def _encode_periodic_record(self) -> tuple[int, bytes]:
+        """Build the next 37-byte tick record body and its reliable sequence."""
+        x = _PERIODIC_X0 + self._periodic_tick * _PERIODIC_STEP
+        y = _PERIODIC_Y0 + self._periodic_tick * _PERIODIC_STEP
+        self._periodic_tick += 1
+        body = (
+            _PERIODIC_RECORD_TYPE
+            + b"\x00" * 6
+            + _PERIODIC_CNT
+            + _PERIODIC_CONST
+            + x.to_bytes(4, "little")
+            + y.to_bytes(4, "little")
+            + b"\x00" * 15
+            + _PERIODIC_TAIL
+        )
+        seq = self._periodic_seq
+        self._periodic_seq += 1
+        return seq, body
+
+    async def _periodic_loop(self) -> None:
+        """Broadcast one tick record to every in-game peer at a fixed interval."""
+        while True:
+            await asyncio.sleep(self._periodic_interval)
+            transport = self._transport
+            if transport is None or not self._peers:
+                continue
+            seq, body = self._encode_periodic_record()
+            for addr, peer in list(self._peers.items()):
+                if peer.record_six_sent:
+                    transport.sendto(
+                        encode_datagram(peer.last_received, (Record(2, 8, seq, body),)),
+                        addr,
+                    )
 
     def connection_made(self, transport: asyncio.BaseTransport) -> None:
         self._transport = cast("asyncio.DatagramTransport", transport)

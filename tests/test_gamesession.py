@@ -198,6 +198,22 @@ def test_encode_datagram_matches_records_four_five_six() -> None:
     )
 
 
+def test_periodic_record_matches_capture() -> None:
+    host = gs.GameSessionHost()
+    seq, body = host._encode_periodic_record()
+    assert seq == 7
+    assert len(body) == 37
+    # Matches the original seq-7 tick record (frame 987) exactly at tick 0.
+    assert body == bytes.fromhex(
+        "140100000000000000080042729c00002cb000000000000000000000000000000000008074"
+    )
+    seq2, body2 = host._encode_periodic_record()
+    assert seq2 == 8
+    assert body2[:12] == body[:12]  # header (type/zeros/cnt/const) is stable
+    assert int.from_bytes(body2[12:16], "little") == int.from_bytes(body[12:16], "little") + 2500
+    assert int.from_bytes(body2[16:20], "little") == int.from_bytes(body[16:20], "little") + 2500
+
+
 def test_encode_datagram_matches_record_one_frame() -> None:
     datagram = gs.encode_datagram(
         0,
