@@ -41,6 +41,19 @@ _RECORD_ZERO = bytes.fromhex(
     "ad4337eded4137edcd4e372d72d2bda1c35c573001"
 )
 
+# Reliable record bodies and the small update that follow record 0 in the
+# original server flow (frames 214/232/356 of hd2_v4_loopback.pcapng).
+_RECORD_ONE = bytes.fromhex(
+    "b40200006080ea33630455d91c1dc0ffffff3f0000000000000060f51f00001811111191"
+    "0000b00300b00500b00700b00900b00b00b00d00b04b00b0ffff810e00b01100b01300b0"
+    "1500b01700b01900b04d00b0ffff6b00c07600c07e00c08600c08e00c09600c03e01c0fe"
+    "ff6f02009b0200bb0200db0200fb02001b03001b0500fbffbf0c006c0d00ec0d006c0e00"
+    "ec0e006c0f00ec1400ecffff3e00b04100b04300b04500b04700b04900b05500b032eaee"
+)
+_RECORD_TWO = bytes.fromhex("d401000000f9c0")
+_RECORD_THREE = bytes.fromhex("140100002024560700c09108000000000000000000000000000000000055")
+_SMALL_UPDATE = bytes.fromhex("febb")
+
 
 def _xor(payload: bytes) -> bytes:
     size = len(payload)
@@ -117,6 +130,16 @@ def encode_record(record: Record) -> bytes:
     )
 
 
+def encode_datagram(ack: int, records: tuple[Record, ...]) -> bytes:
+    """Encode a record-bearing datagram: 12-byte header, records, then wire XOR."""
+    body = (
+        b"\0" * 3 + _ACK_PREFIX + (ack + _ACK_BASE).to_bytes(3, "little") + bytes((len(records),))
+    )
+    for record in records:
+        body += encode_record(record)
+    return encode(body)
+
+
 def _check_header(decoded: bytes) -> None:
     if len(decoded) < _HEADER_SIZE or decoded[3] != _ACK_RECORD_CLASS:
         raise ValueError("invalid ACK/record header")
@@ -177,6 +200,9 @@ class _Peer:
     record_zero_sent_at: float
     record_zero_acked: bool = False
     last_received: int = -1
+    record_one_sent: bool = False
+    record_two_sent: bool = False
+    record_three_sent: bool = False
 
 
 class GameSessionHost(asyncio.DatagramProtocol):
@@ -255,7 +281,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
             return
         if peer is None:
             return
-        if ack == 0:
+        if ack >= 0:
             peer.record_zero_acked = True
 
         # ACK contiguous reliable client records; ignore tag-0 updates and application bodies.
@@ -267,3 +293,33 @@ class GameSessionHost(asyncio.DatagramProtocol):
                     peer.last_received = record.sequence
         if has_reliable:
             transport.sendto(encode_ack(peer.last_received), addr)
+
+        # Advance the server's game-state records: record 1 follows the client's
+        # own record 0; records 2 and 3 follow the client's ACKs of records 1 and 2.
+        if not peer.record_one_sent and peer.last_received >= 0:
+            peer.record_one_sent = True
+            transport.sendto(
+                encode_datagram(
+                    peer.last_received,
+                    (Record(0, 4, 0, _SMALL_UPDATE), Record(2, 8, 1, _RECORD_ONE)),
+                ),
+                addr,
+            )
+        elif not peer.record_two_sent and ack >= 1:
+            peer.record_two_sent = True
+            transport.sendto(
+                encode_datagram(
+                    peer.last_received,
+                    (Record(0, 4, 12, _SMALL_UPDATE), Record(2, 8, 2, _RECORD_TWO)),
+                ),
+                addr,
+            )
+        elif ack >= 2 and not peer.record_three_sent:
+            peer.record_three_sent = True
+            transport.sendto(
+                encode_datagram(
+                    peer.last_received,
+                    (Record(0, 4, 70, _SMALL_UPDATE), Record(2, 8, 3, _RECORD_THREE)),
+                ),
+                addr,
+            )

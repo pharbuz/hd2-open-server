@@ -32,6 +32,14 @@ _FRAME_201 = bytes.fromhex("4000ffcc05bce8f205435700")
 _FRAME_202 = bytes.fromhex("122b7fccb5bce8f2b54357cfbd4313cdb503e80297431fcdb50323ccb54317d800cc")
 _FRAME_228 = bytes.fromhex("8e0004cffd46a541fd4257")
 _FRAME_230 = bytes.fromhex("8e0005cffd47a541fd4257")
+_FRAME_214 = bytes.fromhex(
+    "749439cc15b6e8f2154957cf1d4913cd1509e976c74b1fcc1509a3cf1549774dff7a74c940900bd0"
+    "d5b6e8322a4917cd154917cd75bc08cd155106dc04d817cda54a177d1049a7ca15f91ecda542177d1"
+    "849a78615f9e8329447177d0449a7de15f902cda55e177d0c49a78015f9e8327e49d7bb158969cdd5"
+    "cf170d9b49d75b158929ccd5b7e8a217498ccf15f215cdce4b173617490cce155212cdeeb6a8c1152"
+    "51acdf94417a11b49fbc3152518cdf95d1721eab629cda508177d5649a78815f950cda500177d4049"
+    "a7ffffa7"
+)
 
 
 def test_frame_190_record_and_round_trip() -> None:
@@ -126,5 +134,36 @@ def test_game_session_sends_record_zero_until_peer_acks() -> None:
                 await loop.sock_sendall(second_client, _FRAME_55)
                 assert await loop.sock_recv(second_client, 1024) == _FRAME_190
                 assert not host.is_record_zero_acked(second_client.getsockname())
+
+    asyncio.run(asyncio.wait_for(exchange(), timeout=5))
+
+
+def test_record_one_body_lengths() -> None:
+    assert len(gs._RECORD_ONE) == 180
+    assert len(gs._RECORD_TWO) == 7
+    assert len(gs._RECORD_THREE) == 30
+    assert gs._SMALL_UPDATE == bytes.fromhex("febb")
+
+
+def test_encode_datagram_matches_record_one_frame() -> None:
+    datagram = gs.encode_datagram(
+        0,
+        (
+            gs.Record(tag=0, record_class=4, sequence=0, body=gs._SMALL_UPDATE),
+            gs.Record(tag=2, record_class=8, sequence=1, body=gs._RECORD_ONE),
+        ),
+    )
+    assert datagram == _FRAME_214
+
+
+def test_host_sends_record_one_after_client_record_zero() -> None:
+    async def exchange() -> None:
+        async with _host_and_client() as (host, client):
+            loop = asyncio.get_running_loop()
+            await loop.sock_sendall(client, _FRAME_55)  # ACK -1
+            assert await loop.sock_recv(client, 1024) == _FRAME_190  # record 0
+            await loop.sock_sendall(client, _FRAME_202)  # client record 0 (ack=0)
+            assert await loop.sock_recv(client, 1024) == _FRAME_201  # ACK of client record 0
+            assert await loop.sock_recv(client, 2048) == _FRAME_214  # record 1
 
     asyncio.run(asyncio.wait_for(exchange(), timeout=5))
