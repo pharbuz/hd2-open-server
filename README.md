@@ -20,6 +20,18 @@ uv venv --python 3.15 .venv
 uv sync
 ```
 
+## Run the standalone server
+
+```bash
+uv run python -m hd2server.server --port 31567 --name testgame
+```
+
+The server sends GameSpy QR2 registration to `78.47.255.224:27900/UDP` and
+listens for replies and browser queries on UDP `base + 3` (31570 by default).
+The heartbeat interval defaults to 60 seconds (`--heartbeat-interval`). Ensure
+UDP `base`, `base + 1`, and `base + 3` are reachable through any firewall or NAT
+for internet play. The game browser must be configured to use the community master.
+
 ## Quality gates
 
 ```bash

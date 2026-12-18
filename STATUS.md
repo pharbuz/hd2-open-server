@@ -32,6 +32,8 @@ development work directly on deepseek-v4-pro. Verify each child's self-reported 
 | DEV-5 | Python Developer | DONE   | gamesession.py codec + record-0 responder (byte-exact). |
 | DEV-6 | Python Developer | DONE   | Replay records 1–6 (join → team-select → spawn). |
 | DEV-7 | Python Developer | DONE   | 37-byte tick records + fe76 heartbeat keep-alive. |
+| DEV-8 | Python Developer | DONE   | Dynamic per-player state (distinct DPNID/spawn per peer), round clock at ≥2 spawns. |
+| DEV-9 | Python Developer | DONE   | GameSpy QR2 heartbeat + challenge response (gs_encrypt/gs_encode vs SDK). |
 | DSG-1 | Designer         | QUEUED  | Architecture review (deferred; changes are small and focused). |
 
 ## Done (cumulative)
@@ -40,8 +42,9 @@ development work directly on deepseek-v4-pro. Verify each child's self-reported 
   `ServerLauncher.dat`, CLI).
 - M2 DirectPlay 8 wire protocol = [MC-DPL8R]/[MC-DPL8CS]. DP8 handshake, KeepAlive,
   0xC1→0xC2→0xC3, SACK all byte-mapped and reproduced.
-- M3 GameSpy query responder byte-exact; masterlist `78.47.255.224` patched into exes.
-  Master protocol reversed (RE-3), implementation pending.
+- M3 GameSpy registration and challenge response implemented and verified over
+  loopback; the query responder preserves the captured empty-server response.
+  The original executables' master address was patched to `78.47.255.224`.
 - M4 game-session transport: XOR codec + 24-bit checksum, records, ACK, probes.
   **End-to-end client interop achieved**: an unmodified HD2 client joins `testgame`
   over LAN, completes DP8, exchanges record 0 → client record 0 → records 1–6, reaches
@@ -52,8 +55,8 @@ development work directly on deepseek-v4-pro. Verify each child's self-reported 
 
 - Game timer: the equipment screen shows "Przewidywany czas: 0:00" and the HUD has no
   visible clock. Likely needs a "game start" record and/or ≥2 players for Deathmatch.
-- M3 GameSpy master: reversed (RE-3) but not yet implemented — server registration
-  (QR2 heartbeat) + client list query would make the server visible in the internet list.
+- M3 GameSpy registration still needs public-network verification with the patched HD2
+  browser and the community master.
 
 ## Blockers
 
@@ -61,16 +64,16 @@ development work directly on deepseek-v4-pro. Verify each child's self-reported 
 
 ## Next actions
 
-1. Diagnose the game timer (0:00) — find the "game start"/round-timer record in the
-   original capture, or confirm it simply requires 2+ players.
-2. Implement the GameSpy master (M3): QR2 heartbeat + TCP list responder.
-3. Multi-player: replace the single-session replay with dynamic per-player state
-   (records currently replayed byte-exact from a one-player capture).
+1. Verify the HUD round timer starts with two real HD2 clients (the server-side clock
+   starts at ≥2 spawns; the client-side HUD transition is not yet decoded).
+2. Verify public QR2 registration and list visibility from a patched HD2 client.
+3. Populate GameSpy player/team records (currently the heartbeat sends empty sections).
 
 ## Known limitations (honest scope)
 
-- Game-session records 1–6 and the tick/heartbeat records are replayed byte-exact from a
-  one-player capture; positions/IDs are static. A second player would need dynamic state.
-- Game timer/round start not yet driven by the server.
-- GameSpy master (internet list) reversed but not implemented.
+- Record 0 and the per-player join records 1–6 are patched from a one-player capture;
+  the DPNID and spawn-transform fields are dynamic per peer, but other byte fields are
+  still the captured values.
+- The HUD round timer start (client-side) is not yet decoded/verified.
+- GameSpy populated player/team records and dynamic player counts are not implemented.
 - ISD1 (Sabre Squadron patch) archive format not yet reversed.

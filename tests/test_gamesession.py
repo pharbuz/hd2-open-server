@@ -57,6 +57,17 @@ _FRAME_951 = bytes.fromhex(
     "cd1d4917cd1d4917cd1d49177fd5df96d51d49175f712cbd0afd3a035c5c4804"
 )
 _FRAME_215 = bytes.fromhex("42083fcc45bce8f2454357cc4d4313cc4503e9bb")
+_FRAME_232 = bytes.fromhex("0c287fccadbce8f2ac4357cfa54313c1ad03e976b3431fcfad03c3ccad4317346d")
+_FRAME_356 = bytes.fromhex(
+    "2b6c8fcc65bbe8f2644457cf6d44138b6504e9761f441fce650403cc654437e93343170df4"
+    "4c17cd654417cd654417cd654417cd65441798"
+)
+_FRAME_950 = bytes.fromhex(
+    "d93f25cc2db8e8f2284757cf2547139a2c07e802f3461fcf2d0703cd2d4717cd2d475724208a1ac9"
+    "48ed3a40236a38c8c9cfbaa1636b18adedb8173dd21813ddddb838ca3db7e832d248e732d2b8183dd"
+    "29816dd7db7e8022e67e732424b473dd25817ddddb8a8c73db7e8a22e57175d2c47173de3500cc92d4"
+    "717cd2d4717cd2d4717cd2d47175d68f11b092d47173001"
+)
 
 
 def test_frame_190_record_and_round_trip() -> None:
@@ -101,8 +112,10 @@ def test_parse_records_rejects_truncated_body() -> None:
 
 
 @asynccontextmanager
-async def _host_and_client() -> AsyncIterator[tuple[gs.GameSessionHost, socket.socket]]:
-    host = gs.GameSessionHost("127.0.0.1", 0, retry_interval=0)
+async def _host_and_client(
+    *, periodic_interval: float = 5.0
+) -> AsyncIterator[tuple[gs.GameSessionHost, socket.socket]]:
+    host = gs.GameSessionHost("127.0.0.1", 0, retry_interval=0, periodic_interval=periodic_interval)
     await host.start()
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
@@ -204,19 +217,24 @@ def test_heartbeat_matches_capture() -> None:
 
 
 def test_periodic_record_matches_capture() -> None:
-    host = gs.GameSessionHost()
-    seq, body = host._encode_periodic_record()
-    assert seq == 7
-    assert len(body) == 37
-    # Matches the original seq-7 tick record (frame 987) exactly at tick 0.
+    record = gs.GameSessionHost._encode_periodic_record(0)
+    body = record.body
+    assert record.sequence == 7
+    # Keep the recurring 37-byte form from frame 1235 as our first standalone tick.
     assert body == bytes.fromhex(
         "140100000000000000080042729c00002cb000000000000000000000000000000000008074"
     )
-    seq2, body2 = host._encode_periodic_record()
-    assert seq2 == 8
-    assert body2[:12] == body[:12]  # header (type/zeros/cnt/const) is stable
-    assert int.from_bytes(body2[12:16], "little") == int.from_bytes(body[12:16], "little") + 2500
-    assert int.from_bytes(body2[16:20], "little") == int.from_bytes(body[16:20], "little") + 2500
+    next_record = gs.GameSessionHost._encode_periodic_record(1)
+    assert next_record.sequence == 8
+    assert next_record.body[:12] == body[:12]  # header (type/zeros/cnt/const) is stable
+    assert (
+        int.from_bytes(next_record.body[12:16], "little")
+        == int.from_bytes(body[12:16], "little") + 2500
+    )
+    assert (
+        int.from_bytes(next_record.body[16:20], "little")
+        == int.from_bytes(body[16:20], "little") + 2500
+    )
 
 
 def test_encode_datagram_matches_record_one_frame() -> None:
@@ -239,5 +257,159 @@ def test_host_sends_record_one_after_client_record_zero() -> None:
             await loop.sock_sendall(client, _FRAME_202)  # client record 0 (ack=0)
             assert await loop.sock_recv(client, 1024) == _FRAME_201  # ACK of client record 0
             assert await loop.sock_recv(client, 2048) == _FRAME_214  # record 1
+
+    asyncio.run(asyncio.wait_for(exchange(), timeout=5))
+
+
+async def _recv_reliable(client: socket.socket) -> bytes:
+    while True:
+        wire = await asyncio.get_running_loop().sock_recv(client, 2048)
+        if any(record.tag == 2 for record in gs.parse_records(gs.decode(wire))):
+            return wire
+
+
+async def _join(client: socket.socket, *, select: bool = True) -> list[bytes]:
+    send = asyncio.get_running_loop().sock_sendall
+    await send(client, _FRAME_55)
+    frames = [await _recv_reliable(client)]
+    await send(client, _FRAME_202)
+    frames.append(await _recv_reliable(client))
+    await send(
+        client,
+        gs.encode_datagram(1, (gs.Record(2, 8, 1, bytes.fromhex("b400000000000000400000006003")),)),
+    )
+    frames.append(await _recv_reliable(client))
+    for ack in range(2, 5):
+        await send(client, gs.encode_ack(ack))
+        frames.append(await _recv_reliable(client))
+    if select:
+        await send(client, _FRAME_950)
+        frames.append(await _recv_reliable(client))
+    return frames
+
+
+def test_out_of_order_selection_cannot_spawn_player() -> None:
+    async def exchange() -> None:
+        async with _host_and_client() as (_, client):
+            await _join(client, select=False)
+            loop = asyncio.get_running_loop()
+            selection = gs.parse_records(gs.decode(_FRAME_950))[-1]
+            await loop.sock_sendall(
+                client, gs.encode_datagram(5, (gs.Record(2, 8, 3, selection.body),))
+            )
+            assert await loop.sock_recv(client, 2048) == gs.encode_ack(1)
+            await loop.sock_sendall(client, _FRAME_228)
+            assert await loop.sock_recv(client, 2048) == _FRAME_230
+            await loop.sock_sendall(client, _FRAME_950)
+            assert await _recv_reliable(client) == _FRAME_951
+
+    asyncio.run(asyncio.wait_for(exchange(), timeout=5))
+
+
+def test_truncated_selection_cannot_spawn_player() -> None:
+    async def exchange() -> None:
+        async with _host_and_client() as (_, client):
+            await _join(client, select=False)
+            loop = asyncio.get_running_loop()
+            selection = gs.parse_records(gs.decode(_FRAME_950))[-1]
+            await loop.sock_sendall(
+                client, gs.encode_datagram(5, (gs.Record(2, 8, 2, selection.body[:15]),))
+            )
+            assert await loop.sock_recv(client, 2048) == gs.encode_ack(2)
+            await loop.sock_sendall(client, _FRAME_228)
+            assert await loop.sock_recv(client, 2048) == _FRAME_230
+
+    asyncio.run(asyncio.wait_for(exchange(), timeout=5))
+
+
+def _bits(body: bytes, offset: int, width: int) -> int:
+    return (int.from_bytes(body, "little") >> offset) & ((1 << width) - 1)
+
+
+def test_two_udp_peers_have_distinct_ids_and_spawns_with_exact_first_join() -> None:
+    async def exchange() -> None:
+        async with _host_and_client() as (host, first):
+            assert await _join(first) == [
+                _FRAME_190,
+                _FRAME_214,
+                _FRAME_232,
+                _FRAME_356,
+                _FRAME_565,
+                _FRAME_778,
+                _FRAME_951,
+            ]
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as second:
+                second.connect(host.address)
+                second.setblocking(False)
+                frames = await _join(second)
+                join = gs.parse_records(gs.decode(frames[1]))[-1]
+                update, spawn = gs.parse_records(gs.decode(frames[6]))
+                assert _bits(join.body, 46, 32) == _bits(spawn.body, 138, 32) == 0x118CCFAB
+                assert _bits(update.body, 12, 56) == _bits(spawn.body, 32, 56) == 0xFF7866345AC3BE
+
+    asyncio.run(asyncio.wait_for(exchange(), timeout=5))
+
+
+def test_round_clock_starts_only_after_two_spawn_acknowledgements(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    now = 100.0
+    monkeypatch.setattr(gs, "monotonic", lambda: now)
+
+    async def ack_and_sync(client: socket.socket, ack: int) -> None:
+        loop = asyncio.get_running_loop()
+        await loop.sock_sendall(client, gs.encode_ack(ack))
+        await loop.sock_sendall(client, _FRAME_228)
+        while await loop.sock_recv(client, 2048) != _FRAME_230:
+            pass
+
+    async def exchange() -> None:
+        nonlocal now
+        async with _host_and_client() as (host, first):
+            await _join(first)
+            await ack_and_sync(first, 6)
+            assert host.round_elapsed is None
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as second:
+                second.connect(host.address)
+                second.setblocking(False)
+                await _join(second)
+                await ack_and_sync(second, 5)
+                assert host.round_elapsed is None
+                await ack_and_sync(second, 6)
+                assert host.round_elapsed == 0
+                now += 3.25
+                await ack_and_sync(second, 6)  # Retransmitted ACK must not reset the clock.
+                assert host.round_elapsed == 3.25
+
+                # Keep only the second peer alive after the silence deadline begins.
+                now += 25.75
+                await ack_and_sync(second, 6)
+                now += 1
+                while host.round_elapsed is not None:
+                    await asyncio.get_running_loop().sock_recv(second, 2048)
+                with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as replacement:
+                    replacement.connect(host.address)
+                    replacement.setblocking(False)
+                    frames = await _join(replacement)
+                    assert frames[1] == _FRAME_214  # The expired first slot is reusable.
+                    await ack_and_sync(replacement, 6)
+                    assert host.round_elapsed == 0
+
+    asyncio.run(asyncio.wait_for(exchange(), timeout=5))
+
+
+def test_late_join_starts_its_own_reliable_tick_sequence() -> None:
+    async def exchange() -> None:
+        async with _host_and_client(periodic_interval=0.01) as (host, first):
+            await _join(first)
+            (first_tick,) = gs.parse_records(gs.decode(await _recv_reliable(first)))
+            assert first_tick.sequence == 7
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as second:
+                second.connect(host.address)
+                second.setblocking(False)
+                await _join(second)
+                (second_tick,) = gs.parse_records(gs.decode(await _recv_reliable(second)))
+                assert second_tick.sequence == 7
+                assert len(second_tick.body) == 37
 
     asyncio.run(asyncio.wait_for(exchange(), timeout=5))

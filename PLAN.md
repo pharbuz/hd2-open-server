@@ -27,8 +27,9 @@ Adaptive working plan. Re-evaluate after each milestone; this is not a rigid scr
 ## M3 — GameSpy-compatible master/query responder (IN PROGRESS)
 - ✅ Query packet, query port, response keys, live masterlist confirmed.
 - ✅ GameSpy query responder implemented (`net/gamespy.py`, tested).
-- Remaining: master-server protocol (challenge/response) reverse + implement.
-- Acceptance: client "refreshes list" and sees the server.
+- ✅ Game-server QR2 registration and challenge response implemented and tested over loopback.
+- Remaining acceptance: refresh the internet list in a patched client and see the
+  server via the community master, which owns the TCP list endpoint.
 
 ## M4 — Session/game protocol (the hard part)
 - Reverse the game's higher-level message payloads (player join, state sync, map/mission).

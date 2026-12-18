@@ -85,7 +85,49 @@ map/session configuration).
 
 Port 31567 independently continues DP8 KeepAlive/SACK.
 
-## Minimal host implementation (next step)
+## Player fields and round-start evidence
+
+Offsets below are relative to the **decoded record body**, not the UDP packet.
+Bit offsets count from zero, least significant bit first.
+
+| Reliable sequence | Capture frames | Evidence and implementation |
+|---|---|---|
+| 1 | 185 (DP8), 214, 218, 223 | **[CONFIRMED: experiment]** The u32 at bit 46 is `0x118CCFAA`, the DPNID assigned by DP8 Core `0xC2` in frame 185. Bit 78 starts the NUL-terminated DP8 name `Test`. The remaining roster/configuration data is opaque. |
+| 2 | 232 | **[UNKNOWN]** The seven-byte body has no occurrence of that DPNID at any bit alignment. No player-specific field has been established; preserve it unchanged. |
+| 3–5 | 356, 565, 778 | **[CONFIRMED: experiment]** Within these three 30-byte `14 01` bodies only bytes 5–11 vary; LE32 values at bytes 5 and 9 each advance by 40,000 per roughly five seconds. They also arrive before selection and are not spawn coordinates. Their exact clock semantics are unknown. |
+| Client 2 | 950; `hd2-heartbeat-join.pcapng` 1957 | **[CONFIRMED: experiment]** The NUL-terminated preset begins at bit 69: `John (Smithy) Glesby` in the original (119 bytes), `Douglas Lauer` in the second trace (92 bytes). **[UNKNOWN]** Team enum and remaining loadout fields. The host recognizes the request but does not apply the opaque loadout to the spawn template. |
+| 6 | 951, 953–954 | **[CONFIRMED: experiment]** Bit 98 starts `Test\0`, bit 138 holds the same u32 DPNID, and bit 170 starts the same preset as client record 2. The 56-bit packed transform at bit 32 is copied at bit 12 of the accompanying tag-0 body; subsequent client and server snapshots carry changing values in the same tag-0 region. **[UNKNOWN]** Exact axis/rotation quantization and other spawn payload fields. |
+
+The host uses the original spawn transform `0xFF7D563996D712` for its first
+Africa1 slot and a distinct stationary position `0xFF7866345AC3BE` sampled from
+frame 7516 (also in 19984) for the second. It rewrites both occurrences of the
+assigned identity and both copies of the transform; the first slot's records
+0–6 match the capture byte-for-byte. The two game-session identities are
+allocated by game UDP endpoint; no safe mapping to the separate DP8 endpoint
+has yet been established. This does not synchronize players' entities with one
+another. Slots are reclaimed after 30 seconds of game-transport inactivity.
+
+**[CONFIRMED: experiment]** All 19,261 datagrams in the original game stream
+belong to one client endpoint. The 37-byte `14 01` messages continue to advance
+while only this peer is present; frame 987 (sequence 7) has a different field at
+bytes 8–9 than the recurring body from frame 1235 (sequence 8). Sequence 100
+(frame 19984, about 446 seconds after spawn) is a 14-byte `34 02` reliable body
+bundled with an ordinary transform update; the following frames continue the
+same update cadence. None of these observations establishes a round-start
+message or what switches the stock HUD from `0:00`. The sampled original
+server configuration also documents `roundlimit 0`; that does not prove a
+waiting-for-players state. A scratch copy of HD2DS did not listen on the
+requested LAN ports, so no additional two-player stock-server trace was obtained.
+
+The host starts a **server-side** monotonic clock once two peers acknowledge
+their spawn, and returns to waiting if a slot expires. Independent UDP tests
+verify the two joins, distinct wire identities and transforms, reliable tick
+sequencing, and that clock transition. The client HUD timer, team/loadout
+application, and synchronized stock-client gameplay remain unverified. A new
+stock capture with two players and a nonzero round limit is needed before
+emitting any purported round-start packet.
+
+## Minimal host implementation (historical milestones)
 
 1. Bind 31568 before DP8 join completes; accept the game UDP endpoint independently
    of the 31567 endpoint (game traffic can precede the DP8 CONNECT).

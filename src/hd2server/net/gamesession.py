@@ -64,9 +64,9 @@ _RECORD_SIX = bytes.fromhex(
 )
 _RECORD_SIX_UPDATE = bytes.fromhex("002c716d9963d5f79fbffef39f02f83f")
 
-# Periodic 37-byte game-state "tick" records (records 7+ in the original flow).
-# Type 0x0114; x/y are a monotonically increasing tick counter (step 2500), not a
-# position. Byte-exact template from frame 987 (seq 7) of hd2_v4_loopback.pcapng.
+# Periodic 37-byte game-state records (type 0x0114). The recurring form here
+# starts from frame 1235 (seq 8); its two clock-like fields advance by 2500.
+# Neither field has been established as the round clock shown on the HUD.
 _PERIODIC_RECORD_TYPE = b"\x14\x01"
 _PERIODIC_CNT = b"\x00\x08"  # big-endian 2-byte field, byte-exact from the capture
 _PERIODIC_CONST = b"\x00\x42"
@@ -81,6 +81,22 @@ _PERIODIC_INTERVAL = 5.0  # seconds; the client flags a stall after ~60 s
 # reliable tick records. Byte-exact from frame 215 of hd2_v4_loopback.pcapng.
 _HEARTBEAT_BODY = bytes.fromhex("fe76")
 _HEARTBEAT_INTERVAL = 0.05
+# Record bodies are LSB-first. These unaligned DPNIDs both match DirectPlay
+# frame 185. Preserve the observed ID in slot zero for byte-exact compatibility.
+_CAPTURED_DPNID = 0x118CCFAA
+_JOIN_DPNID_BIT = 46
+_SPAWN_DPNID_BIT = 138
+_SPAWN_TRANSFORM_BIT = 32
+_UPDATE_TRANSFORM_BIT = 12
+_TRANSFORM_BITS = 56
+# Africa1: original spawn (frame 951) and a distinct stationary position
+# observed in the original player's updates (e.g. frames 7516 and 19984).
+_SPAWN_TRANSFORMS = (0xFF7D563996D712, 0xFF7866345AC3BE)
+_JOIN_BODIES = (_RECORD_ONE, _RECORD_TWO, _RECORD_THREE, _RECORD_FOUR, _RECORD_FIVE, _RECORD_SIX)
+_JOIN_UPDATE_SEQUENCES = (0, 12, 70, 170, 270, 352)
+_SPAWN_SEQUENCE = len(_JOIN_BODIES)
+_MIN_ROUND_PLAYERS = 2
+_PEER_IDLE_TIMEOUT = 30.0
 
 
 def _xor(payload: bytes) -> bytes:
@@ -223,21 +239,61 @@ def parse_records(decoded: bytes) -> tuple[Record, ...]:
     return tuple(records)
 
 
+def _replace_bits(body: bytes, offset: int, width: int, value: int) -> bytes:
+    mask = ((1 << width) - 1) << offset
+    return ((int.from_bytes(body, "little") & ~mask) | (value << offset)).to_bytes(
+        len(body), "little"
+    )
+
+
+def _selected_preset(body: bytes) -> bytes | None:
+    # The first NUL-terminated preset name starts at bit 69. The rest of the
+    # request is a variable-length loadout, not a byte-aligned team number.
+    if len(body) < 10 or body[:4] != b"\x14\x00\x00\x00":
+        return None
+    shifted = (int.from_bytes(body[8:], "little") >> 5).to_bytes(len(body) - 8, "little")
+    name, separator, _ = shifted[:-1].partition(b"\0")  # Drop the partial last byte.
+    return name if separator and name else None
+
+
+@dataclass(frozen=True, slots=True)
+class _Player:
+    dpnid: int  # Game-session identity; not inferred from a different UDP port.
+    transform: int
+
+    def join_records(self, sequence: int) -> tuple[Record, Record]:
+        body = _JOIN_BODIES[sequence - 1]
+        update = _SMALL_UPDATE
+        if sequence == 1:
+            body = _replace_bits(body, _JOIN_DPNID_BIT, 32, self.dpnid)
+        elif sequence == _SPAWN_SEQUENCE:
+            body = _replace_bits(body, _SPAWN_DPNID_BIT, 32, self.dpnid)
+            body = _replace_bits(body, _SPAWN_TRANSFORM_BIT, _TRANSFORM_BITS, self.transform)
+            update = _replace_bits(
+                _RECORD_SIX_UPDATE, _UPDATE_TRANSFORM_BIT, _TRANSFORM_BITS, self.transform
+            )
+        return (
+            Record(0, 4, _JOIN_UPDATE_SEQUENCES[sequence - 1], update),
+            Record(2, 8, sequence, body),
+        )
+
+
 @dataclass(slots=True)
 class _Peer:
     record_zero_sent_at: float
+    last_seen: float
     record_zero_acked: bool = False
     last_received: int = -1
-    record_one_sent: bool = False
-    record_two_sent: bool = False
-    record_three_sent: bool = False
-    record_four_sent: bool = False
-    record_five_sent: bool = False
-    record_six_sent: bool = False
+    join_sent: int = 0
+    player: _Player | None = None
+    preset: bytes | None = None
+    spawn_acked: bool = False
+    periodic_ticks: int = 0
+    next_heartbeat_seq: int = _JOIN_UPDATE_SEQUENCES[-1] + 1
 
 
 class GameSessionHost(asyncio.DatagramProtocol):
-    """Serve the record-0 startup exchange and probes on a separate UDP socket."""
+    """Serve the separate UDP game session, including peer startup and liveness."""
 
     def __init__(
         self,
@@ -256,10 +312,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
         self._periodic_interval = periodic_interval
         self._transport: asyncio.DatagramTransport | None = None
         self._peers: dict[_Address, _Peer] = {}
-        self._periodic_seq = 7
-        self._periodic_tick = 0
+        self._round_started_at: float | None = None
         self._periodic_task: asyncio.Task[None] | None = None
-        self._small_update_seq = 353  # continues after record 6's tag-0 update (seq 352)
         self._heartbeat_task: asyncio.Task[None] | None = None
 
     async def start(self) -> None:
@@ -283,8 +337,15 @@ class GameSessionHost(asyncio.DatagramProtocol):
         peer = self._peers.get(address)
         return peer is not None and peer.record_zero_acked
 
+    @property
+    def round_elapsed(self) -> float | None:
+        """Return the server-side round clock, or None while waiting for players."""
+        if self._round_started_at is None:
+            return None
+        return monotonic() - self._round_started_at
+
     def close(self) -> None:
-        """Stop listening and discard peer state."""
+        """Stop listening and discard peer and round state."""
         for task in (self._periodic_task, self._heartbeat_task):
             if task is not None:
                 task.cancel()
@@ -294,12 +355,28 @@ class GameSessionHost(asyncio.DatagramProtocol):
             self._transport.close()
             self._transport = None
         self._peers.clear()
+        self._round_started_at = None
 
-    def _encode_periodic_record(self) -> tuple[int, bytes]:
-        """Build the next 37-byte tick record body and its reliable sequence."""
-        x = _PERIODIC_X0 + self._periodic_tick * _PERIODIC_STEP
-        y = _PERIODIC_Y0 + self._periodic_tick * _PERIODIC_STEP
-        self._periodic_tick += 1
+    def _allocate_player(self) -> _Player | None:
+        occupied = {peer.player.dpnid for peer in self._peers.values() if peer.player is not None}
+        for slot, transform in enumerate(_SPAWN_TRANSFORMS):
+            dpnid = _CAPTURED_DPNID + slot
+            if dpnid not in occupied:
+                return _Player(dpnid, transform)
+        return None
+
+    def _update_round(self, now: float) -> None:
+        if sum(peer.spawn_acked for peer in self._peers.values()) < _MIN_ROUND_PLAYERS:
+            self._round_started_at = None
+        elif self._round_started_at is None:
+            # Local round policy only. The stock client's HUD transition is not decoded.
+            self._round_started_at = now
+
+    @staticmethod
+    def _encode_periodic_record(tick: int) -> Record:
+        """Build a 37-byte clock update in the peer's own sequence space."""
+        x = (_PERIODIC_X0 + tick * _PERIODIC_STEP) & 0xFFFFFFFF
+        y = (_PERIODIC_Y0 + tick * _PERIODIC_STEP) & 0xFFFFFFFF
         body = (
             _PERIODIC_RECORD_TYPE
             + b"\x00" * 6
@@ -310,36 +387,36 @@ class GameSessionHost(asyncio.DatagramProtocol):
             + b"\x00" * 15
             + _PERIODIC_TAIL
         )
-        seq = self._periodic_seq
-        self._periodic_seq += 1
-        return seq, body
+        return Record(2, 8, (_SPAWN_SEQUENCE + 1 + tick) & 0xFFFF, body)
 
     async def _periodic_loop(self) -> None:
-        """Broadcast one tick record to every in-game peer at a fixed interval."""
+        """Send clock updates to in-game peers without skipping reliable sequences."""
         while True:
             await asyncio.sleep(self._periodic_interval)
             transport = self._transport
-            if transport is None or not self._peers:
+            if transport is None:
                 continue
-            seq, body = self._encode_periodic_record()
-            for addr, peer in list(self._peers.items()):
-                if peer.record_six_sent:
-                    transport.sendto(
-                        encode_datagram(peer.last_received, (Record(2, 8, seq, body),)),
-                        addr,
-                    )
+            for addr, peer in self._peers.items():
+                if peer.join_sent == _SPAWN_SEQUENCE:
+                    record = self._encode_periodic_record(peer.periodic_ticks)
+                    peer.periodic_ticks += 1
+                    transport.sendto(encode_datagram(peer.last_received, (record,)), addr)
 
     async def _heartbeat_loop(self) -> None:
-        """Send a fast tag-0 heartbeat to every in-game peer to keep it connected."""
+        """Send a fast tag-0 heartbeat and release slots for silent peers."""
         while True:
             await asyncio.sleep(_HEARTBEAT_INTERVAL)
             transport = self._transport
-            if transport is None or not self._peers:
+            if transport is None:
                 continue
-            seq = self._small_update_seq
-            self._small_update_seq = (self._small_update_seq + 1) & 0xFFFF
+            now = monotonic()
             for addr, peer in list(self._peers.items()):
-                if peer.record_six_sent:
+                if now - peer.last_seen >= _PEER_IDLE_TIMEOUT:
+                    del self._peers[addr]
+                    self._update_round(now)
+                elif peer.join_sent == _SPAWN_SEQUENCE:
+                    seq = peer.next_heartbeat_seq
+                    peer.next_heartbeat_seq = (seq + 1) & 0xFFFF
                     transport.sendto(
                         encode_datagram(peer.last_received, (Record(0, 4, seq, _HEARTBEAT_BODY),)),
                         addr,
@@ -367,11 +444,13 @@ class GameSessionHost(asyncio.DatagramProtocol):
             return
 
         peer = self._peers.get(addr)
+        now = monotonic()
+        if peer is not None:
+            peer.last_seen = now
         if not records and ack == -1:
-            now = monotonic()
             if peer is None:
                 transport.sendto(_RECORD_ZERO, addr)
-                self._peers[addr] = _Peer(now)
+                self._peers[addr] = _Peer(record_zero_sent_at=now, last_seen=now)
             elif (
                 not peer.record_zero_acked
                 and now - peer.record_zero_sent_at >= self._retry_interval
@@ -382,75 +461,37 @@ class GameSessionHost(asyncio.DatagramProtocol):
             return
         if peer is None:
             return
-        if ack >= 0:
+        if 0 <= ack <= peer.join_sent + peer.periodic_ticks:
             peer.record_zero_acked = True
 
-        # ACK contiguous reliable client records; ignore tag-0 updates and application bodies.
+        # Only contiguous reliable input can advance application state.
         has_reliable = False
-        client_sent_selection = False
         for record in records:
             if record.tag == _RELIABLE_TAG:
                 has_reliable = True
                 if record.sequence == (peer.last_received + 1) & 0xFFFF:
                     peer.last_received = record.sequence
-                if record.body[:2] == b"\x14\x00":
-                    client_sent_selection = True
+                    if peer.join_sent < _SPAWN_SEQUENCE:
+                        preset = _selected_preset(record.body)
+                        if preset is not None:
+                            peer.preset = preset
         if has_reliable:
             transport.sendto(encode_ack(peer.last_received), addr)
 
-        # Advance the server's game-state records: record 1 follows the client's
-        # own record 0; records 2 and 3 follow the client's ACKs of records 1 and 2.
-        if not peer.record_one_sent and peer.last_received >= 0:
-            peer.record_one_sent = True
+        sent = peer.join_sent
+        if sent == _SPAWN_SEQUENCE:
+            if not peer.spawn_acked and sent <= ack <= sent + peer.periodic_ticks:
+                peer.spawn_acked = True
+                self._update_round(now)
+            return
+        if ack != sent or (sent == 0 and peer.last_received < 0):
+            return
+        if sent == _SPAWN_SEQUENCE - 1 and peer.preset is None:
+            return
+        if peer.player is None:
+            peer.player = self._allocate_player()
+        if peer.player is not None:
+            peer.join_sent = sent + 1
             transport.sendto(
-                encode_datagram(
-                    peer.last_received,
-                    (Record(0, 4, 0, _SMALL_UPDATE), Record(2, 8, 1, _RECORD_ONE)),
-                ),
-                addr,
-            )
-        elif not peer.record_two_sent and ack >= 1:
-            peer.record_two_sent = True
-            transport.sendto(
-                encode_datagram(
-                    peer.last_received,
-                    (Record(0, 4, 12, _SMALL_UPDATE), Record(2, 8, 2, _RECORD_TWO)),
-                ),
-                addr,
-            )
-        elif not peer.record_three_sent and ack >= 2:
-            peer.record_three_sent = True
-            transport.sendto(
-                encode_datagram(
-                    peer.last_received,
-                    (Record(0, 4, 70, _SMALL_UPDATE), Record(2, 8, 3, _RECORD_THREE)),
-                ),
-                addr,
-            )
-        elif not peer.record_four_sent and ack >= 3:
-            peer.record_four_sent = True
-            transport.sendto(
-                encode_datagram(
-                    peer.last_received,
-                    (Record(0, 4, 170, _SMALL_UPDATE), Record(2, 8, 4, _RECORD_FOUR)),
-                ),
-                addr,
-            )
-        elif not peer.record_five_sent and ack >= 4:
-            peer.record_five_sent = True
-            transport.sendto(
-                encode_datagram(
-                    peer.last_received,
-                    (Record(0, 4, 270, _SMALL_UPDATE), Record(2, 8, 5, _RECORD_FIVE)),
-                ),
-                addr,
-            )
-        elif not peer.record_six_sent and client_sent_selection:
-            peer.record_six_sent = True
-            transport.sendto(
-                encode_datagram(
-                    peer.last_received,
-                    (Record(0, 4, 352, _RECORD_SIX_UPDATE), Record(2, 8, 6, _RECORD_SIX)),
-                ),
-                addr,
+                encode_datagram(peer.last_received, peer.player.join_records(peer.join_sent)), addr
             )

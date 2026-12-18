@@ -93,6 +93,18 @@ retry/keepalive timers.
 - Challenge/response handshake confirmed by the string
   "No challenge value was received from the master server."
 
+The server sends QR2 heartbeats from `base + 3` to the community master on UDP 27900:
+`03 | instance_id[4] | NUL-separated key/value pairs | NUL | player/team sections`.
+The server key list covers `localipN`, `localport`, `natneg`, optional `statechanged`
+(`3` on startup, `2` on shutdown), `gamename=hd2`, and the server metadata. The
+shutdown heartbeat omits metadata and player/team sections.
+
+The master sends `FE FD 01 | instance_id[4] | ASCII challenge | NUL`. The server
+replies `01 | instance_id[4] | encoded answer | NUL`. The answer is the challenge
+without its terminator, encrypted with the HD2 game key using the QR2 algorithm,
+then Base64-encoded after zero-filling its last three-byte group. The browser's
+TCP 28910 list request is handled by the master, not the game server.
+
 **Query packet** (client→game-server), confirmed from the community `querying-C#.txt`:
 ```
 FE FD 00 43 4F 52 59 FF FF FF      (0xFE 0xFD header, 0x00, "CORY", 0xFFFFFF)

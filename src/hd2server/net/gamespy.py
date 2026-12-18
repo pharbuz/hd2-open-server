@@ -63,8 +63,8 @@ class ServerInfo:
     expansion: int = 1  # Sabre Squadron installed
 
 
-def _encode_response(info: ServerInfo) -> bytes:
-    out = bytearray(b"\x00CORY")
+def _encode_response(info: ServerInfo, token: bytes) -> bytes:
+    out = bytearray(b"\x00" + token)
 
     def field(key: bytes, value: bytes) -> None:
         out.extend(key)
@@ -72,7 +72,7 @@ def _encode_response(info: ServerInfo) -> bytes:
         out.extend(value)
         out.extend(b"\x00")
 
-    field(b"hostname", info.hostname.encode("latin-1"))
+    field(b"hostname", info.hostname.replace("\0", "?").encode("latin-1", errors="replace"))
     field(b"gamever", GAME_VERSION.encode("ascii"))
     field(b"hostport", str(info.host_port).encode("ascii"))
     field(b"mapname", info.mapname.encode("latin-1"))
@@ -96,10 +96,12 @@ def _encode_response(info: ServerInfo) -> bytes:
 
 
 def build_response(request: bytes, info: ServerInfo) -> bytes | None:
-    """Return the response for a GameSpy query packet, or ``None`` if not a query."""
-    if request != QUERY_PACKET:
+    """Answer a full QR2 query, echoing its four-byte transaction token."""
+    if len(request) != len(QUERY_PACKET) or request[:3] != QUERY_PACKET[:3]:
         return None
-    return _encode_response(info)
+    if request[7:] != QUERY_PACKET[7:]:
+        return None
+    return _encode_response(info, request[3:7])
 
 
 class GameSpyResponder:
