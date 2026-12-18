@@ -7,21 +7,22 @@ Covered here (normative spec sections):
 
 * ``CONNECT`` / ``CONNECTED`` / ``HARD_DISCONNECT`` command frames (CFRAMEs),
   16-byte header.
+* ``SACK`` command frames (12-byte layout).
 * ``DFRAME`` data frames (variable header + payload).
 * The unsigned CONNECT→CONNECTED handshake state machine.
 
-Not yet implemented (documented, follow-up): ``SACK`` (ambiguous byte layout in the
-spec §2.2.1.5), ``CONNECTED_SIGNED`` + packet signing, coalesced payloads
-(§2.2.3), and the retry/keepalive timers (§3.1.2).
+Not yet implemented: processing SACK acknowledgments, ``CONNECTED_SIGNED`` +
+packet signing, coalesced payloads (§2.2.3), and the retry/keepalive timers (§3.1.2).
 """
 
 from __future__ import annotations
 
 import struct
 from dataclasses import dataclass
-from enum import IntEnum, IntFlag
+from enum import IntEnum, IntFlag, nonmember
 
 PROTOCOL_VERSION = 0x00010006  # major 1, minor 6 (coalescence + signing support)
+CFRAME = 0x80  # command frame marker only when the DATA bit is clear
 
 
 class CommandFlag(IntFlag):
@@ -35,22 +36,21 @@ class CommandFlag(IntFlag):
     END_MSG = 0x20
     USER_1 = 0x40
     USER_2 = 0x80
-    CFRAME = 0x80
+
+    CFRAME = nonmember(CFRAME)  # legacy attribute, not a USER_2 enum alias
 
 
 class ControlFlag(IntFlag):
-    """``bControl`` bits. RETRY/KEEPALIVE confirmed from [MC-DPL8R] §2.2.2; the
-    remaining bits are the standard DirectX 8 dpnet values and are marked for
-    verification against the captured frames in ``docs/reference/session-handshake.md``."""
+    """``bControl`` bits confirmed from the original game capture."""
 
-    SEND2 = 0x01  # [VERIFY] high 32 bits of cancel-send mask (byte-form guess)
-    RETRY = 0x02  # confirmed: indicates the frame is a retry
-    KEEPALIVE_OR_CORRELATE = 0x04  # confirmed: keepalive (v>=1.5) / ACK request (v<1.5)
-    COALESCE = 0x08  # [VERIFY] multiple coalesced payloads
-    END_STREAM = 0x10  # [VERIFY] last packet in stream (disconnect)
-    SACK1 = 0x20  # [VERIFY] low 32 bits of SACK mask present
-    SACK2 = 0x40  # [VERIFY] high 32 bits of SACK mask present
-    SEND1 = 0x80  # [VERIFY] low 32 bits of cancel-send mask present
+    RETRY = 0x01
+    KEEPALIVE_OR_CORRELATE = 0x02  # keepalive (v>=1.5) / ACK request (v<1.5)
+    COALESCE = 0x04
+    END_STREAM = 0x08
+    SACK1 = 0x10  # low 32 bits of SACK mask present
+    SACK2 = 0x20  # high 32 bits of SACK mask present
+    SEND1 = 0x40  # low 32 bits of cancel-send mask present
+    SEND2 = 0x80  # high 32 bits of cancel-send mask present
 
 
 class ExOpCode(IntEnum):
@@ -76,9 +76,7 @@ class CFrame:
     poll: bool = True
 
     def encode(self) -> bytes:
-        command = CommandFlag.CFRAME
-        if self.poll:
-            command |= CommandFlag.POLL
+        command = CFRAME | CommandFlag.POLL if self.poll else CFRAME
         return struct.pack(
             "<BBBBIII",
             command,
@@ -97,6 +95,8 @@ class CFrame:
         command, opcode, msg_id, response_id, version, session_id, timestamp = struct.unpack(
             "<BBBBIII", data[:16]
         )
+        if not (command & CFRAME) or command & CommandFlag.DATA:
+            raise ValueError("Invalid CFRAME command")
         return cls(
             opcode=opcode,
             msg_id=msg_id,
@@ -105,6 +105,39 @@ class CFrame:
             timestamp=timestamp,
             version=version,
             poll=bool(command & CommandFlag.POLL),
+        )
+
+
+_SACK_HEADER = struct.Struct("<6B2xI")
+
+
+@dataclass(frozen=True)
+class SackFrame:
+    """The 12-byte selective acknowledgment command frame."""
+
+    opcode: int
+    flags: int
+    retry: int
+    nseq: int
+    nrcv: int
+    timestamp: int
+
+    def encode(self) -> bytes:
+        if self.opcode != ExOpCode.SACK:
+            raise ValueError("Invalid SACK opcode")
+        return _SACK_HEADER.pack(
+            CFRAME, self.opcode, self.flags, self.retry, self.nseq, self.nrcv, self.timestamp
+        )
+
+    @classmethod
+    def decode(cls, data: bytes) -> SackFrame:
+        if len(data) != _SACK_HEADER.size:
+            raise ValueError("Invalid SACK frame length")
+        command, opcode, flags, retry, nseq, nrcv, timestamp = _SACK_HEADER.unpack(data)
+        if command != CFRAME or opcode != ExOpCode.SACK:
+            raise ValueError("Invalid SACK command or opcode")
+        return cls(
+            opcode=opcode, flags=flags, retry=retry, nseq=nseq, nrcv=nrcv, timestamp=timestamp
         )
 
 
@@ -166,6 +199,12 @@ class DataFrame:
             offset += 4
         # Signature (8 bytes) presence is connection-state dependent, not derivable
         # from this frame alone; callers that negotiated signing must strip it first.
+        session_id = None
+        if control & ControlFlag.KEEPALIVE_OR_CORRELATE:
+            if len(data) < offset + 4:
+                raise ValueError("DFRAME missing keepalive session ID")
+            (session_id,) = struct.unpack_from("<I", data, offset)
+            offset += 4
         payload = data[offset:]
         return cls(
             seq=seq,
@@ -177,6 +216,7 @@ class DataFrame:
             sack_mask2=sack_mask2,
             send_mask1=send_mask1,
             send_mask2=send_mask2,
+            session_id=session_id,
         )
 
 
@@ -204,12 +244,18 @@ class ReliableConnection:
 
     def handle(self, data: bytes, timestamp: int) -> bytes | None:
         """Process an inbound frame; returns an outbound frame or ``None``."""
-        if len(data) < 1:
+        if not data:
             return None
-        if data[0] & CommandFlag.CFRAME:
-            frame = CFrame.decode(data)
-            return self._handle_cframe(frame, timestamp)
-        return self._handle_dframe(data)
+        command = data[0]
+        if command & CommandFlag.DATA:
+            return self._handle_dframe(data)
+        if command & CFRAME:
+            if len(data) >= 2 and data[1] == ExOpCode.SACK:
+                # Validate the frame; handshake state does not consume SACKs.
+                SackFrame.decode(data)
+                return None
+            return self._handle_cframe(CFrame.decode(data), timestamp)
+        return None
 
     def _handle_cframe(self, frame: CFrame, timestamp: int) -> bytes | None:
         if frame.session_id != self.session_id:

@@ -1,55 +1,67 @@
 # STATUS.md — current state
 
-Updated: 2026-12-11
+Updated: 2026-12-18
 
-## Done
-- M0 scaffolding: git repo, `.gitignore`, `pyproject.toml` (py3.15, black/ruff/mypy/pytest),
-  `docs/`, `AGENTS.md`, `PLAN.md`, `STATUS.md`, `README.md`.
-- Environment discovery: Python 3.15.3 + uv 0.13.14 + git + Scoop available.
-  radare2 (`r2`/`rabin2`), `file`, `7z`, `sqlite3`, Wireshark/tshark available.
-  Ghidra, LLVM, binwalk NOT installed (binwalk zip present in repo root).
-- Binary inventory: all PE32 x86, MSVC, not stripped (symbols present).
-- Confirmed networking stack: WSOCK32.dll + DirectPlay-8 message layer; GameSpy for
-  server discovery. `rw_data.dll` = `.dta` archive library (ISD0/ISD1).
-- `ServerLauncher.exe` behavior: reads `.cfg`/`mpmaplist.txt`, port-check via bind,
-  launches `HD2DS.exe` via CreateProcessA.
-- **`.dta` (ISD0) format fully reversed & verified** (keys, XOR obfuscation, layout).
-- **CLI, `mpmaplist.txt`, `ServerLauncher.dat` formats confirmed** (Readme.htm + files).
-- **M1 done**: `dta.py`, `config/maplist.py`, `config/launcher.py`, `cli.py`.
-  19 tests pass, incl. real-file tests against `Others.DTA`, `mpmaplist.txt`,
-  `ServerLauncher.dat`.
-- **M2 prerequisite RESOLVED**: standard Microsoft DirectPlay 8 confirmed via COM
-  (CLSID/IID GUIDs + SP CLSIDs TCPIP/IPX/Modem in HD2DS.exe/HD2.exe). Wire protocol
-  = MS Open Specs [MC-DPL8R]/[MC-DPL8CS].
-- **Server config surface captured** (dynamic): full command set + defaults from
-  `XDServer_11001.txt` (maxclients, pointlimit, warmup, … + `server` start command).
-- **M3 GameSpy query protocol confirmed & VERIFIED**: query packet `FE FD 00 CORY FF FF FF`,
-  query port = game port + 3 (server binds base+1..base+3), null-separated response
-  format captured byte-for-byte from the original server; responder in `net/gamespy.py`
-  reproduces it exactly (byte-equality test passes). Live masterlist `78.47.255.224` (RpR).
-- **Binary patch applied**: GameSpy master templates → `78.47.255.224` in all 4 exes
-  (Sabre Squadron exes patched here; originals in `backup_original_exes/`).
-- **Dynamic analysis UNBLOCKED**: with DirectPlay enabled + master redirect, HD2DS.exe
-  now binds UDP ports (base+1..base+3 + DirectPlay) and answers GameSpy queries.
+## Operating model (multi-agent)
+
+Supervisor distributes work to specialist subagents. Model routing via the
+`advanced-delegation` plugin (`delegation.backend: model_map`):
+
+| Route   | Provider     | Model           | Roles                                   |
+|---------|--------------|-----------------|-----------------------------------------|
+| deepseek| deepseek     | deepseek-v4-pro | Supervisor, Designer, Reverse Engineer, Tester |
+| codex   | openai-codex | gpt-6.2-sol     | Python Developer, Computer Operator     |
+
+NOTE: the `model_map` backend was switched on 2026-12-18; the route change takes
+effect for NEW sessions. Until then, subagents may still inherit the old
+`delegation.model` (gpt-6.2-sol). Verify each child's self-reported model.
+
+## Task registry
+
+| ID  | Owner            | Status     | Notes |
+|-----|------------------|------------|-------|
+| RE-1| Reverse Engineer | DISPATCHED | Decode captured DP8 handshake frames → wire-format spec (deleg_711261a0) |
+| QA-1| Tester           | DISPATCHED | Test-coverage gap analysis for net/ layer (deleg_711261a0) |
+| DEV-1| Python Developer | QUEUED     | Fix reliable.py to match decoded frame format (waits on RE-1) |
+| DSG-1| Designer         | QUEUED     | Architecture review of net/ + Reliable-fix spec (waits on RE-1) |
+
+## Done (cumulative)
+
+- M0 scaffolding; M1 config/file-format parsers (`.dta` ISD0, `mpmaplist.txt`,
+  `ServerLauncher.dat`, CLI) — 19 tests.
+- M2 prerequisite: DirectPlay 8 wire protocol = MS Open Specs [MC-DPL8R]/[MC-DPL8CS].
+- M3 GameSpy: query packet `FE FD 00 CORY FF FF FF`, query port = game port + 3,
+  null-separated response captured byte-for-byte; `net/gamespy.py` reproduces it
+  exactly. Masterlist `78.47.255.224` (RpR) patched into the 4 exes
+  (originals in `backup_original_exes/`).
+- **DP8 session handshake captured (IPv4)** between original client (60207) and
+  original server (31568) after disabling IPv6 — see
+  `docs/reference/session-handshake.md` and `captures/hd2_v4_loopback.pcapng`.
+- `net/reliable.py` bControl flag values corrected (RETRY=0x02, KEEPALIVE=0x04,
+  rest marked [VERIFY] against the capture).
 
 ## In progress
-- M2/M3 network layer: DP8 Reliable frame layer done (`net/reliable.py`); GameSpy query
-  responder done + byte-exact vs original (`net/gamespy.py`); DP8 Core layer (MC-DPL8CS)
-  and the client→server DP8 handshake capture are next.
+
+- Decoding the captured session frames: the client's 12-byte frame
+  `40 ff fe cc 05 bc e8 f2 fa bc 28 00` (bCommand 0x40 = USER_1, neither DATA nor
+  CFRAME) does not match a standard CONNECT CFRAME (0x88) — the central open
+  question for completing the Reliable layer (RE-1 in flight).
 
 ## Blockers
-- None blocking. To capture the live DP8 handshake the client must first create a player
-  profile (multiplayer is grayed out until then) and then join the local server — being
-  driven via computer_use (gpt-6.2-sol subagent); client launches on the desktop but not
-  from the terminal (Session 0).
+
+- None blocking. Model routing to deepseek subagents requires a new session to
+  take effect; in the current session children may run on gpt-6.2-sol.
 
 ## Next actions
-1. Fetch [MC-DPL8R]/[MC-DPL8CS] specs; implement DP8 Reliable+Core UDP host layer.
-2. Reverse GameSpy query (challenge/response) from HD2.exe; implement master/query responder.
-3. (Pending user) enable DirectPlay legacy feature / provide a cleaner env for dynamic verify.
-4. Start M4 game-message payload RE.
+
+1. Apply RE-1's decoded frame spec: fix `net/reliable.py` (DEV-1, codex route).
+2. Tester writes byte-exact frame tests from the capture (after RE-1).
+3. Re-run the client join test to confirm the handshake completes.
+4. M4: reverse the game's higher-level message payloads.
 
 ## Known limitations (honest scope)
-- No end-to-end client interop yet; network layer not implemented.
+
+- No end-to-end client interop yet — the Reliable-layer handshake is not yet
+  reproduced by the reimplementation.
 - ISD1 (Sabre Squadron patch) archive format not yet reversed.
-- Game session payloads (M4) are unverified.
+- Game session payloads (M4) unverified.

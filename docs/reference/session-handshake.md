@@ -1,10 +1,20 @@
-# DirectPlay 8 session handshake — captured reference (2026-12-11)
+# DirectPlay 8 session handshake — captured reference (2026-12-11, decoded 2026-12-18)
 
 Ground truth captured on the loopback interface (`captures/hd2_v4_loopback.pcapng`)
-between the ORIGINAL HD2 client (60207) and ORIGINAL dedicated server (31568), in
-`domain local` (LAN) mode with IPv6 disabled, so the session runs over IPv4.
+between the ORIGINAL HD2 client and ORIGINAL dedicated server in `domain local`
+(LAN) mode, IPv6 disabled (session runs over IPv4).
 
-## Enumeration (client 2302 <-> server 31567), before the session connect
+## IMPORTANT: which socket pair is the handshake on
+
+The DirectPlay host handshake is on **2302 (client) <-> 31567 (server)** — the SAME
+socket pair that performed enumeration. It COMPLETES (CONNECT → CONNECTED →
+0xC1 → 0xC2 → 0xC3) and then continues with periodic KeepAlive/SACK exchange.
+
+The 12-byte frames on `60207 -> 31568` (`40 ff fe cc 05 bc e8 f2 fa bc 28 00`) and
+the ~501-byte server replies there are a SEPARATE HD2 transport (not the DirectPlay
+Reliable handshake) and remain undecoded.
+
+## Enumeration (before the session connect)
 
 Query (broadcast 255.255.255.255:31567 from 2302):
 ```
@@ -20,24 +30,93 @@ Response (server 31567 -> 2302), 129 bytes:
 - application GUID = 82b0e52a-a0cf-d411-9e1d-0050fc213de6
 - session name = "testgame" (UTF-16-LE)
 
-## Session connect (client 60207 <-> server 31568)
+## Reliable handshake (2302 <-> 31567), frames 179-188
 
-Client repeatedly sends a 12-byte frame (retry):
-```
-40fffecc05bce8f2fabc2800
-```
-Server responds with a large DFRAME (533-byte UDP frame, ~501-byte payload), also
-repeated. First bytes:
-```
-153b36cc4dade8f2b2ad28ccc3551fcd4d1203cd4d5257a1089815cd4d5217cd...
-```
+All multi-byte values little-endian.
 
-## Observations / open questions
+### CONNECT (client -> server), frame 179 — 16 bytes
+```
+88 01 00 00 06 00 01 00 58 c1 84 d1 dd 22 b5 01
+```
+- bCommand = 0x88 (CFRAME 0x80 | POLL 0x08)
+- bExtOpCode = 0x01 (CONNECT)
+- bMsgID = 0, bRspId = 0
+- dwCurrentProtocolVersion = 0x00010006
+- dwSessID = 0xD184C158
+- tTimestamp = 0x01B522DD
 
-- Client frame bCommand = 0x40 (USER_1, no DATA bit, no CFRAME bit 0x80) — NOT a
-  standard MC-DPL8R CONNECT CFRAME (0x88). Suspected SP-level (TCP/IP SP) preamble or
-  a protocol-variant CONNECT; DECODE PENDING.
-- Server frame bCommand = 0x15 (DATA|SEQUENTIAL|NEW_MSG), bControl = 0x3B — a DFRAME.
-- Control-flag values in MC-DPL8R §2.2.2 (bControl): RETRY=0x02, KEEPALIVE_OR_CORRELATE=0x04;
-  the remaining bits (COALESCE, END_STREAM, SACK1, SACK2, SEND1, SEND2) need the
-  definitive table (spec text is jumbled) — verify against these frames.
+### CONNECTED (server -> client), frame 180 — 16 bytes
+```
+88 02 00 00 06 00 01 00 58 c1 84 d1 dc 22 b5 01
+```
+- bExtOpCode = 0x02 (CONNECTED), bCommand still 0x88 (POLL set)
+
+### CONNECTED (client -> server), frame 181 — 16 bytes
+```
+80 02 01 00 06 00 01 00 58 c1 84 d1 e1 22 b5 01
+```
+- bCommand = 0x80 (CFRAME, NO POLL), bExtOpCode = 0x02, bMsgID = 1
+
+### KeepAlive (both directions), frames 182/183 — 8 bytes
+```
+3f 02 00 00 58 c1 84 d1
+```
+- bCommand = 0x3F (DATA|RELIABLE|SEQUENTIAL|POLL|NEW_MSG|END_MSG)
+- bControl = 0x02 = **KEEPALIVE_OR_CORRELATE**
+- bSeq = 0, bNRcv = 0
+- dwSessID = 0xD184C158 (at offset 4), NO application payload
+
+### Core connect-info exchange (DFRAMEs, command 0x7F)
+
+Frame 184 (client -> server, 214-byte payload): `7f 00 01 01` then
+`c1 00 00 00 ...` = **DN_MSG_INTERNAL_PLAYER_CONNECT_INFO (0xC1)**.
+
+Frame 185 (server -> client, 265-byte payload): `7f 00 01 02` then
+`c2 00 00 00 e8 00 00 00 ...` = **DN_MSG_INTERNAL_SEND_CONNECT_INFO (0xC2)**,
+with dwReplyOffset = 0xE8 at offset 8-11.
+
+Frame 186 (client -> server, 8-byte payload): `7f 00 02 02` then
+`c3 00 00 00` = **DN_MSG_INTERNAL_ACK_CONNECT_INFO (0xC3)** — the entire payload.
+
+This is the exchange in [MC-DPL8CS] §§2.2.1.1-2, 2.2.1.4, 2.2.1.8, 3.1.5.1.
+
+### SACK (server -> client), frame 188 — 12 bytes
+```
+80 06 01 00 02 03 00 00 dd 22 b5 01
+```
+- bCommand = 0x80 (CFRAME, no POLL)
+- bExtOpCode = 0x06 (SACK)
+- bFlags = 0x01 (RESPONSE)
+- bRetry = 0x00
+- bNSeq = 0x02, bNRcv = 0x03
+- 2 bytes padding (0x00 0x00)
+- tTimestamp = 0x01B522DD
+
+### Post-connect steady state
+
+Periodic KeepAlive (`3f 02 <seq> <nrcv> <sessid>`) and SACK (`80 06 01 00 <nseq>
+<nrcv> 00 00 <timestamp>`) pairs continue every ~170 frames — the connection is
+established and maintained.
+
+## Confirmed bControl flag values ([MC-DPL8R] §2.2.2)
+
+| Flag                    | Value |
+|-------------------------|-------|
+| RETRY                   | 0x01  |
+| KEEPALIVE_OR_CORRELATE  | 0x02  |
+| COALESCE                | 0x04  |
+| END_STREAM              | 0x08  |
+| SACK1                   | 0x10  |
+| SACK2                   | 0x20  |
+| SEND1                   | 0x40  |
+| SEND2                   | 0x80  |
+
+KEEPALIVE_OR_CORRELATE=0x02 is byte-mapped: the KeepAlive frame has bControl=0x02
+and the session id at offset 4. END_STREAM=0x08 is byte-mapped: the 4-byte
+end-stream frames. The rest are from the published [MC-DPL8R] flag table.
+
+## Frame classification
+
+A frame is a CFRAME iff `(bCommand & 0x80) AND NOT (bCommand & 0x01)`. A DFRAME
+has DATA (0x01) set. 0x80 alone is USER_2 in a DFRAME — do NOT classify on 0x80
+before checking DATA.
