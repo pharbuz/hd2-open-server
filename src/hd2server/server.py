@@ -10,7 +10,11 @@ from hd2server.net.host import DP8Host
 
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="HD2 DirectPlay 8 host server")
-    parser.add_argument("--host", default="0.0.0.0", help="IP to bind (default 0.0.0.0; set to the LAN IP on multi-homed hosts)")
+    parser.add_argument(
+        "--host",
+        default="0.0.0.0",
+        help="IP to bind (default 0.0.0.0; set to the LAN IP on multi-homed hosts)",
+    )
     parser.add_argument("--port", type=int, default=31567, help="UDP port to bind (default 31567)")
     parser.add_argument("--name", default="testgame", help="Session name")
     parser.add_argument(
