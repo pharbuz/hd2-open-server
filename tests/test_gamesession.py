@@ -56,6 +56,7 @@ _FRAME_951 = bytes.fromhex(
     "1c4b7fcd914815a71dc516cf71499bcc1f2717b51d4b17ff1d491713e42b94cd1d4917"
     "cd1d4917cd1d4917cd1d49177fd5df96d51d49175f712cbd0afd3a035c5c4804"
 )
+_FRAME_215 = bytes.fromhex("42083fcc45bce8f2454357cc4d4313cc4503e9bb")
 
 
 def test_frame_190_record_and_round_trip() -> None:
@@ -196,6 +197,10 @@ def test_encode_datagram_matches_records_four_five_six() -> None:
         )
         == _FRAME_951
     )
+
+
+def test_heartbeat_matches_capture() -> None:
+    assert gs.encode_datagram(0, (gs.Record(0, 4, 1, gs._HEARTBEAT_BODY),)) == _FRAME_215
 
 
 def test_periodic_record_matches_capture() -> None:

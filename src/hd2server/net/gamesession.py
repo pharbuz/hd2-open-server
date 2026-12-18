@@ -76,6 +76,12 @@ _PERIODIC_STEP = 2500
 _PERIODIC_TAIL = bytes.fromhex("8074")
 _PERIODIC_INTERVAL = 5.0  # seconds; the client flags a stall after ~60 s
 
+# Fast heartbeat: a 2-byte tag-0 update (body fe76) sent every ~50 ms. The
+# client treats its absence as a connection problem, independent of the
+# reliable tick records. Byte-exact from frame 215 of hd2_v4_loopback.pcapng.
+_HEARTBEAT_BODY = bytes.fromhex("fe76")
+_HEARTBEAT_INTERVAL = 0.05
+
 
 def _xor(payload: bytes) -> bytes:
     size = len(payload)
@@ -253,6 +259,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
         self._periodic_seq = 7
         self._periodic_tick = 0
         self._periodic_task: asyncio.Task[None] | None = None
+        self._small_update_seq = 353  # continues after record 6's tag-0 update (seq 352)
+        self._heartbeat_task: asyncio.Task[None] | None = None
 
     async def start(self) -> None:
         """Bind on the running event loop, independently of the DP8 listener."""
@@ -261,6 +269,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         loop = asyncio.get_running_loop()
         await loop.create_datagram_endpoint(lambda: self, local_addr=self._bind_address)
         self._periodic_task = loop.create_task(self._periodic_loop())
+        self._heartbeat_task = loop.create_task(self._heartbeat_loop())
 
     @property
     def address(self) -> _Address:
@@ -276,9 +285,11 @@ class GameSessionHost(asyncio.DatagramProtocol):
 
     def close(self) -> None:
         """Stop listening and discard peer state."""
-        if self._periodic_task is not None:
-            self._periodic_task.cancel()
-            self._periodic_task = None
+        for task in (self._periodic_task, self._heartbeat_task):
+            if task is not None:
+                task.cancel()
+        self._periodic_task = None
+        self._heartbeat_task = None
         if self._transport is not None:
             self._transport.close()
             self._transport = None
@@ -315,6 +326,22 @@ class GameSessionHost(asyncio.DatagramProtocol):
                 if peer.record_six_sent:
                     transport.sendto(
                         encode_datagram(peer.last_received, (Record(2, 8, seq, body),)),
+                        addr,
+                    )
+
+    async def _heartbeat_loop(self) -> None:
+        """Send a fast tag-0 heartbeat to every in-game peer to keep it connected."""
+        while True:
+            await asyncio.sleep(_HEARTBEAT_INTERVAL)
+            transport = self._transport
+            if transport is None or not self._peers:
+                continue
+            seq = self._small_update_seq
+            self._small_update_seq = (self._small_update_seq + 1) & 0xFFFF
+            for addr, peer in list(self._peers.items()):
+                if peer.record_six_sent:
+                    transport.sendto(
+                        encode_datagram(peer.last_received, (Record(0, 4, seq, _HEARTBEAT_BODY),)),
                         addr,
                     )
 
