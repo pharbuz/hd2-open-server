@@ -40,6 +40,22 @@ _FRAME_214 = bytes.fromhex(
     "51acdf94417a11b49fbc3152518cdf95d1721eab629cda508177d5649a78815f950cda500177d4049"
     "a7ffffa7"
 )
+_FRAME_565 = bytes.fromhex(
+    "10a590cc65bbe8f2644457cf6d4413676504e9761f441fc9650403cc654437a9974317"
+    "cd4b4d17cd654417cd654417cd654417cd65441798"
+)
+_FRAME_778 = bytes.fromhex(
+    "f5dd91cc65bbe8f2644457cf6d4413c36404e9761f441fc8650403cc65443769eb4c17"
+    "8daf4d17cd654417cd654417cd654417cd65441798"
+)
+_FRAME_951 = bytes.fromhex(
+    "2dbcd8cc1db6e8f21f4957cf5d4913ad1c0917e16c248eaec8be8872e3ba88cfe57689"
+    "cf154f178d504c17cd0f9e81f44b34e8cd4ddcda1c1ce129fe5b61aa6ca4c8b781a8ec"
+    "c66cf8ec97d1acdcda44f8481f35024941cd974915951dad17cfe3b6e8321cb7e832e2"
+    "484dcd274915d941496fcd1f1717411c4b77cd1f4915af1d1f16cf79497bcd1f2f1741"
+    "1c4b7fcd914815a71dc516cf71499bcc1f2717b51d4b17ff1d491713e42b94cd1d4917"
+    "cd1d4917cd1d4917cd1d49177fd5df96d51d49175f712cbd0afd3a035c5c4804"
+)
 
 
 def test_frame_190_record_and_round_trip() -> None:
@@ -138,11 +154,48 @@ def test_game_session_sends_record_zero_until_peer_acks() -> None:
     asyncio.run(asyncio.wait_for(exchange(), timeout=5))
 
 
-def test_record_one_body_lengths() -> None:
+def test_record_body_lengths() -> None:
     assert len(gs._RECORD_ONE) == 180
     assert len(gs._RECORD_TWO) == 7
     assert len(gs._RECORD_THREE) == 30
+    assert len(gs._RECORD_FOUR) == 30
+    assert len(gs._RECORD_FIVE) == 30
+    assert len(gs._RECORD_SIX) == 167
+    assert len(gs._RECORD_SIX_UPDATE) == 16
     assert gs._SMALL_UPDATE == bytes.fromhex("febb")
+
+
+def test_encode_datagram_matches_records_four_five_six() -> None:
+    assert (
+        gs.encode_datagram(
+            1,
+            (
+                gs.Record(tag=0, record_class=4, sequence=170, body=gs._SMALL_UPDATE),
+                gs.Record(tag=2, record_class=8, sequence=4, body=gs._RECORD_FOUR),
+            ),
+        )
+        == _FRAME_565
+    )
+    assert (
+        gs.encode_datagram(
+            1,
+            (
+                gs.Record(tag=0, record_class=4, sequence=270, body=gs._SMALL_UPDATE),
+                gs.Record(tag=2, record_class=8, sequence=5, body=gs._RECORD_FIVE),
+            ),
+        )
+        == _FRAME_778
+    )
+    assert (
+        gs.encode_datagram(
+            2,
+            (
+                gs.Record(tag=0, record_class=4, sequence=352, body=gs._RECORD_SIX_UPDATE),
+                gs.Record(tag=2, record_class=8, sequence=6, body=gs._RECORD_SIX),
+            ),
+        )
+        == _FRAME_951
+    )
 
 
 def test_encode_datagram_matches_record_one_frame() -> None:

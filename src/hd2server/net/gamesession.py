@@ -53,6 +53,16 @@ _RECORD_ONE = bytes.fromhex(
 _RECORD_TWO = bytes.fromhex("d401000000f9c0")
 _RECORD_THREE = bytes.fromhex("140100002024560700c09108000000000000000000000000000000000055")
 _SMALL_UPDATE = bytes.fromhex("febb")
+_RECORD_FOUR = bytes.fromhex("140100002064f20700002e09000000000000000000000000000000000055")
+_RECORD_FIVE = bytes.fromhex("1401000020a48e080040ca09000000000000000000000000000000000055")
+_RECORD_SIX = bytes.fromhex(
+    "4d05000012d79639567dff005095cdd101a83e334628bda1b981a04cb5a5d1a1e5a5801cb195"
+    "cd89e50108f81f0056008a00025800e40002feffffff01feffffff015a003a0002145c007800"
+    "025e008c01026000020002620056010264006c000266008c010268008c01026a008c01026c00"
+    "8c01026e007800020032000000def9628300000000000000000000000000000000b2c89681"
+    "18000000926c65aac7e0731491410113"
+)
+_RECORD_SIX_UPDATE = bytes.fromhex("002c716d9963d5f79fbffef39f02f83f")
 
 
 def _xor(payload: bytes) -> bytes:
@@ -203,6 +213,9 @@ class _Peer:
     record_one_sent: bool = False
     record_two_sent: bool = False
     record_three_sent: bool = False
+    record_four_sent: bool = False
+    record_five_sent: bool = False
+    record_six_sent: bool = False
 
 
 class GameSessionHost(asyncio.DatagramProtocol):
@@ -286,11 +299,14 @@ class GameSessionHost(asyncio.DatagramProtocol):
 
         # ACK contiguous reliable client records; ignore tag-0 updates and application bodies.
         has_reliable = False
+        client_sent_selection = False
         for record in records:
             if record.tag == _RELIABLE_TAG:
                 has_reliable = True
                 if record.sequence == (peer.last_received + 1) & 0xFFFF:
                     peer.last_received = record.sequence
+                if record.body[:2] == b"\x14\x00":
+                    client_sent_selection = True
         if has_reliable:
             transport.sendto(encode_ack(peer.last_received), addr)
 
@@ -314,12 +330,39 @@ class GameSessionHost(asyncio.DatagramProtocol):
                 ),
                 addr,
             )
-        elif ack >= 2 and not peer.record_three_sent:
+        elif not peer.record_three_sent and ack >= 2:
             peer.record_three_sent = True
             transport.sendto(
                 encode_datagram(
                     peer.last_received,
                     (Record(0, 4, 70, _SMALL_UPDATE), Record(2, 8, 3, _RECORD_THREE)),
+                ),
+                addr,
+            )
+        elif not peer.record_four_sent and ack >= 3:
+            peer.record_four_sent = True
+            transport.sendto(
+                encode_datagram(
+                    peer.last_received,
+                    (Record(0, 4, 170, _SMALL_UPDATE), Record(2, 8, 4, _RECORD_FOUR)),
+                ),
+                addr,
+            )
+        elif not peer.record_five_sent and ack >= 4:
+            peer.record_five_sent = True
+            transport.sendto(
+                encode_datagram(
+                    peer.last_received,
+                    (Record(0, 4, 270, _SMALL_UPDATE), Record(2, 8, 5, _RECORD_FIVE)),
+                ),
+                addr,
+            )
+        elif not peer.record_six_sent and client_sent_selection:
+            peer.record_six_sent = True
+            transport.sendto(
+                encode_datagram(
+                    peer.last_received,
+                    (Record(0, 4, 352, _RECORD_SIX_UPDATE), Record(2, 8, 6, _RECORD_SIX)),
                 ),
                 addr,
             )
