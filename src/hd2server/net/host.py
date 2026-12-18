@@ -243,6 +243,7 @@ class DP8Host(asyncio.DatagramProtocol):
                 session_name=self._session_name,
                 dpnid=player_id,
                 version=3,
+                reply=b"\x00",
                 entries=(
                     NameTableEntry(
                         dpnid=_SERVER_ID, flags=0x402, version=2, dnet_version=info.dnet_version
