@@ -1,74 +1,79 @@
-# HD2 Server — Hidden & Dangerous 2 multiplayer server reimplementation
+# HD2 Server
 
-Independent, fan-made reimplementation of the Hidden & Dangerous 2 / Sabre Squadron
-multiplayer server, targeting interoperability with original unmodified game clients.
+An independent, clean-room reimplementation of the Hidden & Dangerous 2 / Sabre Squadron
+dedicated multiplayer server, aiming at interoperability with original, unmodified game
+clients. Written in Python using only the standard library.
 
 ## Status
 
-Single-client LAN play verified on Windows; see `STATUS.md` (state, limitations) and
-`PLAN.md` (milestones, backlog).
+Early development. Implemented and covered by tests:
 
-## Requirements
+- DirectPlay 8 host: LAN enumeration, reliable-layer handshake, connect-info exchange.
+- HD2 game-session transport: record codec, join sequence, periodic ticks and heartbeat.
+- GameSpy query responder and QR2 heartbeat/challenge to a community master.
+- Parsers for `.dta` (ISD0) archives, `mpmaplist.txt` and `ServerLauncher.dat`.
 
-- Python 3.15 and [`uv`](https://docs.astral.sh/uv/)
-- The server itself is pure Python (stdlib) and runs on Windows, macOS and Linux
-  (verification status per OS: `docs/platforms.md`).
-- Interop testing additionally needs the original game: native on Windows, CrossOver on
-  macOS, Wine on Linux.
+Verified with a real client: one Windows client joined over LAN and stayed in game.
+Not yet verified or implemented: multiple simultaneous clients, round timer, public
+server-list visibility, other maps and game styles, Sabre Squadron specifics.
+Details: [`STATUS.md`](STATUS.md) and [`PLAN.md`](PLAN.md).
 
-## Install
+## Platforms
+
+The server runs wherever Python 3.15 runs. For interoperability testing the original
+Windows game is run natively on Windows, with CrossOver on macOS and with Wine on Linux.
+Verified versus expected support is tracked in [`docs/platforms.md`](docs/platforms.md).
+
+## Prerequisites
+
+- Python 3.15
+- [uv](https://docs.astral.sh/uv/)
+- For interop testing only: a local copy of the game, and CrossOver (macOS) or Wine (Linux)
+
+## Quick start
 
 ```bash
 uv sync --extra dev
-```
-
-`.venv` is per machine; if it was copied from another OS, delete it and run `uv sync` again
-(`uv run python -m hd2dev doctor` detects this).
-
-## Run the standalone server
-
-```bash
 uv run python -m hd2server.server --port 31567 --name testgame
 ```
 
-UDP ports: `base` (DirectPlay 8), `base + 1` (game session), `base + 3` (GameSpy query/QR2).
-On multi-homed hosts bind the LAN address with `--host`. The server sends GameSpy QR2
-heartbeats to `78.47.255.224:27900/UDP` every 60 s (`--heartbeat-interval`).
+The server uses UDP `port` (DirectPlay 8), `port + 1` (game session) and `port + 3`
+(GameSpy). On hosts with several network interfaces, bind the LAN address with `--host`.
 
-## Interop test harness (`hd2dev`)
+## Development
 
 ```bash
-uv run python -m hd2dev doctor                       # environment diagnostics
-uv run python -m hd2dev command client -- -join 127.0.0.1 -port 31567   # dry run
-uv run python -m hd2dev launch client -- -join 127.0.0.1 -port 31567
+uv run python tools/check.py          # Black, Ruff, mypy, pytest, config validation
+uv run python tools/check.py --fix    # apply formatting and autofixes first
+uv run python -m hd2dev doctor        # check the local environment and game setup
+```
+
+## Local game installation
+
+Place your own copy of the game in `game/` (the folder that contains `HD2.exe`), or point
+`HD2_GAME_DIR` at it. The directory is excluded from version control; never commit game
+files. Launch it through the test harness:
+
+```bash
+uv run python -m hd2dev launch client --check-alive 20
 uv run python -m hd2dev stop client
 ```
 
-Configuration via `HD2_*` environment variables or a git-ignored `.hd2dev.toml`
-(`docs/platforms.md`). Manual procedure: `docs/runbooks/client-interop-test.md`.
+Runner settings (`HD2_*` variables or a local `.hd2dev.toml`) are described in
+[`docs/platforms.md`](docs/platforms.md).
 
-## Quality gates
+## Documentation
 
-```bash
-uv run python tools/check.py        # add --fix to apply Black/Ruff fixes first
-```
+- [`AGENTS.md`](AGENTS.md): project rules for contributors and AI agents
+- [`docs/protocol.md`](docs/protocol.md): network protocol specification
+- [`docs/reverse-engineering.md`](docs/reverse-engineering.md): findings with evidence
+- [`docs/workflows/lifecycle.md`](docs/workflows/lifecycle.md): development process
+- [`docs/workflows/live-game-validation.md`](docs/workflows/live-game-validation.md): testing with the running game
+- [`docs/runbooks/client-interop-test.md`](docs/runbooks/client-interop-test.md): real-client test procedure
 
-## Development workflow (humans and AI agents)
+## Legal
 
-- Rules: `AGENTS.md` (Claude Code reads it via `CLAUDE.md`; Hermes reads it natively).
-- Process: `docs/workflows/lifecycle.md`; Hermes setup: `docs/workflows/hermes.md`.
-- Start/resume: the `hd2-resume` skill, or follow lifecycle §4 manually.
-
-## Layout
-
-- `src/hd2server/` — the server (platform-independent).
-- `src/hd2dev/` — development harness (platform detection, game runners, diagnostics).
-- `tools/` — gate runner, workflow validator, skill sync.
-- `tests/` — pytest suite.
-- `docs/` — protocol spec, RE findings, decisions, workflows, knowledge, runbooks.
-
-## Legal / provenance
-
-Independent clean-room reimplementation for the fan community. It does not include or
-redistribute any original game assets. Original game files are read-only reference material
-and are never distributed.
+This is an unofficial fan project, not affiliated with the game's developers or
+publishers. It contains no original game code or assets; you need your own copy of the
+game for interoperability testing. `pyproject.toml` declares the MIT license; a license
+file has not been added yet.
