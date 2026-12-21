@@ -7,7 +7,7 @@
 ## Context
 
 The project was developed in December 2026 by a single long Hermes Agent session
-(1272 messages, 3 context compactions; see `docs/knowledge/history.md`). That history shows
+(1272 messages, 3 context compactions; consolidated in `docs/knowledge/history.md`). That history shows
 the failure modes the workflow must prevent:
 
 1. **State lived in the conversation.** Each compaction lost detail; uncommitted work sat in

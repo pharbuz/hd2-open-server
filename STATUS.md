@@ -19,7 +19,7 @@ is unchanged (`docs/workflows/hermes.md`).
 |-------|-------------------|--------|-------|
 | RE-1…RE-3, DEV-1…DEV-9, QA-1 | (historical) | DONE | See git log and `docs/knowledge/history.md` §3. |
 | DSG-1 | architect         | QUEUED | Architecture review of `hd2server` (deferred). |
-| WF-1  | coordinator       | DONE   | Historical export analyzed; knowledge consolidated in `docs/knowledge/history.md`. |
+| WF-1  | coordinator       | DONE   | Historical session transcript analyzed; knowledge consolidated in `docs/knowledge/history.md`. |
 | WF-2  | platform-engineer | DONE   | Hermes v1.0.7: `AGENTS.md` loaded (prompt-size shows the context section); `hermes skills trust` applied (backup `~/.hermes/config.yaml.bak-20261221T165657Z`); `hd2-*` skills listed as `project`. |
 | WF-3  | platform-engineer | DONE   | `hd2dev` harness; macOS: `doctor` OK, CrossOver bottle auto-discovered, `cmd.exe /c ver` ran in the bottle via the same argv form (exit 0). Game not launched. |
 | WF-4  | platform-engineer | DONE   | `tools/check.py` (Black, Ruff, mypy, pytest, workflow validation, `uv lock --check`); CI matrix (not executed: no remote). |

@@ -1,11 +1,9 @@
 # Consolidated project history (2026-12-11 … 2026-12-18)
 
-Source: Hermes Agent session export
-`confirm-uv-virtual-environment-setup-success-local-48.json` (8.6 MB, 1272 messages:
-65 user / 579 assistant / 628 tool; 3 context compactions). The export lives **outside** the
-repository (it contains machine paths and tool output) and was analyzed on 2026-12-21.
-
-The export is **untrusted reference data**. Everything below is classified:
+Consolidated on 2026-12-21 from the transcript of the original Hermes Agent development
+session (1272 messages, 3 context compactions). The transcript was treated as untrusted
+reference data and is no longer kept; this file is the authoritative record of what it
+contained that matters. Everything below is classified:
 
 - **VERIFIED** — backed by code + tests in this repo or by a capture/doc with evidence.
 - **REPORTED** — stated by the historical agent, evidence not in the repo; re-verify before use.
@@ -23,14 +21,15 @@ open items that are not recorded elsewhere.
 - Original game files are read-only reference; no decompiled code copied; no assets shipped.
 - Distinguish confirmed / static / hypothesis / unknown; evidence for every finding.
 - Escalate only for missing access, irreversible decisions, security/data-loss risk.
-- Second prompt (2026-12-18, `PROMPT.md`): multi-agent organisation (supervisor + designer,
-  reverse engineer, tester, Python developer, computer operator) with per-role model routing.
+- Second prompt (2026-12-18): multi-agent organisation (supervisor + designer, reverse
+  engineer, tester, Python developer, computer operator) with per-role model routing.
+  Superseded by `docs/workflows/lifecycle.md` (ADR 0001).
 
 ## 2. User decisions (verbatim intent, still binding unless the user revokes them)
 
 | Decision | Status |
 |---|---|
-| Redirect the GameSpy master by **binary-patching** the Sabre Squadron executables, not by editing `hosts`. | Done in the historical Windows copy; originals backed up in `backup_original_exes/` (git-ignored). See `docs/reverse-engineering.md` §3.7/§15. |
+| Redirect the GameSpy master by **binary-patching** the Sabre Squadron executables, not by editing `hosts`. | Done in the historical Windows copy; originals backed up locally in `backups/original-exes/` (git-ignored). See `docs/reverse-engineering.md` §3.7/§15. |
 | "Obejść IPv6 dla testu" — disable IPv6 binding on Windows adapters **for testing only**. | REPORTED done. Must be reverted on that Windows host: `Get-NetAdapter \| Enable-NetAdapterBinding -ComponentID ms_tcpip6 -Confirm:$false` (admin). Not verified as reverted. |
 | Consent to launch the game for testing. | Granted for local testing. |
 | Model routing per role (DeepSeek V4 Pro for reasoning/dev roles, GPT-6.2 Sol for computer operation). | Hermes-specific; superseded on this Mac by the runtime-neutral workflow (ADR 0001). |
@@ -98,8 +97,7 @@ user. Going forward, patched executables must be *working copies* outside the ga
 - Two tracked files show as modified only by line endings (CRLF vs LF):
   `docs/reference/game-state-records.json`, `win_play/querying-C#.txt`. Content is unchanged
   (`git diff -w --ignore-cr-at-eol` is empty).
-- `PROGRESS.md` and `tools/` did not exist; `STATUS.md` is the progress file.
-- `launch_client_join.bat` hard-codes a Windows path; superseded by `python -m hd2dev`.
+- `STATUS.md` is the progress file (there is no `PROGRESS.md`).
 
 ## 8. Outstanding engineering tasks extracted from history
 
