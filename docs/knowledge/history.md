@@ -90,6 +90,7 @@ user. Going forward, patched executables must be *working copies* outside the ga
 | Work left uncommitted across compactions | Commit after every green task; update `STATUS.md` before ending. |
 | Git identity missing | Local repo identity `HD2 fan dev` (kept by user decision, 2026-12-21). |
 | Client exits at start under CrossOver on a Retina Mac (`Useful BackBuffer format not found`) | Run inside a 1024x768 Wine virtual desktop (`hd2dev` default for CrossOver; 2026-12-21). |
+| Raw capture bytes scattered across codec modules | Keep verbatim captures in a dedicated data module (`net/replay_records.py`) with capture+frame provenance and `[UNKNOWN]`/`[HYPOTHESIS]` labels; codec logic stays separate from replay data (2026-12-21). |
 
 ## 7. Repository facts noted on 2026-12-21
 

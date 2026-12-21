@@ -18,7 +18,7 @@ is unchanged (`docs/workflows/hermes.md`).
 | ID    | Owner             | Status | Notes |
 |-------|-------------------|--------|-------|
 | RE-1…RE-3, DEV-1…DEV-9, QA-1 | (historical) | DONE | See git log and `docs/knowledge/history.md` §3. |
-| DSG-1 | architect         | QUEUED | Architecture review of `hd2server` (deferred). |
+| DSG-1 | coordinator | DONE | Wire-codec review + refactor of `hd2server` net layer (`docs/reviews/2026-12-21-wire-codec-review.md`). Byte-preserving; gates green. |
 | WF-1  | coordinator       | DONE   | Historical session transcript analyzed; knowledge consolidated in `docs/knowledge/history.md`. |
 | WF-2  | platform-engineer | DONE   | Hermes v1.0.7: `AGENTS.md` loaded (prompt-size shows the context section); `hermes skills trust` applied (backup `~/.hermes/config.yaml.bak-20261221T165657Z`); `hd2-*` skills listed as `project`. |
 | WF-3  | platform-engineer | DONE   | `hd2dev` harness; macOS: `doctor` OK, CrossOver bottle auto-discovered, `cmd.exe /c ver` ran in the bottle via the same argv form (exit 0). Game not launched. |
@@ -34,10 +34,14 @@ is unchanged (`docs/workflows/hermes.md`).
   (2026-12-18, desktop-operator report; captures/screenshots local only).
 - M5 development workflow (2026-12-21): 134 tests pass on macOS 27 / Python 3.15.3; the three
   real-file tests now run against the repo-local game copy instead of being skipped.
+- Wire-codec review + refactor (2026-12-21): verbatim capture bytes moved to
+  `net/replay_records.py` with provenance + confidence labels; struct-based envelope/record
+  codec and `DecodeError`; named DP8 enum constants; byte-exact golden tests unchanged (137 pass).
 
 ## In progress
 
-- Nothing in flight.
+- LIVE-VAL: live-game validation of the refactored server delegated to a subagent
+  (`docs/workflows/live-game-validation.md`); result pending.
 
 ## Blockers
 
