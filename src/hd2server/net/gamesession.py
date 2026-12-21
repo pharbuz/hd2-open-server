@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass
 from math import isfinite
+from struct import Struct
 from time import monotonic
 from typing import cast
 
@@ -31,7 +32,9 @@ _ACK_RECORD_CLASS = 1
 _HEADER_SIZE = 12
 _ACK_BASE = 0x400000
 _CHECKSUM_MASK = 0xFFFFFF
-_ACK_PREFIX = bytes.fromhex("0100ffff3f")
+# Decoded bytes 4-7 of the 12-byte header (after the class byte). Meaning
+# [UNKNOWN]; confirmed constant across all captured frames.
+_ACK_MAGIC = bytes.fromhex("00ffff3f")
 _ACK_TERMINATOR = 0xCD  # Decoded value of the literal 00 at wire offset 11.
 _RECORD_HEADER_SIZE = 6
 _RECORD_MARKER = 0x40
@@ -39,6 +42,13 @@ _RELIABLE_TAG = 2
 _PROBE_SIZE = 11
 _PROBE_PREFIX = b"\x02\x00"
 _PROBE_KEY = bytes.fromhex("fd4217cd")
+
+# Decoded 12-byte datagram envelope: checksum + class + magic + ack(LE24) + count.
+_HEADER = Struct("<3sB4s3sB")
+# Decoded 6-byte record header: length/tag + class + sequence + marker.
+_RECORD_HEADER = Struct("<HBHB")
+# Decoded probe fields at offset 5: probe id + tick + state.
+_PROBE_FIELDS = Struct("<BIB")
 
 type _Address = tuple[str, int] | tuple[str, int, int, int]
 
@@ -55,6 +65,10 @@ _MIN_ROUND_PLAYERS = 2
 _PEER_IDLE_TIMEOUT = 30.0
 
 
+class DecodeError(ValueError):
+    """Raised when a game-session datagram, record or probe is malformed."""
+
+
 def _xor(payload: bytes) -> bytes:
     size = len(payload)
     if size == _PROBE_SIZE:
@@ -63,7 +77,7 @@ def _xor(payload: bytes) -> bytes:
         x = 8 * (size - _HEADER_SIZE) + 5
         key = bytes((x & 0xFF, ((0xBC - (x >> 8)) ^ 0xFF) & 0xFF, 0x17, 0xCD))
     else:
-        raise ValueError("game-session datagram is too short")
+        raise DecodeError("game-session datagram is too short")
     return payload[:3] + bytes(payload[i] ^ key[i % 4] for i in range(3, size))
 
 
@@ -76,7 +90,7 @@ def decode(wire: bytes) -> bytes:
     """Undo the wire XOR, retaining the validated checksum at offsets 0–2."""
     decoded = _xor(wire)
     if decoded[:3] != _checksum(decoded):
-        raise ValueError("invalid game-session checksum")
+        raise DecodeError("invalid game-session checksum")
     return decoded
 
 
@@ -94,18 +108,19 @@ class Probe:
 
 def encode_probe(probe: Probe) -> bytes:
     """Encode a probe or echo to its 11-byte wire form."""
-    fields = bytes((probe.probe_id,)) + probe.tick.to_bytes(4, "little") + bytes((probe.state,))
+    fields = _PROBE_FIELDS.pack(probe.probe_id, probe.tick, probe.state)
     return encode(b"\0" * 3 + _PROBE_PREFIX + fields)
 
 
 def decode_probe(wire: bytes) -> Probe:
     """Validate and unpack an 11-byte wire probe or echo."""
     if len(wire) != _PROBE_SIZE:
-        raise ValueError("invalid probe size")
+        raise DecodeError("invalid probe size")
     decoded = decode(wire)
     if decoded[3:5] != _PROBE_PREFIX:
-        raise ValueError("invalid probe prefix")
-    return Probe(decoded[5], int.from_bytes(decoded[6:10], "little"), decoded[10])
+        raise DecodeError("invalid probe prefix")
+    probe_id, tick, state = _PROBE_FIELDS.unpack_from(decoded, 5)
+    return Probe(probe_id, tick, state)
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,79 +134,89 @@ class Record:
 def encode_record(record: Record) -> bytes:
     """Build one decoded record (six-byte header and body, no datagram envelope)."""
     if not 0 <= record.tag <= 3 or len(record.body) > 0x3FFF:
-        raise ValueError("invalid record tag or body length")
+        raise DecodeError("invalid record tag or body length")
+    if not 0 <= record.record_class <= 0xFF or not 0 <= record.sequence <= 0xFFFF:
+        raise DecodeError("invalid record class or sequence")
     length_tag = (len(record.body) << 2) | record.tag
     return (
-        length_tag.to_bytes(2, "little")
-        + bytes((record.record_class,))
-        + record.sequence.to_bytes(2, "little")
-        + bytes((_RECORD_MARKER,))
+        _RECORD_HEADER.pack(length_tag, record.record_class, record.sequence, _RECORD_MARKER)
         + record.body
     )
 
 
 def encode_datagram(ack: int, records: tuple[Record, ...]) -> bytes:
     """Encode a record-bearing datagram: 12-byte header, records, then wire XOR."""
-    body = (
-        b"\0" * 3 + _ACK_PREFIX + (ack + _ACK_BASE).to_bytes(3, "little") + bytes((len(records),))
+    header = _HEADER.pack(
+        b"\0" * 3,
+        _ACK_RECORD_CLASS,
+        _ACK_MAGIC,
+        (ack + _ACK_BASE).to_bytes(3, "little"),
+        len(records),
     )
-    for record in records:
-        body += encode_record(record)
-    return encode(body)
+    return encode(header + b"".join(encode_record(record) for record in records))
 
 
 def _check_header(decoded: bytes) -> None:
-    if len(decoded) < _HEADER_SIZE or decoded[3] != _ACK_RECORD_CLASS:
-        raise ValueError("invalid ACK/record header")
+    if len(decoded) < _HEADER_SIZE:
+        raise DecodeError("invalid ACK/record header")
+    _, record_class, magic, _, _ = _HEADER.unpack_from(decoded)
+    if record_class != _ACK_RECORD_CLASS or magic != _ACK_MAGIC:
+        raise DecodeError("invalid ACK/record header")
 
 
 def extract_ack(decoded: bytes) -> int:
     """Read the ACK from a decoded ACK-only or record-bearing datagram."""
     _check_header(decoded)
-    return int.from_bytes(decoded[8:11], "little") - _ACK_BASE
+    _, _, _, ack, _ = _HEADER.unpack_from(decoded)
+    return int.from_bytes(ack, "little") - _ACK_BASE
 
 
 def encode_ack(ack: int) -> bytes:
     """Encode an ACK-only datagram, including its literal wire terminator."""
     if not -1 <= ack <= _CHECKSUM_MASK - _ACK_BASE:
-        raise ValueError("ACK out of range")
-    return encode(
-        b"\0" * 3
-        + _ACK_PREFIX
-        + (ack + _ACK_BASE).to_bytes(3, "little")
-        + bytes((_ACK_TERMINATOR,))
+        raise DecodeError("ACK out of range")
+    # The record-count byte doubles as the 0xCD terminator on ACK-only frames.
+    header = _HEADER.pack(
+        b"\0" * 3,
+        _ACK_RECORD_CLASS,
+        _ACK_MAGIC,
+        (ack + _ACK_BASE).to_bytes(3, "little"),
+        _ACK_TERMINATOR,
     )
+    return encode(header)
 
 
 def parse_records(decoded: bytes) -> tuple[Record, ...]:
     """Parse all records in a decoded datagram; an ACK-only frame has none."""
     _check_header(decoded)
+    _, _, _, _, count = _HEADER.unpack_from(decoded)
     if len(decoded) == _HEADER_SIZE:
-        if decoded[11] != _ACK_TERMINATOR:
-            raise ValueError("invalid ACK terminator")
+        if count != _ACK_TERMINATOR:
+            raise DecodeError("invalid ACK terminator")
         return ()
 
     records = []
     offset = _HEADER_SIZE
-    for _ in range(decoded[11]):
-        body_start = offset + _RECORD_HEADER_SIZE
-        if body_start > len(decoded) or decoded[offset + 5] != _RECORD_MARKER:
-            raise ValueError("invalid record header")
-        length_tag = int.from_bytes(decoded[offset : offset + 2], "little")
-        end = body_start + (length_tag >> 2)
+    for _ in range(count):
+        if offset + _RECORD_HEADER_SIZE > len(decoded):
+            raise DecodeError("invalid record header")
+        length_tag, record_class, sequence, marker = _RECORD_HEADER.unpack_from(decoded, offset)
+        if marker != _RECORD_MARKER:
+            raise DecodeError("invalid record header")
+        end = offset + _RECORD_HEADER_SIZE + (length_tag >> 2)
         if end > len(decoded):
-            raise ValueError("truncated record body")
+            raise DecodeError("truncated record body")
         records.append(
             Record(
                 length_tag & 3,
-                decoded[offset + 2],
-                int.from_bytes(decoded[offset + 3 : offset + 5], "little"),
-                decoded[body_start:end],
+                record_class,
+                sequence,
+                decoded[offset + _RECORD_HEADER_SIZE : end],
             )
         )
         offset = end
     if offset != len(decoded):
-        raise ValueError("trailing bytes after game-session records")
+        raise DecodeError("trailing bytes after game-session records")
     return tuple(records)
 
 

@@ -112,6 +112,24 @@ def test_parse_records_rejects_truncated_body() -> None:
         gs.parse_records(gs.decode(_FRAME_190)[:-1])
 
 
+def test_decode_error_is_value_error() -> None:
+    # The transport catches ValueError; DecodeError must stay a subclass of it.
+    assert issubclass(gs.DecodeError, ValueError)
+
+
+def test_header_rejects_bad_class_or_magic() -> None:
+    decoded = gs.decode(_FRAME_55)
+    with pytest.raises(gs.DecodeError, match="header"):
+        gs.extract_ack(decoded[:3] + b"\x02" + decoded[4:])
+    with pytest.raises(gs.DecodeError, match="header"):
+        gs.extract_ack(decoded[:4] + b"\xff" + decoded[5:])
+
+
+def test_decode_probe_rejects_wrong_size() -> None:
+    with pytest.raises(gs.DecodeError, match="probe size"):
+        gs.decode_probe(b"\x00" * 10)
+
+
 @asynccontextmanager
 async def _host_and_client(
     *, periodic_interval: float = 5.0
