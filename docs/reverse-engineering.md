@@ -3,21 +3,11 @@
 All findings labelled with confidence. Evidence = offsets / strings / references / experiments.
 Original files are read-only reference; offsets refer to them, never include their content.
 
-## 1. Environment & tools (verified 2026-12-11)
+## 1. Analysis tooling (historical Windows host, 2026-12-11)
 
-| Tool | Status |
-|------|--------|
-| Python 3.15.3 (`C:\Users\Paweł\scoop\shims\python3.exe`) | available |
-| Python 3.14.9 (Hermes-bundled) | available (helper) |
-| uv 0.13.14 | available |
-| git 2.56.1 | available |
-| Scoop 0.6.0 | available |
-| radare2 / rabin2 / r2 | available |
-| file, 7z, sqlite3, tshark, wireshark | available |
-| Ghidra / analyzeHeadless | NOT installed |
-| LLVM (llvm-config/clang) | NOT installed |
-| binwalk | zip present at repo root, NOT installed |
-| strings | not present (use `rabin2 -zz`) |
+radare2/rabin2, tshark/Wireshark, 7z, sqlite3 and Python 3.15 were used; Ghidra, LLVM and
+binwalk were not installed (use `rabin2 -zz` instead of `strings`). The current
+development environment is described in `docs/platforms.md`.
 
 ## 2. Binary inventory
 
@@ -133,25 +123,12 @@ WSOCK32.dll is used separately for the GameSpy query, not the game session.
   socket (0 sockets; 0 GameSpy/DirectPlay packets captured on loopback). Consistent
   with DirectPlay 8's TCP/IP SP failing to initialize on Windows 11 (legacy feature).
   Enabling the "Legacy Components > DirectPlay" Windows feature likely requires admin.
-  [UNKNOWN — needs elevation or a cleaner environment to confirm]
+  **Resolved later (§15):** with DirectPlay enabled the server binds and answers; on the
+  test host it bound IPv6 link-local only (see `docs/knowledge/history.md` §6).
 
-### 3.7 Binary patch — redirect GameSpy master to the community masterlist
+### 3.7 Binary patch — GameSpy master redirect
 
-Applied to working copies (originals backed up to `backup/`). The game links the master
-server via two format strings; both were replaced with the RpR masterlist IP
-`78.47.255.224` (null-padded, no overflow):
-
-```
-HD2DS.exe  0x004864FC  %s.master.gamespy.com  -> 78.47.255.224
-HD2DS.exe  0x00486C48  %s.ms%d.gamespy.com    -> 78.47.255.224
-HD2.exe    0x00445694  %s.master.gamespy.com  -> 78.47.255.224
-HD2.exe    0x00445CC8  %s.ms%d.gamespy.com    -> 78.47.255.224
-```
-
-(`gamestats.gamespy.com` left as-is — non-blocking stats.) Since the strings are
-`sprintf` format strings, the literal IP is produced regardless of the `%s` game-name
-argument. Result: the server still does not bind after this patch, confirming the
-dynamic-analysis blocker is DirectPlay socket init, NOT the (dead) GameSpy master.
+Consolidated in §15.
 
 ## 4. `rw_data.dll` = `.dta` archive library [CONFIRMED: static — exports + magic]
 
@@ -206,11 +183,10 @@ deathmatch`. ServerLauncher: `deathmatch, cooperative, occupation`.
 
 ## 9. Open questions
 
-- Exact DirectPlay-8 service provider / framing (headers, GUIDs, checksums) — resolve via
-  `[MC-DPL8R]`/`[MC-DPL8CS]` + disasm of HD2DS.exe network code. [OPEN]
-- Whether the game uses COM `dpnet.dll` or a private DP8 reimplementation. [HYPOTHESIS]
-- GameSpy query: exact query strings, challenge algorithm. [OPEN]
-- High-level game message payloads (M4) — the largest unknown. [OPEN]
+- DirectPlay 8 framing, COM `dpnet.dll` usage and the GameSpy query/QR2 protocol are
+  resolved — see §3.5 and `docs/protocol.md`.
+- Remaining game-session semantics (round start, scoring, map change) — open; tracked in
+  `PLAN.md` backlog B2/B5/B6.
 
 ## 10. `.dta` archive format (ISD0) [CONFIRMED: experiment + community source]
 
@@ -329,8 +305,8 @@ Patched strings and file offsets (``paddr``):
 | HD2DS_SabreSquadron.exe | `%s.ms%d.gamespy.com` | 0x00486d40 |
 
 `HD2.exe` and `HD2DS.exe` were already patched on arrival; the two Sabre Squadron
-exes were patched here. Originals of the Sabre Squadron exes backed up to
-`C:\hd2_multi\backup_original_exes\`. `gamestats.gamespy.com` (stats) was left
+exes were patched here. Unpatched executables are kept locally (git-ignored) in
+`backups/original-exes/`; the installation in `game/` contains the patched ones. `gamestats.gamespy.com` (stats) was left
 unchanged — it is not needed for the server list.
 
 ## 16. Client startup + player profiles [CONFIRMED: experiment]
