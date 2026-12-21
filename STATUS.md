@@ -37,11 +37,14 @@ is unchanged (`docs/workflows/hermes.md`).
 - Wire-codec review + refactor (2026-12-21): verbatim capture bytes moved to
   `net/replay_records.py` with provenance + confidence labels; struct-based envelope/record
   codec and `DecodeError`; named DP8 enum constants; byte-exact golden tests unchanged (137 pass).
+- Live-game validation (2026-12-21, macOS/CrossOver): client reached the Polish main menu
+  (profile `Test`), engine `LS3D V5.59.5` init in `game/Log.txt`, screenshots captured → level
+  **game operational**. **Not** `real-client interop`: clicking `GRA WIELOOSOBOWA - LAN` did
+  not open the server list, so `testgame` was never seen/joined. See *Known limitations*.
 
 ## In progress
 
-- LIVE-VAL: live-game validation of the refactored server delegated to a subagent
-  (`docs/workflows/live-game-validation.md`); result pending.
+- Nothing in flight.
 
 ## Blockers
 
@@ -75,3 +78,8 @@ Unblock action for the human: run docs/runbooks/client-interop-test.md with two 
 - HUD round-timer start, two-client play, public listing, populated GameSpy records, ISD1,
   Sabre Squadron specifics, other maps/styles: not verified.
 - CI workflow never executed; Linux and Windows status of the new gates is expected, not verified.
+- Under CrossOver (macOS) the client reaches the main menu but `GRA WIELOOSOBOWA - LAN` does
+  not open the server list (observed 2026-12-21, screenshots in `~/.hermes/cache/images/`),
+  so no real-client join over LAN has been reproduced on this host. The server also attempts a
+  GameSpy heartbeat to `78.47.255.224` even when bound to loopback (reports "Can't assign
+  requested address"); a loopback master override is needed for loopback-only runs.
