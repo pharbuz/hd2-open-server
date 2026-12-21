@@ -15,6 +15,7 @@ from hd2server.net.core import (
     ACK_CONNECT_INFO,
     DN_MSG_INTERNAL_ACK_CONNECT_INFO,
     DN_MSG_INTERNAL_PLAYER_CONNECT_INFO,
+    DPNSESSION_CLIENT_SERVER,
     ConnectInfo,
     NameTableEntry,
     SendConnectInfo,
@@ -54,6 +55,8 @@ _ENUM_RESPONSE = b"\x00\x03"
 _ENUM_QUERY_WITH_GUID = 0x01
 _ENUM_QUERY_WITHOUT_GUID = 0x02
 _ENUM_RESPONSE_HEADER = Struct("<2s2s14I16s16s")
+_APPLICATION_DESC_SIZE = 0x50  # [MC-DPLHP] ApplicationDesc structure size
+_MAX_PLAYERS = 0  # matches the capture (0 = unspecified)
 # Opaque 16-byte ApplicationData from the original host (see replay_records).
 
 
@@ -143,9 +146,9 @@ class DP8Host(asyncio.DatagramProtocol):
             data[2:4],  # Echo the query token unchanged.
             name_offset + len(name),  # ReplyOffset
             len(_ENUM_APPLICATION_DATA),  # ResponseSize
-            0x50,  # ApplicationDescSize
-            0x01,  # DPNSESSION_CLIENT_SERVER
-            0,  # MaxPlayers (matches the capture)
+            _APPLICATION_DESC_SIZE,
+            DPNSESSION_CLIENT_SERVER,
+            _MAX_PLAYERS,
             current_players,
             name_offset,
             len(name),
