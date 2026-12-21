@@ -2,7 +2,7 @@
 
 Confirmed against the ORIGINAL dedicated server (captured 2026-12-11):
 
-* Client→server query packet (from the community ``querying-C#.txt``):
+* Client→server query packet (from a community C# query sample, not redistributed):
   ``FE FD 00 43 4F 52 59 FF FF FF`` (0xFE 0xFD header, 0x00, ``"CORY"``, 0xFFFFFF).
 * Query port = game session port + 2 (server on 11001 → query on 11003); equivalently
   base port + 3. The dedicated server binds base+1..base+3.

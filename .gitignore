@@ -1,6 +1,7 @@
 # Cross-platform ignore rules (Windows, macOS, Linux).
 # Tracked on purpose: src/, tests/, tools/, docs/, pyproject.toml, uv.lock, .github/,
-# AGENTS.md, CLAUDE.md, .claude/{agents,skills,settings.json}, .agents/skills/, win_play/.
+# AGENTS.md, CLAUDE.md, .claude/{agents,skills,settings.json}, .agents/skills/, win_play/,
+# .gitattributes.
 
 # --- Proprietary game files and local evidence (never commit) -------------------
 /game/

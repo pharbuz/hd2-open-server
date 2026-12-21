@@ -95,9 +95,10 @@ user. Going forward, patched executables must be *working copies* outside the ga
 
 - The repository was copied from Windows to macOS. `.venv/` is a **Windows** venv
   (`pyvenv.cfg` home `C:\Users\…`); it is per-machine and must be recreated, not copied.
-- Two tracked files show as modified only by line endings (CRLF vs LF):
-  `docs/reference/game-state-records.json`, `win_play/querying-C#.txt`. Content is unchanged
-  (`git diff -w --ignore-cr-at-eol` is empty).
+- Text files checked out on Windows had CRLF working copies (index is LF); `.gitattributes`
+  (`* text=auto`) now normalizes line endings on every platform. The community C# query
+  sample formerly in `win_play/` was removed (third-party code; its packet layout is in
+  `docs/protocol.md`).
 - `STATUS.md` is the progress file (there is no `PROGRESS.md`).
 
 ## 8. Outstanding engineering tasks extracted from history

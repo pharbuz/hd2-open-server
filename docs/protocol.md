@@ -105,7 +105,7 @@ without its terminator, encrypted with the HD2 game key using the QR2 algorithm,
 then Base64-encoded after zero-filling its last three-byte group. The browser's
 TCP 28910 list request is handled by the master, not the game server.
 
-**Query packet** (client→game-server), confirmed from the community `querying-C#.txt`:
+**Query packet** (client→game-server), confirmed from a community C# query sample (The Golden Squadron, 2009; not redistributed):
 ```
 FE FD 00 43 4F 52 59 FF FF FF      (0xFE 0xFD header, 0x00, "CORY", 0xFFFFFF)
 ```
