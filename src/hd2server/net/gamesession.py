@@ -8,6 +8,25 @@ from math import isfinite
 from time import monotonic
 from typing import cast
 
+from hd2server.net.replay_records import CAPTURED_DPNID as _CAPTURED_DPNID
+from hd2server.net.replay_records import HEARTBEAT_BODY as _HEARTBEAT_BODY
+from hd2server.net.replay_records import JOIN_BODIES as _JOIN_BODIES
+from hd2server.net.replay_records import JOIN_DPNID_BIT as _JOIN_DPNID_BIT
+from hd2server.net.replay_records import JOIN_UPDATE_SEQUENCES as _JOIN_UPDATE_SEQUENCES
+from hd2server.net.replay_records import PERIODIC_CNT as _PERIODIC_CNT
+from hd2server.net.replay_records import PERIODIC_CONST as _PERIODIC_CONST
+from hd2server.net.replay_records import PERIODIC_RECORD_TYPE as _PERIODIC_RECORD_TYPE
+from hd2server.net.replay_records import PERIODIC_TAIL as _PERIODIC_TAIL
+from hd2server.net.replay_records import RECORD_SIX_UPDATE as _RECORD_SIX_UPDATE
+from hd2server.net.replay_records import RECORD_ZERO as _RECORD_ZERO
+from hd2server.net.replay_records import SMALL_UPDATE as _SMALL_UPDATE
+from hd2server.net.replay_records import SPAWN_DPNID_BIT as _SPAWN_DPNID_BIT
+from hd2server.net.replay_records import SPAWN_SEQUENCE as _SPAWN_SEQUENCE
+from hd2server.net.replay_records import SPAWN_TRANSFORM_BIT as _SPAWN_TRANSFORM_BIT
+from hd2server.net.replay_records import SPAWN_TRANSFORMS as _SPAWN_TRANSFORMS
+from hd2server.net.replay_records import TRANSFORM_BITS as _TRANSFORM_BITS
+from hd2server.net.replay_records import UPDATE_TRANSFORM_BIT as _UPDATE_TRANSFORM_BIT
+
 _ACK_RECORD_CLASS = 1
 _HEADER_SIZE = 12
 _ACK_BASE = 0x400000
@@ -23,78 +42,15 @@ _PROBE_KEY = bytes.fromhex("fd4217cd")
 
 type _Address = tuple[str, int] | tuple[str, int, int, int]
 
-# Verbatim UDP payload from frame 190 of captures/hd2_v4_loopback.pcapng:
-# reliable record 0, containing the Africa1 deathmatch configuration.
-_RECORD_ZERO = bytes.fromhex(
-    "153b36cc4dade8f2b2ad28ccc3551fcd4d1203cd4d5257a1089815cd4d5217cd4d5697cf4d5277cd"
-    "0d53b7cd6d5217cd4d5217cded5297c16d5237cd6d5237cd4d5277cdadad28cd4d5237cd0d5417cd"
-    "cd773705017c7ae161543705017c7ae161b4bcc043b2e832b24df73212769f4060ff9bc1a9fed900"
-    "e01e59c909761fe2205cf361839fba81035653e9c5df3a60c15e7303605fb981035653e9457d7ac3"
-    "299c3ac0e31e59c909769f4060ff9bc1097cda41e0fe3a01005653e9457d7ac3097cda41e0fe3a01"
-    "005653e9c5df3a60c15e1360619e39c2a9fed900e01e59c909761fe2205c1360619e39c2a9fed900"
-    "e01e59c909769f4060ff9bc1693e79e3e1dc9ac3a9fed900e01e59c909761fe2205c33a1237cbb43"
-    "c05cf361839fba810356178d4b52378d6c52378d0c52374d2f52378dcc52374def52378d8c52374d"
-    "af52374d4f53374d6f53372d1253374d2f53374dcf53374def53374d8f53374daf53374d4f50374d"
-    "6f50374d0f50374d2f50374dcf50374def50374d8f50374daf50378d4c51374d6f51374d0f51374d"
-    "cf51374def51374daf51374def54372d9254b72d5255372d7255372dd255b72df255b72d9255b72d"
-    "b255b72d925a572d725e372d325e372d125c37edad5c37edcd5d37ed2d4337edcd4337eded4337ed"
-    "ad4337eded4137edcd4e372d72d2bda1c35c573001"
-)
-
-# Reliable record bodies and the small update that follow record 0 in the
-# original server flow (frames 214/232/356 of hd2_v4_loopback.pcapng).
-_RECORD_ONE = bytes.fromhex(
-    "b40200006080ea33630455d91c1dc0ffffff3f0000000000000060f51f00001811111191"
-    "0000b00300b00500b00700b00900b00b00b00d00b04b00b0ffff810e00b01100b01300b0"
-    "1500b01700b01900b04d00b0ffff6b00c07600c07e00c08600c08e00c09600c03e01c0fe"
-    "ff6f02009b0200bb0200db0200fb02001b03001b0500fbffbf0c006c0d00ec0d006c0e00"
-    "ec0e006c0f00ec1400ecffff3e00b04100b04300b04500b04700b04900b05500b032eaee"
-)
-_RECORD_TWO = bytes.fromhex("d401000000f9c0")
-_RECORD_THREE = bytes.fromhex("140100002024560700c09108000000000000000000000000000000000055")
-_SMALL_UPDATE = bytes.fromhex("febb")
-_RECORD_FOUR = bytes.fromhex("140100002064f20700002e09000000000000000000000000000000000055")
-_RECORD_FIVE = bytes.fromhex("1401000020a48e080040ca09000000000000000000000000000000000055")
-_RECORD_SIX = bytes.fromhex(
-    "4d05000012d79639567dff005095cdd101a83e334628bda1b981a04cb5a5d1a1e5a5801cb195"
-    "cd89e50108f81f0056008a00025800e40002feffffff01feffffff015a003a0002145c007800"
-    "025e008c01026000020002620056010264006c000266008c010268008c01026a008c01026c00"
-    "8c01026e007800020032000000def9628300000000000000000000000000000000b2c89681"
-    "18000000926c65aac7e0731491410113"
-)
-_RECORD_SIX_UPDATE = bytes.fromhex("002c716d9963d5f79fbffef39f02f83f")
-
-# Periodic 37-byte game-state records (type 0x0114). The recurring form here
-# starts from frame 1235 (seq 8); its two clock-like fields advance by 2500.
-# Neither field has been established as the round clock shown on the HUD.
-_PERIODIC_RECORD_TYPE = b"\x14\x01"
-_PERIODIC_CNT = b"\x00\x08"  # big-endian 2-byte field, byte-exact from the capture
-_PERIODIC_CONST = b"\x00\x42"
+# Derived periodic-record and liveness constants. The verbatim record bytes live
+# in hd2server.net.replay_records (with provenance and confidence labels); the two
+# clock-like fields below advance by _PERIODIC_STEP each tick and are not
+# established as the HUD round clock.
 _PERIODIC_X0 = 40050
 _PERIODIC_Y0 = 45100
 _PERIODIC_STEP = 2500
-_PERIODIC_TAIL = bytes.fromhex("8074")
 _PERIODIC_INTERVAL = 5.0  # seconds; the client flags a stall after ~60 s
-
-# Fast heartbeat: a 2-byte tag-0 update (body fe76) sent every ~50 ms. The
-# client treats its absence as a connection problem, independent of the
-# reliable tick records. Byte-exact from frame 215 of hd2_v4_loopback.pcapng.
-_HEARTBEAT_BODY = bytes.fromhex("fe76")
 _HEARTBEAT_INTERVAL = 0.05
-# Record bodies are LSB-first. These unaligned DPNIDs both match DirectPlay
-# frame 185. Preserve the observed ID in slot zero for byte-exact compatibility.
-_CAPTURED_DPNID = 0x118CCFAA
-_JOIN_DPNID_BIT = 46
-_SPAWN_DPNID_BIT = 138
-_SPAWN_TRANSFORM_BIT = 32
-_UPDATE_TRANSFORM_BIT = 12
-_TRANSFORM_BITS = 56
-# Africa1: original spawn (frame 951) and a distinct stationary position
-# observed in the original player's updates (e.g. frames 7516 and 19984).
-_SPAWN_TRANSFORMS = (0xFF7D563996D712, 0xFF7866345AC3BE)
-_JOIN_BODIES = (_RECORD_ONE, _RECORD_TWO, _RECORD_THREE, _RECORD_FOUR, _RECORD_FIVE, _RECORD_SIX)
-_JOIN_UPDATE_SEQUENCES = (0, 12, 70, 170, 270, 352)
-_SPAWN_SEQUENCE = len(_JOIN_BODIES)
 _MIN_ROUND_PLAYERS = 2
 _PEER_IDLE_TIMEOUT = 30.0
 

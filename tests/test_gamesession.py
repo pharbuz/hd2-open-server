@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 import pytest
 
 from hd2server.net import gamesession as gs
+from hd2server.net import replay_records as replay
 
 # UDP payloads from tshark -r captures/hd2_v4_loopback.pcapng.
 _FRAME_55 = bytes.fromhex("40fffecc05bce8f2fabc2800")
@@ -169,14 +170,14 @@ def test_game_session_sends_record_zero_until_peer_acks() -> None:
 
 
 def test_record_body_lengths() -> None:
-    assert len(gs._RECORD_ONE) == 180
-    assert len(gs._RECORD_TWO) == 7
-    assert len(gs._RECORD_THREE) == 30
-    assert len(gs._RECORD_FOUR) == 30
-    assert len(gs._RECORD_FIVE) == 30
-    assert len(gs._RECORD_SIX) == 167
-    assert len(gs._RECORD_SIX_UPDATE) == 16
-    assert gs._SMALL_UPDATE == bytes.fromhex("febb")
+    assert len(replay.RECORD_ONE) == 180
+    assert len(replay.RECORD_TWO) == 7
+    assert len(replay.RECORD_THREE) == 30
+    assert len(replay.RECORD_FOUR) == 30
+    assert len(replay.RECORD_FIVE) == 30
+    assert len(replay.RECORD_SIX) == 167
+    assert len(replay.RECORD_SIX_UPDATE) == 16
+    assert replay.SMALL_UPDATE == bytes.fromhex("febb")
 
 
 def test_encode_datagram_matches_records_four_five_six() -> None:
@@ -184,8 +185,8 @@ def test_encode_datagram_matches_records_four_five_six() -> None:
         gs.encode_datagram(
             1,
             (
-                gs.Record(tag=0, record_class=4, sequence=170, body=gs._SMALL_UPDATE),
-                gs.Record(tag=2, record_class=8, sequence=4, body=gs._RECORD_FOUR),
+                gs.Record(tag=0, record_class=4, sequence=170, body=replay.SMALL_UPDATE),
+                gs.Record(tag=2, record_class=8, sequence=4, body=replay.RECORD_FOUR),
             ),
         )
         == _FRAME_565
@@ -194,8 +195,8 @@ def test_encode_datagram_matches_records_four_five_six() -> None:
         gs.encode_datagram(
             1,
             (
-                gs.Record(tag=0, record_class=4, sequence=270, body=gs._SMALL_UPDATE),
-                gs.Record(tag=2, record_class=8, sequence=5, body=gs._RECORD_FIVE),
+                gs.Record(tag=0, record_class=4, sequence=270, body=replay.SMALL_UPDATE),
+                gs.Record(tag=2, record_class=8, sequence=5, body=replay.RECORD_FIVE),
             ),
         )
         == _FRAME_778
@@ -204,8 +205,8 @@ def test_encode_datagram_matches_records_four_five_six() -> None:
         gs.encode_datagram(
             2,
             (
-                gs.Record(tag=0, record_class=4, sequence=352, body=gs._RECORD_SIX_UPDATE),
-                gs.Record(tag=2, record_class=8, sequence=6, body=gs._RECORD_SIX),
+                gs.Record(tag=0, record_class=4, sequence=352, body=replay.RECORD_SIX_UPDATE),
+                gs.Record(tag=2, record_class=8, sequence=6, body=replay.RECORD_SIX),
             ),
         )
         == _FRAME_951
@@ -213,7 +214,7 @@ def test_encode_datagram_matches_records_four_five_six() -> None:
 
 
 def test_heartbeat_matches_capture() -> None:
-    assert gs.encode_datagram(0, (gs.Record(0, 4, 1, gs._HEARTBEAT_BODY),)) == _FRAME_215
+    assert gs.encode_datagram(0, (gs.Record(0, 4, 1, replay.HEARTBEAT_BODY),)) == _FRAME_215
 
 
 def test_periodic_record_matches_capture() -> None:
@@ -241,8 +242,8 @@ def test_encode_datagram_matches_record_one_frame() -> None:
     datagram = gs.encode_datagram(
         0,
         (
-            gs.Record(tag=0, record_class=4, sequence=0, body=gs._SMALL_UPDATE),
-            gs.Record(tag=2, record_class=8, sequence=1, body=gs._RECORD_ONE),
+            gs.Record(tag=0, record_class=4, sequence=0, body=replay.SMALL_UPDATE),
+            gs.Record(tag=2, record_class=8, sequence=1, body=replay.RECORD_ONE),
         ),
     )
     assert datagram == _FRAME_214

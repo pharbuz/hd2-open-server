@@ -31,6 +31,7 @@ from hd2server.net.reliable import (
     ReliableConnection,
     SackFrame,
 )
+from hd2server.net.replay_records import ENUM_APPLICATION_DATA as _ENUM_APPLICATION_DATA
 
 type _Address = tuple[str, int] | tuple[str, int, int, int]
 type _Client = tuple[ReliableConnection, int]  # wire state, host-assigned player ID
@@ -53,9 +54,7 @@ _ENUM_RESPONSE = b"\x00\x03"
 _ENUM_QUERY_WITH_GUID = 0x01
 _ENUM_QUERY_WITHOUT_GUID = 0x02
 _ENUM_RESPONSE_HEADER = Struct("<2s2s14I16s16s")
-# HD2-specific ApplicationData from the original host, identical over IPv4 and IPv6.
-# DirectPlay uses the UDP reply's source endpoint, not this opaque game data, for joining.
-_ENUM_APPLICATION_DATA = bytes.fromhex("0499c9a58d85c5003004200878da1300")
+# Opaque 16-byte ApplicationData from the original host (see replay_records).
 
 
 class DP8Host(asyncio.DatagramProtocol):
