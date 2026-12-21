@@ -62,9 +62,8 @@ Unblock action for the human: run docs/runbooks/client-interop-test.md with two 
 
 1. B10: run the interop runbook on macOS (client now starts under CrossOver; next: reach the
    menu, join our server over LAN). Needs a human or a desktop-capable agent for in-game input.
-2. Normalize line endings (B11) — two tracked files show CRLF-only changes.
-3. B1/B2 when two clients are available; B9 (server logging/shutdown) can start any time.
-4. Optional: create a git remote so CI runs (requires the human's approval to push).
+2. B1/B2 when two clients are available; B9 (server logging/shutdown) can start any time.
+3. Optional: create a git remote so CI runs (requires the human's approval to push).
 
 ## Known limitations (honest scope)
 
@@ -72,4 +71,3 @@ Unblock action for the human: run docs/runbooks/client-interop-test.md with two 
 - HUD round-timer start, two-client play, public listing, populated GameSpy records, ISD1,
   Sabre Squadron specifics, other maps/styles: not verified.
 - CI workflow never executed; Linux and Windows status of the new gates is expected, not verified.
-- Two tracked files show CRLF-only modifications from the Windows→macOS copy (content equal).

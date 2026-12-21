@@ -1,0 +1,10 @@
+# Normalize text files to LF in the repository on every platform.
+* text=auto
+
+# Binary files
+*.bin binary
+*.pcap binary
+*.pcapng binary
+*.png binary
+*.exe binary
+*.dta binary

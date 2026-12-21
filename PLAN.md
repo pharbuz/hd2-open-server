@@ -43,7 +43,7 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
 | B8 | Sabre Squadron executables interop | B5 | INTEROP record with `HD2_SabreSquadron.exe` |
 | B9 | Server structured logging + graceful shutdown + config validation | — | JSON log lines; SIGINT closes sockets; invalid CLI rejected with tests |
 | B10 | Interop under CrossOver (macOS) and Wine (Linux) | `hd2dev` | INTEROP record per platform; `docs/platforms.md` updated |
-| B11 | Normalize line endings (`.gitattributes`) | user OK (touches many files) | no CRLF-only diffs across Windows/macOS |
+| B11 | ~~Normalize line endings~~ DONE 2026-12-21 (`.gitattributes`, `* text=auto`) | — | no CRLF-only diffs across Windows/macOS |
 
 ## Cross-cutting risks
 - Remaining game-session semantics are reverse-engineered from few captures; each new feature
