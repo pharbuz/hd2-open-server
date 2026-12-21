@@ -1,39 +1,96 @@
-# Original game files (read-only reference material — never commit, never modify)
-/Hidden & Dangerous 2/
+# Cross-platform ignore rules (Windows, macOS, Linux).
+# Tracked on purpose: src/, tests/, tools/, docs/, pyproject.toml, uv.lock, .github/,
+# AGENTS.md, CLAUDE.md, .claude/{agents,skills,settings.json}, .agents/skills/, win_play/.
 
-# Python
+# --- Proprietary game files and local evidence (never commit) -------------------
+/Hidden & Dangerous 2/
+/game/
+/backups/
+/captures/
+*.pcap
+*.pcapng
+
+# --- Python ---------------------------------------------------------------------
 __pycache__/
 *.py[cod]
-*.egg-info/
+*$py.class
 .venv/
 .venv-*/
 venv/
 build/
 dist/
+wheels/
+*.egg-info/
+.eggs/
+__pypackages__/
+
+# --- Tool caches and reports ----------------------------------------------------
 .pytest_cache/
 .mypy_cache/
+.dmypy.json
 .ruff_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
 
-# Analysis artifacts
+# --- Logs, crash dumps, temporary files -----------------------------------------
+/logs/
+*.log
+*.dmp
+*.mdmp
+*.stackdump
+/core
+core.[0-9]*
+*.tmp
+*.temp
+*.bak
+*.swp
+*.swo
+*~
+
+# --- Local configuration and secrets --------------------------------------------
+.env
+.env.*
+!.env.example
+.hd2dev.toml
+*.pem
+*.p12
+
+# --- Wine / CrossOver runtime artifacts -----------------------------------------
+/.wine/
+/wineprefix/
+*.cxlog
+
+# --- Reverse-engineering tool databases -----------------------------------------
 *.ghidra/
 *.idb
 *.i64
 /bins/
-/captures/
-/backup_original_exes/
-/backup/
 
-# Editors / OS
-.vscode/
-.idea/
-Thumbs.db
-Desktop.ini
-
-# Local dev-harness configuration and logs (machine-specific)
-.hd2dev.toml
-/logs/
-
-# Personal agent overrides (never shared)
+# --- AI agent local state (shared config stays tracked) -------------------------
 .claude/settings.local.json
+.claude/worktrees/
+CLAUDE.local.md
 AGENTS.override.md
+/.hermes/*
+!/.hermes/skills/
+
+# --- Editors and IDEs -------------------------------------------------------------
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# --- Operating system metadata ----------------------------------------------------
 .DS_Store
+._*
+.Spotlight-V100/
+.Trashes/
+__MACOSX/
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.directory
+.fuse_hidden*
+.nfs*
