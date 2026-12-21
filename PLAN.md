@@ -1,47 +1,52 @@
 # PLAN.md — milestones, dependencies, acceptance criteria
 
-Adaptive working plan. Re-evaluate after each milestone; this is not a rigid script.
+Adaptive working plan. Re-evaluate after each milestone. Current state and task registry:
+`STATUS.md`. Process: `docs/workflows/lifecycle.md`.
 
 ## M0 — Project scaffolding (DONE)
-- git init, .gitignore (exclude game dir, venv, analysis artifacts).
-- `pyproject.toml` with Python 3.15, black/ruff/mypy/pytest.
-- `.venv` via `uv`, `uv sync`.
-- `AGENTS.md`, `PLAN.md`, `STATUS.md`, `README.md`, `docs/`.
-- Acceptance: `uv run black --check .`, `uv run ruff check .`, `uv run mypy`,
-  `uv run pytest` all pass on a trivial package.
+- uv + Python 3.15, Black/Ruff/mypy/pytest, core docs.
 
 ## M1 — Config & file-format parsers (DONE)
-- `mpmaplist.txt` (XML) parser. ✅ `config/maplist.py`
-- `ServerLauncher.dat` (UTF-16LE) parser. ✅ `config/launcher.py`
-- `.dta` (ISD0) archive reader/writer. ✅ `dta.py` (format fully reversed + verified)
-- Server command-line parser (hd2ds.exe). ✅ `cli.py`
-- Acceptance: 19 tests pass, incl. real-file fixtures (read-only). ✅
+- `.dta` ISD0 reader, `mpmaplist.txt`, `ServerLauncher.dat`, server CLI parser.
 
-## M2 — DirectPlay-8 network layer (IN PROGRESS)
-- ✅ Prerequisite resolved: standard DP8 via COM confirmed (CLSID/IID GUIDs + SP CLSIDs).
-- ✅ Reliable layer frame encode/decode + unsigned handshake (`net/reliable.py`).
-- Remaining: SACK/signing/coalescing/timers, then DP8 Core host (MC-DPL8CS).
-- Acceptance: an original client can enumerate/discover the reimplemented host.
-- Dynamic verification currently blocked by DirectPlay SP failing on Win11 (see STATUS.md).
+## M2 — DirectPlay 8 network layer (DONE, single-client verified)
+- Reliable frames, handshake, KeepAlive, SACK; Core 0xC1/0xC2/0xC3; LAN enumeration; host.
+- Acceptance met: an original client enumerates and connects over LAN (2026-12-18).
 
-## M3 — GameSpy-compatible master/query responder (IN PROGRESS)
-- ✅ Query packet, query port, response keys, live masterlist confirmed.
-- ✅ GameSpy query responder implemented (`net/gamespy.py`, tested).
-- ✅ Game-server QR2 registration and challenge response implemented and tested over loopback.
-- Remaining acceptance: refresh the internet list in a patched client and see the
-  server via the community master, which owns the TCP list endpoint.
+## M3 — GameSpy query / master (PARTIAL)
+- Done: query responder (byte-exact), QR2 heartbeat + challenge (`gs_encrypt`/`gs_encode`).
+- Open acceptance: server visible in a patched client's internet list via the community
+  master. Blocked on a responding master (78.47.255.224 did not answer, 2026-12-18).
 
-## M4 — Session/game protocol (the hard part)
-- Reverse the game's higher-level message payloads (player join, state sync, map/mission).
-- Acceptance: original client joins and participates in declared scope.
+## M4 — Game-session protocol (PARTIAL)
+- Done: base+1 transport codec, records 0–6, ticks, `fe76` heartbeat; per-peer DPNID/spawn.
+- Open acceptance: two real clients in one round; HUD round timer runs; leave/rejoin.
+
+## M5 — AI-native development workflow (DONE 2026-12-21)
+- Repository-as-memory, role definitions, shared skills, least-privilege agent settings,
+  `tools/check.py`, workflow validator, CI matrix, `hd2dev` cross-platform harness,
+  Hermes project integration. ADRs 0001/0002.
+- Acceptance: gates green on macOS; Hermes loads `AGENTS.md` and `hd2-*` skills; CrossOver
+  runner executes a program in the bottle. CI defined but not executed (no remote).
+
+## Backlog (ordered; source: docs/knowledge/history.md §8)
+
+| ID | Item | Depends on | Acceptance |
+|---|---|---|---|
+| B1 | Two-client LAN test: round timer, distinct spawns | runbook, 2 clients | INTEROP record reaches `hud-stable-90s` for both clients, timer > 0:00 |
+| B2 | Decode HUD round-start record from a 2-player original-server capture | capture with original HD2DS + 2 clients | spec section `[CONFIRMED: experiment]` + byte-exact test |
+| B3 | Confirm the live community master address/protocol | community docs | documented `[CONFIRMED: community]` and a challenge received |
+| B4 | GameSpy player/team records and dynamic player counts | B3 optional | byte-exact tests vs captured populated response |
+| B5 | Map rotation / game styles from `mpmaplist.txt`; non-Africa1 maps | — | client loads a second map from our server |
+| B6 | Replace captured constants in join records 1–6 with decoded fields | B2 | fields documented; tests build records from fields |
+| B7 | ISD1 (Sabre Squadron) archive format | — | reader + real-file test |
+| B8 | Sabre Squadron executables interop | B5 | INTEROP record with `HD2_SabreSquadron.exe` |
+| B9 | Server structured logging + graceful shutdown + config validation | — | JSON log lines; SIGINT closes sockets; invalid CLI rejected with tests |
+| B10 | Interop under CrossOver (macOS) and Wine (Linux) | `hd2dev` | INTEROP record per platform; `docs/platforms.md` updated |
+| B11 | Normalize line endings (`.gitattributes`) | user OK (touches many files) | no CRLF-only diffs across Windows/macOS |
 
 ## Cross-cutting risks
-- Exact DP8 service provider / packet framing (headers, checksums, GUIDs) — unknown until M2.
-- GameSpy is defunct; direct-IP / LAN connect path must be identified.
-- Game message payloads (M4) are the largest unknown; requires deep RE.
-
-## Delegation candidates
-- .dta format analysis (rw_data.dll disassembly).
-- DP8 packet framing RE (HD2DS.exe network functions).
-- GameSpy query RE (HD2.exe client).
-- Independent verification of each finding.
+- Remaining game-session semantics are reverse-engineered from few captures; each new feature
+  needs a fresh capture with the original server.
+- The community master's availability is outside the project's control.
+- DirectPlay under CrossOver/Wine is unproven.

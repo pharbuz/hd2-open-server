@@ -1,0 +1,35 @@
+# Runbook — real client interoperability test (LAN)
+
+Purpose: verify that an unmodified HD2 client works with `hd2server`. Run only when a task
+changes wire behaviour and the human asked for an interop test. Local network only.
+
+## Preconditions
+
+- `uv run python tools/check.py` green on the commit under test.
+- `uv run python -m hd2dev doctor` shows `runner` and `game_dir` OK and UDP ports free.
+- A player profile exists in the client (multiplayer is greyed out without one).
+- Windows: start GUI programs on the interactive desktop, not from a service/agent shell
+  (Session 0 kills them). Multi-homed hosts: bind the server to the LAN IP (`--host`).
+
+## Steps
+
+1. Start a capture on the interface that owns the server IP **before** starting the server
+   (otherwise the startup heartbeat is missed):
+   `tshark -i <iface> -f "udp portrange 31567-31570" -w captures/<task>-<date>.pcapng`
+2. Start the server: `uv run python -m hd2server.server --host <lan-ip> --port 31567 --name testgame`
+3. Start the client: `uv run python -m hd2dev launch client` (macOS/Linux via CrossOver/Wine;
+   Windows natively). Press ESC to skip intro/splash.
+4. Menu → multiplayer → LAN; join `testgame`; choose team/equipment; accept.
+5. Observe ≥ 90 s in the HUD. Note any "Problemy z połączeniem" / connection warnings.
+6. Stop: `uv run python -m hd2dev stop client`, stop the server (Ctrl+C), stop tshark.
+
+## Record (append to STATUS.md under the task)
+
+```text
+INTEROP <task-id> <date> <os>/<runner> commit=<sha>
+reached: menu | lan-list | connecting | map-load | team-select | hud | hud-stable-90s
+warnings: <text or none>
+capture: captures/<file> (git-ignored, local)
+```
+
+Never commit captures or screenshots (they may contain host addresses); reference them.

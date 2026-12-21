@@ -1,0 +1,45 @@
+# Platform support matrix
+
+"Verified" = observed on a real machine, with date and evidence. "Expected" = designed and
+unit-tested for, not observed. Update only from real runs.
+
+| Capability | Windows (native) | macOS (CrossOver) | Linux (Wine) |
+|---|---|---|---|
+| Quality gates (`tools/check.py`) | Verified 2026-12-18 (historical session, 101 tests, Windows 11) — re-verify with new gates | Verified 2026-12-21 (macOS 27, arm64, Python 3.15.3) | Expected (CI job `ubuntu-latest`) |
+| `hd2server` runs (asyncio UDP) | Verified 2026-12-18 (real client joined over LAN) | Expected (unit/loopback tests pass) | Expected (unit/loopback tests pass) |
+| `hd2dev doctor` | Expected | Verified 2026-12-21 (all checks OK; warns on the copied Windows `.venv`) | Expected |
+| Runner discovery + execution | Expected (native) | Verified 2026-12-21 (CrossOver 26.3: bottle auto-discovered; `wine --bottle … --no-update --cx-app cmd.exe /c ver` → `Microsoft Windows 10.0.19045`, exit 0) | Expected (`wine` on PATH / `HD2_WINE`) |
+| Original client under runner joins our server | Verified 2026-12-18 (LAN, single client) | Unverified | Unverified |
+| Original dedicated server `HD2DS.exe` | Verified 2026-12-11 (ran, captured) | Unverified | Unverified |
+| CI | GitHub Actions matrix defined; never executed (no remote, push needs approval) | same | same |
+
+## Configuration (all optional; discovery fills gaps)
+
+| Setting | Env var / `.hd2dev.toml` key | Default |
+|---|---|---|
+| Game directory (read-only copy) | `HD2_GAME_DIR` / `game_dir` | repo `Hidden & Dangerous 2/Hidden & Dangerous 2`, else the game folder found in the CrossOver bottle |
+| Runner | `HD2_RUNNER` / `runner` | Windows `native`, macOS `crossover`, Linux `wine` |
+| CrossOver app | `HD2_CROSSOVER_APP` / `crossover_app` | `/Applications/CrossOver.app`, `~/Applications/CrossOver.app` |
+| CrossOver bottles dir | `HD2_CROSSOVER_BOTTLES_DIR` / `crossover_bottles_dir` | `~/Library/Application Support/CrossOver/Bottles` |
+| CrossOver bottle | `HD2_CROSSOVER_BOTTLE` / `crossover_bottle` | the unique bottle containing `HD2.exe` |
+| Wine binary | `HD2_WINE` / `wine` | `wine`, then `wine64` on `PATH` |
+| Wine prefix | `WINEPREFIX` / `wine_prefix` | Wine default |
+| Log / PID directory | `HD2_LOG_DIR` / `log_dir` | repo `logs/` (git-ignored) |
+
+Example `.hd2dev.toml` (git-ignored, per machine):
+
+```toml
+[hd2dev]
+runner = "crossover"
+crossover_bottle = "My HD2 Bottle"
+```
+
+## Known platform caveats
+
+- Windows: GUI programs started from a non-interactive (Session 0) shell exit immediately.
+- Windows: the original `HD2DS.exe` bound DirectPlay on IPv6 link-local only on the test host;
+  the historical workaround (disabling IPv6 bindings) is a system change requiring approval.
+- macOS/Linux: whether DirectPlay 8 inside CrossOver/Wine interoperates with `hd2server` is
+  unverified. CrossOver may update a bottle on launch; `hd2dev` passes `--no-update`.
+- A `.venv` copied from another OS is unusable; `hd2dev doctor` warns. Recreate it with
+  `uv sync`.

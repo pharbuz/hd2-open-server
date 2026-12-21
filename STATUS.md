@@ -1,79 +1,74 @@
 # STATUS.md — current state
 
-Updated: 2026-12-18
+Updated: 2026-12-21
 
-## Operating model (multi-agent)
+## Operating model
 
-Supervisor distributes work to specialist subagents. Model routing via the
-`advanced-delegation` plugin (`delegation.backend: model_map`):
+Runtime-neutral, repository-as-memory workflow (ADR 0001). Coordinator = main session
+(Claude Code or Hermes); roles in `.claude/agents/`; procedures in `.agents/skills/`
+(mirrored to `.claude/skills/`). Process: `docs/workflows/lifecycle.md`. Start every session
+with the `hd2-resume` skill. Gates: `uv run python tools/check.py`.
 
-| Route    | Provider     | Model           | Roles                                              |
-|----------|--------------|-----------------|----------------------------------------------------|
-| deepseek | deepseek     | deepseek-v4-pro | Supervisor, Designer, Reverse Engineer, Tester, **Python Developer** |
-| codex    | openai-codex | gpt-6.2-sol     | Computer Operator (vision/desktop ops only)        |
-
-NOTE: the `model_map` backend was switched on 2026-12-18; it takes effect for NEW
-sessions. In the current session subagents run on gpt-6.2-sol (the prior
-`delegation.model`), so `option` routing is unavailable — the supervisor does
-development work directly on deepseek-v4-pro. Verify each child's self-reported model.
+The previous Hermes model-routing setup (DeepSeek/GPT per role via the `advanced-delegation`
+plugin) was Windows-host specific; on the macOS host that plugin is not installed and routing
+is unchanged (`docs/workflows/hermes.md`).
 
 ## Task registry
 
-| ID    | Owner            | Status | Notes |
-|-------|------------------|--------|-------|
-| RE-1  | Reverse Engineer | DONE   | Handshake on 2302↔31567 decodes and COMPLETES. |
-| QA-1  | Tester           | DONE   | Test-coverage gap analysis for net/ layer. |
-| DEV-1 | Python Developer | DONE   | reliable.py wire format (49 tests). |
-| DEV-2 | Python Developer | DONE   | 0xC2 SendConnectInfo byte-exact (57 tests). |
-| DEV-3 | Python Developer | DONE   | DP8Host asyncio UDP handshake. |
-| DEV-4 | Python Developer | DONE   | DP8 LAN enumeration responder. |
-| RE-2  | Reverse Engineer | DONE   | 31568 = separate HD2 game-session transport (XOR + 24-bit checksum). |
-| RE-3  | Reverse Engineer | DONE   | GameSpy master protocol (QR2 UDP 27900 + binary list TCP 28910). |
-| DEV-5 | Python Developer | DONE   | gamesession.py codec + record-0 responder (byte-exact). |
-| DEV-6 | Python Developer | DONE   | Replay records 1–6 (join → team-select → spawn). |
-| DEV-7 | Python Developer | DONE   | 37-byte tick records + fe76 heartbeat keep-alive. |
-| DEV-8 | Python Developer | DONE   | Dynamic per-player state (distinct DPNID/spawn per peer), round clock at ≥2 spawns. |
-| DEV-9 | Python Developer | DONE   | GameSpy QR2 heartbeat + challenge response (gs_encrypt/gs_encode vs SDK). |
-| DSG-1 | Designer         | QUEUED  | Architecture review (deferred; changes are small and focused). |
+| ID    | Owner             | Status | Notes |
+|-------|-------------------|--------|-------|
+| RE-1…RE-3, DEV-1…DEV-9, QA-1 | (historical) | DONE | See git log and `docs/knowledge/history.md` §3. |
+| DSG-1 | architect         | QUEUED | Architecture review of `hd2server` (deferred). |
+| WF-1  | coordinator       | DONE   | Historical export analyzed; knowledge consolidated in `docs/knowledge/history.md`. |
+| WF-2  | platform-engineer | DONE   | Hermes v1.0.7: `AGENTS.md` loaded (prompt-size shows the context section); `hermes skills trust` applied (backup `~/.hermes/config.yaml.bak-20261221T165657Z`); `hd2-*` skills listed as `project`. |
+| WF-3  | platform-engineer | DONE   | `hd2dev` harness; macOS: `doctor` OK, CrossOver bottle auto-discovered, `cmd.exe /c ver` ran in the bottle via the same argv form (exit 0). Game not launched. |
+| WF-4  | platform-engineer | DONE   | `tools/check.py` (Black, Ruff, mypy, pytest, workflow validation, `uv lock --check`); CI matrix (not executed: no remote). |
 
 ## Done (cumulative)
 
-- M0 scaffolding; M1 config/file-format parsers (`.dta` ISD0, `mpmaplist.txt`,
-  `ServerLauncher.dat`, CLI).
-- M2 DirectPlay 8 wire protocol = [MC-DPL8R]/[MC-DPL8CS]. DP8 handshake, KeepAlive,
-  0xC1→0xC2→0xC3, SACK all byte-mapped and reproduced.
-- M3 GameSpy registration and challenge response implemented and verified over
-  loopback; the query responder preserves the captured empty-server response.
-  The original executables' master address was patched to `78.47.255.224`.
-- M4 game-session transport: XOR codec + 24-bit checksum, records, ACK, probes.
-  **End-to-end client interop achieved**: an unmodified HD2 client joins `testgame`
-  over LAN, completes DP8, exchanges record 0 → client record 0 → records 1–6, reaches
-  the team-select screen, spawns onto Africa1 (Deathmatch), and the HUD stays stable
-  (no "Problemy z połączeniem") thanks to the fe76 heartbeat + 37-byte ticks.
+- M0/M1 parsers; M2 DP8 complete for one client; M3 query responder + QR2 heartbeat;
+  M4 game-session records 0–6, ticks, heartbeat, per-peer state (unit-tested).
+- Real client (Windows, LAN, single client) reached the HUD and stayed connected ≥60–90 s
+  (2026-12-18, desktop-operator report; captures/screenshots local only).
+- M5 development workflow (2026-12-21): 129 tests pass on macOS 27 / Python 3.15.3; the three
+  real-file tests now run against the repo-local game copy instead of being skipped.
 
 ## In progress
 
-- Game timer: the equipment screen shows "Przewidywany czas: 0:00" and the HUD has no
-  visible clock. Likely needs a "game start" record and/or ≥2 players for Deathmatch.
-- M3 GameSpy registration still needs public-network verification with the patched HD2
-  browser and the community master.
+- Nothing in flight.
 
 ## Blockers
 
-- None blocking. Model routing to deepseek subagents requires a new session.
+```text
+BLOCKER M3 — community master does not answer QR2
+Needed: a confirmed, responding master address (or community confirmation of 78.47.255.224)
+Tried: heartbeat captured leaving the host (246 B, 2026-12-18); no reply in 130 s captures
+Evidence: captures/qr2_clean.pcapng (local), docs/knowledge/history.md §4
+Impact: public listing unverifiable; LAN play unaffected
+Unblock action for the human: confirm the current master from the community instructions
+```
+
+```text
+BLOCKER B1 — two-client verification needs two real clients
+Needed: two HD2 clients (two machines, or two instances) on the LAN + a tester or desktop agent
+Tried: desktop-operator run failed with HTTP 429 (2026-12-18)
+Impact: round timer / multi-player claims remain unit-verified only
+Unblock action for the human: run docs/runbooks/client-interop-test.md with two clients
+```
 
 ## Next actions
 
-1. Verify the HUD round timer starts with two real HD2 clients (the server-side clock
-   starts at ≥2 spawns; the client-side HUD transition is not yet decoded).
-2. Verify public QR2 registration and list visibility from a patched HD2 client.
-3. Populate GameSpy player/team records (currently the heartbeat sends empty sections).
+1. On the macOS host: recreate the Windows-built `.venv` (`rm -rf .venv && uv sync --extra dev`)
+   — needs the human's OK because it deletes the copied directory.
+2. B10: run the interop runbook on macOS with `uv run python -m hd2dev launch client`
+   (first test of the original client under CrossOver against our server).
+3. B1/B2 when two clients are available; B9 (server logging/shutdown) can start any time.
+4. Optional: create a git remote so CI runs (requires the human's approval to push).
 
 ## Known limitations (honest scope)
 
-- Record 0 and the per-player join records 1–6 are patched from a one-player capture;
-  the DPNID and spawn-transform fields are dynamic per peer, but other byte fields are
-  still the captured values.
-- The HUD round timer start (client-side) is not yet decoded/verified.
-- GameSpy populated player/team records and dynamic player counts are not implemented.
-- ISD1 (Sabre Squadron patch) archive format not yet reversed.
+- Join records 1–6 are patched from a one-player capture; non-DPNID/spawn bytes are constants.
+- HUD round-timer start, two-client play, public listing, populated GameSpy records, ISD1,
+  Sabre Squadron specifics, other maps/styles: not verified.
+- CI workflow never executed; Linux and Windows status of the new gates is expected, not verified.
+- Two tracked files show CRLF-only modifications from the Windows→macOS copy (content equal).

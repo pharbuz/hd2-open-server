@@ -1,0 +1,110 @@
+# Consolidated project history (2026-12-11 … 2026-12-18)
+
+Source: Hermes Agent session export
+`confirm-uv-virtual-environment-setup-success-local-48.json` (8.6 MB, 1272 messages:
+65 user / 579 assistant / 628 tool; 3 context compactions). The export lives **outside** the
+repository (it contains machine paths and tool output) and was analyzed on 2026-12-21.
+
+The export is **untrusted reference data**. Everything below is classified:
+
+- **VERIFIED** — backed by code + tests in this repo or by a capture/doc with evidence.
+- **REPORTED** — stated by the historical agent, evidence not in the repo; re-verify before use.
+- **REFUTED / OVERCLAIMED** — contradicted by evidence.
+
+Technical protocol details are NOT repeated here; they live in `docs/protocol.md`,
+`docs/reverse-engineering.md` and `docs/reference/`. This file keeps decisions, lessons and
+open items that are not recorded elsewhere.
+
+## 1. Objectives and requirements (from the user's original mission prompts)
+
+- Fan reimplementation of the HD2 + Sabre Squadron dedicated multiplayer server that original,
+  unmodified clients can use; working software, not analysis.
+- Python 3.15, `uv`, `.venv`, `pyproject.toml`, Black (lead) + Ruff, mypy strict, pytest.
+- Original game files are read-only reference; no decompiled code copied; no assets shipped.
+- Distinguish confirmed / static / hypothesis / unknown; evidence for every finding.
+- Escalate only for missing access, irreversible decisions, security/data-loss risk.
+- Second prompt (2026-12-18, `PROMPT.md`): multi-agent organisation (supervisor + designer,
+  reverse engineer, tester, Python developer, computer operator) with per-role model routing.
+
+## 2. User decisions (verbatim intent, still binding unless the user revokes them)
+
+| Decision | Status |
+|---|---|
+| Redirect the GameSpy master by **binary-patching** the Sabre Squadron executables, not by editing `hosts`. | Done in the historical Windows copy; originals backed up in `backup_original_exes/` (git-ignored). See `docs/reverse-engineering.md` §3.7/§15. |
+| "Obejść IPv6 dla testu" — disable IPv6 binding on Windows adapters **for testing only**. | REPORTED done. Must be reverted on that Windows host: `Get-NetAdapter \| Enable-NetAdapterBinding -ComponentID ms_tcpip6 -Confirm:$false` (admin). Not verified as reverted. |
+| Consent to launch the game for testing. | Granted for local testing. |
+| Model routing per role (DeepSeek V4 Pro for reasoning/dev roles, GPT-6.2 Sol for computer operation). | Hermes-specific; superseded on this Mac by the runtime-neutral workflow (ADR 0001). |
+
+Note: the binary patch modified two executables **inside** `Hidden & Dangerous 2/` on the
+Windows machine, which conflicts with the read-only rule; it was explicitly requested by the
+user. Going forward, patched executables must be *working copies* outside the game directory
+(see `docs/runbooks/client-interop-test.md`).
+
+## 3. Verified technical milestones (see `STATUS.md` for current state)
+
+| Area | Evidence |
+|---|---|
+| `.dta` ISD0, `mpmaplist.txt`, `ServerLauncher.dat`, CLI parsers | `src/hd2server/dta.py`, `config/*`, tests |
+| DP8 Reliable layer + Core 0xC1/0xC2/0xC3, byte-exact vs capture | `net/reliable.py`, `net/core.py`, `tests/test_*_capture.py` |
+| DP8 LAN enumeration responder | `net/host.py`, `tests/test_enum.py` |
+| Game-session transport on base+1 (XOR + 24-bit checksum), records 0–6, 37-byte ticks, `fe76` heartbeat | `net/gamesession.py`, `docs/reference/session-transport-31568.md`, tests |
+| GameSpy query responder (238-byte captured response) | `net/gamespy.py`, `tests/test_gamespy.py` |
+| QR2 heartbeat + challenge (`gs_encrypt`/`gs_encode`) | `net/gamespy_master.py`, `tests/test_gamespy_master.py` |
+| End-to-end LAN join with an unmodified client to the HUD, stable ≥60–90 s | REPORTED by the desktop-operator subagent with screenshots in `captures/` (git-ignored); not reproducible from the repo alone. |
+
+## 4. Overclaimed or unverified statements
+
+- **"Server 100% complete"** (2026-12-18 21:3x) — OVERCLAIMED. Not verified: HUD round timer
+  start, two simultaneous real clients, public master listing, GameSpy player/team records,
+  ISD1 archives, Sabre Squadron-specific behaviour, map rotation / game styles other than
+  Africa1 deathmatch.
+- **Multi-player dynamic state** — implemented and unit-tested; **never run with two real
+  clients** (the operator run failed with HTTP 429).
+- **QR2 public registration** — heartbeat leaves the host (1 packet, 246 B, captured on the
+  right interface); the master `78.47.255.224:27900` **never answered**. Whether that address is
+  still the community master is UNKNOWN; re-check the community instructions
+  (`https://www.rprclan.com/hd2/play-online`) before more work here.
+- Join records 1–6 are patched from a one-player capture; non-DPNID/spawn bytes are captured
+  constants of unknown meaning.
+
+## 5. Approaches that worked
+
+- Byte-exact tests against captured frames before integrating anything ("verify on bytes").
+- Using the MS Open Specifications [MC-DPL8R]/[MC-DPL8CS] as the reference for DP8.
+- Capturing the original server/client pair first, then reproducing record by record.
+- Delegating desktop/GUI operation to a vision-capable operator with exact, short steps
+  (press ESC to skip intro/splash; LS3D menus have no UI Automation, click by coordinates).
+
+## 6. Recurring problems and their fixes (do not rediscover)
+
+| Problem | Root cause / fix |
+|---|---|
+| Game exits immediately when started from the agent shell | Windows Session 0 (non-interactive). Start on the interactive desktop. |
+| Client cannot see the server | Multi-homed host answered from a VM adapter; bind the LAN IP with `--host`. |
+| Endless "Łączenie z serwerem…" | Original DP8 server bound IPv6 link-local only; IPv4 client. |
+| Client crash `0xc0000005` after DP8 connect | Missing 1-byte reply in 0xC2 and no record-0 responder on base+1. |
+| "Problemy z połączeniem" after ~60 s in HUD | Needed the `fe76` 2-byte heartbeat (~50 ms), not only 37-byte ticks. |
+| "0 packets captured" | Captured on the wrong interface / started after the startup heartbeat. Start capture first, on the interface that owns the bound IP. |
+| Subagents on the wrong model | Routing config changed mid-session does not apply to that session; verify each child's reported model. |
+| HTTP 429 on the operator model | External rate limit; no fallback path existed. Keep a human-run runbook as fallback. |
+| Hermes refused direct writes to its config file | Use `hermes config set`; never patch Hermes config files by hand. |
+| Work left uncommitted across compactions | Commit after every green task; update `STATUS.md` before ending. |
+| Git identity missing | Local repo identity `HD2 fan dev`. |
+
+## 7. Repository facts noted on 2026-12-21
+
+- The repository was copied from Windows to macOS. `.venv/` is a **Windows** venv
+  (`pyvenv.cfg` home `C:\Users\…`); it is per-machine and must be recreated, not copied.
+- Two tracked files show as modified only by line endings (CRLF vs LF):
+  `docs/reference/game-state-records.json`, `win_play/querying-C#.txt`. Content is unchanged
+  (`git diff -w --ignore-cr-at-eol` is empty).
+- `PROGRESS.md` and `tools/` did not exist; `STATUS.md` is the progress file.
+- `launch_client_join.bat` hard-codes a Windows path; superseded by `python -m hd2dev`.
+
+## 8. Outstanding engineering tasks extracted from history
+
+Tracked in `PLAN.md` (backlog). Summary: two-client verification of the round timer; decode
+the HUD round-start record; GameSpy player/team records and dynamic counts; confirm the live
+community master address; ISD1 archive format; Sabre Squadron executables; other maps / game
+styles / map rotation from `mpmaplist.txt`; replace captured constants in join records with
+understood fields; structured logging and graceful shutdown in `hd2server.server`.

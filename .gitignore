@@ -6,6 +6,7 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .venv/
+.venv-*/
 venv/
 build/
 dist/
@@ -27,3 +28,12 @@ dist/
 .idea/
 Thumbs.db
 Desktop.ini
+
+# Local dev-harness configuration and logs (machine-specific)
+.hd2dev.toml
+/logs/
+
+# Personal agent overrides (never shared)
+.claude/settings.local.json
+AGENTS.override.md
+.DS_Store

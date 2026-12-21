@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(uv run python tools/check.py:*)",
+      "Bash(uv run python tools/validate_workflow.py:*)",
+      "Bash(uv run python tools/sync_skills.py:*)",
+      "Bash(uv run black:*)",
+      "Bash(uv run ruff check:*)",
+      "Bash(uv run mypy:*)",
+      "Bash(uv run pytest:*)",
+      "Bash(uv run python -m hd2dev doctor:*)",
+      "Bash(uv run python -m hd2dev command:*)",
+      "Bash(uv sync:*)",
+      "Bash(uv lock --check:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(tshark -r:*)"
+    ],
+    "deny": [
+      "Bash(git push:*)",
+      "Bash(git reset --hard:*)",
+      "Bash(git clean:*)",
+      "Bash(git config --global:*)",
+      "Bash(rm -rf:*)",
+      "Bash(sudo:*)",
+      "Edit(/Hidden & Dangerous 2/**)",
+      "Write(/Hidden & Dangerous 2/**)",
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(~/.hermes/.env*)",
+      "Read(~/.hermes/auth.json)",
+      "Read(~/.hermes/credentials/**)"
+    ]
+  }
+}
