@@ -34,7 +34,7 @@ open items that are not recorded elsewhere.
 | Consent to launch the game for testing. | Granted for local testing. |
 | Model routing per role (DeepSeek V4 Pro for reasoning/dev roles, GPT-6.2 Sol for computer operation). | Hermes-specific; superseded on this Mac by the runtime-neutral workflow (ADR 0001). |
 
-Note: the binary patch modified two executables **inside** `Hidden & Dangerous 2/` on the
+Note: the binary patch modified two executables **inside** the game installation directory on the
 Windows machine, which conflicts with the read-only rule; it was explicitly requested by the
 user. Going forward, patched executables must be *working copies* outside the game directory
 (see `docs/runbooks/client-interop-test.md`).

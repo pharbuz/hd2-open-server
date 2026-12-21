@@ -17,7 +17,7 @@ unit-tested for, not observed. Update only from real runs.
 
 | Setting | Env var / `.hd2dev.toml` key | Default |
 |---|---|---|
-| Game directory (read-only copy) | `HD2_GAME_DIR` / `game_dir` | repo `Hidden & Dangerous 2/Hidden & Dangerous 2`, else the game folder found in the CrossOver bottle |
+| Game directory (read-only copy) | `HD2_GAME_DIR` / `game_dir` | repo-local `game/`, else the game folder found in the CrossOver bottle |
 | Runner | `HD2_RUNNER` / `runner` | Windows `native`, macOS `crossover`, Linux `wine` |
 | CrossOver app | `HD2_CROSSOVER_APP` / `crossover_app` | `/Applications/CrossOver.app`, `~/Applications/CrossOver.app` |
 | CrossOver bottles dir | `HD2_CROSSOVER_BOTTLES_DIR` / `crossover_bottles_dir` | `~/Library/Application Support/CrossOver/Bottles` |

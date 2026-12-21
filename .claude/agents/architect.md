@@ -24,7 +24,7 @@ Read anything in the repo; run read-only analysis (`tshark -r`, `python -I` scri
 a scratch dir, `git log/show/diff`). Write only under `docs/`.
 
 ## Boundaries
-- Never modify `src/`, `tests/`, or anything under `Hidden & Dangerous 2/`.
+- Never modify `src/`, `tests/`, or anything under `game/`.
 - Never copy decompiled code into docs or code; describe behaviour and byte layouts.
 - No network activity except reading local captures. No live traffic to third-party hosts.
 - A `[HYPOTHESIS]` must come with the experiment that would confirm it.

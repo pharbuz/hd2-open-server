@@ -42,8 +42,8 @@ REQUIRED_DENY = {
     "Bash(git reset --hard:*)",
     "Bash(git clean:*)",
     "Bash(rm -rf:*)",
-    "Edit(/Hidden & Dangerous 2/**)",
-    "Write(/Hidden & Dangerous 2/**)",
+    "Edit(/game/**)",
+    "Write(/game/**)",
     "Read(./.env)",
 }
 REQUIRED_FILES = (
@@ -65,7 +65,7 @@ REQUIRED_FILES = (
     ".github/workflows/ci.yml",
     "tools/check.py",
 )
-REQUIRED_GITIGNORE = ("/Hidden & Dangerous 2/", ".hd2dev.toml", "/logs/", "settings.local.json")
+REQUIRED_GITIGNORE = ("/game/", ".hd2dev.toml", "/logs/", "settings.local.json")
 # Files that would shadow AGENTS.md for Hermes (.hermes.md > AGENTS.md > CLAUDE.md).
 SHADOWING_FILES = (".hermes.md", "HERMES.md")
 SKILL_NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")

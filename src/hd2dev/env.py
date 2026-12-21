@@ -18,8 +18,8 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CONFIG_FILE_NAME = ".hd2dev.toml"
-# Repo-relative location of the (git-ignored, read-only) original game copy.
-REPO_GAME_DIR = REPO_ROOT / "Hidden & Dangerous 2" / "Hidden & Dangerous 2"
+# Repo-relative location of the local game installation (git-ignored, read-only).
+REPO_GAME_DIR = REPO_ROOT / "game"
 GAME_MARKERS = ("HD2.exe", "HD2DS.exe")
 # Bounded depth when scanning a CrossOver bottle's drive_c for the game.
 _BOTTLE_SCAN_DEPTH = 4

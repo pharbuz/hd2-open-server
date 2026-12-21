@@ -22,8 +22,10 @@ Claims state how they were verified (unit test / capture replay / real client / 
 - **Tooling:** `uv` (env/deps, `uv.lock`), project venv `.venv` (per machine; never copy a venv
   between OSes), `pyproject.toml`. Formatter **Black** (lead), linter **Ruff** (complementary),
   types **mypy --strict** (no global disables), tests **pytest**.
-- **Original game files are READ-ONLY reference** (`Hidden & Dangerous 2/`, git-ignored).
-  Never modify/overwrite/delete them; patched executables are working copies elsewhere.
+- **Original game files are READ-ONLY reference**: the local installation lives in `game/`
+  (git-ignored; override with `HD2_GAME_DIR`). Never commit, modify, overwrite or delete them,
+  except files the game itself writes while running (logs, profiles, config). Unpatched
+  executables are kept in `backups/original-exes/` (git-ignored).
 - **Code layout:** `src/hd2server/` = the server (no platform code, no `hd2dev` imports);
   `src/hd2dev/` = dev harness (platform detection, runners, diagnostics); `tools/` = gate and
   validation scripts; `tests/` = pytest.

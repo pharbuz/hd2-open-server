@@ -3,7 +3,6 @@
 # AGENTS.md, CLAUDE.md, .claude/{agents,skills,settings.json}, .agents/skills/, win_play/.
 
 # --- Proprietary game files and local evidence (never commit) -------------------
-/Hidden & Dangerous 2/
 /game/
 /backups/
 /captures/
