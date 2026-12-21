@@ -4,6 +4,7 @@ Commands:
   doctor                     environment diagnostics (exit 1 on a failed requirement)
   command PROGRAM [-- ARGS]  print the launch command (dry run)
   launch PROGRAM [-- ARGS]   start PROGRAM in the background, logging to the log dir
+  status PROGRAM             report whether a PROGRAM this harness started is running
   stop PROGRAM               stop a PROGRAM this harness started
 PROGRAM is ``client`` (HD2.exe) or ``original-server`` (HD2DS.exe); ``--sabre`` selects the
 Sabre Squadron executables.
@@ -29,7 +30,18 @@ from hd2dev.env import (
     resolve_game_dir,
     resolve_runner,
 )
-from hd2dev.procs import LaunchSpec, Program, build_launch, executable_for, start, stop
+from hd2dev.procs import (
+    LaunchSpec,
+    Program,
+    build_launch,
+    check_alive,
+    executable_for,
+    is_running,
+    log_tail,
+    recorded_pid,
+    start,
+    stop,
+)
 
 log = logging.getLogger("hd2dev")
 
@@ -52,8 +64,17 @@ def _parser() -> argparse.ArgumentParser:
         p = sub.add_parser(name)
         p.add_argument("program", choices=[p.value for p in Program])
         p.add_argument("--sabre", action="store_true", help="Sabre Squadron executable")
-    stop_p = sub.add_parser("stop")
-    stop_p.add_argument("program", choices=[p.value for p in Program])
+        if name == "launch":
+            p.add_argument(
+                "--check-alive",
+                type=float,
+                default=0.0,
+                metavar="SECONDS",
+                help="fail (exit 3) if the process exits within SECONDS",
+            )
+    for name in ("status", "stop"):
+        p = sub.add_parser(name)
+        p.add_argument("program", choices=[p.value for p in Program])
     return parser
 
 
@@ -94,6 +115,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         settings = _settings(ns)
         if ns.command == "doctor":
             return _doctor(ns, settings)
+        if ns.command == "status":
+            pid = recorded_pid(settings.log_dir, ns.program)
+            running = pid is not None and is_running(pid)
+            log.info("status", extra={"program": ns.program, "pid": pid, "running": running})
+            return 0 if running else 1
         if ns.command == "stop":
             stopped = stop(settings.log_dir, ns.program)
             log.info("stop", extra={"program": ns.program, "stopped": stopped})
@@ -102,16 +128,30 @@ def main(argv: Sequence[str] | None = None) -> int:
         if ns.command == "command":
             print(shlex.join(spec.argv))
             return 0
-        pid = start(spec, settings.log_dir, ns.program)
+        proc = start(spec, settings.log_dir, ns.program)
         log.info(
             "started",
             extra={
                 "program": ns.program,
-                "pid": pid,
+                "pid": proc.pid,
                 "argv": list(spec.argv),
                 "log": str(settings.log_dir / f"{ns.program}.log"),
             },
         )
+        if ns.check_alive > 0:
+            code = check_alive(proc, ns.check_alive)
+            if code is not None:
+                stop(settings.log_dir, ns.program)
+                log.error(
+                    "exited early",
+                    extra={
+                        "program": ns.program,
+                        "exit_code": code,
+                        "log_tail": log_tail(settings.log_dir, ns.program),
+                    },
+                )
+                return 3
+            log.info("alive", extra={"program": ns.program, "seconds": ns.check_alive})
         return 0
     except EnvironmentProblem as exc:
         log.error("environment problem", extra={"problem": str(exc)})

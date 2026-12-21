@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
 from io import StringIO
 from pathlib import Path
 
@@ -112,7 +113,9 @@ def test_crossover_discovers_unique_bottle(tmp_path: Path) -> None:
     game = _make_game(bottles / "Any Name" / "drive_c" / "Program Files (x86)" / "Vendor" / "HD2")
     (bottles / "Other").mkdir()
     runner = _resolve_mac(Settings(), tmp_path)
-    assert runner == Runner(RunnerKind.CROSSOVER, wine, "Any Name", bottles / "Any Name")
+    assert runner == Runner(
+        RunnerKind.CROSSOVER, wine, "Any Name", bottles / "Any Name", virtual_desktop="1024x768"
+    )
     assert bottle_game_dir(runner) == game
 
 
@@ -148,7 +151,8 @@ def test_build_launch_per_runner(tmp_path: Path) -> None:
     assert native.argv == (str(exe), *args) and native.cwd == game
 
     cx = build_launch(Runner(RunnerKind.CROSSOVER, Path("/cx/wine"), "Bottle X"), exe, args)
-    assert cx.argv[:6] == ("/cx/wine", "--bottle", "Bottle X", "--no-update", "--cx-app", str(exe))
+    assert cx.argv[:4] == ("/cx/wine", "--bottle", "Bottle X", "--no-update")
+    assert cx.argv[4:7] == ("--workdir", str(game), str(exe))
     assert cx.argv[-4:] == args
 
     wine = build_launch(Runner(RunnerKind.WINE, Path("/w"), wine_prefix=Path("/p")), exe, args)
@@ -214,10 +218,13 @@ def test_start_and_stop_own_process(tmp_path: Path) -> None:
     import sys
     import time
 
-    from hd2dev.procs import LaunchSpec, start, stop
+    from hd2dev.procs import LaunchSpec, check_alive, is_running, recorded_pid, start, stop
 
     spec = LaunchSpec((sys.executable, "-c", "import time; time.sleep(30)"), tmp_path)
-    pid = start(spec, tmp_path / "logs", "probe")
+    proc = start(spec, tmp_path / "logs", "probe")
+    pid = proc.pid
+    assert check_alive(proc, 0.3, poll=0.05) is None
+    assert recorded_pid(tmp_path / "logs", "probe") == pid and is_running(pid)
     assert (tmp_path / "logs" / "probe.pid.json").is_file()
     with pytest.raises(EnvironmentProblem, match="already recorded"):
         start(spec, tmp_path / "logs", "probe")
@@ -234,3 +241,67 @@ def test_start_and_stop_own_process(tmp_path: Path) -> None:
             time.sleep(0.05)
         else:
             pytest.fail("process still running after stop")
+
+
+def test_check_alive_reports_early_exit(tmp_path: Path) -> None:
+    import sys
+
+    from hd2dev.procs import LaunchSpec, check_alive, log_tail, start, stop
+
+    spec = LaunchSpec((sys.executable, "-c", "print('boom'); raise SystemExit(7)"), tmp_path)
+    proc = start(spec, tmp_path, "crash")
+    assert check_alive(proc, 10, poll=0.05) == 7
+    assert log_tail(tmp_path, "crash") == ["boom"]
+    assert stop(tmp_path, "crash") is True  # PID file cleaned up even though it already exited
+
+
+def test_virtual_desktop_defaults_and_override(tmp_path: Path) -> None:
+    _make_crossover(tmp_path)
+    _make_game(_bottles(tmp_path) / "B" / "drive_c" / "HD2")
+    assert _resolve_mac(Settings(), tmp_path).virtual_desktop == "1024x768"
+    assert _resolve_mac(Settings(virtual_desktop="off"), tmp_path).virtual_desktop is None
+    assert _resolve_mac(Settings(virtual_desktop="800x600"), tmp_path).virtual_desktop == "800x600"
+    wine = resolve_runner(Settings(), OsKind.LINUX, which=lambda n: f"/usr/bin/{n}")
+    assert wine.virtual_desktop is None
+    with pytest.raises(EnvironmentProblem, match="WIDTHxHEIGHT"):
+        load_settings(environ={"HD2_VIRTUAL_DESKTOP": "big"}, config_file=None)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Wine paths map POSIX paths")
+def test_build_launch_inside_virtual_desktop(tmp_path: Path) -> None:
+    from hd2dev.procs import wine_path
+
+    game = _make_game(tmp_path / "g")
+    exe = executable_for(game, Program.CLIENT)
+    runner = Runner(RunnerKind.CROSSOVER, Path("/cx/wine"), "B", virtual_desktop="1024x768")
+    spec = build_launch(runner, exe, ("-join", "1.2.3.4"))
+    assert spec.argv[6:] == (
+        "explorer.exe",
+        "/desktop=HD2,1024x768",
+        wine_path(exe),
+        "-join",
+        "1.2.3.4",
+    )
+    assert wine_path(exe).startswith("Z:\\") and wine_path(exe).endswith("\\g\\HD2.exe")
+
+
+def test_parse_etime() -> None:
+    from hd2dev.procs import parse_etime
+
+    assert parse_etime("05") == 5
+    assert parse_etime("01:05") == 65
+    assert parse_etime("2-01:00:00") == 2 * 86400 + 3600
+
+
+def test_marked_pids_only_after_launch() -> None:
+    from hd2dev.procs import marked_pids
+
+    ps = "\n".join(
+        [
+            "  101 00:10 Z:\\game\\HD2.exe",  # started 10 s ago: ours
+            "  102 05:00 Z:\\game\\HD2.exe",  # started 5 min ago: someone else's
+            "  103 00:10 /bin/other",  # different program
+            "garbage",
+        ]
+    )
+    assert marked_pids("Z:\\game\\HD2.exe", started=990.0, ps_output=ps, now=1000.0) == [101]

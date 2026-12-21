@@ -8,6 +8,7 @@ vendor-default CrossOver install and bottle directories, both overridable.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import sys
 import tomllib
@@ -49,6 +50,10 @@ class RunnerKind(StrEnum):
     WINE = "wine"
 
 
+# CrossOver on macOS: the game fails at the Retina native mode ("Useful BackBuffer format not
+# found") and starts inside a 1024x768 virtual desktop (verified 2026-12-21, CrossOver 26.3).
+DEFAULT_VIRTUAL_DESKTOP: dict[RunnerKind, str] = {RunnerKind.CROSSOVER: "1024x768"}
+
 DEFAULT_RUNNER: dict[OsKind, RunnerKind] = {
     OsKind.WINDOWS: RunnerKind.NATIVE,
     OsKind.MACOS: RunnerKind.CROSSOVER,
@@ -77,6 +82,7 @@ class Settings:
     crossover_bottle: str | None = None
     wine: str | None = None
     wine_prefix: Path | None = None
+    virtual_desktop: str | None = None  # "WIDTHxHEIGHT" or "off"; None = runner default
     log_dir: Path = field(default_factory=lambda: REPO_ROOT / "logs")
 
 
@@ -89,6 +95,7 @@ ENV_VARS: dict[str, str] = {
     "crossover_bottle": "HD2_CROSSOVER_BOTTLE",
     "wine": "HD2_WINE",
     "wine_prefix": "WINEPREFIX",
+    "virtual_desktop": "HD2_VIRTUAL_DESKTOP",
     "log_dir": "HD2_LOG_DIR",
 }
 _PATH_FIELDS = {"game_dir", "crossover_app", "crossover_bottles_dir", "wine_prefix", "log_dir"}
@@ -101,6 +108,13 @@ def _coerce(name: str, raw: str) -> object:
         except ValueError:
             choices = ", ".join(k.value for k in RunnerKind)
             raise EnvironmentProblem(f"invalid runner {raw!r}", f"use one of: {choices}") from None
+    if name == "virtual_desktop":
+        value = raw.strip().lower()
+        if value != "off" and not re.fullmatch(r"[1-9][0-9]{2,4}x[1-9][0-9]{2,4}", value):
+            raise EnvironmentProblem(
+                f"invalid virtual desktop {raw!r}", "use WIDTHxHEIGHT (e.g. 1024x768) or off"
+            )
+        return value
     if name in _PATH_FIELDS:
         return Path(raw).expanduser()
     return raw
@@ -177,6 +191,7 @@ def _build_settings(values: Mapping[str, object]) -> Settings:
         crossover_bottle=_opt_str(values, "crossover_bottle"),
         wine=_opt_str(values, "wine"),
         wine_prefix=_opt_path(values, "wine_prefix"),
+        virtual_desktop=_opt_str(values, "virtual_desktop"),
     )
     log_dir = _opt_path(values, "log_dir")
     return replace(settings, log_dir=log_dir) if log_dir is not None else settings
@@ -212,6 +227,7 @@ class Runner:
     bottle: str | None = None  # CrossOver only
     bottle_dir: Path | None = None  # CrossOver only
     wine_prefix: Path | None = None  # Wine only
+    virtual_desktop: str | None = None  # Wine/CrossOver: run inside a WxH virtual desktop
 
 
 def _walk_limited(root: Path, depth: int) -> Iterator[Path]:
@@ -292,6 +308,13 @@ def _resolve_wine(settings: Settings, which: Callable[[str], str | None]) -> Run
     return Runner(RunnerKind.WINE, Path(wine), wine_prefix=settings.wine_prefix)
 
 
+def _with_desktop(settings: Settings, runner: Runner) -> Runner:
+    if runner.kind is RunnerKind.NATIVE:
+        return runner
+    desktop = settings.virtual_desktop or DEFAULT_VIRTUAL_DESKTOP.get(runner.kind)
+    return replace(runner, virtual_desktop=None if desktop == "off" else desktop)
+
+
 def resolve_runner(
     settings: Settings,
     os_kind: OsKind | None = None,
@@ -309,10 +332,12 @@ def resolve_runner(
     if kind is RunnerKind.CROSSOVER:
         if os_kind is not OsKind.MACOS:
             raise EnvironmentProblem("crossover runner is supported on macOS only")
-        return _resolve_crossover(settings, home or Path.home(), system_root)
+        return _with_desktop(
+            settings, _resolve_crossover(settings, home or Path.home(), system_root)
+        )
     if os_kind is OsKind.WINDOWS:
         raise EnvironmentProblem("wine runner is not used on Windows", "use native")
-    return _resolve_wine(settings, which)
+    return _with_desktop(settings, _resolve_wine(settings, which))
 
 
 def bottle_game_dir(runner: Runner) -> Path | None:
