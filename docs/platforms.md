@@ -9,6 +9,7 @@ unit-tested for, not observed. Update only from real runs.
 | `hd2server` runs (asyncio UDP) | Verified 2026-12-18 (real client joined over LAN) | Expected (unit/loopback tests pass) | Expected (unit/loopback tests pass) |
 | `hd2dev doctor` | Expected | Verified 2026-12-21 (all checks OK; warns on the copied Windows `.venv`) | Expected |
 | Runner discovery + execution | Expected (native) | Verified 2026-12-21 (CrossOver 26.3: bottle auto-discovered; `wine --bottle … --no-update --cx-app cmd.exe /c ver` → `Microsoft Windows 10.0.19045`, exit 0) | Expected (`wine` on PATH / `HD2_WINE`) |
+| Original client starts under the runner | Verified 2026-12-18 | Verified 2026-12-21 (CrossOver 26.3, `hd2dev launch client --check-alive 20` → alive; `game/Log.txt`: 1024x768, textures and sound initialized; clean `hd2dev stop`). Not visually confirmed; menu not reached by automation | Unverified |
 | Original client under runner joins our server | Verified 2026-12-18 (LAN, single client) | Unverified | Unverified |
 | Original dedicated server `HD2DS.exe` | Verified 2026-12-11 (ran, captured) | Unverified | Unverified |
 | CI | GitHub Actions matrix defined; never executed (no remote, push needs approval) | same | same |
@@ -24,6 +25,7 @@ unit-tested for, not observed. Update only from real runs.
 | CrossOver bottle | `HD2_CROSSOVER_BOTTLE` / `crossover_bottle` | the unique bottle containing `HD2.exe` |
 | Wine binary | `HD2_WINE` / `wine` | `wine`, then `wine64` on `PATH` |
 | Wine prefix | `WINEPREFIX` / `wine_prefix` | Wine default |
+| Virtual desktop | `HD2_VIRTUAL_DESKTOP` / `virtual_desktop` (`WIDTHxHEIGHT` or `off`) | CrossOver `1024x768`; Wine off |
 | Log / PID directory | `HD2_LOG_DIR` / `log_dir` | repo `logs/` (git-ignored) |
 
 Example `.hd2dev.toml` (git-ignored, per machine):
@@ -34,11 +36,22 @@ runner = "crossover"
 crossover_bottle = "My HD2 Bottle"
 ```
 
+Live game runs follow `docs/workflows/live-game-validation.md`.
+
 ## Known platform caveats
 
 - Windows: GUI programs started from a non-interactive (Session 0) shell exit immediately.
 - Windows: the original `HD2DS.exe` bound DirectPlay on IPv6 link-local only on the test host;
   the historical workaround (disabling IPv6 bindings) is a system change requiring approval.
+- macOS (Retina): at the native mode (e.g. 1512x982) the engine stops with
+  `IGraph::Init() - Error. Useful BackBuffer format not found` — also for the copy installed
+  inside the bottle. Running inside a Wine virtual desktop (`explorer /desktop=HD2,1024x768`,
+  per launch, no bottle change) fixes it; `hd2dev` does this by default for CrossOver.
+- CrossOver: `wine --cx-app <native path>` looks the program up inside the bottle and fails;
+  pass the program as the first non-option argument instead (what `hd2dev` does).
+- Wine re-parents the Windows processes away from the launcher; `hd2dev stop` also stops
+  processes whose command line contains the launched executable's Wine path and that started
+  after the launch.
 - macOS/Linux: whether DirectPlay 8 inside CrossOver/Wine interoperates with `hd2server` is
   unverified. CrossOver may update a bottle on launch; `hd2dev` passes `--no-update`.
 - A `.venv` copied from another OS is unusable; `hd2dev doctor` warns. Recreate it with

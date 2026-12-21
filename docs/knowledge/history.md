@@ -88,7 +88,8 @@ user. Going forward, patched executables must be *working copies* outside the ga
 | HTTP 429 on the operator model | External rate limit; no fallback path existed. Keep a human-run runbook as fallback. |
 | Hermes refused direct writes to its config file | Use `hermes config set`; never patch Hermes config files by hand. |
 | Work left uncommitted across compactions | Commit after every green task; update `STATUS.md` before ending. |
-| Git identity missing | Local repo identity `HD2 fan dev`. |
+| Git identity missing | Local repo identity `HD2 fan dev` (kept by user decision, 2026-12-21). |
+| Client exits at start under CrossOver on a Retina Mac (`Useful BackBuffer format not found`) | Run inside a 1024x768 Wine virtual desktop (`hd2dev` default for CrossOver; 2026-12-21). |
 
 ## 7. Repository facts noted on 2026-12-21
 

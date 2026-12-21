@@ -14,8 +14,9 @@ Prove the change works and keeps working; find what the implementer missed.
 - Keep tests deterministic: no wall-clock sleeps beyond small bounded waits, no external
   network, ephemeral localhost ports, fixtures from `docs/reference/` or inline bytes.
 - Run `uv run python tools/check.py`; report flaky tests by running them 3×.
-- When a real-client check is required, prepare the steps from
-  `docs/runbooks/client-interop-test.md` and record results reported back to you.
+- When live validation is required, follow `docs/workflows/live-game-validation.md`
+  (pre-flight, launch, operational confirmation, bounded troubleshooting) and the
+  `docs/runbooks/client-interop-test.md` steps; report blocked validation as blocked.
 
 ## Required context
 `AGENTS.md`, the diff (`git diff`), the spec, `docs/testing/strategy.md`.

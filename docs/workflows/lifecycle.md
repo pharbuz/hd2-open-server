@@ -21,8 +21,8 @@ and are used verbatim by both runtimes (Hermes: pass the file as `delegate_task`
 
 Separate reviewer = independence. Architect+RE, build+cross-platform, docs+knowledge are merged
 because splitting them adds hand-offs without adding independence. A GUI "computer operator"
-is not an agent here: interactive client tests follow `docs/runbooks/client-interop-test.md`
-and are run by a human or by a desktop-capable agent the user explicitly enables.
+is not an agent here: live game work follows `docs/workflows/live-game-validation.md`;
+in-game interaction is done by a human or a desktop-capable agent the user enables.
 
 ## 2. Stages
 
@@ -41,8 +41,9 @@ Each stage lists input → output → acceptance. A task may skip stages that do
 | 7 | Documentation | knowledge-manager | merged change | updated docs, labels | docs match code; no duplicated facts |
 | 8 | Commit & track | coordinator | green tree | local commit, `STATUS.md` updated | `git status` clean except known-ignored |
 
-Interop with the real client (when a task changes wire behaviour) is an additional check in
-stage 5 via the runbook; without it the result is reported as *unit-verified only*.
+Tasks that need runtime observations or interop validation follow
+`docs/workflows/live-game-validation.md` in stage 5 (the game must be running); without it
+the result is reported as *unit-verified only* or as *blocked*.
 
 ## 3. Budgets and stopping conditions
 

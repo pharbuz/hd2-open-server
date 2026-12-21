@@ -1,7 +1,8 @@
 # Runbook — real client interoperability test (LAN)
 
-Purpose: verify that an unmodified HD2 client works with `hd2server`. Run only when a task
-changes wire behaviour and the human asked for an interop test. Local network only.
+Purpose: verify that an unmodified HD2 client works with `hd2server`. When and how the game
+must be running, and what to do if it will not start, is defined by
+`docs/workflows/live-game-validation.md`. Local network only.
 
 ## Preconditions
 
@@ -17,8 +18,9 @@ changes wire behaviour and the human asked for an interop test. Local network on
    (otherwise the startup heartbeat is missed):
    `tshark -i <iface> -f "udp portrange 31567-31570" -w captures/<task>-<date>.pcapng`
 2. Start the server: `uv run python -m hd2server.server --host <lan-ip> --port 31567 --name testgame`
-3. Start the client: `uv run python -m hd2dev launch client` (macOS/Linux via CrossOver/Wine;
-   Windows natively). Press ESC to skip intro/splash.
+3. Start the client: `uv run python -m hd2dev launch client --check-alive 20`
+   (macOS/Linux via CrossOver/Wine; Windows natively). Skip the multi-part intro as described
+   in `docs/workflows/live-game-validation.md` (pre-flight step 5).
 4. Menu → multiplayer → LAN; join `testgame`; choose team/equipment; accept.
 5. Observe ≥ 90 s in the HUD. Note any "Problemy z połączeniem" / connection warnings.
 6. Stop: `uv run python -m hd2dev stop client`, stop the server (Ctrl+C), stop tshark.

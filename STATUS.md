@@ -23,6 +23,8 @@ is unchanged (`docs/workflows/hermes.md`).
 | WF-2  | platform-engineer | DONE   | Hermes v1.0.7: `AGENTS.md` loaded (prompt-size shows the context section); `hermes skills trust` applied (backup `~/.hermes/config.yaml.bak-20261221T165657Z`); `hd2-*` skills listed as `project`. |
 | WF-3  | platform-engineer | DONE   | `hd2dev` harness; macOS: `doctor` OK, CrossOver bottle auto-discovered, `cmd.exe /c ver` ran in the bottle via the same argv form (exit 0). Game not launched. |
 | WF-4  | platform-engineer | DONE   | `tools/check.py` (Black, Ruff, mypy, pytest, workflow validation, `uv lock --check`); CI matrix (not executed: no remote). |
+| WF-5  | coordinator       | DONE   | Repository cleanup; game installation moved to `game/` (818 files, manifest-verified); unpatched executables consolidated in `backups/original-exes/`; cross-platform `.gitignore`. |
+| WF-6  | platform-engineer | DONE   | Live game validation policy (`docs/workflows/live-game-validation.md`). macOS/CrossOver: client launched via `hd2dev`, alive ≥ 20 s, engine init in `game/Log.txt` (1024x768 virtual desktop), stopped cleanly. Not visually confirmed. |
 
 ## Done (cumulative)
 
@@ -30,7 +32,7 @@ is unchanged (`docs/workflows/hermes.md`).
   M4 game-session records 0–6, ticks, heartbeat, per-peer state (unit-tested).
 - Real client (Windows, LAN, single client) reached the HUD and stayed connected ≥60–90 s
   (2026-12-18, desktop-operator report; captures/screenshots local only).
-- M5 development workflow (2026-12-21): 129 tests pass on macOS 27 / Python 3.15.3; the three
+- M5 development workflow (2026-12-21): 134 tests pass on macOS 27 / Python 3.15.3; the three
   real-file tests now run against the repo-local game copy instead of being skipped.
 
 ## In progress
@@ -58,10 +60,9 @@ Unblock action for the human: run docs/runbooks/client-interop-test.md with two 
 
 ## Next actions
 
-1. On the macOS host: recreate the Windows-built `.venv` (`rm -rf .venv && uv sync --extra dev`)
-   — needs the human's OK because it deletes the copied directory.
-2. B10: run the interop runbook on macOS with `uv run python -m hd2dev launch client`
-   (first test of the original client under CrossOver against our server).
+1. B10: run the interop runbook on macOS (client now starts under CrossOver; next: reach the
+   menu, join our server over LAN). Needs a human or a desktop-capable agent for in-game input.
+2. Normalize line endings (B11) — two tracked files show CRLF-only changes.
 3. B1/B2 when two clients are available; B9 (server logging/shutdown) can start any time.
 4. Optional: create a git remote so CI runs (requires the human's approval to push).
 

@@ -12,7 +12,8 @@ Process and budgets: `docs/workflows/lifecycle.md`. Rules: `AGENTS.md`.
    Evidence and confidence labels required; hypotheses get an experiment, not code.
 3. **Implement** (implementer role): failing test first, then code, until
    `uv run python tools/check.py` exits 0. Max 3 attempts per failing check.
-4. **Test** (qa-engineer role): edge cases, malformed input, determinism.
+4. **Test** (qa-engineer role): edge cases, malformed input, determinism. If the task needs
+   runtime observations, run the game per `docs/workflows/live-game-validation.md`.
 5. **Review** (reviewer role, independent): resolve every blocker/major; max 2 rounds.
 6. **Docs** (knowledge-manager role): update the single home of each fact; state the
    verification level (unit / capture replay / real client / platform).

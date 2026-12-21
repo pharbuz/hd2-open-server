@@ -8,7 +8,7 @@
 | Real-file fixtures | parsers against the original game files | skipped unless the game dir is present (`HD2_GAME_DIR` or repo copy) | no (no game files in CI) |
 | Workflow config | agent/skill/settings/docs consistency | `tests/test_workflow_config.py`, `tools/validate_workflow.py` | yes |
 | Dev harness | platform detection, discovery, launch commands (pure) | `tests/test_hd2dev.py` | yes |
-| Real client interop | original client joins our server | `docs/runbooks/client-interop-test.md` (manual / desktop agent) | no |
+| Live game / real client interop | game running; original client joins our server | `docs/workflows/live-game-validation.md` (policy) + `docs/runbooks/client-interop-test.md` | no |
 
 Rules:
 - Deterministic: no external network, no fixed ports in automated tests, no sleeps longer than

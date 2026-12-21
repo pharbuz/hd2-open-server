@@ -57,6 +57,7 @@ REQUIRED_FILES = (
     "docs/platforms.md",
     "docs/workflows/lifecycle.md",
     "docs/workflows/hermes.md",
+    "docs/workflows/live-game-validation.md",
     "docs/knowledge/history.md",
     "docs/testing/strategy.md",
     "docs/runbooks/client-interop-test.md",
