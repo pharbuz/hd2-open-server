@@ -153,6 +153,8 @@ repeat a real client's messages. Recordings (local, git-ignored), as decoded tex
 | `original-two-clients-actions-2026-12-22.log` | two players, movement and every action number |
 | `original-join-leave-2026-12-22.log` | join before the first player spawned, leave, rejoin |
 | `original-nine-clients-2026-12-22.log` | nine clients: numbers, teams, spawn positions |
+| `original-real-shots-2026-12-22.log` | reliable states of a real client, repeated by a scripted one |
+| `own-server-two-real-clients-2026-12-22.log` | two real clients on this server |
 
 The byte-exact tests are `tests/test_messages.py`, `test_snapshot.py` and `test_gamesession.py`.
 
@@ -216,13 +218,21 @@ optional `u4` after the actions 2-9 and 16, and `u16`, `u8` after action 5. The 
 passes the aim on for 4, 6, 7 and 16 only. All 25,748 recorded bodies parse, except two about object
 41 of the map.
 
-The server passes each state on to the other players as it is, without the aim where the original
-leaves it out, and never back to the sender. A client may only get states of players it knows:
-they follow the acknowledgement of the roster or spawn record that introduced the player.
+**Reliable states.** A real client sends idle and movement states in tag-0 records but every state
+with an event in a reliable record of class 4; other reliable messages have class 8. Repeating such
+records to the original server gave both players a tag-0 state of the shooter with the event 0.03 to
+0.3 s later: `01...fdfd7706ff01` (25 bytes, a shot) became action 2 without its aim, `01483883ff`
+action 1, `01483b83ff` action 13, `01484101a0...cfe03` action 5 with its values. No reliable record
+followed, except once the unexplained `8d8609` (object 52) after a shot.
 
-Open: the original server did not pass on actions 6-9 of the scripted client, possibly for lack of a
-matching weapon [UNKNOWN]; this server does. Shots of a real client with a second player present
-were not recorded.
+The original server sends everybody the full states of all players, their own included. This server
+passes each state on to the *other* players as it is, without the aim where the original leaves it
+out. A client may only get states of players it knows: they follow the acknowledgement of the roster
+or spawn record that introduced the player.
+
+All 4,054 tag-0 and 100 reliable states of two real clients parse (2026-12-22). Open: the original
+server did not pass on actions 6-9 of the scripted client, possibly for lack of a matching weapon
+[UNKNOWN]; this server does.
 
 ## Player action requests (2026-12-22)
 
@@ -244,8 +254,8 @@ field are not cleared by the game. Action 27 is using a door [CONFIRMED: experim
 * Earlier runs crashed the client at `0x0060232D`: the server masked the bytes after the last whole
   word (see "Wire transform"), so the client read object `0x4024` instead of 36
   [CONFIRMED: experiment, debugger].
-* Both records go to every player. The server accepts them for entity 0 only, as captured
-  [UNKNOWN: what a door request of the second player names].
+* The entity is the player's slot: a real second client sent `2d80b1910000e009` (entity 1)
+  [CONFIRMED: experiment]. Both records go to every player.
 * Server record `8d8609` (entity 52, kind 19, frame 1027 of the first capture) is [UNKNOWN].
 
 ## Equipment (2026-12-22)
@@ -267,11 +277,9 @@ from the client's choice, except for their last 102 bits.
 * The client sends object `ffff` and stack counts. The server gives each item its own object number
   (consecutive, from the first free number: 37 on a fresh Africa1, 50 for the second player) and splits stacks: the first
   piece stays in place, the others follow the list, last stack first (order seen in one capture).
-* The original server sent no reliable reply to the client's shots (type 1, 25 bytes).
+* Shots are reliable player states, see "Player states".
 * Replaying another preset's spawn record left the player unable to shoot. With the chosen
   equipment and the position from the first capture, shooting works (human at the client, 2026-12-22).
-* In the first captures the original server echoed the player's state. With distinct connection
-  numbers it sent a player only the others' states; this server sends an empty list to a lone player.
 
 ## Minimal host implementation (historical milestones)
 

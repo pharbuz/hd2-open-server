@@ -464,6 +464,42 @@ def _at(slot: int, x: int, y: int, z: int) -> bytes:
     return value.to_bytes((width + 7) // 8, "little")
 
 
+@pytest.mark.parametrize(
+    ("body", "event"),
+    [
+        # captures/own-server-two-real-clients and original-real-shots: what a real client sent
+        # reliably, and the event in the original server's unreliable state.
+        ("018868462cf7adf603ef99d818fbdd1f4b3501fdfd7706ff01", "0001000"),  # Action 2, a shot.
+        ("01483883ff", "0010000"),
+        ("01483b83ff", "0010110"),
+        ("01484101a00000000000000000000000001811c38c19e00cfe03", "0010100000101000000000000101000"),
+    ],
+)
+def test_reliable_events_reach_the_other_player(body: str, event: str) -> None:
+    raw = bytes.fromhex(body)
+
+    async def exchange() -> None:
+        async with _hosting() as host:
+            anna = _Client(host, "Anna", 1001)
+            await anna.join()
+            bert = _Client(host, "Bert", 1002)
+            await bert.join()
+            await bert.settle()
+            await anna.settle()
+            bert.snapshots.clear()
+            anna.sent += 1
+            wire = gs.encode_datagram(anna.received, (gs.Record(2, 4, anna.sent, raw),), 0)
+            await anna.send(wire)
+            await anna.send(wire)  # A repetition is not a second shot.
+            await bert.until(lambda: len(bert.snapshots) >= 5)
+            (state,) = [body for body in bert.snapshots if body != replay.SMALL_UPDATE]
+            text = f"{int.from_bytes(state, 'little'):0{8 * len(state)}b}"[::-1]
+            assert text.startswith("0" * 10 + "01" + event)
+            assert text[12 + len(event) :].startswith("111")  # End of events, then an item.
+
+    _run(exchange)
+
+
 @pytest.mark.parametrize("unknown", ["roster", "spawn"])
 def test_movement_waits_until_the_player_is_announced(unknown: str) -> None:
     async def exchange() -> None:

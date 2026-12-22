@@ -28,6 +28,7 @@ _ACK_MAGIC = bytes.fromhex("ffff3f")
 _RECORD_HEADER_SIZE = 6
 _RECORD_MARKER = 0x40
 _RELIABLE_TAG = 2
+_STATE_CLASS = 4  # Record class of player states; other messages have 8.
 _PROBE_SIZE = 11
 _PROBE_CLASS = 2
 # The original server splits larger datagrams. Decoded, a fragment is the checksum, 0x80 with
@@ -759,7 +760,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
                 # Only contiguous reliable input can advance application state.
                 if record.sequence == (peer.last_received + 1) & 0xFFFF:
                     peer.last_received += 1
-                    accepted.append(record.body)
+                    accepted.append(record)
             elif record.tag == 0 and state is None:  # The client sends one per datagram.
                 state = record
         if (
@@ -771,5 +772,10 @@ class GameSessionHost(asyncio.DatagramProtocol):
             self._relay_state(peer, state.body)
         if any(record.tag == _RELIABLE_TAG for record in records):
             transport.sendto(encode_ack(peer.last_received, peer.number), addr)
-        for body in accepted:
-            self._handle_reliable(peer, body)
+        for record in accepted:
+            if record.record_class != _STATE_CLASS:
+                self._handle_reliable(peer, record.body)
+            elif peer.in_game and len(record.body) <= _MAX_STATE:
+                # Shots, reloading and changing weapons. The original server also passes them
+                # on in ordinary unreliable snapshots.
+                self._relay_state(peer, record.body)

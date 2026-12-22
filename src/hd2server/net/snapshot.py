@@ -1,11 +1,13 @@
-"""Tag-0 snapshots: the unreliable stream that carries what players do.
+"""Snapshots: what players do, in unreliable tag-0 records.
+
+A client sends states with an event, such as a shot, in reliable records of the same class.
 
 A snapshot is one direction bit (1 from a client), then a ``u9`` object number and the state
 of that object, repeated until object number 511. A player's object number is the player's
 slot. The original server sends every client the states of all players; this server passes on
 each client's own state unchanged except for the fields that only a client writes.
 
-Evidence: docs/reference/session-transport-31568.md, "Player state snapshots".
+Evidence: docs/reference/session-transport-31568.md, "Player states".
 """
 
 from __future__ import annotations
