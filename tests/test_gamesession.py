@@ -236,6 +236,8 @@ class _Client:
         self.sent = -1
         self.acting = 0  # Sequence of the next state.
         self.silent = False  # Do not acknowledge.
+        self.marker = 0x40
+        self.late_records = False
         self.reliable: list[bytes] = []
         self.snapshots: list[bytes] = []
         self.updates: list[int] = []
@@ -251,11 +253,11 @@ class _Client:
 
     async def say(self, body: bytes) -> None:
         self.sent += 1
-        record = gs.Record(2, 8, self.sent, body)
+        record = gs.Record(2, 8, self.sent, body, self.marker)
         await self.send(gs.encode_datagram(self.received, (record,), self.number))
 
     async def act(self, body: bytes) -> None:
-        record = gs.Record(0, 4, self.acting & 0xFFFF, body)
+        record = gs.Record(0, 4, self.acting & 0xFFFF, body, self.marker)
         self.acting += 1
         await self.send(gs.encode_datagram(self.received, (record,), self.number))
 
@@ -281,6 +283,10 @@ class _Client:
                 self.received += 1
                 self.reliable.append(record.body)
                 fresh = True
+                # A record lost before a restart is repeated with the marker after it.
+                assert record.marker == self.marker or self.late_records
+                if _subtype(record.body) == 7:
+                    self.marker ^= 0x80  # Like the original client.
         if fresh and not self.silent:
             await self.ack()
 
@@ -324,10 +330,14 @@ class _Client:
 
 @asynccontextmanager
 async def _hosting(
-    *, periodic_interval: float = 5.0, points: bool = True, round_limit: int = 0
+    *,
+    periodic_interval: float = 5.0,
+    points: bool = True,
+    round_limit: int = 0,
+    point_limit: int = 0,
 ) -> AsyncIterator[gs.GameSessionHost]:
     host = gs.GameSessionHost("127.0.0.1", 0, retry_interval=0, periodic_interval=periodic_interval)
-    host.set_map(captured_settings(), AFRICA1 if points else None, round_limit)
+    host.set_map(captured_settings(), AFRICA1 if points else None, round_limit, point_limit)
     await host.start()
     try:
         yield host
@@ -854,6 +864,7 @@ def test_map_without_spawn_positions_stops_before_spawn_record() -> None:
 def test_clock_follows_the_round(monkeypatch: pytest.MonkeyPatch) -> None:
     now = 100.0
     monkeypatch.setattr(gs, "monotonic", lambda: now)
+    monkeypatch.setattr(gs, "_PEER_IDLE_TIMEOUT", 1000)
 
     async def exchange() -> None:
         nonlocal now
@@ -863,8 +874,10 @@ def test_clock_follows_the_round(monkeypatch: pytest.MonkeyPatch) -> None:
             assert host.round_elapsed == 0
             now += 25.0
             assert host._clock_body(now) == messages.clock(25_000, 35_100, [(0, messages.Score())])
-            now += 100.0  # The round is over: its clock stops, as recorded.
-            assert host._clock_body(now) == messages.clock(60_000, 135_100, [(0, messages.Score())])
+            now += 35.05  # The round is over: its clock stops, as recorded.
+            await client.wait_for(13)
+            now += 4.0
+            assert host._clock_body(now) == messages.clock(60_000, 74_150, [(0, messages.Score())])
 
     _run(exchange)
 
@@ -1057,7 +1070,7 @@ def _aim(client: _Client, target: messages.Vector, height: float = 1.25) -> byte
 
 async def _shoot(client: _Client, body: bytes) -> None:
     client.sent += 1
-    record = gs.Record(2, 4, client.sent, body)
+    record = gs.Record(2, 4, client.sent, body, client.marker)
     await client.send(gs.encode_datagram(client.received, (record,), client.number))
     await client.settle()
 
@@ -1214,6 +1227,222 @@ def test_shots_that_do_not_count(monkeypatch: pytest.MonkeyPatch) -> None:
             monkeypatch.undo()
             await _shoot(anna, shot)
             assert victim.health == 35
+
+    _run(exchange)
+
+
+def _again(slot: int) -> bytes:
+    body = (int.from_bytes(_CHOICE, "little") | 1 << 5).to_bytes(len(_CHOICE), "little")
+    return _for_slot(body, slot)
+
+
+def test_round_ends_at_the_point_limit_and_begins_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(gs, "_SPAWN_PROTECTION", 0)
+    monkeypatch.setattr(gs, "_BREAK", 1.0)
+    monkeypatch.setattr(gs, "_RESTART_WARM_UP", 1.2)
+
+    async def exchange() -> None:
+        async with _hosting(point_limit=1) as host:
+            anna, bert = await _duel(host)
+            shooter, victim = host._peers[0], host._peers[1]
+            shot = _aim(anna, victim.position)
+            await _shoot(anna, shot)
+            assert host._phase is gs._Phase.PLAYING
+            await _shoot(anna, shot)
+            for client in (anna, bert):
+                await client.wait_for(13)
+                clock, over = client.reliable[-2:]
+                assert _subtype(clock) == 8
+                assert _bits(clock, 43, 46) == 1 | 1 << 11
+                assert over == messages.round_over()
+
+            # Kills no longer count, but a new life is possible.
+            await bert.say(_again(1))
+            await bert.wait_for(3)
+            await bert.settle()
+            for _ in range(2):
+                await _shoot(anna, _aim(anna, victim.position))
+            assert victim.health == 0
+            assert (shooter.score, victim.score) == (messages.Score(1, 1), messages.Score(0, 0, 1))
+
+            for client in (anna, bert):
+                await client.wait_for(12)
+                assert client.reliable[-3:] == [
+                    messages.round_restart(),
+                    replay.WORLD_RESET,
+                    messages.teams([(0, 1), (1, 0)]),
+                ]
+                assert client.marker == 0xC0
+            assert host.round_elapsed == 0
+
+            # Who joins now starts with the first marker and sees nobody dead or armed.
+            late = _Client(host, "Late", 1003)
+            await late.load()
+            soldiers = [host._peers[slot].soldier() for slot in (0, 1)]
+            for soldier in soldiers:
+                assert soldier is not None
+                assert (soldier.health, soldier.loadout.object_count) == (585, 0)
+            assert late.marker == 0x40
+            await late.choose()
+            await late.say(_for_slot(_CHOICE, 2))
+            await late.until(lambda: len(late.spawns()) == 1)
+            assert host._peers[2].first_object == 37  # The numbers begin again.
+
+            for client in (anna, bert, late):
+                starts = 2 if client is anna else 1
+                await client.wait_for(11, starts)
+            assert all(p.score == messages.Score() for p in host._peers.values())
+            elapsed = host.round_elapsed
+            assert elapsed is not None
+            assert elapsed < 1
+
+            # The clients ask for their next life themselves and everything works as before.
+            await anna.settle()
+            await anna.say(_again(0))
+            body = await bert.wait_for(3, 2)
+            assert _bits(body, 37, 32) == 0
+            assert (shooter.health, shooter.awaits_round) == (585, False)
+            await anna.wait_for(3, 2)
+            await anna.settle()
+            await bert.settle()
+            bert.snapshots.clear()
+            await anna.act(_idle(0))
+            await bert.until(lambda: encode_snapshot(0, _IDLE, 17) in bert.snapshots)
+
+    _run(exchange)
+
+
+def test_marker_changes_back_with_every_round(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(gs, "_BREAK", 0)
+    monkeypatch.setattr(gs, "_RESTART_WARM_UP", 0)
+    now = 100.0
+    monkeypatch.setattr(gs, "monotonic", lambda: now)
+    monkeypatch.setattr(gs, "_PEER_IDLE_TIMEOUT", 1000)
+
+    async def exchange() -> None:
+        nonlocal now
+        async with _hosting(round_limit=1) as host:
+            client = _Client(host)
+            await client.join()
+            for count, marker in ((1, 0xC0), (2, 0x40), (3, 0xC0)):
+                await client.settle()
+                now += 60.0
+                await client.wait_for(11, count + 1)
+                assert client.marker == marker
+
+    _run(exchange)
+
+
+def test_messages_from_the_last_round_do_not_count(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(gs, "_BREAK", 0)
+    monkeypatch.setattr(gs, "_DOOR_MOVE_TIME", 0.3)
+
+    async def exchange() -> None:
+        async with _hosting(point_limit=1) as host:
+            anna, bert = await _duel(host)
+            shooter, victim = host._peers[0], host._peers[1]
+            shot, weapons = _aim(anna, victim.position), shooter.loadout
+            door = bytes.fromhex("0d80b1910000e009")
+            await anna.say(door)  # Its movement would end after the restart.
+            shooter.score.points = 1
+            await anna.wait_for(12)
+            await anna.settle()
+            anna.marker = 0x40  # As if the client had not handled the restart yet.
+            await anna.say(_again(0))
+            await anna.settle()
+            assert shooter.awaits_round
+            # Both alive again, armed and at the old places.
+            victim.health, shooter.health, shooter.loadout = 585, 585, weapons
+            victim.protected_until = 0
+            await anna.say(door)
+            await _shoot(anna, shot)
+            start = shooter.position
+            await anna.act(_at(0, 30000, 3400, 40000))
+            await asyncio.sleep(0.1)
+            assert victim.health == 585
+            assert shooter.position == start
+            anna.marker = 0xC0
+            await _shoot(anna, shot)
+            assert victim.health == 35
+            await asyncio.sleep(0.2)
+            await bert.until(lambda: len(_hits(bert)) == 1)
+            assert bert.reliable.count(door) == 1
+            assert bytes.fromhex("8d040c") not in bert.reliable
+
+    _run(exchange)
+
+
+def test_restart_reaches_clients_that_lost_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(gs, "_BREAK", 0)
+    monkeypatch.setattr(gs, "_RESEND_DELAY", 0.02)
+
+    async def exchange() -> None:
+        async with _hosting(point_limit=1) as host:
+            anna = _Client(host, "Anna", 1001)
+            await anna.join()
+            await anna.settle()
+            loading = _Client(host, "Bert", 1002)  # Gets the roster only after the restart.
+            await loading.ack()
+            await loading.wait_for(0)
+            chooser = _Client(host, "Carl", 1003)  # Has no equipment yet.
+            await chooser.load()
+            host._peers[0].score.points = 1
+            async with asyncio.timeout(3):
+                while host._phase is not gs._Phase.WARM_UP:
+                    await asyncio.sleep(0.01)
+            while True:  # All first copies are lost.
+                try:
+                    async with asyncio.timeout(0.001):
+                        await anna.packet()
+                except TimeoutError:
+                    break
+            anna.late_records = True
+            await anna.wait_for(12)
+            assert messages.round_over() in anna.reliable
+            assert messages.round_restart() in anna.reliable
+            assert host._peers[0].marker == anna.marker == 0xC0
+            await chooser.wait_for(12)
+            assert chooser.marker == 0xC0
+            assert host._peers[1].marker == 0x40
+            await loading.say(_for_slot(bytes.fromhex("3401000000d800cc"), 1))
+            await loading.wait_for(21)
+            assert messages.round_restart() not in loading.reliable
+
+    _run(exchange)
+
+
+def test_map_without_spawn_points_never_ends_a_round() -> None:
+    async def exchange() -> None:
+        async with _hosting(points=False, point_limit=1) as host:
+            await _Client(host).load()
+            host._round_started_at = 0.0
+            host._peers[0].score.points = 1
+            await asyncio.sleep(0.2)
+            assert host._phase is gs._Phase.PLAYING
+
+    _run(exchange)
+
+
+def test_unknown_record_markers_are_rejected() -> None:
+    for marker in (0x40, 0xC0):
+        record = gs.Record(2, 8, 1, b"x", marker)
+        assert gs.parse_records(gs.decode(gs.encode_datagram(1, (record,)))) == (record,)
+    for marker in (0, 0x80, 0x41, 0xFF):
+        wire = gs.encode_datagram(1, (gs.Record(2, 8, 1, b"x", marker),))
+        with pytest.raises(gs.DecodeError, match="invalid record header"):
+            gs.parse_records(gs.decode(wire))
+
+
+def test_empty_server_forgets_the_round() -> None:
+    async def exchange() -> None:
+        async with _hosting(point_limit=1) as host:
+            client = _Client(host)
+            await client.join()
+            host._peers[0].score.points = 1
+            await client.wait_for(13)
+            host.release(client.dpnid)
+            assert host.round_elapsed is None
+            assert host._phase is gs._Phase.PLAYING
 
     _run(exchange)
 

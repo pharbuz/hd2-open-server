@@ -96,6 +96,26 @@ def test_clock_matches_recordings() -> None:
         )
 
 
+@pytest.mark.parametrize(
+    ("built", "recorded"),
+    [
+        (messages.round_over(), "b40100008009"),
+        (messages.round_restart(), "f400000000000098"),
+        (messages.round_started(), "74010000604e"),
+        # One, two and three players: real-client-rounds, two-clients-round-end, rounds-point-limit.
+        (messages.teams([(0, 1)]), "9401000000289c"),
+        (messages.teams([(0, 0)]), "9401000000209c"),
+        (messages.teams([(0, 1), (1, 0)]), "940100000028209c"),
+        (messages.teams([(0, 1), (1, 0), (2, 0)]), "94010000002840209c"),
+    ],
+)
+def test_round_messages_match_recordings(built: bytes, recorded: str) -> None:
+    fields = int.from_bytes(bytes.fromhex(recorded), "little")
+    end = int.from_bytes(built, "little").bit_length()  # The last field, 19, has its top bit set.
+    assert fields & (1 << end) - 1 == int.from_bytes(built, "little")
+    assert (end + 7) // 8 == len(bytes.fromhex(recorded))
+
+
 def test_spawn_records_match_recordings() -> None:
     # The recorded records end with seven garbage bits; ours are those of another recording.
     assert _CHOICE != _for_bert()

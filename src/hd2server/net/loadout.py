@@ -17,7 +17,7 @@ Evidence: docs/reference/session-transport-31568.md, "Equipment".
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from hd2server.net.bits import BitReader, BitWriter
 
@@ -63,6 +63,10 @@ class Loadout:
     def weapon(self) -> int:
         """The item in the hands."""
         return self.slots[_HANDS]
+
+    def emptied(self) -> Loadout:
+        """Return the same soldier without equipment."""
+        return replace(self, slots=(_NONE,) * _FIXED_SLOTS, stacks=())
 
     def _numbered(self, first_object: int) -> tuple[list[int | None], list[list[int]]]:
         """Return the object numbers of the fixed slots and of every stack's pieces."""

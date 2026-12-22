@@ -31,15 +31,19 @@ DEFAULT_MAP = "Africa1"
 _SPAWN_DIRECTORY = "africa1_mp"  # The only map with captured spawn positions.
 _STYLE = "deathmatch"  # Record 0 is decoded for this style only.
 _MAX_ROUND_LIMIT = 1440
+_MAX_POINT_LIMIT = 1000  # The score field holds up to 1023 here.
 _LOG = logging.getLogger("hd2server.server")  # Not __name__: this runs as __main__.
 
 
 class MapRotation:
     """The configured maps, advanced when the server becomes empty after a game."""
 
-    def __init__(self, maps: Sequence[Map] = (), round_limit: int = 0) -> None:
-        settings = SessionSettings(round_limit=round_limit)
+    def __init__(
+        self, maps: Sequence[Map] = (), round_limit: int = 0, point_limit: int = 20
+    ) -> None:
+        settings = SessionSettings(round_limit=round_limit, point_limit=point_limit)
         self._round_limit = round_limit
+        self._point_limit = point_limit
         # Build all settings up front so a bad entry fails at startup.
         self._entries = [
             (
@@ -57,7 +61,7 @@ class MapRotation:
 
     def apply(self, session: GameSessionHost) -> None:
         name, settings, spawns = self._entries[self._index]
-        session.set_map(settings, spawns, self._round_limit)
+        session.set_map(settings, spawns, self._round_limit, self._point_limit)
         if spawns is not None:
             _LOG.info("map selected", extra={"map": name})
         else:
@@ -84,6 +88,13 @@ def _minutes(value: str) -> int:
     if not 0 <= minutes <= _MAX_ROUND_LIMIT:
         raise argparse.ArgumentTypeError(f"must be 0-{_MAX_ROUND_LIMIT} minutes")
     return minutes
+
+
+def _points(value: str) -> int:
+    points = int(value)
+    if not 0 <= points <= _MAX_POINT_LIMIT:
+        raise argparse.ArgumentTypeError(f"must be 0-{_MAX_POINT_LIMIT} points")
+    return points
 
 
 def _session_name(value: str) -> str:
@@ -145,7 +156,13 @@ def _parse_args(argv: Sequence[str] | None = None) -> tuple[argparse.Namespace, 
         "--round-limit",
         type=_minutes,
         default=0,
-        help="Round length in minutes for the client's timer; 0 (default) means no limit",
+        help="Round length in minutes; 0 (default) means no limit",
+    )
+    parser.add_argument(
+        "--point-limit",
+        type=_points,
+        default=20,
+        help="Points of one player that end the round (default 20); 0 means no limit",
     )
     parser.add_argument(
         "--master",
@@ -175,7 +192,7 @@ def _parse_args(argv: Sequence[str] | None = None) -> tuple[argparse.Namespace, 
         parser.error(f"--map-list is required for maps other than {DEFAULT_MAP}")
     try:
         maps = _load_maps(args.map_list, args.maps) if args.map_list is not None else []
-        return args, MapRotation(maps, args.round_limit)
+        return args, MapRotation(maps, args.round_limit, args.point_limit)
     except ValueError as error:
         parser.error(str(error))
 

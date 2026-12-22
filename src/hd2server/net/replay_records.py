@@ -57,6 +57,16 @@ WORLD_STATE = int.from_bytes(ROSTER, "little") >> _ROSTER_WORLD_BIT & (1 << WORL
 # Here the original server adds one zero bit for every player who is in the game.
 WORLD_STATE_SOLDIER_BIT = 33
 
+# The same items on Africa1 once more, as the original server sends them when a round begins again
+# (captures/original-two-clients-round-end-2026-12-22.log). Five of its six lists change places
+# from round to round; the numbers in them stay the same. The last four bits are garbage.
+WORLD_RESET = bytes.fromhex(
+    "2d050000b00300b00500b00700b00900b00b00b00d00b0ffff5b141c00602300602700602b00602f00603300"
+    "60ffff37296800c07600c07e00c08600c08e00c09600c0feff6f533001804d01805d01806d01807d01808d01"
+    "80fdffdfa82003005b03007b03009b0300bb0300db0300fbffbf55c10700360800760800b60800f608003609"
+    "00f6ffff0c"
+)
+
 # Snapshot without objects (2 B) bundled with each join record and sent alone every ~50 ms.
 # [CONFIRMED: experiment] the client treats its absence as a connection problem.
 SMALL_UPDATE = bytes.fromhex("febb")

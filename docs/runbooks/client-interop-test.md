@@ -42,6 +42,8 @@ must be running, and what to do if it will not start, is defined by
    time, right Ctrl = crouch, right Shift = lie down (the ZB 26 fires only then), T = say to all, Y = say to the team, M = map, right button = use.
 5. Check: both on the scoreboard, time counting down, chat both ways, movement and shots visible;
    leave with one: the other sees it at once; join again.
+6. Round end: with `--round-limit 1 --point-limit 1` both see the scoreboard after a minute or a kill, then
+   "Rozgrzewka", and return by themselves with scores 0.
 
 ## Record (append to STATUS.md under the task)
 

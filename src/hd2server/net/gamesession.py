@@ -6,7 +6,8 @@ import asyncio
 import logging
 from collections import deque
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from enum import Enum, auto
 from math import isfinite
 from random import Random
 from struct import Struct
@@ -17,6 +18,7 @@ from hd2server.net import combat, messages, soldiers
 from hd2server.net.loadout import Loadout, parse_loadout
 from hd2server.net.maps import SpawnPoints
 from hd2server.net.replay_records import SMALL_UPDATE as _SMALL_UPDATE
+from hd2server.net.replay_records import WORLD_RESET
 from hd2server.net.snapshot import Shot, Vector, encode_snapshot, parse_client_snapshot
 
 _ACK_RECORD_CLASS = 1
@@ -28,6 +30,9 @@ _CHECKSUM_MASK = 0xFFFFFF
 _ACK_MAGIC = bytes.fromhex("ffff3f")
 _RECORD_HEADER_SIZE = 6
 _RECORD_MARKER = 0x40
+# The other marker. Both sides change from one to the other whenever a round begins again, so
+# that nothing from the old round counts in the new one.
+_OTHER_ROUND = 0x80
 _RELIABLE_TAG = 2
 _STATE_CLASS = 4  # Record class of player states; other messages have 8.
 _PROBE_SIZE = 11
@@ -54,6 +59,10 @@ _PERIODIC_INTERVAL = 5.05  # seconds between clock updates, as recorded
 _HEARTBEAT_INTERVAL = 0.05
 # The clock of the whole map runs ahead of the round's by the original server's warm-up.
 _WARM_UP = 10.1  # seconds
+# From the end of a round to the restart, and from there to the start of the next round. The
+# original server took 5.0 to 5.1 s (7.9 s in one recording) and 10.2 s.
+_BREAK = 5.1  # seconds
+_RESTART_WARM_UP = 10.2  # seconds
 _PEER_IDLE_TIMEOUT = 30.0
 # Using a door (docs/reference/session-transport-31568.md, "Player action requests").
 _ENTITY_MESSAGE_TYPE = 13
@@ -160,6 +169,7 @@ class Record:
     record_class: int
     sequence: int
     body: bytes
+    marker: int = _RECORD_MARKER
 
 
 def encode_record(record: Record) -> bytes:
@@ -170,7 +180,7 @@ def encode_record(record: Record) -> bytes:
         raise DecodeError("invalid record class or sequence")
     length_tag = (len(record.body) << 2) | record.tag
     return (
-        _RECORD_HEADER.pack(length_tag, record.record_class, record.sequence, _RECORD_MARKER)
+        _RECORD_HEADER.pack(length_tag, record.record_class, record.sequence, record.marker)
         + record.body
     )
 
@@ -249,7 +259,7 @@ def parse_records(decoded: bytes) -> tuple[Record, ...]:
         if offset + _RECORD_HEADER_SIZE > len(decoded):
             raise DecodeError("invalid record header")
         length_tag, record_class, sequence, marker = _RECORD_HEADER.unpack_from(decoded, offset)
-        if marker != _RECORD_MARKER:
+        if marker & ~_OTHER_ROUND != _RECORD_MARKER:
             raise DecodeError("invalid record header")
         end = offset + _RECORD_HEADER_SIZE + (length_tag >> 2)
         if end > len(decoded):
@@ -260,6 +270,7 @@ def parse_records(decoded: bytes) -> tuple[Record, ...]:
                 record_class,
                 sequence,
                 decoded[offset + _RECORD_HEADER_SIZE : end],
+                marker,
             )
         )
         offset = end
@@ -286,6 +297,12 @@ def _used_door(body: bytes, slot: int) -> int | None:
 def _encode_action_finished(entity: int) -> bytes:
     value = _ENTITY_MESSAGE_TYPE | entity << 5 | _END_KIND << 15
     return value.to_bytes(3, "little")
+
+
+class _Phase(Enum):
+    PLAYING = auto()
+    OVER = auto()  # The clients show the scoreboard.
+    WARM_UP = auto()  # The clients count down to the next round.
 
 
 @dataclass(slots=True)
@@ -336,6 +353,7 @@ class _Peer:
     last_received: int = -1
     last_sent: int = 0  # Reliable record 0 opens the session.
     acked: int = -1
+    marker: int = _RECORD_MARKER  # Of this peer's present round.
     loaded: bool = False  # The client has the map and the roster is on its way.
     team: int | None = None
     spawn: messages.Spawn | None = None
@@ -345,6 +363,7 @@ class _Peer:
     stance: int = 0
     health: int = 0  # A dead player has none.
     has_helmet: bool = False
+    awaits_round: bool = False  # Has no life in this warm-up because the round began again.
     protected_until: float = 0.0
     score: messages.Score = field(default_factory=messages.Score)
     next_update_seq: int = 0
@@ -372,9 +391,9 @@ class _Peer:
     def soldier(self) -> messages.Soldier | None:
         if self.loadout is None:
             return None
-        return messages.Soldier(
-            self.number, self.position, self.loadout, self.first_object, self.health
-        )
+        # The original server does not show the players of the last round as dead.
+        health = soldiers.health(self.loadout.soldier) if self.awaits_round else self.health
+        return messages.Soldier(self.number, self.position, self.loadout, self.first_object, health)
 
     def is_newer_state(self, sequence: int) -> bool:
         """Tell late and repeated states from new ones, and remember the newest."""
@@ -408,6 +427,10 @@ class GameSessionHost(asyncio.DatagramProtocol):
         self._next_packet = 0
         self._next_object = _FIRST_ITEM_OBJECT
         self._round_started_at: float | None = None
+        self._restarts = 0
+        self._phase = _Phase.PLAYING
+        self._phase_ends_at = 0.0  # Unless playing.
+        self._final_time = 0.0  # Of the round that is over, in seconds.
         self._periodic_task: asyncio.Task[None] | None = None
         self._heartbeat_task: asyncio.Task[None] | None = None
         # Called after a player joins the game session and after players leave.
@@ -417,12 +440,17 @@ class GameSessionHost(asyncio.DatagramProtocol):
         self._map_settings = b""
         self._spawn_points: SpawnPoints | None = None
         self._round_limit = 0
+        self._point_limit = 0
         self._random = Random()  # Start positions and helmets.
 
     def set_map(
-        self, map_settings: bytes, spawn_points: SpawnPoints | None, round_limit: int = 0
+        self,
+        map_settings: bytes,
+        spawn_points: SpawnPoints | None,
+        round_limit: int = 0,
+        point_limit: int = 0,
     ) -> None:
-        """Select the map and the length of a round in minutes (0: unlimited).
+        """Select the map and what ends a round: minutes and one player's points (0: nothing).
 
         The message that moves connected clients to another map is not decoded, so the map
         can only change while nobody is connected.
@@ -432,6 +460,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         self._map_settings = map_settings
         self._spawn_points = spawn_points
         self._round_limit = round_limit
+        self._point_limit = point_limit
 
     @property
     def capacity(self) -> int:
@@ -455,7 +484,15 @@ class GameSessionHost(asyncio.DatagramProtocol):
         """Return the round clock in seconds, or None while nobody has joined."""
         if self._round_started_at is None:
             return None
-        return monotonic() - self._round_started_at
+        return self._round_time(monotonic())
+
+    def _round_time(self, now: float) -> float:
+        if self._phase is _Phase.OVER:
+            return self._final_time
+        if self._phase is _Phase.WARM_UP or self._round_started_at is None:
+            return 0.0
+        elapsed = now - self._round_started_at
+        return min(elapsed, 60.0 * self._round_limit) if self._round_limit else elapsed
 
     def _peers_changed(self) -> None:
         if self.on_peers_changed is not None:
@@ -499,6 +536,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
             self._broadcast(messages.player_left(peer.dpnid))
         if not self._peers:
             self._round_started_at = None
+            self._phase = _Phase.PLAYING
         self._peers_changed()
 
     # --- Life cycle --------------------------------------------------------
@@ -531,12 +569,14 @@ class GameSessionHost(asyncio.DatagramProtocol):
             self._transport = None
         self._peers.clear()
         self._round_started_at = None
+        self._phase = _Phase.PLAYING
 
     # --- Sending -----------------------------------------------------------
 
     def _send(self, peer: _Peer, records: tuple[Record, ...]) -> None:
         if self._transport is None or peer.address is None:
             return
+        records = tuple(replace(record, marker=peer.marker) for record in records)
         decoded = _build_datagram(peer.last_received, records, peer.number)
         packets = split_datagram(decoded, self._next_packet)
         if len(packets) > 1:
@@ -584,11 +624,9 @@ class GameSessionHost(asyncio.DatagramProtocol):
 
     def _clock_body(self, now: float) -> bytes:
         started = now if self._round_started_at is None else self._round_started_at
-        elapsed = now - started
-        shown = min(elapsed, 60.0 * self._round_limit) if self._round_limit else elapsed
         return messages.clock(
-            int(1000 * shown),
-            int(1000 * (elapsed + _WARM_UP)),
+            int(1000 * self._round_time(now)),
+            int(1000 * (now - started + _WARM_UP)),
             [(peer.number, peer.score) for peer in self._peers.values() if peer.in_game],
         )
 
@@ -596,7 +634,56 @@ class GameSessionHost(asyncio.DatagramProtocol):
         """Send the clock to everybody who has the roster."""
         while True:
             await asyncio.sleep(self._periodic_interval)
-            self._broadcast(self._clock_body(monotonic()))
+            if self._phase is not _Phase.WARM_UP:
+                self._broadcast(self._clock_body(monotonic()))
+
+    # --- Rounds ------------------------------------------------------------
+
+    def _advance_round(self, now: float) -> None:
+        """End the round at its limits, begin the map again and start the next round."""
+        if self._round_started_at is None or self._spawn_points is None:
+            return  # Nobody plays, or nobody can on this map.
+        if self._phase is _Phase.PLAYING:
+            best = max((peer.score.points for peer in self._peers.values()), default=0)
+            by_time = 0 < 60 * self._round_limit <= now - self._round_started_at
+            if by_time or 0 < self._point_limit <= best:
+                self._end_round(now)
+        elif now >= self._phase_ends_at:
+            if self._phase is _Phase.OVER:
+                self._restart_map(now)
+            else:
+                self._start_round(now)
+
+    def _end_round(self, now: float) -> None:
+        self._final_time = self._round_time(now)
+        self._phase, self._phase_ends_at = _Phase.OVER, now + _BREAK
+        self._broadcast(self._clock_body(now))
+        self._broadcast(messages.round_over())
+        _LOG.info("round over", extra={"seconds": round(self._final_time)})
+
+    def _restart_map(self, now: float) -> None:
+        self._phase, self._phase_ends_at = _Phase.WARM_UP, now + _RESTART_WARM_UP
+        self._restarts += 1
+        self._broadcast(messages.round_restart())
+        for peer in self._peers.values():
+            if peer.loaded:
+                peer.marker ^= _OTHER_ROUND
+            if peer.loadout is not None:
+                # The client asks for a new life when the round starts.
+                peer.health, peer.awaits_round = 0, True
+                peer.loadout, peer.first_object = peer.loadout.emptied(), 0
+        self._next_object = _FIRST_ITEM_OBJECT
+        self._broadcast(WORLD_RESET)
+        teams = [(p.number, p.team) for p in self._peers.values() if p.team is not None]
+        self._broadcast(messages.teams(teams))
+
+    def _start_round(self, now: float) -> None:
+        self._phase, self._round_started_at = _Phase.PLAYING, now
+        for peer in self._peers.values():
+            peer.score = messages.Score()
+            peer.awaits_round = False
+        self._broadcast(messages.round_started())
+        _LOG.info("round started")
 
     async def _heartbeat_loop(self) -> None:
         """Send empty snapshots, repeat lost records and remove players who went silent."""
@@ -618,6 +705,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
             if self.on_dropped is not None:
                 for peer in silent:
                     self.on_dropped(peer.dpnid)
+        self._advance_round(now)
         for peer in self._loaded_peers():
             self._send(peer, (self._next_update(peer),))
             self._resend_oldest(peer, now)
@@ -667,7 +755,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         used = [
             (peer.first_object, peer.first_object + peer.loadout.object_count)
             for peer in self._peers.values()
-            if peer.loadout is not None
+            if peer.loadout is not None and peer.loadout.object_count
         ]
         for first in (self._next_object, _FIRST_ITEM_OBJECT, *(end for _, end in sorted(used))):
             end = first + count
@@ -699,6 +787,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         peer.position = points.geometry.position(spawn.x, spawn.y, spawn.z)
         peer.first_object = first_object
         peer.stance = 0
+        peer.awaits_round = False
         peer.health = soldiers.health(loadout.soldier)
         peer.has_helmet = loadout.head_gear in combat.HELMETS
         peer.protected_until = monotonic() + _SPAWN_PROTECTION
@@ -713,7 +802,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
 
     # --- Receiving ---------------------------------------------------------
 
-    def _handle_reliable(self, peer: _Peer, body: bytes) -> None:
+    def _handle_reliable(self, peer: _Peer, body: bytes, *, old_round: bool) -> None:
         message = messages.parse_client_message(body)
         if isinstance(message, messages.Chat):
             if peer.loaded and message.slot == peer.number and peer.message_allowance.take():
@@ -723,6 +812,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
             # Like the original server, do not insist that the player is dead: only the client
             # knows of deaths that this server does not handle, such as a fall.
             again = parse_loadout(body, peer.number, respawn=True)
+            if old_round:
+                return  # The client asks for its life once more when the new round starts.
             if again is None:
                 self._use_door(peer, body)
             elif peer.message_allowance.take():
@@ -735,6 +826,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
             if peer.loaded and message.slot == peer.number:
                 self._assign_team(peer, message.team)
         elif peer.loaded:
+            # A first choice counts also when the round began again on its way: players may
+            # spawn in the warm-up.
             loadout = parse_loadout(body, peer.number)
             if loadout is not None:
                 self._spawn(peer, loadout)
@@ -750,8 +843,12 @@ class GameSessionHost(asyncio.DatagramProtocol):
         _LOG.info("door used", extra={"slot": peer.number, "door": door})
         self._broadcast(body)
         asyncio.get_running_loop().call_later(
-            _DOOR_MOVE_TIME, self._broadcast, _encode_action_finished(door)
+            _DOOR_MOVE_TIME, self._finish_door, door, self._restarts
         )
+
+    def _finish_door(self, door: int, restarts: int) -> None:
+        if restarts == self._restarts:  # A restart puts the doors back.
+            self._broadcast(_encode_action_finished(door))
 
     def _relay_state(self, peer: _Peer, body: bytes, *, newest: bool = True) -> None:
         """Pass what a living player does on to everybody who knows that player."""
@@ -824,7 +921,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
                 shot.direction,
             )
         )
-        if not victim.health:
+        if not victim.health and self._phase is _Phase.PLAYING:
             victim.score.deaths += 1
             shooter.score.kills += 1
             shooter.score.points += 1
@@ -899,6 +996,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         if (
             state is not None
             and len(state.body) <= _MAX_STATE
+            and state.marker == peer.marker
             and peer.is_newer_state(state.sequence)
             and peer.in_game
         ):
@@ -906,9 +1004,15 @@ class GameSessionHost(asyncio.DatagramProtocol):
         if any(record.tag == _RELIABLE_TAG for record in records):
             transport.sendto(encode_ack(peer.last_received, peer.number), addr)
         for record in accepted:
+            old_round = record.marker != peer.marker
             if record.record_class != _STATE_CLASS:
-                self._handle_reliable(peer, record.body)
-            elif peer.in_game and len(record.body) <= _MAX_STATE and peer.event_allowance.take():
+                self._handle_reliable(peer, record.body, old_round=old_round)
+            elif (
+                not old_round
+                and peer.in_game
+                and len(record.body) <= _MAX_STATE
+                and peer.event_allowance.take()
+            ):
                 # Shots, reloading and changing weapons. The original server also passes them
                 # on in ordinary unreliable snapshots.
                 # A repeated one can be older than the last ordinary state.

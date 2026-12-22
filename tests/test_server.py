@@ -68,6 +68,9 @@ def _free_port() -> int:
         ["--round-limit", "-1"],
         ["--round-limit", "1441"],
         ["--round-limit", "x"],
+        ["--point-limit", "-1"],
+        ["--point-limit", "1001"],
+        ["--point-limit", "x"],
         ["--master", "example.com:27900"],
         ["--master", "127.0.0.1"],
         ["--master", "127.0.0.1:0"],
@@ -96,8 +99,17 @@ def test_round_limit_reaches_the_settings(map_list: Path) -> None:
         session = gs.GameSessionHost()
         _parse_args(["--round-limit", "20", *extra])[1].apply(session)
         assert session._round_limit == 20
+        assert session._point_limit == 20  # The default.
         assert session._map_settings[18:20] == b"\x14\0"
     assert SessionSettings().round_limit == 0
+
+
+def test_point_limit_reaches_the_settings(map_list: Path) -> None:
+    for extra in ([], ["--map-list", str(map_list)]):
+        session = gs.GameSessionHost()
+        _parse_args(["--point-limit", "7", *extra])[1].apply(session)
+        assert session._point_limit == 7
+        assert session._map_settings[16:18] == b"\x07\0"
 
 
 def test_load_maps_selects_deathmatch_only(map_list: Path, tmp_path: Path) -> None:

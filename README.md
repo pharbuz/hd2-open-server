@@ -16,13 +16,13 @@ Early development. Implemented and covered by tests:
 - Several players: teams, spawn places, movement, shots, weapon changes, doors, chat, joining and
   leaving during a round.
 - Hits, damage by weapon, distance and part of the body, helmets, death, score and respawn.
+- Rounds that end by time or points and begin again after a warm-up.
 
 Verified with real clients: two Windows clients on one LAN played Africa1 deathmatch together,
 saw each other move and shoot, killed each other, respawned, chatted, and left and rejoined. Up to 16 players fit on Africa1;
 more than two were only tested with scripted clients.
-Not implemented yet: **walls do not stop bullets**; grenades, falls and other causes of damage; the
-end of a round by time or points. Not verified:
-public server-list visibility. Not possible yet: spawning on maps other than Africa1, other game
+Not implemented yet: **walls do not stop bullets**; grenades, falls and other causes of damage; a map
+change with players connected (every round is on the same map). Not verified: public server-list visibility. Not possible yet: spawning on maps other than Africa1, other game
 styles, Sabre Squadron specifics.
 Details: [`STATUS.md`](STATUS.md) and [`PLAN.md`](PLAN.md).
 
@@ -56,7 +56,8 @@ To offer other deathmatch maps, point the server at the map list of your own gam
 uv run python -m hd2server.server --map-list game/mpmaplist.txt --map Africa1 --map Normandy
 ```
 
-`--round-limit MINUTES` sets the round time that the scoreboard counts down (0 = none).
+`--round-limit MINUTES` (default 0) and `--point-limit POINTS` of one player (default 20) end a round;
+0 means no limit. The next round begins about 15 seconds later on the same map.
 
 The rotation advances when the last player has left. Clients can only spawn on Africa1 so far;
 the start positions of the other maps are not known.

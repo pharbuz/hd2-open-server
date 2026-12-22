@@ -67,7 +67,7 @@ First server response (frame 190, 501 bytes) — `15 3b 36 cc 4d ad e8 f2 b2 ad 
 
 Every record parses to its exact end using decoded byte 11 (record count) and a
 6-byte header per record: `LE16 length/tag`, one class byte, `LE16 sequence`, one
-byte `40`, then `length/tag >> 2` body bytes. Tag 2 records are ACK-tracked; tag 0
+marker byte (`40` or `c0`, see "Round end and restart"), then `length/tag >> 2` body bytes. Tag 2 records are ACK-tracked; tag 0
 records use a separate advancing sequence. Do not rely on class byte `08` to detect
 reliability (six tag-2 records carry `04`).
 
@@ -160,6 +160,9 @@ repeat a real client's messages. Recordings (local, git-ignored), as decoded tex
 | `own-server-two-real-clients*-2026-12-22.log` | two real clients on this server, five sessions |
 | `original-hits-*-2026-12-22.log` | hits, deaths, scores and respawns: up to sixteen scripted clients; columns are time, client, direction, bytes |
 | `own-server-kill-respawn-2026-12-22.log` | two real clients on this server shoot each other |
+| `original-two-clients-round-end-2026-12-22.log` | round end by time, scripted clients |
+| `original-rounds-point-limit*-2026-12-22.log` | round end by points, new lives in every phase, a late joiner |
+| `original-real-client-rounds*-2026-12-22.pcapng` | a real client through five round ends, subtypes 6 and 7 |
 
 The byte-exact tests are `tests/test_messages.py`, `test_snapshot.py` and `test_gamesession.py`.
 
@@ -176,13 +179,16 @@ rest of the last byte is garbage. Type 20 is followed by a `u32` subtype:
 | 3 | server | respawn, see "Hits, death and respawn" |
 | 4 | server | the same fields as 3, sent to everybody, the sender included |
 | 5 | client | team choice: `u32` slot, `u32` team, 2 = automatic |
-| 7 | server | round restart |
+| 6 | server | new map or session, see "Round end and restart" |
+| 7 | server | round restart: `u22` 0 [UNKNOWN] |
 | 8 | server | clock, see below |
 | 9 | client | map loaded: `u5` slot, `u16` number of objects; the server answers with the roster |
 | 9 | server | player joined: name, NUL; sent to loaded clients at the DirectPlay connect |
 | 11 | server | round started, no fields |
-| 13 | server | round end |
+| 12 | server | teams after a restart: per player `u6` slot, `u2` team; `u6` 33 |
+| 13 | server | round end: `u2` 0 [UNKNOWN] |
 | 14 | server | team assigned: `u5` slot, `u2` team; sent to everybody |
+| 20 | server | `u22` 0; only seen after 6 [UNKNOWN] |
 | 21 | server | roster, see below |
 
 **Order.** First client: record 0, roster, round started, team, spawn. Later clients get no "round
@@ -223,8 +229,36 @@ y, `u16` z, `u8` heading, 9 zero bits; then from bit 98 name, DPNID and equipmen
 behind the player's first state. The server picks a free spawn point; how the original server
 chooses is [UNKNOWN]. `net/maps.py` lists the 16 points seen on Africa1.
 
-**Round end and restart (7, 13).** Seen when the round limit ran out
-(`captures/`, round-end log); fields not decoded. This server does not send them.
+**Round end and restart.** Recorded with the original server for the time limit and the point limit
+(both end the round in the same way); times are after the round end.
+
+| Time | Server sends | Client |
+|---|---|---|
+| 0 | clock with the final round time, then 13 | shows the scoreboard |
+| to 5.1 s | clocks with that round time; the map time runs on | may still ask for a new life and gets it |
+| 5.0-5.1 s (once 7.9 s) | 7, the world state (type 13), 12 | black screen, then "Rozgrzewka" (warm-up) counting down |
+| to 15.3 s | no clocks | a client without a life may choose equipment and gets a spawn |
+| +10.2 s | 11, round started | sends 1 with its old equipment by itself, gets 3 |
+
+* **Marker.** From 7 (or 6) on, the last byte of every record header changes from `40` to `c0`, at the
+  next restart back to `40`, and so on, in both directions. The client changes its own after it has
+  handled the message. A repeated older record gets the new marker as well. Sequence numbers and
+  acknowledgements go on. A client that joins later starts with `40`, so the marker belongs to the
+  connection.
+* **Scores** stay during the break and the warm-up (a late joiner's roster has them) and are 0 from the
+  first clock of the new round. The point limit counts one player's points in deathmatch.
+* **Roster in the warm-up.** Players of the last round are listed with full health and no equipment.
+* **World state.** The items of a fresh Africa1 as in the roster; five of the six lists change places
+  from restart to restart. Object numbers begin again. It does not
+  depend on the number of players (one to three). This server always sends one recorded order.
+* **6 instead of 7** came after a round on a server with `-roundcount 2`, with the map part of record 0;
+  then the world state, 20, twice 12, and the client goes back to the equipment screen and chooses its
+  team again. That `roundcount` decides is a [HYPOTHESIS]. Not implemented: this server always restarts
+  the same map with 7.
+* What a client that finishes loading during the break gets is [UNKNOWN]; this server sends it no 13, so
+  it sees the restart without the scoreboard.
+* This server ignores kills for the score between the round end and the next start; what the original
+  server does is [UNKNOWN].
 
 ## Player states [CONFIRMED: experiment, 2026-12-22]
 

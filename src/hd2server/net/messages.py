@@ -24,6 +24,7 @@ _ENTITY_MESSAGE, _SESSION_MESSAGE = 13, 20
 _END_OF_MESSAGES = 19
 _SETTINGS, _PLAYER_LEFT, _CLOCK, _PLAYER_JOINED, _ROUND_STARTED = 0, 2, 8, 9, 11
 _TEAM_ASSIGNED, _ROSTER = 14, 21
+_ROUND_RESTART, _TEAMS, _ROUND_OVER = 7, 12, 13
 _RESPAWNED = 3
 _TEAM_CHOICE, _MAP_LOADED = 5, 9
 _IN_GAME, _NOT_SPAWNED = 1, 2
@@ -33,7 +34,7 @@ _CHAT_HEADER_BITS = 33  # A u32 [UNKNOWN] and u1 "to the team"; copied by the se
 _MAX_CHAT = 99  # The longest line that the original client sends.
 _POINTS_BITS, _KILLS_BITS, _DEATHS_BITS = 11, 10, 25  # Of the deaths, the end is [UNKNOWN].
 _MAX_COUNT = 1023  # Of points, kills and deaths.
-_CLOCK_END = 33  # Ends the clock's list of slots.
+_SLOTS_END = 33  # Ends a list of slots, u6 each.
 _CLOCK_TAIL_BITS = 82  # Zero in all recordings. [UNKNOWN]
 # Parts of an entity message, u5 each.
 _HIT_PART, _SOUND_PART, _END_OF_PARTS = 1, 19, 24
@@ -154,13 +155,37 @@ def round_started() -> bytes:
     return _finish(_message(_ROUND_STARTED))
 
 
+def round_over() -> bytes:
+    """Build the message at which clients stop and show the scoreboard."""
+    writer = _message(_ROUND_OVER)
+    writer.add(0, 2)  # Zero in six recorded rounds. [UNKNOWN]
+    return _finish(writer)
+
+
+def round_restart() -> bytes:
+    """Build the message at which clients begin the map again."""
+    writer = _message(_ROUND_RESTART)
+    writer.add(0, 22)  # Zero in four recorded rounds. [UNKNOWN]
+    return _finish(writer)
+
+
+def teams(players: Sequence[tuple[int, int]]) -> bytes:
+    """Build the list of slots and their teams that follows a restart."""
+    writer = _message(_TEAMS)
+    for slot, team in players:
+        writer.add(slot, 6)
+        writer.add(team, 2)
+    writer.add(_SLOTS_END, 6)
+    return _finish(writer)
+
+
 def clock(round_ms: int, map_ms: int, scores: Sequence[tuple[int, Score]]) -> bytes:
     """Build the clock update with the slot and score of every player in the game."""
     writer = _message(_CLOCK)
     for slot, score in scores:
         writer.add(slot, 6)
         score.write(writer)
-    writer.add(_CLOCK_END, 6)
+    writer.add(_SLOTS_END, 6)
     writer.add(round_ms & 0xFFFFFFFF, 32)
     writer.add(map_ms & 0xFFFFFFFF, 32)
     # [CONFIRMED: experiment] The sum of all scores, whatever the teams, in a deathmatch.

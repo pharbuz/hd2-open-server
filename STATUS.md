@@ -94,6 +94,20 @@ seen: the shot that killed went through a wall (B13); the client that left and j
 warnings: none; capture: captures/own-server-kill-respawn-2026-12-22.log (local)
 ```
 
+- End of the round by time and points, and the restart, B14 (2026-12-22, Windows): recorded from the
+  original server with a real client and scripted ones, byte-exact tests, then played with two real clients.
+  One independent review: five minor findings, fixed with tests or noted as unknown in the reference.
+
+```text
+INTEROP B14 2026-12-22 windows/native (two copies of HD2.exe on one computer), the commit that adds
+  this record, before the changes from its review; --round-limit 1 --point-limit 1, operated by the agent
+reached: hud; three restarts in a row without a new connection: two after 60 s, one 9 s into a round by a kill;
+  each time scoreboard ("Pozostały czas 00:00:00"; 1/1/0 and 0/0/1 after the kill), black screen,
+  "Rozgrzewka" counting down, both back in the game by themselves, the killed player included;
+  then scores 0 and the time from the start on both scoreboards
+warnings: none; capture: captures/own-server-rounds-2026-12-22.log (local)
+```
+
 ```text
 INTEROP loss-handling 2026-12-22 windows/native commit=f7051b3 (server run through a scratch
   wrapper that discarded the first copy of every reliable record 1 and later)
@@ -131,7 +145,7 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6
 
 ## Next actions
 
-1. **B14** (end of the round) or **B13** (walls stop bullets). The original server runs in LAN mode on
+1. **B13** (walls stop bullets) or **B16** (next map with players connected). The original server runs in LAN mode on
    Windows and agents can operate two clients (`docs/runbooks/client-interop-test.md`).
 2. B4 — record the original server's GameSpy answer with players in the round.
 3. Human: run `docs/runbooks/client-interop-test.md` with `--map Normandy` (B5) and with
@@ -144,7 +158,7 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6
   a pistol. Rate of fire and ammunition are not checked.
 - No damage by grenades, explosives, knives or falls; dropped weapons and lost helmets are not shown, not
   even to players who join later (B15).
-- No end of the round when the time is up or the point limit is reached (B14).
+- Every round is on the same map; the rotation advances only when the server is empty (B16).
 - Africa1 has room for 16 players, other maps for two, who cannot spawn.
 - A full server gives no answer; one address can hold all slots with handshakes for 30 s.
 - The ping on the scoreboard is always 0. More than two real clients were not tested.
