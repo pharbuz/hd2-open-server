@@ -4,13 +4,18 @@ from __future__ import annotations
 
 import asyncio
 import socket
-from collections.abc import AsyncIterator
+import struct
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 
 import pytest
 
 from hd2server.net import gamesession as gs
+from hd2server.net import messages
 from hd2server.net import replay_records as replay
+from hd2server.net.maps import AFRICA1
+from hd2server.net.session_config import captured_settings
+from hd2server.net.snapshot import encode_snapshot
 
 # UDP payloads from tshark -r captures/hd2_v4_loopback.pcapng.
 _FRAME_55 = bytes.fromhex("40fffecc05bce8f2fabc2800")
@@ -33,21 +38,9 @@ _FRAME_201 = bytes.fromhex("4000ffcc05bce8f205435700")
 _FRAME_202 = bytes.fromhex("122b7fccb5bce8f2b54357cfbd4313cdb503e80297431fcdb50323ccb54317d800cc")
 _FRAME_228 = bytes.fromhex("8e0004cffd46a541fd4257")
 _FRAME_230 = bytes.fromhex("8e0005cffd47a541fd4257")
-_FRAME_214 = bytes.fromhex(
-    "749439cc15b6e8f2154957cf1d4913cd1509e976c74b1fcc1509a3cf1549774dff7a74c940900bd0"
-    "d5b6e8322a4917cd154917cd75bc08cd155106dc04d817cda54a177d1049a7ca15f91ecda542177d1"
-    "849a78615f9e8329447177d0449a7de15f902cda55e177d0c49a78015f9e8327e49d7bb158969cdd5"
-    "cf170d9b49d75b158929ccd5b7e8a217498ccf15f215cdce4b173617490cce155212cdeeb6a8c1152"
-    "51acdf94417a11b49fbc3152518cdf95d1721eab629cda508177d5649a78815f950cda500177d4049"
-    "a7ffffa7"
-)
 _FRAME_565 = bytes.fromhex(
     "10a590cc65bbe8f2644457cf6d4413676504e9761f441fc9650403cc654437a9974317"
     "cd4b4d17cd654417cd654417cd654417cd65441798"
-)
-_FRAME_778 = bytes.fromhex(
-    "f5dd91cc65bbe8f2644457cf6d4413c36404e9761f441fc8650403cc65443769eb4c17"
-    "8daf4d17cd654417cd654417cd654417cd65441798"
 )
 _FRAME_951 = bytes.fromhex(
     "2dbcd8cc1db6e8f21f4957cf5d4913ad1c0917e16c248eaec8be8872e3ba88cfe57689"
@@ -58,16 +51,28 @@ _FRAME_951 = bytes.fromhex(
     "cd1d4917cd1d4917cd1d49177fd5df96d51d49175f712cbd0afd3a035c5c4804"
 )
 _FRAME_215 = bytes.fromhex("42083fcc45bce8f2454357cc4d4313cc4503e9bb")
-_FRAME_232 = bytes.fromhex("0c287fccadbce8f2ac4357cfa54313c1ad03e976b3431fcfad03c3ccad4317346d")
-_FRAME_356 = bytes.fromhex(
-    "2b6c8fcc65bbe8f2644457cf6d44138b6504e9761f441fce650403cc654437e93343170df4"
-    "4c17cd654417cd654417cd654417cd65441798"
-)
 _FRAME_950 = bytes.fromhex(
     "d93f25cc2db8e8f2284757cf2547139a2c07e802f3461fcf2d0703cd2d4717cd2d475724208a1ac9"
     "48ed3a40236a38c8c9cfbaa1636b18adedb8173dd21813ddddb838ca3db7e832d248e732d2b8183dd"
     "29816dd7db7e8022e67e732424b473dd25817ddddb8a8c73db7e8a22e57175d2c47173de3500cc92d4"
     "717cd2d4717cd2d4717cd2d47175d68f11b092d47173001"
+)
+
+
+_FRAGMENTS = (
+    "870c0c4d845217cd8453e832baade8f284f010c5855257d9855217ad39bf22c5855217cd8552134d875217ad"
+    "8512166d857217cd855217cd85f2174d897217ed857217ed855217ad85b2e8f2855217ed851211cd85d232ed"
+    "4d1e39a0a97e11ed4d1e39a0a97ef166885cf7327aad082d7a0d3345087fba4189b6bb0348ff5b83811633c5"
+    "aa3f1929299cda60c91c1389a1da9ae028de1ba94b7f1a63c91c1389a15a38a08b36d9e088fc5b8381163345"
+    "087fba418916390009ffbbe0491f1389a15a38a08b16390009ffbbe0491f1389a1da9ae028de1bc9287edbe3"
+    "8ab6bb0348ff5b83811633c5aa3f19c9287edbe38ab6bb0348ff5b8381163345087fba4189767ba3abfe9940"
+    "8bb6bb0348ff5b83811633c5aa3f19e9e93c39610bdf1929299cda60c91c13cdc55417edc57317edc51317ed"
+    "053017edc5d317ed05f017edc59317ed05b017ed055016ed057016ed650d16ed053016ed05d016ed05f016ed"
+    "059016ed05b016ed055015ed057015ed051015ed053015ed05d015ed05f015ed059015ed05b015edc55314ed"
+    "057014ed051014ed05d014ed05f014ed05b014ed05f011ed658d116d654d10ed656d10ed65cd106d65ed106d"
+    "658d106d65ad106d658d1f8d656d1bed652d1bed650d19eda5b219eda5d218eda53206eda5d206eda5f206ed"
+    "a5b206eda5f204eda5d20bed650d3705487f1beda5063147",
+    "0109204cfc42174dfa628f",
 )
 
 
@@ -132,7 +137,51 @@ def test_header_rejects_bad_class_or_magic() -> None:
     with pytest.raises(gs.DecodeError, match="header"):
         gs.extract_ack(decoded[:3] + b"\x02" + decoded[4:])
     with pytest.raises(gs.DecodeError, match="header"):
-        gs.extract_ack(decoded[:4] + b"\xff" + decoded[5:])
+        gs.extract_ack(decoded[:5] + b"\xfe" + decoded[6:])
+
+
+def test_connection_number_matches_capture() -> None:
+    # captures/original-nine-clients-2026-12-22.log: client "Bert" has connection number 1.
+    poll = bytes.fromhex("4000ffcc04bce8f2fabc2800")
+    assert gs.encode_ack(-1, 1) == poll
+    assert gs.extract_connection(gs.decode(poll)) == 1
+    probe = gs.decode_probe(bytes.fromhex("a20103cffc41396dfd4257"))
+    assert probe.connection == 1
+    assert gs.encode_probe(probe) == bytes.fromhex("a20103cffc41396dfd4257")
+
+
+def _rejoin(packets: tuple[bytes, ...]) -> bytes:
+    """Undo split_datagram, like the original client."""
+    if len(packets) == 1:
+        return packets[0]
+    parts = [gs.decode(packet) for packet in packets]
+    assert [part[3] for part in parts] == [0x80 | index for index in range(len(parts))]
+    numbers = [int.from_bytes(part[4:8], "little") for part in parts]
+    assert {number & 0x7FFFFFFF for number in numbers} == {numbers[0]}
+    assert [number >> 31 for number in numbers] == [0] * (len(parts) - 1) + [1]
+    return gs.encode(bytes(3) + b"".join(part[8:] for part in parts))
+
+
+def test_fragments_match_capture() -> None:
+    # The same log: Bert's record 0, the first datagram the original server split.
+    captured = tuple(bytes.fromhex(wire) for wire in _FRAGMENTS)
+    assert [len(wire) for wire in captured] == [508, 11]
+    whole = _rejoin(captured)
+    assert gs.extract_connection(gs.decode(whole)) == 1
+    assert gs.split_datagram(gs.decode(whole), 1) == captured
+    (record,) = gs.parse_records(gs.decode(whole))
+    # The settings differ from RECORD_ZERO only in the run's own bytes; the list has two names.
+    fields = (int.from_bytes(record.body, "little") >> 5).to_bytes(len(record.body), "little")
+    settings = fields[: len(captured_settings())]
+    assert messages.settings(settings, [(b"Anna", True), (b"Bert", False)]) == record.body
+
+
+@pytest.mark.parametrize("size", [470, 482, 483, 982, 983, 1500])
+def test_fragments_carry_at_most_500_bytes(size: int) -> None:
+    wire = gs.encode_datagram(3, (gs.Record(2, 8, 1, (bytes(range(250)) * 6)[:size]),), 7)
+    packets = gs.split_datagram(gs.decode(wire), 5)
+    assert len(packets) == (len(wire) - 3 + 499) // 500
+    assert _rejoin(packets) == wire
 
 
 def test_decode_probe_rejects_wrong_size() -> None:
@@ -140,377 +189,647 @@ def test_decode_probe_rejects_wrong_size() -> None:
         gs.decode_probe(b"\x00" * 10)
 
 
-@asynccontextmanager
-async def _host_and_client(
-    *, periodic_interval: float = 5.0
-) -> AsyncIterator[tuple[gs.GameSessionHost, socket.socket]]:
-    host = gs.GameSessionHost("127.0.0.1", 0, retry_interval=0, periodic_interval=periodic_interval)
-    # The first join must reproduce hd2_v4_loopback.pcapng, so its spawn position comes first.
-    host.set_map(replay.RECORD_ZERO, (0xFF7D563996D712, 0x437F4234C2C7F8))
-    await host.start()
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
-            client.connect(host.address)
-            client.setblocking(False)
-            yield host, client
-    finally:
-        host.close()
-
-
-def test_probe_echo_matches_capture() -> None:
-    async def exchange() -> None:
-        async with _host_and_client() as (_, client):
-            loop = asyncio.get_running_loop()
-            probe = gs.encode_probe(gs.Probe(probe_id=4, tick=36018, state=0x40))
-            assert probe == _FRAME_228
-            await loop.sock_sendall(client, probe)
-            reply = await loop.sock_recv(client, 1024)
-            assert reply == _FRAME_230
-            assert gs.decode_probe(reply) == gs.Probe(probe_id=5, tick=36018, state=0x40)
-
-    asyncio.run(asyncio.wait_for(exchange(), timeout=5))
-
-
-def test_game_session_sends_record_zero_until_peer_acks() -> None:
-    async def exchange() -> None:
-        async with _host_and_client() as (host, client):
-            loop = asyncio.get_running_loop()
-            # Repeat ACK -1 to simulate a lost response. Then ACK record 0.
-            for _ in range(2):
-                await loop.sock_sendall(client, _FRAME_55)
-                assert await loop.sock_recv(client, 1024) == _FRAME_190
-            await loop.sock_sendall(client, _FRAME_201)
-            await loop.sock_sendall(client, _FRAME_55)
-            # A probe reply makes the absence of a stale retransmit observable.
-            await loop.sock_sendall(client, _FRAME_228)
-            assert await loop.sock_recv(client, 1024) == _FRAME_230
-            assert host.is_record_zero_acked(client.getsockname())
-
-            await loop.sock_sendall(client, _FRAME_202)
-            assert await loop.sock_recv(client, 1024) == _FRAME_201
-
-            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as second_client:
-                second_client.connect(host.address)
-                second_client.setblocking(False)
-                await loop.sock_sendall(second_client, _FRAME_55)
-                assert await loop.sock_recv(second_client, 1024) == _FRAME_190
-                assert not host.is_record_zero_acked(second_client.getsockname())
-
-    asyncio.run(asyncio.wait_for(exchange(), timeout=5))
-
-
-def test_record_body_lengths() -> None:
-    assert len(replay.RECORD_ONE) == 180
-    assert len(replay.RECORD_TWO) == 7
-    assert len(replay.RECORD_THREE) == 30
-    assert len(replay.RECORD_FOUR) == 30
-    assert len(replay.RECORD_FIVE) == 30
-    assert len(replay.RECORD_SIX) == 167
-    assert len(replay.RECORD_SIX_UPDATE) == 16
-    assert replay.SMALL_UPDATE == bytes.fromhex("febb")
-
-
-def test_encode_datagram_matches_records_four_five_six() -> None:
-    assert (
-        gs.encode_datagram(
-            1,
-            (
-                gs.Record(tag=0, record_class=4, sequence=170, body=replay.SMALL_UPDATE),
-                gs.Record(tag=2, record_class=8, sequence=4, body=replay.RECORD_FOUR),
-            ),
-        )
-        == _FRAME_565
+def test_captured_datagrams_match() -> None:
+    update = gs.Record(0, 4, 170, replay.SMALL_UPDATE)
+    clock = bytes.fromhex("140100002064f20700002e09000000000000000000000000000000000098")
+    assert gs.encode_datagram(1, (update, gs.Record(2, 8, 4, clock))) == _FRAME_565
+    spawn = (
+        gs.Record(0, 4, 352, replay.RECORD_SIX_UPDATE),
+        gs.Record(2, 8, 6, replay.RECORD_SIX),
     )
-    assert (
-        gs.encode_datagram(
-            1,
-            (
-                gs.Record(tag=0, record_class=4, sequence=270, body=replay.SMALL_UPDATE),
-                gs.Record(tag=2, record_class=8, sequence=5, body=replay.RECORD_FIVE),
-            ),
-        )
-        == _FRAME_778
-    )
-    assert (
-        gs.encode_datagram(
-            2,
-            (
-                gs.Record(tag=0, record_class=4, sequence=352, body=replay.RECORD_SIX_UPDATE),
-                gs.Record(tag=2, record_class=8, sequence=6, body=replay.RECORD_SIX),
-            ),
-        )
-        == _FRAME_951
-    )
-
-
-def test_heartbeat_matches_capture() -> None:
+    assert gs.encode_datagram(2, spawn) == _FRAME_951
     assert gs.encode_datagram(0, (gs.Record(0, 4, 1, replay.SMALL_UPDATE),)) == _FRAME_215
 
 
-def test_periodic_record_matches_capture() -> None:
-    body = gs.GameSessionHost._encode_periodic_body(0)
-    # Keep the recurring 37-byte form from frame 1235 as our first standalone tick.
-    assert body == bytes.fromhex(
-        "140100000000000000080042729c00002cb0000000000000000000000000000000000080b9"
-    )
-    following = gs.GameSessionHost._encode_periodic_body(1)
-    assert following[:12] == body[:12]  # header (type/zeros/cnt/const) is stable
-    for field in (slice(12, 16), slice(16, 20)):
-        step = int.from_bytes(following[field], "little") - int.from_bytes(body[field], "little")
-        assert step == 2500
+# --- The host with scripted clients -----------------------------------------
 
-
-def test_encode_datagram_matches_record_one_frame() -> None:
-    datagram = gs.encode_datagram(
-        0,
-        (
-            gs.Record(tag=0, record_class=4, sequence=0, body=replay.SMALL_UPDATE),
-            gs.Record(tag=2, record_class=8, sequence=1, body=replay.RECORD_ONE),
-        ),
-    )
-    assert datagram == _FRAME_214
-
-
-def test_host_sends_record_one_after_client_record_zero() -> None:
-    async def exchange() -> None:
-        async with _host_and_client() as (host, client):
-            loop = asyncio.get_running_loop()
-            await loop.sock_sendall(client, _FRAME_55)  # ACK -1
-            assert await loop.sock_recv(client, 1024) == _FRAME_190  # record 0
-            await loop.sock_sendall(client, _FRAME_202)  # client record 0 (ack=0)
-            assert await loop.sock_recv(client, 1024) == _FRAME_201  # ACK of client record 0
-            assert await loop.sock_recv(client, 2048) == _FRAME_214  # record 1
-
-    asyncio.run(asyncio.wait_for(exchange(), timeout=5))
-
-
-async def _recv_reliable(client: socket.socket) -> bytes:
-    while True:
-        wire = await asyncio.get_running_loop().sock_recv(client, 2048)
-        if any(record.tag == 2 for record in gs.parse_records(gs.decode(wire))):
-            return wire
-
-
-async def _join(client: socket.socket, *, select: bool = True) -> list[bytes]:
-    send = asyncio.get_running_loop().sock_sendall
-    await send(client, _FRAME_55)
-    frames = [await _recv_reliable(client)]
-    await send(client, _FRAME_202)
-    frames.append(await _recv_reliable(client))
-    await send(
-        client,
-        gs.encode_datagram(1, (gs.Record(2, 8, 1, bytes.fromhex("b400000000000000400000006003")),)),
-    )
-    frames.append(await _recv_reliable(client))
-    for ack in range(2, 5):
-        await send(client, gs.encode_ack(ack))
-        frames.append(await _recv_reliable(client))
-    if select:
-        await send(client, _FRAME_950)
-        frames.append(await _recv_reliable(client))
-    return frames
-
-
-def test_out_of_order_selection_cannot_spawn_player() -> None:
-    async def exchange() -> None:
-        async with _host_and_client() as (_, client):
-            await _join(client, select=False)
-            loop = asyncio.get_running_loop()
-            selection = gs.parse_records(gs.decode(_FRAME_950))[-1]
-            await loop.sock_sendall(
-                client, gs.encode_datagram(5, (gs.Record(2, 8, 3, selection.body),))
-            )
-            assert await loop.sock_recv(client, 2048) == gs.encode_ack(1)
-            await loop.sock_sendall(client, _FRAME_228)
-            assert await loop.sock_recv(client, 2048) == _FRAME_230
-            await loop.sock_sendall(client, _FRAME_950)
-            assert await _recv_reliable(client) == _FRAME_951
-
-    asyncio.run(asyncio.wait_for(exchange(), timeout=5))
-
-
-def test_truncated_selection_cannot_spawn_player() -> None:
-    async def exchange() -> None:
-        async with _host_and_client() as (_, client):
-            await _join(client, select=False)
-            loop = asyncio.get_running_loop()
-            selection = gs.parse_records(gs.decode(_FRAME_950))[-1]
-            await loop.sock_sendall(
-                client, gs.encode_datagram(5, (gs.Record(2, 8, 2, selection.body[:15]),))
-            )
-            assert await loop.sock_recv(client, 2048) == gs.encode_ack(2)
-            await loop.sock_sendall(client, _FRAME_228)
-            assert await loop.sock_recv(client, 2048) == _FRAME_230
-
-    asyncio.run(asyncio.wait_for(exchange(), timeout=5))
+_DPNID = 0x118CCFAA
+_LOADED, _TEAM = 9, 5
+_IDLE = 0b00000110010100001  # The 17 state bits of a player who stands still.
+_CHOICE = gs.parse_records(gs.decode(_FRAME_950))[-1].body
 
 
 def _bits(body: bytes, offset: int, width: int) -> int:
     return (int.from_bytes(body, "little") >> offset) & ((1 << width) - 1)
 
 
-def test_two_udp_peers_have_distinct_ids_and_spawns_with_exact_first_join() -> None:
+def _subtype(body: bytes) -> int | None:
+    return _bits(body, 5, 32) if _bits(body, 0, 5) == 20 else None
+
+
+def _for_slot(body: bytes, slot: int) -> bytes:
+    return (int.from_bytes(body, "little") | slot << 37).to_bytes(len(body), "little")
+
+
+class _Client:
+    """Speaks the client's side of the session the way the recorded clients did."""
+
+    def __init__(self, host: gs.GameSessionHost, name: str = "Test", dpnid: int = _DPNID) -> None:
+        number = host.admit(name, dpnid, "127.0.0.1")
+        assert number is not None
+        self.host = host
+        self.number = number
+        self.dpnid = dpnid
+        self.received = -1  # The last reliable record in order.
+        self.sent = -1
+        self.acting = 0  # Sequence of the next state.
+        self.silent = False  # Do not acknowledge.
+        self.reliable: list[bytes] = []
+        self.snapshots: list[bytes] = []
+        self.updates: list[int] = []
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.connect(host.address)
+        self.sock.setblocking(False)
+
+    async def send(self, wire: bytes) -> None:
+        await asyncio.get_running_loop().sock_sendall(self.sock, wire)
+
+    async def ack(self) -> None:
+        await self.send(gs.encode_ack(self.received, self.number))
+
+    async def say(self, body: bytes) -> None:
+        self.sent += 1
+        record = gs.Record(2, 8, self.sent, body)
+        await self.send(gs.encode_datagram(self.received, (record,), self.number))
+
+    async def act(self, body: bytes) -> None:
+        record = gs.Record(0, 4, self.acting & 0xFFFF, body)
+        self.acting += 1
+        await self.send(gs.encode_datagram(self.received, (record,), self.number))
+
+    async def packet(self) -> bytes:
+        """Return the next whole datagram."""
+        parts = [await asyncio.get_running_loop().sock_recv(self.sock, 2048)]
+        while len(parts[0]) != 11 and gs.decode(parts[0])[3] & 0x80:
+            if gs.decode(parts[-1])[7] & 0x80:
+                return _rejoin(tuple(parts))
+            parts.append(await asyncio.get_running_loop().sock_recv(self.sock, 2048))
+        return parts[0]
+
+    async def read(self) -> None:
+        """Read one datagram and acknowledge what it brings."""
+        decoded = gs.decode(await self.packet())
+        assert gs.extract_connection(decoded) == self.number
+        fresh = False
+        for record in gs.parse_records(decoded):
+            if record.tag == 0:
+                self.updates.append(record.sequence)
+                self.snapshots.append(record.body)
+            elif record.sequence == self.received + 1:
+                self.received += 1
+                self.reliable.append(record.body)
+                fresh = True
+        if fresh and not self.silent:
+            await self.ack()
+
+    async def until(self, condition: Callable[[], bool]) -> None:
+        async with asyncio.timeout(3):
+            while not condition():
+                await self.read()
+
+    async def wait_for(self, subtype: int, count: int = 1) -> bytes:
+        """Return the newest session message of a kind."""
+        await self.until(lambda: sum(_subtype(b) == subtype for b in self.reliable) >= count)
+        return [body for body in self.reliable if _subtype(body) == subtype][-1]
+
+    def spawns(self) -> list[bytes]:
+        return [body for body in self.reliable if body[:2] == b"\x4d\x05"]
+
+    async def load(self) -> None:
+        await self.ack()
+        await self.wait_for(0)
+        await self.say(_for_slot(bytes.fromhex("3401000000d800cc"), self.number))
+        await self.wait_for(21)
+
+    async def choose(self, team: int = 2) -> None:
+        writer = 20 | _TEAM << 5 | self.number << 37 | team << 69 | 19 << 101
+        await self.say(writer.to_bytes(14, "little"))
+        await self.wait_for(14)
+
+    async def join(self, spawns: int = 1) -> None:
+        await self.load()
+        await self.choose()
+        await self.say(_for_slot(_CHOICE, self.number))
+        await self.until(lambda: len(self.spawns()) >= spawns)
+
+    async def settle(self) -> None:
+        """Wait until the host has handled everything sent so far."""
+        peer = self.host._peers[self.number]
+        async with asyncio.timeout(3):
+            while peer.acked < self.received or peer.last_received < self.sent:
+                await asyncio.sleep(0.005)
+
+
+@asynccontextmanager
+async def _hosting(
+    *, periodic_interval: float = 5.0, points: bool = True, round_limit: int = 0
+) -> AsyncIterator[gs.GameSessionHost]:
+    host = gs.GameSessionHost("127.0.0.1", 0, retry_interval=0, periodic_interval=periodic_interval)
+    host.set_map(captured_settings(), AFRICA1 if points else None, round_limit)
+    await host.start()
+    try:
+        yield host
+    finally:
+        host.close()
+
+
+def _run(exchange: Callable[[], object]) -> None:
+    asyncio.run(asyncio.wait_for(exchange(), timeout=8))  # type: ignore[arg-type]
+
+
+def test_probe_echo_matches_capture() -> None:
     async def exchange() -> None:
-        async with _host_and_client() as (host, first):
-            assert await _join(first) == [
-                _FRAME_190,
-                _FRAME_214,
-                _FRAME_232,
-                _FRAME_356,
-                _FRAME_565,
-                _FRAME_778,
-                _FRAME_951,
-            ]
-            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as second:
-                second.connect(host.address)
-                second.setblocking(False)
-                frames = await _join(second)
-                join = gs.parse_records(gs.decode(frames[1]))[-1]
-                update, spawn = gs.parse_records(gs.decode(frames[6]))
-                assert _bits(join.body, 46, 32) == _bits(spawn.body, 138, 32) == 0x118CCFAB
-                assert _bits(spawn.body, 32, 56) == 0x437F4234C2C7F8
-                assert _bits(update.body, 12, 48) == 0x7F4234C2C7F8
-                assert _bits(spawn.body, 170 + 21 * 8 + 31, 16) == 43 + 13  # after the first 13
+        async with _hosting() as host:
+            client = _Client(host)
+            await client.send(_FRAME_228)
+            assert await client.packet() == _FRAME_230
+            # The number of nobody is not answered, nor is one from another address.
+            await client.send(gs.encode_probe(gs.Probe(4, 1, 0x40, connection=9)))
+            host._peers[client.number].ip = "192.0.2.1"
+            await client.send(_FRAME_228)
+            await client.ack()
+            with pytest.raises(TimeoutError):
+                async with asyncio.timeout(0.1):
+                    await client.packet()
 
-    asyncio.run(asyncio.wait_for(exchange(), timeout=5))
+    _run(exchange)
 
 
-def test_round_clock_starts_only_after_two_spawn_acknowledgements(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    now = 100.0
-    monkeypatch.setattr(gs, "monotonic", lambda: now)
-
-    async def ack_and_sync(client: socket.socket, ack: int) -> None:
-        loop = asyncio.get_running_loop()
-        await loop.sock_sendall(client, gs.encode_ack(ack))
-        await loop.sock_sendall(client, _FRAME_228)
-        while await loop.sock_recv(client, 2048) != _FRAME_230:
-            pass
-
+def test_record_zero_is_repeated_until_acknowledged() -> None:
     async def exchange() -> None:
-        nonlocal now
-        async with _host_and_client() as (host, first):
-            await _join(first)
-            await ack_and_sync(first, 6)
+        async with _hosting() as host:
+            client = _Client(host)
+            for _ in range(2):
+                await client.send(_FRAME_55)
+                assert await client.packet() == _FRAME_190
+            await client.send(_FRAME_201)
+            await client.send(_FRAME_55)  # A stale poll is not answered.
+            await client.send(_FRAME_228)
+            assert await client.packet() == _FRAME_230
+
+    _run(exchange)
+
+
+def test_first_join_follows_the_recorded_order() -> None:
+    async def exchange() -> None:
+        async with _hosting() as host:
             assert host.round_elapsed is None
-            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as second:
-                second.connect(host.address)
-                second.setblocking(False)
-                await _join(second)
-                await ack_and_sync(second, 5)
-                assert host.round_elapsed is None
-                await ack_and_sync(second, 6)
-                assert host.round_elapsed == 0
-                now += 3.25
-                await ack_and_sync(second, 6)  # Retransmitted ACK must not reset the clock.
-                assert host.round_elapsed == 3.25
+            client = _Client(host)
+            await client.join()
+            # captures/original-join-leave-2026-12-22.log, "Anna": settings, roster, round
+            # start, team, spawn.
+            assert [_subtype(body) for body in client.reliable] == [0, 21, 11, 14, None]
+            assert client.updates == list(range(len(client.updates)))
+            assert host.round_elapsed is not None
+            assert host.player_count == 1
 
-                # Keep only the second peer alive after the silence deadline begins.
-                now += 25.75
-                await ack_and_sync(second, 6)
-                now += 1
-                while host.round_elapsed is not None:
-                    await asyncio.get_running_loop().sock_recv(second, 2048)
-                with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as replacement:
-                    replacement.connect(host.address)
-                    replacement.setblocking(False)
-                    frames = await _join(replacement)
-                    assert frames[1] == _FRAME_214  # The expired first slot is reusable.
-                    await ack_and_sync(replacement, 6)
-                    assert host.round_elapsed == 0
-
-    asyncio.run(asyncio.wait_for(exchange(), timeout=5))
+    _run(exchange)
 
 
-def test_late_join_starts_its_own_reliable_tick_sequence() -> None:
+def test_second_player_sees_the_first_and_both_see_the_second() -> None:
     async def exchange() -> None:
-        async with _host_and_client(periodic_interval=0.01) as (host, first):
-            await _join(first)
-            _, first_tick = gs.parse_records(gs.decode(await _recv_reliable(first)))
-            assert first_tick.sequence == 7
-            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as second:
-                second.connect(host.address)
-                second.setblocking(False)
-                await _join(second)
-                _, second_tick = gs.parse_records(gs.decode(await _recv_reliable(second)))
-                assert second_tick.sequence == 7
-                assert len(second_tick.body) == 37
+        async with _hosting() as host:
+            anna = _Client(host, "Anna", 1001)
+            await anna.join()
+            bert = _Client(host, "Bert", 1002)
+            assert (anna.number, bert.number) == (0, 1)
+            assert await anna.wait_for(9) == messages.player_joined(b"Bert")
+            await bert.join()
+            await anna.until(lambda: len(anna.spawns()) == 2)
 
-    asyncio.run(asyncio.wait_for(exchange(), timeout=5))
+            settings = captured_settings()
+            assert bert.reliable[0] == messages.settings(
+                settings, [(b"Anna", True), (b"Bert", False)]
+            )
+            soldier = host._peers[0].soldier()
+            assert soldier is not None
+            assert bert.reliable[1] == messages.roster(
+                [(1001, b"Anna", soldier), (1002, b"Bert", None)]
+            )
+            team = messages.team_assigned(1, 0)
+            assert team in anna.reliable and team in bert.reliable
+            assert anna.reliable[3] == messages.team_assigned(0, 1)
+            # Only the first player starts the round.
+            assert sum(_subtype(body) == 11 for body in bert.reliable) == 0
+            assert bert.spawns() == anna.spawns()[1:]
+            first, second = anna.spawns()
+            assert (_bits(first, 17, 8), _bits(second, 17, 8)) == (0, 1)
+            assert _bits(first, 33, 48) != _bits(second, 33, 48)
+            assert host._peers[1].first_object == host._peers[0].first_object + 13
+
+    _run(exchange)
+
+
+def test_movement_reaches_the_other_player_only() -> None:
+    async def exchange() -> None:
+        async with _hosting() as host:
+            anna = _Client(host, "Anna", 1001)
+            await anna.join()
+            bert = _Client(host, "Bert", 1002)
+            await bert.join()
+            await anna.until(lambda: len(anna.spawns()) == 2)
+            await anna.settle()
+            await bert.settle()
+            for client, other in ((anna, bert), (bert, anna)):
+                body = 1 | client.number << 1 | _IDLE << 10 | 511 << 27
+                wire = body.to_bytes(5, "little")
+                expected = encode_snapshot(client.number, _IDLE, 17)
+                client.snapshots.clear()
+                other.snapshots.clear()
+                await client.act(wire)
+                await other.until(lambda other=other, seen=expected: seen in other.snapshots)  # type: ignore[misc]
+                assert other.snapshots.count(expected) == 1
+                await client.until(lambda client=client: len(client.snapshots) >= 3)  # type: ignore[misc]
+                assert set(client.snapshots) == {replay.SMALL_UPDATE}
+            # Nobody can move somebody else.
+            bert.snapshots.clear()
+            await anna.act((1 | 1 << 1 | _IDLE << 10 | 511 << 27).to_bytes(5, "little"))
+            await bert.until(lambda: len(bert.snapshots) >= 3)
+            assert set(bert.snapshots) == {replay.SMALL_UPDATE}
+
+    _run(exchange)
+
+
+def _idle(slot: int) -> bytes:
+    return (1 | slot << 1 | _IDLE << 10 | 511 << 27).to_bytes(5, "little")
+
+
+def _at(slot: int, x: int, y: int, z: int) -> bytes:
+    """A state with an absolute position and nothing else that changed."""
+    value, width = 1 | slot << 1, 10
+    fields = ((1, 1), (1, 1), (0, 1), (x, 16), (1, 1), (y, 15), (z, 16), (0, 1), (0, 1), (0, 2))
+    for field, size in (*fields, (0, 1), (0, 1), (511, 9)):
+        value |= field << width
+        width += size
+    return value.to_bytes((width + 7) // 8, "little")
+
+
+@pytest.mark.parametrize("unknown", ["roster", "spawn"])
+def test_movement_waits_until_the_player_is_announced(unknown: str) -> None:
+    async def exchange() -> None:
+        async with _hosting() as host:
+            anna = _Client(host, "Anna", 1001)
+            bert = _Client(host, "Bert", 1002)
+            if unknown == "roster":  # Bert has not acknowledged the roster with Anna in it.
+                await anna.join()
+                await bert.ack()
+                await bert.wait_for(0)
+                bert.silent = True
+                await bert.say(_for_slot(bytes.fromhex("3401000000d800cc"), bert.number))
+                await bert.wait_for(21)
+            else:  # Bert has not acknowledged Anna's spawn record.
+                await bert.load()
+                await bert.settle()
+                await anna.load()
+                await anna.choose()
+                bert.silent = True
+                await anna.say(_CHOICE)
+                await bert.until(lambda: len(bert.spawns()) == 1)
+            bert.snapshots.clear()
+            await anna.act(_idle(0))
+            await bert.until(lambda: len(bert.snapshots) >= 4)
+            assert encode_snapshot(0, _IDLE, 17) not in bert.snapshots
+            await bert.ack()
+            await bert.settle()
+            await anna.act(_idle(0))
+            await bert.until(lambda: encode_snapshot(0, _IDLE, 17) in bert.snapshots)
+
+    _run(exchange)
+
+
+def test_late_and_repeated_states_are_not_passed_on() -> None:
+    async def exchange() -> None:
+        async with _hosting() as host:
+            anna = _Client(host, "Anna", 1001)
+            await anna.join()
+            bert = _Client(host, "Bert", 1002)
+            await bert.join()
+            await bert.settle()
+            for sequence, expected in ((50, 1), (50, 1), (10, 1), (51, 2), (0x8010, 3), (2, 4)):
+                anna.acting = sequence
+                await anna.act(_idle(0))
+                seen = len(bert.snapshots)
+                await bert.until(lambda seen=seen: len(bert.snapshots) >= seen + 4)  # type: ignore[misc]
+                assert bert.snapshots.count(encode_snapshot(0, _IDLE, 17)) == expected
+            # Only one state per datagram, and none that is unreasonably long.
+            state = gs.Record(0, 4, 3, _idle(0))
+            many = tuple(gs.Record(0, 4, 3 + n, state.body) for n in range(50))
+            await anna.send(gs.encode_datagram(anna.received, many))
+            long = gs.Record(0, 4, 60, bytes(200))
+            await anna.send(gs.encode_datagram(anna.received, (long,)))
+            seen = len(bert.snapshots)
+            await bert.until(lambda: len(bert.snapshots) >= seen + 4)
+            assert bert.snapshots.count(encode_snapshot(0, _IDLE, 17)) == 5
+
+    _run(exchange)
+
+
+def test_later_roster_has_the_players_present_positions() -> None:
+    async def exchange() -> None:
+        async with _hosting() as host:
+            anna = _Client(host, "Anna", 1001)
+            await anna.join()
+            start = host._peers[0].position
+            await anna.act(_at(0, 30000, 4000, 40000))
+            while host._peers[0].position == start:
+                await asyncio.sleep(0.005)
+            bert = _Client(host, "Bert", 1002)
+            await bert.load()
+            # captures/original-two-clients-actions: bit 196 of a roster after "Anna".
+            position = _bits(bert.reliable[1], 196, 96).to_bytes(12, "little")
+            assert struct.unpack("<3f", position) == pytest.approx(
+                AFRICA1.geometry.position(30000, 4000, 40000), abs=1e-4
+            )
+
+    _run(exchange)
+
+
+def test_joining_while_another_player_loads() -> None:
+    async def exchange() -> None:
+        async with _hosting() as host:
+            anna = _Client(host, "Anna", 1001)
+            bert = _Client(host, "Bert", 1002)  # Only connected so far.
+            carl = _Client(host, "Carl", 1003)
+            await anna.ack()
+            await anna.wait_for(0)
+            settings = captured_settings()
+            assert anna.reliable[0] == messages.settings(settings, [(b"Anna", False)])
+            await bert.load()
+            await anna.say(bytes.fromhex("3401000000d800cc"))
+            await anna.wait_for(21)
+            everybody = messages.roster(
+                [(1001, b"Anna", None), (1002, b"Bert", None), (1003, b"Carl", None)]
+            )
+            assert anna.reliable[1] == bert.reliable[1] == everybody
+            # Loading the map again changes nothing.
+            await anna.say(bytes.fromhex("3401000000d800cc"))
+            await anna.settle()
+            await carl.join()
+            await anna.until(lambda: len(anna.spawns()) == 1)
+            assert sum(_subtype(body) == 21 for body in anna.reliable) == 1
+
+    _run(exchange)
+
+
+def test_reused_number_belongs_to_the_new_player() -> None:
+    async def exchange() -> None:
+        async with _hosting() as host:
+            anna = _Client(host, "Anna", 1001)
+            await anna.join()
+            bert = _Client(host, "Bert", 1002)
+            await bert.join()
+            assert set(host._peers[0].announced) == {0, 1}
+            host.release(1002)
+            assert set(host._peers[0].announced) == {0}
+
+    _run(exchange)
+
+
+def test_sequences_wrap_at_16_bits() -> None:
+    async def exchange() -> None:
+        async with _hosting() as host:
+            anna = _Client(host, "Anna", 1001)
+            await anna.join()
+            await anna.settle()
+            peer = host._peers[0]
+            assert not peer.unacked
+            peer.last_sent = peer.acked = 0xFFFE
+            peer.last_received = 0xFFFE
+            for number in (0xFFFF, 0x10000, 0x10001):
+                host._send_reliable(peer, b"x")
+                assert peer.unacked[-1].record.sequence == number & 0xFFFF
+                record = gs.Record(2, 8, number & 0xFFFF, bytes.fromhex("01487883ff"))
+                await anna.send(gs.encode_datagram(number, (record,)))
+                while peer.unacked:
+                    await asyncio.sleep(0.005)
+                assert peer.last_received == number
+
+    _run(exchange)
+
+
+def test_object_numbers_are_reused_when_they_run_out() -> None:
+    async def exchange() -> None:
+        async with _hosting() as host:
+            anna = _Client(host, "Anna", 1001)
+            await anna.join()
+            assert host._peers[0].first_object == 37
+            assert host._free_objects(13) == 50
+            host._next_object = 499
+            assert host._free_objects(12) == 499
+            assert host._free_objects(13) == 50  # 37-49 are Anna's.
+            assert host._free_objects(462) is None
+            host._peers[0].first_object = 60
+            assert host._free_objects(13) == 37
+
+    _run(exchange)
+
+
+def test_oversized_input_cannot_stop_the_host(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def exchange() -> None:
+        async with _hosting() as host:
+            anna = _Client(host, "Anna", 1001)
+            await anna.join()
+            bert = _Client(host, "Bert", 1002)
+            await bert.load()
+            await bert.choose()
+            value = int.from_bytes(_for_slot(_CHOICE, 1), "little")
+            for extra in (100, 16000):
+                name = int.from_bytes(b"A" * extra, "little")
+                body = value & (1 << 69) - 1 | name << 69 | value >> 69 << 69 + 8 * extra
+                await bert.say(body.to_bytes(len(_CHOICE) + extra, "little"))
+                bert.sent -= extra > 1000  # Too large a datagram is not even received.
+            await bert.settle()
+            assert bert.spawns() == []
+            waiting, sent = len(host._peers[0].unacked), host._peers[0].last_sent
+            with pytest.raises(gs.DecodeError):
+                host._send_reliable(host._peers[0], bytes(20000))
+            assert (len(host._peers[0].unacked), host._peers[0].last_sent) == (waiting, sent)
+            # Whatever else fails, the other players are still served.
+            broken = host._resend_oldest
+            monkeypatch.setattr(host, "_resend_oldest", lambda peer, now: 1 / 0)
+            await asyncio.sleep(0.12)
+            monkeypatch.setattr(host, "_resend_oldest", broken)
+            anna.snapshots.clear()
+            await anna.until(lambda: len(anna.snapshots) >= 5)
+
+    _run(exchange)
+
+
+def test_leaving_player_is_reported_and_number_is_not_reused_at_once() -> None:
+    changes = []
+
+    async def exchange() -> None:
+        async with _hosting() as host:
+            anna = _Client(host, "Anna", 1001)
+            await anna.join()
+            bert = _Client(host, "Bert", 1002)
+            await bert.join()
+            host.on_peers_changed = lambda: changes.append(host.player_count)
+            host.release(4242)  # Not a player.
+            assert changes == []
+            host.release(1002)
+            assert changes == [1]
+            assert await anna.wait_for(2) == messages.player_left(1002)
+            carl = _Client(host, "Carl", 1003)
+            assert carl.number == 2
+            assert host.round_elapsed is not None
+            host.release(1001)
+            host.release(1003)
+            assert host.round_elapsed is None
+            assert _Client(host, "Dora", 1004).number == 3  # Carl's client may still send.
+
+    _run(exchange)
+
+
+def test_server_full_and_names_are_bounded() -> None:
+    async def exchange() -> None:
+        async with _hosting() as host:
+            for index in range(len(AFRICA1.spawns)):
+                assert host.admit("x\0\n" + "ł" * 80, index + 2, "127.0.0.1") == index
+            assert host.admit("late", 99, "127.0.0.1") is None
+            assert host._peers[0].name == b"x" + b"?" * 30
+            host.release(2)
+            assert host.admit("\0", 100, "127.0.0.1") == len(AFRICA1.spawns)
+            assert host._peers[len(AFRICA1.spawns)].name == b"Player"
+        async with _hosting(points=False) as host:
+            assert [host.admit("a", n, "127.0.0.1") for n in (2, 3, 4)] == [0, 1, None]
+
+    _run(exchange)
+
+
+def test_strangers_cannot_open_or_take_over_a_session() -> None:
+    async def exchange() -> None:
+        async with _hosting() as host:
+            client = _Client(host)
+            await client.join()
+            await client.settle()
+            peer = host._peers[client.number]
+            address = peer.address
+            wire = gs.encode_ack(client.received, client.number)
+            host.datagram_received(wire, ("192.0.2.7", 4000))
+            assert peer.address == address
+            host.datagram_received(gs.encode_ack(-1, 5), ("127.0.0.1", 4000))
+            assert host.peer_count == 1
+            for junk in (b"", b"\x80" * 8, gs.encode(bytes(3) + b"\x80" + bytes(8)), bytes(600)):
+                host.datagram_received(junk, ("127.0.0.1", 4000))
+
+    _run(exchange)
+
+
+@pytest.mark.parametrize("broken", ["order", "short", "slot"])
+def test_wrong_selection_cannot_spawn_player(broken: str) -> None:
+    async def exchange() -> None:
+        async with _hosting() as host:
+            client = _Client(host)
+            await client.load()
+            await client.choose()
+            if broken == "order":
+                client.sent += 1
+            body = _CHOICE[:15] if broken == "short" else _CHOICE
+            await client.say(_for_slot(body, 3) if broken == "slot" else body)
+            client.snapshots.clear()
+            await client.until(lambda: len(client.snapshots) >= 3)
+            assert client.spawns() == []
+            client.sent = host._peers[0].last_received
+            await client.say(_CHOICE)
+            await client.until(lambda: len(client.spawns()) == 1)
+
+    _run(exchange)
+
+
+def test_teams_are_balanced_and_can_be_chosen() -> None:
+    async def exchange() -> None:
+        async with _hosting() as host:
+            teams = []
+            for index, wanted in enumerate((2, 2, 2, 1, 2)):
+                client = _Client(host, "Bot", 1000 + index)
+                await client.load()
+                await client.choose(wanted)
+                teams.append(host._peers[client.number].team)
+            assert teams == [1, 0, 1, 1, 0]
+
+    _run(exchange)
 
 
 def test_map_without_spawn_positions_stops_before_spawn_record() -> None:
-    preset = (int.from_bytes(b"John\0\0", "little") << 5).to_bytes(7, "little")
+    async def exchange() -> None:
+        async with _hosting(points=False) as host:
+            client = _Client(host)
+            await client.load()
+            await client.choose()
+            await client.say(_CHOICE)
+            client.snapshots.clear()
+            await client.until(lambda: len(client.snapshots) >= 3)
+            assert client.spawns() == []
+            assert host.player_count == 1
+
+    _run(exchange)
+
+
+def test_clock_follows_the_round(monkeypatch: pytest.MonkeyPatch) -> None:
+    now = 100.0
+    monkeypatch.setattr(gs, "monotonic", lambda: now)
 
     async def exchange() -> None:
-        async with _host_and_client() as (host, client):
-            loop = asyncio.get_running_loop()
-            custom = gs.encode_datagram(-1, (gs.Record(2, 8, 0, b"custom map"),))
-            host.set_map(custom, ())
-            await loop.sock_sendall(client, _FRAME_55)
-            assert await loop.sock_recv(client, 1024) == custom
-            seen = []
-            for ack in range(6):
-                body = b"\x14\0\0\0" + bytes(4) + preset
-                message = gs.encode_datagram(ack, (gs.Record(2, 8, ack, body),))
-                await loop.sock_sendall(client, message)
-                assert await loop.sock_recv(client, 1024) == gs.encode_ack(ack)
-                if ack < 5:
-                    records = gs.parse_records(gs.decode(await loop.sock_recv(client, 1024)))
-                    seen.append(records[1].sequence)
-            assert seen == [1, 2, 3, 4, 5]
-            # The probe echo is the next packet, so no spawn record was sent.
-            await loop.sock_sendall(client, _FRAME_228)
-            assert await loop.sock_recv(client, 1024) == _FRAME_230
-            assert host.player_count == 1
+        nonlocal now
+        async with _hosting(round_limit=1) as host:
+            client = _Client(host)
+            await client.join()
+            assert host.round_elapsed == 0
+            now += 25.0
+            assert host._clock_body(now) == messages.clock(25_000, 35_100, [0])
+            now += 100.0  # The round is over: its clock stops, as recorded.
+            assert host._clock_body(now) == messages.clock(60_000, 135_100, [0])
 
-    asyncio.run(asyncio.wait_for(exchange(), timeout=5))
+    _run(exchange)
 
 
-def test_peer_table_is_bounded_and_keeps_players(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(gs, "_MAX_PEERS", 3)
-
+def test_everybody_gets_the_clock() -> None:
     async def exchange() -> None:
-        async with _host_and_client() as (host, client):
-            loop = asyncio.get_running_loop()
-            await loop.sock_sendall(client, _FRAME_55)
-            await loop.sock_recv(client, 1024)
-            await loop.sock_sendall(client, _FRAME_202)
-            await loop.sock_recv(client, 1024)
-            assert host.player_count == 1
-            for _ in range(5):
-                with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as stranger:
-                    stranger.connect(host.address)
-                    stranger.setblocking(False)
-                    await loop.sock_sendall(stranger, _FRAME_55)
-                    assert await loop.sock_recv(stranger, 1024) == _FRAME_190
-                assert host.peer_count <= 3
-            assert host.player_count == 1
+        async with _hosting(periodic_interval=0.05) as host:
+            anna = _Client(host, "Anna", 1001)
+            await anna.join()
+            bert = _Client(host, "Bert", 1002)
+            await bert.join()
+            for client in (anna, bert):
+                done = sum(_subtype(body) == 8 for body in client.reliable)
+                assert len(await client.wait_for(8, done + 2)) == 43  # Both players are listed.
 
-    asyncio.run(asyncio.wait_for(exchange(), timeout=5))
+    _run(exchange)
 
 
-def test_polls_do_not_keep_an_acknowledged_peer_alive(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_silent_player_is_dropped_and_probes_keep_one_alive(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setattr(gs, "_PEER_IDLE_TIMEOUT", 0.3)
+    dropped: list[int] = []
 
     async def exchange() -> None:
-        async with _host_and_client() as (host, client):
+        async with _hosting() as host:
+            host.on_dropped = dropped.append
+            loading = _Client(host, "Anna", 1001)
+            _Client(host, "Bert", 1002)
             loop = asyncio.get_running_loop()
-            await loop.sock_sendall(client, _FRAME_55)
-            await loop.sock_recv(client, 1024)
-            await loop.sock_sendall(client, _FRAME_201)
-            reply = None
-            while reply is None:  # The restarted client polls until it is served again.
-                await loop.sock_sendall(client, _FRAME_55)
-                try:
-                    async with asyncio.timeout(0.05):
-                        reply = await loop.sock_recv(client, 1024)
-                except TimeoutError:
-                    continue
-            assert reply == _FRAME_190
+            end = loop.time() + 0.6
+            while loop.time() < end:
+                await loading.send(_FRAME_228)
+                await asyncio.sleep(0.03)
+            assert list(host._peers) == [0]
+            assert dropped == [1002]
 
-    asyncio.run(asyncio.wait_for(exchange(), timeout=5))
+    _run(exchange)
+
+
+def test_peer_that_acknowledges_nothing_is_dropped(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(gs, "_MAX_UNACKED", 3)
+
+    async def exchange() -> None:
+        async with _hosting(periodic_interval=0.01) as host:
+            await _Client(host).join()
+            while host.peer_count:
+                await asyncio.sleep(0.01)
+
+    _run(exchange)
 
 
 def test_door_records_match_captures() -> None:
@@ -520,136 +839,88 @@ def test_door_records_match_captures() -> None:
         ("0d80b1910000e009", "8d04cc", 36),
         ("0d80b1850000e009", "2d04cc", 33),
     ):
-        assert gs._used_door(bytes.fromhex(request)) == door
+        assert gs._used_door(bytes.fromhex(request), 0) == door
+        assert gs._used_door(bytes.fromhex(request), 1) is None  # Somebody else's door.
         fields = int.from_bytes(bytes.fromhex(finished), "little") & 0xFFFFF
         assert int.from_bytes(gs._encode_action_finished(door), "little") == fields
-    for other in ("", "0148f536bc", "0d80b1", "0d80b1910000", "0d80b1010000e009", "ff" * 8):
-        assert gs._used_door(bytes.fromhex(other)) is None
+    for other in (
+        "",
+        "0148f536bc",
+        "0d80b1",
+        "0d80b1910000",
+        "0d80b1010000e009",
+        "0d80b1910000e00900",
+        "ff" * 8,
+    ):
+        assert gs._used_door(bytes.fromhex(other), 0) is None
 
 
-def test_door_use_is_confirmed_once_and_finished(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_door_use_is_shown_once_to_everybody(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(gs, "_DOOR_MOVE_TIME", 0.1)
-    action = bytes.fromhex("0d80b1910000e009")
+    action, finished = bytes.fromhex("0d80b1910000e009"), bytes.fromhex("8d040c")
 
     async def exchange() -> None:
-        async with _host_and_client() as (_, client):
-            loop = asyncio.get_running_loop()
-            await _join(client)
-            other = gs.Record(2, 4, 3, bytes.fromhex("01487883ff"))  # not a door, not answered
-            request = gs.Record(2, 8, 4, action)
-            await loop.sock_sendall(client, gs.encode_ack(6))
-            for record in (other, request, request):
-                await loop.sock_sendall(client, gs.encode_datagram(6, (record,)))
-            received = []
-            for _ in range(12):
-                records = gs.parse_records(gs.decode(await loop.sock_recv(client, 2048)))
-                reliable = [r for r in records if r.tag == 2]
-                # Every captured in-game reliable record follows an update record.
-                assert not reliable or [r.tag for r in records] == [0, 2]
-                received += reliable
-                for record in reliable:  # An unacknowledged record would be repeated.
-                    await loop.sock_sendall(client, gs.encode_ack(record.sequence))
-            assert received == [
-                gs.Record(2, 8, 7, action),
-                gs.Record(2, 8, 8, bytes.fromhex("8d040c")),
-            ]
+        async with _hosting() as host:
+            anna = _Client(host, "Anna", 1001)
+            await anna.join()
+            bert = _Client(host, "Bert", 1002)
+            await bert.join()
+            await anna.until(lambda: len(anna.spawns()) == 2)
+            await anna.say(bytes.fromhex("01487883ff"))  # Not a door, not answered.
+            await anna.say(action)
+            anna.sent -= 1
+            await anna.say(action)  # The same record again.
+            for client in (anna, bert):
+                await client.until(lambda client=client: finished in client.reliable)  # type: ignore[misc]
+                assert client.reliable[-2:] == [action, finished]
 
-    asyncio.run(asyncio.wait_for(exchange(), timeout=5))
+    _run(exchange)
 
 
-def test_lost_join_records_are_repeated_until_acknowledged(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_lost_records_are_repeated_in_order(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(gs, "_RESEND_DELAY", 0.02)
 
     async def exchange() -> None:
-        async with _host_and_client() as (host, client):
-            loop = asyncio.get_running_loop()
-
-            async def next_with(sequence: int) -> tuple[gs.Record, ...]:
-                while True:
-                    records = gs.parse_records(gs.decode(await _recv_reliable(client)))
-                    if records[-1].sequence == sequence:
-                        return records
-
-            await loop.sock_sendall(client, _FRAME_55)
-            await _recv_reliable(client)
-            await loop.sock_sendall(client, _FRAME_202)
-            previous_update = -1
-            for sequence in range(1, 7):
-                # The client ignores ("loses") two copies and acknowledges the third one.
-                copies = [await next_with(sequence) for _ in range(3)]
-                assert len({records[-1] for records in copies}) == 1
-                assert len({records[0].body for records in copies}) == 1
-                for update, _ in copies:
-                    assert update.tag == 0 and update.sequence > previous_update
-                    previous_update = update.sequence
-                if sequence == 1:
-                    body = bytes.fromhex("b400000000000000400000006003")
-                    reply = gs.encode_datagram(1, (gs.Record(2, 8, 1, body),))
-                else:
-                    reply = _FRAME_950 if sequence == 5 else gs.encode_ack(sequence)
-                await loop.sock_sendall(client, reply)
-            while not host._peers[client.getsockname()].spawn_acked:
-                await asyncio.sleep(0.01)
-            assert not host._peers[client.getsockname()].unacked
-
-    asyncio.run(asyncio.wait_for(exchange(), timeout=5))
-
-
-def test_lost_in_game_records_are_repeated_in_order(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(gs, "_RESEND_DELAY", 0.02)
-
-    async def exchange() -> None:
-        async with _host_and_client() as (host, client):
-            loop = asyncio.get_running_loop()
-            await _join(client)
-            await loop.sock_sendall(client, gs.encode_ack(6))
-            address = client.getsockname()
-            while host._peers[address].unacked:
-                await asyncio.sleep(0.01)
-            peer = host._peers[address]
-            for body in (b"seven", b"eight"):
-                host._send_in_game(peer, address, body)
+        async with _hosting() as host:
+            client = _Client(host)
+            await client.join()
+            await client.settle()
+            peer = host._peers[client.number]
+            first = client.received + 1
+            for body in (b"one", b"two"):
+                host._send_reliable(peer, body)
 
             async def sequences(count: int) -> list[int]:
-                wires = [await _recv_reliable(client) for _ in range(count)]
-                return [gs.parse_records(gs.decode(wire))[-1].sequence for wire in wires]
+                found: list[int] = []
+                while len(found) < count:
+                    records = gs.parse_records(gs.decode(await client.packet()))
+                    # Every captured reliable record follows an update record.
+                    assert records[0].tag == 0
+                    found += [record.sequence for record in records if record.tag == 2]
+                return found
 
-            while await sequences(1) != [8]:  # Both first copies are lost.
+            while await sequences(1) != [first + 1]:  # Both first copies are lost.
                 pass
-            assert await sequences(2) == [7, 7]
-            await loop.sock_sendall(client, gs.encode_ack(7))
-            while await sequences(1) != [8]:
+            assert await sequences(2) == [first, first]
+            await client.send(gs.encode_ack(first))
+            while await sequences(1) != [first + 1]:
                 pass
-            await loop.sock_sendall(client, gs.encode_ack(8))
+            await client.send(gs.encode_ack(first + 1))
             while peer.unacked:
                 await asyncio.sleep(0.01)
 
-    asyncio.run(asyncio.wait_for(exchange(), timeout=5))
+    _run(exchange)
 
 
 def test_repetition_backs_off() -> None:
     host = gs.GameSessionHost()
-    address = ("127.0.0.1", 1)
-    peer = gs._Peer(record_zero_sent_at=0, last_seen=0)
+    peer = gs._Peer(0, 1, b"a", "127.0.0.1", 0.0)
     item = gs._Unacked(1, gs.Record(2, 8, 1, b"x"), b"", 0.0, gs._RESEND_DELAY)
     peer.unacked.append(item)
     sent = []
     for tick in range(1, 201):  # Ten seconds of the 50 ms loop.
-        host._resend_oldest(peer, address, tick * 0.05)
+        host._resend_oldest(peer, tick * 0.05)
         if item.sent_at == tick * 0.05:
             sent.append(item.sent_at)
     gaps = [round(b - a, 2) for a, b in zip([0.0, *sent], sent, strict=False)]
     assert gaps == pytest.approx([0.25, 0.5, 1, 2, 2, 2, 2], abs=0.051)
-
-
-def test_peer_that_acknowledges_nothing_is_dropped(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(gs, "_MAX_UNACKED", 3)
-
-    async def exchange() -> None:
-        async with _host_and_client(periodic_interval=0.01) as (host, client):
-            await _join(client)
-            while host.peer_count:
-                await asyncio.sleep(0.01)
-            assert host.player_count == 0
-
-    asyncio.run(asyncio.wait_for(exchange(), timeout=5))

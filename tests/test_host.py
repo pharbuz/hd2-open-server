@@ -190,3 +190,67 @@ def test_lost_connect_info_reply_is_repeated() -> None:
             host.close()
 
     asyncio.run(asyncio.wait_for(exchange(), timeout=5))
+
+
+def test_connection_number_comes_from_the_game_session() -> None:
+    admitted: list[tuple[str, int, str]] = []
+    released: list[int] = []
+
+    def admit(name: str, dpnid: int, ip: str) -> int | None:
+        admitted.append((name, dpnid, ip))
+        return 7 if len(admitted) == 1 else None
+
+    async def exchange() -> None:
+        host = DP8Host("127.0.0.1", 0)
+        host.admit = admit
+        host.release = released.append
+        await host.start()
+        try:
+            with (
+                socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as first,
+                socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as second,
+            ):
+                loop = asyncio.get_running_loop()
+                info = DataFrame(
+                    command=0x7F, seq=1, next_receive=1, payload=ConnectInfo(name="Test").encode()
+                ).encode()
+                for sock in (first, second):
+                    sock.connect(host.address)
+                    sock.setblocking(False)
+                    await loop.sock_sendall(sock, ReliableConnection(5).connect(0))
+                    await loop.sock_recv(sock, 4096)
+                    await loop.sock_sendall(sock, info)
+                reply = DataFrame.decode(await loop.sock_recv(first, 4096))
+                core = SendConnectInfo.decode(reply.payload)
+                assert core.reply == b"\x07"
+                assert admitted[0] == ("Test", core.dpnid, "127.0.0.1")
+                while len(admitted) < 2:
+                    await asyncio.sleep(0.005)
+                # A full session refuses the second client: no reply, nothing left behind.
+                with pytest.raises(TimeoutError):
+                    async with asyncio.timeout(0.1):
+                        await loop.sock_recv(second, 4096)
+                assert list(host._clients) == [first.getsockname()]
+                host.drop(core.dpnid + 1)
+                assert len(host._clients) == 1
+                released.clear()
+                # The same client starts again without a disconnect: the old player goes.
+                await loop.sock_sendall(first, ReliableConnection(6).connect(0))
+                await loop.sock_recv(first, 4096)
+                assert released == [core.dpnid]
+                host.release = lambda dpnid: released.append(-dpnid)
+                bye = CFrame(ExOpCode.HARD_DISCONNECT, 0, 0, 6, 1).encode()
+                await loop.sock_sendall(first, bye)
+                while host._clients:
+                    await asyncio.sleep(0.005)
+                assert len(released) == 2
+                # The game session removes a client on its own.
+                await loop.sock_sendall(first, ReliableConnection(7).connect(0))
+                await loop.sock_recv(first, 4096)
+                (client,) = host._clients.values()
+                host.drop(client.player_id)
+                assert not host._clients
+        finally:
+            host.close()
+
+    asyncio.run(asyncio.wait_for(exchange(), timeout=5))

@@ -13,7 +13,7 @@ with a length-derived key and carries a checksum.
 
 ## Wire transform + checksum (CONFIRMED)
 
-For a UDP payload of length `N >= 12`:
+For a UDP payload of any length `N` (8 bytes and more observed):
 
 ```
 x = 8 * (N - 12) + 5
@@ -30,8 +30,8 @@ the checksum [CONFIRMED: experiment]: all 28,769 datagrams of the two original-s
 decode and re-encode exactly, and a debugger showed the client reading them unmasked. Until
 2026-12-22 this project masked them too, which corrupted the last bytes of generated records.
 
-The separate **11-byte probe/echo form** uses fixed key `fd 42 17 cd` and the same
-checksum rule; decoded offsets 3-10 are `02 00 <probe-id> <LE32 tick> <state-byte>`.
+The **11-byte probe/echo form** follows the same formula (its key is `fd 42 17 cd`); decoded
+offsets 3-10 are `02 <connection> <probe-id> <LE32 tick> <state-byte>`.
 The responder increments the even probe ID by one and echoes tick and state.
 
 ## Client 12-byte ACK-only frame (CONFIRMED)
@@ -42,7 +42,8 @@ The responder increments the even probe ID by one and echoes tick and state.
 |---|---|---|
 | 0-2 | `40 ff fe` | LE24 checksum 0xFEFF40 (not a command) |
 | 3 | `cc` | class `01` |
-| 4-7 | `05 bc e8 f2` | `00 ff ff 3f` (varies with datagram length) |
+| 4 | `05` | connection number, see below; 0 for the first client |
+| 5-7 | `bc e8 f2` | `ff ff 3f`, constant |
 | 8-10 | `fa bc 28` | ACK `-1` (LE24 - 0x400000). ACK 0/1 ack peer reliable records 0/1 |
 | 11 | `00` | record count 0 (not masked) |
 
@@ -54,7 +55,8 @@ First server response (frame 190, 501 bytes) — `15 3b 36 cc 4d ad e8 f2 b2 ad 
 
 | Offset | Decoded |
 |---|---|
-| 4-7 | `00 ff ff 3f` |
+| 4 | connection number `00` |
+| 5-7 | `ff ff 3f` |
 | 8-10 | ACK `-1` |
 | 11 | record count `1` |
 | 12-13 | length/tag `0x078E` = 483 bytes (`>>2`), tag 2 (`&3`) |
@@ -68,6 +70,22 @@ Every record parses to its exact end using decoded byte 11 (record count) and a
 byte `40`, then `length/tag >> 2` body bytes. Tag 2 records are ACK-tracked; tag 0
 records use a separate advancing sequence. Do not rely on class byte `08` to detect
 reliability (six tag-2 records carry `04`).
+
+### Connection number [CONFIRMED: experiment, 2026-12-22]
+
+The server gives each client a number in the last byte of its DirectPlay connect-info reply (the
+"reply data" of Core `0xC2`). It is byte 4 of every datagram in both directions and also the
+player's slot. The original server finds the player by this number alone. It counts upwards: nine
+clients got 0-8, and after number 1 had left the next client got 2. This server does the same, and
+in addition drops datagrams from another IP address than the DirectPlay connection's (local policy).
+
+### Fragments [CONFIRMED: experiment, 2026-12-22]
+
+A datagram with more than 500 bytes after its checksum is sent in pieces: checksum, `0x80 | index`,
+LE32 packet number with bit 31 set in the last piece, up to 500 bytes. Packet numbers count up per
+server. The reassembled data starts at byte 3 of the original datagram. Record 0 reaches this size
+with the second player in its list, a roster with the first player in the game. Fragments from a
+client were never seen and are ignored.
 
 ### Repetition of lost records
 
@@ -101,7 +119,8 @@ observed on the wire.
 | | preset list as in `ALLOWEDPRESETS` (quoted, space separated), NUL |
 | | `00` [UNKNOWN]; `u8` item count |
 | | per item: `u16 item_id`, `u8 item_num`, `u8 ammo_num` (`ff` = attribute absent) |
-| | `01`, `Test` NUL (the client's profile name in the capture), 3 bytes [UNKNOWN] |
+| | `u8` number of players; per player: name, NUL, `u7`: 1 in the game, 2 not spawned |
+| | `u5` 19, the end of the message |
 
 Settings with distinctive values (32, 20, 3, 10, 5, 5, 100, 3, -1, 50, 300) are
 [CONFIRMED: experiment]. The 0/1 flags between them are placed by the order of the dump only
@@ -124,48 +143,86 @@ so only deathmatch maps are offered.
 
 Port 31567 independently continues DP8 KeepAlive/SACK.
 
-## Player fields and round-start evidence
+## Session messages [CONFIRMED: experiment, 2026-12-22]
 
-Offsets below are relative to the **decoded record body**, not the UDP packet.
-Bit offsets count from zero, least significant bit first.
+Source: the original server in LAN mode on Africa1 deathmatch with two to nine scripted clients that
+repeat a real client's messages. Recordings (local, git-ignored), as decoded text logs:
 
-| Reliable sequence | Capture frames | Evidence and implementation |
+| File in `captures/` | Content |
+|---|---|
+| `original-two-clients-actions-2026-12-22.log` | two players, movement and every action number |
+| `original-join-leave-2026-12-22.log` | join before the first player spawned, leave, rejoin |
+| `original-nine-clients-2026-12-22.log` | nine clients: numbers, teams, spawn positions |
+
+The byte-exact tests are `tests/test_messages.py`, `test_snapshot.py` and `test_gamesession.py`.
+
+All fields are read LSB-first. A reliable body is a `u5` type, its fields, and a closing `u5` 19; the
+rest of the last byte is garbage. Type 20 is followed by a `u32` subtype:
+
+| Subtype | Sender | Fields and meaning |
 |---|---|---|
-| 1 | 185 (DP8), 214, 218, 223 | **[CONFIRMED: experiment]** The u32 at bit 46 is `0x118CCFAA`, the DPNID assigned by DP8 Core `0xC2` in frame 185. Bit 78 starts the NUL-terminated DP8 name `Test`. The remaining roster/configuration data is opaque. |
-| 2 | 232 | **[UNKNOWN]** The seven-byte body has no occurrence of that DPNID at any bit alignment. No player-specific field has been established; preserve it unchanged. |
-| 3–5 | 356, 565, 778 | **[CONFIRMED: experiment]** Within these three 30-byte `14 01` bodies only bytes 5–11 vary; LE32 values at bytes 5 and 9 each advance by 40,000 per roughly five seconds. They also arrive before selection and are not spawn coordinates. Their exact clock semantics are unknown. |
-| Client 2 | 950; `hd2-heartbeat-join.pcapng` 1957 | **[CONFIRMED: experiment]** The NUL-terminated preset begins at bit 69: `John (Smithy) Glesby` in the original (119 bytes), `Douglas Lauer` in the second trace (92 bytes). **[UNKNOWN]** Team enum and remaining loadout fields. The host copies the choice into the spawn record, see "Equipment". |
-| 6 | 951, 953–954 | **[CONFIRMED: experiment]** Bit 98 starts `Test\0`, bit 138 holds the same u32 DPNID, and bit 170 starts the same preset as client record 2. The 56-bit packed transform at bit 32 is copied at bit 12 of the accompanying tag-0 body; subsequent client and server snapshots carry changing values in the same tag-0 region. **[UNKNOWN]** Exact axis/rotation quantization and other spawn payload fields. |
+| 0 | server | record 0, see above |
+| 0 | client | spawn request: `u32` slot, then the equipment (bit 69) |
+| 2 | server | player left: `u32` DPNID |
+| 5 | client | team choice: `u32` slot, `u32` team, 2 = automatic |
+| 7 | server | round restart |
+| 8 | server | clock, see below |
+| 9 | client | map loaded: `u5` slot, `u16` number of objects; the server answers with the roster |
+| 9 | server | player joined: name, NUL; sent to loaded clients at the DirectPlay connect |
+| 11 | server | round started, no fields |
+| 13 | server | round end |
+| 14 | server | team assigned: `u5` slot, `u2` team; sent to everybody |
+| 21 | server | roster, see below |
 
-The host gives its first Africa1 slot the spawn transform `0x437F4234C2C7F8`
-(frame 209 of `doors-original-2026-12-22e.pcap`) and the second one
-`0xFF7D563996D712` (frame 951). How the original server picks one is [UNKNOWN].
-It rewrites both occurrences of the
-assigned identity and both copies of the transform; with the frame 951 position, records
-0–6 match the capture byte-for-byte. The two game-session identities are
-allocated by game UDP endpoint; no safe mapping to the separate DP8 endpoint
-has yet been established. This does not synchronize players' entities with one
-another. Slots are reclaimed after 30 seconds of game-transport inactivity.
+**Order.** First client: record 0, roster, round started, team, spawn. Later clients get no "round
+started"; the clock tells them the round's time. Automatic teams: the smaller team, team 1 if equal.
 
-**[CONFIRMED: experiment]** All 19,261 datagrams in the original game stream
-belong to one client endpoint. The 37-byte `14 01` messages continue to advance
-while only this peer is present; frame 987 (sequence 7) has a different field at
-bytes 8–9 than the recurring body from frame 1235 (sequence 8). Sequence 100
-(frame 19984, about 446 seconds after spawn) is a 14-byte `34 02` reliable body
-bundled with an ordinary transform update; the following frames continue the
-same update cadence. None of these observations establishes a round-start
-message or what switches the stock HUD from `0:00`. The sampled original
-server configuration also documents `roundlimit 0`; that does not prove a
-waiting-for-players state. A scratch copy of HD2DS did not listen on the
-requested LAN ports, so no additional two-player stock-server trace was obtained.
+**Clock (8).** Per player in the game `u6` slot and 46 zero bits; `u6` 33; `u32` round time and `u32`
+map time in ms; 128 zero bits. Sent about every 5.05 s. The map time is ahead by 10,100 ms with
+`warmup 10`. The round time stops at the round limit (`roundlimit` 1: 60,000 ms). This is what drives
+the timer in the client; there is no separate message that starts it.
 
-The host starts a **server-side** monotonic clock once two peers acknowledge
-their spawn, and returns to waiting if a slot expires. Independent UDP tests
-verify the two joins, distinct wire identities and transforms, reliable tick
-sequencing, and that clock transition. The client HUD timer, team/loadout
-application, and synchronized stock-client gameplay remain unverified. A new
-stock capture with two players and a nonzero round limit is needed before
-emitting any purported round-start packet.
+**Roster (21).** `u1` 1, `u8` count, then per player in the order of joining: `u32` DPNID, name, NUL,
+`u32` slot (`ffffffff` if not in the game), 46 score bits (zero). A player in the game adds three
+`f32` for the position, three for the direction, the equipment with an empty preset name, its pieces
+grouped by stack, a `u8` 0 and 256 zero bits. The state of the map's objects follows [UNKNOWN]
+except for one more zero bit per player in the game. The server sends the recorded state of a fresh
+Africa1 on every map.
+
+**Spawn (type 13).** 17 constant bits, `u8` slot twice, position `u16` x, `u1` height present, `u15`
+y, `u16` z, `u8` heading, 9 zero bits; then from bit 98 name, DPNID and equipment. Sent to everybody
+behind the player's first state. The server picks a free spawn point; how the original server
+chooses is [UNKNOWN]. `net/maps.py` lists the 16 points seen on Africa1.
+
+**Round end and restart (7, 13).** Seen when the round limit ran out
+(`captures/`, round-end log); fields not decoded. This server does not send them.
+
+## Player states [CONFIRMED: experiment, 2026-12-22]
+
+Tag-0 bodies: `u1` direction (1 from a client), then `u9` object and its state, repeated; object 511
+ends the list. A player's object number is the slot. A state is
+
+* `u1` moved, then: `u1` position changed (`u1` 1 = relative: 7, flag + 7, 7 bits; 0 = absolute: 16,
+  flag + 15, 16), `u1` velocity (8, flag + 8, 8), `u1` direction changed (relative 5, flag + 5, 5 or
+  absolute 10, flag + 10, 10), `u2` mode;
+* `u1` events, then a list of `u2`: 0 action (`u5` number), 1 without fields, 2 with `u1`, 3 end;
+* `u1` item, then `u9` the object held.
+
+The absolute widths are Africa1's and depend on the size of the map. A position `q` is
+`origin + q * step` per axis, fitted to 31 positions with an error below 4 mm (`net/maps.py`).
+
+A client sends three `f32` for the origin of a shot, the target in map coordinates, a `u8` and an
+optional `u4` after the actions 2-9 and 16, and `u16`, `u8` after action 5. The original server
+passes the aim on for 4, 6, 7 and 16 only. All 25,748 recorded bodies parse, except two about object
+41 of the map.
+
+The server passes each state on to the other players as it is, without the aim where the original
+leaves it out, and never back to the sender. A client may only get states of players it knows:
+they follow the acknowledgement of the roster or spawn record that introduced the player.
+
+Open: the original server did not pass on actions 6-9 of the scripted client, possibly for lack of a
+matching weapon [UNKNOWN]; this server does. Shots of a real client with a second player present
+were not recorded.
 
 ## Player action requests (2026-12-22)
 
@@ -187,8 +244,8 @@ field are not cleared by the game. Action 27 is using a door [CONFIRMED: experim
 * Earlier runs crashed the client at `0x0060232D`: the server masked the bytes after the last whole
   word (see "Wire transform"), so the client read object `0x4024` instead of 36
   [CONFIRMED: experiment, debugger].
-* The server handles doors for one player: the reply names entity 0, as in the captures, and goes
-  to the requesting client only. Other players and other actions need a two-client capture.
+* Both records go to every player. The server accepts them for entity 0 only, as captured
+  [UNKNOWN: what a door request of the second player names].
 * Server record `8d8609` (entity 52, kind 19, frame 1027 of the first capture) is [UNKNOWN].
 
 ## Equipment (2026-12-22)
@@ -208,14 +265,13 @@ from the client's choice, except for their last 102 bits.
 | 257 | [UNKNOWN], copied by the server |
 
 * The client sends object `ffff` and stack counts. The server gives each item its own object number
-  (consecutive, from 37 in the first capture and 43 in the second) and splits stacks: the first
+  (consecutive, from the first free number: 37 on a fresh Africa1, 50 for the second player) and splits stacks: the first
   piece stays in place, the others follow the list, last stack first (order seen in one capture).
-* The byte after the 48-bit position differs between spawns (`43`, `ff`), but is `ff` in both
-  accompanying tag-0 updates [UNKNOWN].
 * The original server sent no reliable reply to the client's shots (type 1, 25 bytes).
 * Replaying another preset's spawn record left the player unable to shoot. With the chosen
   equipment and the position from the first capture, shooting works (human at the client, 2026-12-22).
-* The original server echoes the player's state in tag-0 updates; this server sends an empty one.
+* In the first captures the original server echoed the player's state. With distinct connection
+  numbers it sent a player only the others' states; this server sends an empty list to a lone player.
 
 ## Minimal host implementation (historical milestones)
 

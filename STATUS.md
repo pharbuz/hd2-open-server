@@ -72,7 +72,11 @@ warnings: none reported; capture: none
 
 ## In progress
 
-- Nothing in flight.
+- **B2** — decode what the original server sends when a second player joins, spawns, moves and
+  the round starts — acceptance: capture with two clients, spec section `[CONFIRMED: experiment]`,
+  byte-exact test.
+- **B1** — relay players to each other, round start and distinct spawns — acceptance: two real
+  clients reach `hud-stable-90s`, timer > 0:00.
 
 ## Blockers
 

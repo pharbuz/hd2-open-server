@@ -24,28 +24,31 @@ from hd2server.net.gamespy_master import (
     GameSpyMaster,
 )
 from hd2server.net.host import DP8Host
-from hd2server.net.replay_records import RECORD_ZERO, SPAWN_TRANSFORMS
-from hd2server.net.session_config import build_record_zero
+from hd2server.net.maps import AFRICA1
+from hd2server.net.session_config import SessionSettings, build_settings, captured_settings
 
 DEFAULT_MAP = "Africa1"
 _SPAWN_DIRECTORY = "africa1_mp"  # The only map with captured spawn positions.
 _STYLE = "deathmatch"  # Record 0 is decoded for this style only.
+_MAX_ROUND_LIMIT = 1440
 _LOG = logging.getLogger("hd2server.server")  # Not __name__: this runs as __main__.
 
 
 class MapRotation:
     """The configured maps, advanced when the server becomes empty after a game."""
 
-    def __init__(self, maps: Sequence[Map] = ()) -> None:
-        # Build every record up front so a bad entry fails at startup.
+    def __init__(self, maps: Sequence[Map] = (), round_limit: int = 0) -> None:
+        settings = SessionSettings(round_limit=round_limit)
+        self._round_limit = round_limit
+        # Build all settings up front so a bad entry fails at startup.
         self._entries = [
             (
                 game_map.name,
-                build_record_zero(game_map),
-                SPAWN_TRANSFORMS if game_map.directory.lower() == _SPAWN_DIRECTORY else (),
+                build_settings(game_map, settings),
+                AFRICA1 if game_map.directory.lower() == _SPAWN_DIRECTORY else None,
             )
             for game_map in maps
-        ] or [(DEFAULT_MAP, RECORD_ZERO, SPAWN_TRANSFORMS)]
+        ] or [(DEFAULT_MAP, captured_settings(settings), AFRICA1)]
         self._index = 0
 
     @property
@@ -53,9 +56,9 @@ class MapRotation:
         return self._entries[self._index][0]
 
     def apply(self, session: GameSessionHost) -> None:
-        name, record_zero, spawns = self._entries[self._index]
-        session.set_map(record_zero, spawns)
-        if spawns:
+        name, settings, spawns = self._entries[self._index]
+        session.set_map(settings, spawns, self._round_limit)
+        if spawns is not None:
             _LOG.info("map selected", extra={"map": name})
         else:
             _LOG.warning(
@@ -74,6 +77,13 @@ def _positive_seconds(value: str) -> float:
     if not isfinite(seconds) or seconds <= 0:
         raise argparse.ArgumentTypeError("must be a positive number of seconds")
     return seconds
+
+
+def _minutes(value: str) -> int:
+    minutes = int(value)
+    if not 0 <= minutes <= _MAX_ROUND_LIMIT:
+        raise argparse.ArgumentTypeError(f"must be 0-{_MAX_ROUND_LIMIT} minutes")
+    return minutes
 
 
 def _session_name(value: str) -> str:
@@ -132,6 +142,12 @@ def _parse_args(argv: Sequence[str] | None = None) -> tuple[argparse.Namespace, 
         help="Deathmatch map from --map-list; repeat for a rotation (default: all)",
     )
     parser.add_argument(
+        "--round-limit",
+        type=_minutes,
+        default=0,
+        help="Round length in minutes for the client's timer; 0 (default) means no limit",
+    )
+    parser.add_argument(
         "--master",
         type=_master,
         default=MASTER_ADDRESS,
@@ -159,7 +175,7 @@ def _parse_args(argv: Sequence[str] | None = None) -> tuple[argparse.Namespace, 
         parser.error(f"--map-list is required for maps other than {DEFAULT_MAP}")
     try:
         maps = _load_maps(args.map_list, args.maps) if args.map_list is not None else []
-        return args, MapRotation(maps)
+        return args, MapRotation(maps, args.round_limit)
     except ValueError as error:
         parser.error(str(error))
 
@@ -189,10 +205,18 @@ async def _run(
     _stop_on_signals(stop)
     try:
         rotation.apply(session)
+        host.admit = session.admit
+        host.release = session.release
+        session.on_dropped = host.drop
         await host.start()
         await session.start()
         ip, port = host.address[:2]
-        info = ServerInfo(hostname=session_name, host_port=port, mapname=rotation.map_name)
+        info = ServerInfo(
+            hostname=session_name,
+            host_port=port,
+            mapname=rotation.map_name,
+            maxplayers=session.capacity,
+        )
 
         played = False
 
@@ -204,6 +228,7 @@ async def _run(
                 played = False
                 rotation.advance(session)
                 info.mapname = rotation.map_name
+                info.maxplayers = session.capacity
 
         session.on_peers_changed = peers_changed
         master = GameSpyMaster(

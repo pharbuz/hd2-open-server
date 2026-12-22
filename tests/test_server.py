@@ -17,8 +17,8 @@ import pytest
 from hd2server.net import gamesession as gs
 from hd2server.net.gamespy import QUERY_PACKET
 from hd2server.net.host import DP8Host
-from hd2server.net.replay_records import RECORD_ZERO
-from hd2server.net.session_config import build_record_zero
+from hd2server.net.messages import settings
+from hd2server.net.session_config import SessionSettings, build_settings
 from hd2server.server import MapRotation, _load_maps, _parse_args, _run
 
 MAP_LIST = """<MAP_LIST>
@@ -65,6 +65,9 @@ def _free_port() -> int:
         ["--keepalive", "0"],
         ["--keepalive", "nan"],
         ["--heartbeat-interval", "-1"],
+        ["--round-limit", "-1"],
+        ["--round-limit", "1441"],
+        ["--round-limit", "x"],
         ["--master", "example.com:27900"],
         ["--master", "127.0.0.1"],
         ["--master", "127.0.0.1:0"],
@@ -86,6 +89,15 @@ def test_valid_arguments(map_list: Path) -> None:
     assert _parse_args(["--map-list", str(map_list), "--map", "normandy_MP"])[1].map_name == (
         "Normandy"
     )
+
+
+def test_round_limit_reaches_the_settings(map_list: Path) -> None:
+    for extra in ([], ["--map-list", str(map_list)]):
+        session = gs.GameSessionHost()
+        _parse_args(["--round-limit", "20", *extra])[1].apply(session)
+        assert session._round_limit == 20
+        assert session._map_settings[18:20] == b"\x14\0"
+    assert SessionSettings().round_limit == 0
 
 
 def test_load_maps_selects_deathmatch_only(map_list: Path, tmp_path: Path) -> None:
@@ -144,30 +156,36 @@ def test_player_count_and_rotation(
                         patch.setattr(gs, "_PEER_IDLE_TIMEOUT", 0.0)
                         await _until(lambda: session.peer_count == 0)
 
+                def record_zero(index: int, number: int = 0) -> bytes:
+                    body = settings(build_settings(maps[index]), [(b"Test", False)])
+                    return gs.encode_datagram(-1, (gs.Record(2, 8, 0, body),), number)
+
                 # A peer that never joins does not rotate the map.
-                assert await ask(gs.encode_ack(-1), 1) == build_record_zero(maps[0])
+                assert host.admit("Test", 2, "127.0.0.1") == 0
+                assert await ask(gs.encode_ack(-1), 1) == record_zero(0)
                 await expire_peers()
                 assert rotation.map_name == "Africa1"
 
-                assert await ask(gs.encode_ack(-1), 1) == build_record_zero(maps[0])
-                hello = gs.encode_datagram(0, (gs.Record(2, 8, 0, bytes(8)),))
-                await ask(hello, 1)
+                assert host.admit("Test", 3, "127.0.0.1") == 1
+                assert await ask(gs.encode_ack(-1, 1), 1) == record_zero(0, 1)
+                loaded = gs.Record(2, 8, 0, bytes.fromhex("3401000020d800cc"))
+                await ask(gs.encode_datagram(0, (loaded,), 1), 1)
                 await _until(lambda: session.player_count == 1)
                 with pytest.raises(RuntimeError, match="while peers are connected"):
-                    session.set_map(RECORD_ZERO, ())
+                    session.set_map(b"", None)
                 reply = await ask(QUERY_PACKET, 3, browser)
-                assert b"numplayers\x001\0" in reply
+                assert b"numplayers\x001\0maxplayers\x0016\0" in reply
 
                 # The silent peer times out, the server empties and moves to the next map.
                 await expire_peers()
                 assert rotation.map_name == "Normandy"
                 reply = await ask(QUERY_PACKET, 3, browser)
                 assert b"mapname\0Normandy\0numplayers\x000\0" in reply
+                assert host.admit("Test", 4, "127.0.0.1") == 2
                 with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as newcomer:
                     newcomer.bind(("127.0.0.1", 0))
                     newcomer.setblocking(False)
-                    reply = await ask(gs.encode_ack(-1), 1, newcomer)
-                    assert reply == build_record_zero(maps[1])
+                    assert await ask(gs.encode_ack(-1, 2), 1, newcomer) == record_zero(1, 2)
         finally:
             task.cancel()
             with suppress(asyncio.CancelledError):

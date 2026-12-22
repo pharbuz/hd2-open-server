@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from hd2server.net import gamesession as gs
 from hd2server.net import replay_records as replay
 from hd2server.net.loadout import parse_loadout
+from hd2server.net.maps import AFRICA1
+from hd2server.net.messages import spawned
 
 _CHOICE = bytes.fromhex(
     "140000000000000080e8adee8c2d6c0e8429acae4c0e20c0ff00f0ff5f0410f0ff2f0710f0ffffff0ff0ffff"
@@ -33,8 +34,8 @@ def test_choice_fields() -> None:
 def test_spawn_record_matches_capture_up_to_its_unknown_end() -> None:
     choice = parse_loadout(_CHOICE)
     assert choice is not None
-    dpnid = int.from_bytes(_SPAWN, "little") >> replay.SPAWN_DPNID_BIT & 0xFFFFFFFF
-    body = gs._Player(dpnid, 0x437F4234C2C7F8).spawn_body(choice, 37)
+    dpnid = int.from_bytes(_SPAWN, "little") >> 138 & 0xFFFFFFFF
+    body = spawned(0, dpnid, b"Test", AFRICA1.spawns[0], choice, 37)
     assert len(body) == len(_SPAWN)
     known = 8 * len(_SPAWN) - replay.SPAWN_TAIL_BITS
     mask = (1 << known) - 1
@@ -55,3 +56,4 @@ def test_unreasonable_choices_are_rejected() -> None:
     assert parse_loadout(empty.to_bytes(len(_CHOICE), "little")) is None
     assert parse_loadout(_CHOICE + bytes(500)) is None
     assert parse_loadout(b"\x15" + _CHOICE[1:]) is None
+    assert parse_loadout(_CHOICE, 1) is None  # Another player's slot.

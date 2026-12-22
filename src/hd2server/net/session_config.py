@@ -13,22 +13,22 @@ from struct import Struct
 from struct import error as StructError
 
 from hd2server.config.maplist import Item, Map
-from hd2server.net.gamesession import Record, decode, encode_datagram, parse_records
+from hd2server.net.gamesession import decode, parse_records
 from hd2server.net.replay_records import RECORD_ZERO
 
 _BIT_SHIFT = 5
+_PLAYER_LIST_SIZE = 9  # b"\x01", b"Test\0" and closing bits; net/messages.py builds the list.
 _CAPTURED_BODY = parse_records(decode(RECORD_ZERO))[0].body
-_CAPTURED = int.from_bytes(_CAPTURED_BODY, "little")
-_CAPTURED_FIELDS = (_CAPTURED >> _BIT_SHIFT).to_bytes(len(_CAPTURED_BODY), "little")
+_CAPTURED_FIELDS = (int.from_bytes(_CAPTURED_BODY, "little") >> _BIT_SHIFT).to_bytes(
+    len(_CAPTURED_BODY), "little"
+)[:-_PLAYER_LIST_SIZE]
 
-_LEADING_BITS = _CAPTURED & ((1 << _BIT_SHIFT) - 1)
 _PREFIX = _CAPTURED_FIELDS[:14]  # [UNKNOWN]
 _SETTINGS = Struct("<18Hh6H")
 _AFTER_DIRECTORY = bytes.fromhex("ffffffff00ffff")  # [UNKNOWN]
 _AFTER_PRESETS = b"\0"  # [UNKNOWN]
 _ITEM = Struct("<HBB")
 _NO_AMMO = 0xFF
-_TAIL = _CAPTURED_FIELDS[-9:]  # b"\x01", b"Test\0", then [UNKNOWN] bits
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,8 +78,18 @@ def _item(item: Item) -> bytes:
     return _ITEM.pack(item.item_id, item.item_num, ammo)
 
 
-def build_record_zero(game_map: Map, settings: SessionSettings | None = None) -> bytes:
-    """Build the complete record-0 datagram for a deathmatch map.
+def _pack(settings: SessionSettings | None) -> bytes:
+    return _SETTINGS.pack(*astuple(settings or SessionSettings()))
+
+
+def captured_settings(settings: SessionSettings | None = None) -> bytes:
+    """Return the captured Africa1 deathmatch settings with the given numbers."""
+    end = len(_PREFIX) + _SETTINGS.size
+    return _PREFIX + _pack(settings) + _CAPTURED_FIELDS[end:]
+
+
+def build_settings(game_map: Map, settings: SessionSettings | None = None) -> bytes:
+    """Build the part of record 0 before the list of players, for a deathmatch map.
 
     Raises ``ValueError`` when the map entry cannot be represented.
     """
@@ -87,10 +97,10 @@ def build_record_zero(game_map: Map, settings: SessionSettings | None = None) ->
     if len(items) > 0xFF:
         raise ValueError(f"map {game_map.name!r} has too many items")
     try:
-        fields = b"".join(
+        return b"".join(
             (
                 _PREFIX,
-                _SETTINGS.pack(*astuple(settings or SessionSettings())),
+                _pack(settings),
                 _text(game_map.name),
                 _text(game_map.directory),
                 _AFTER_DIRECTORY,
@@ -98,12 +108,7 @@ def build_record_zero(game_map: Map, settings: SessionSettings | None = None) ->
                 _AFTER_PRESETS,
                 bytes((len(items),)),
                 *(_item(item) for item in items),
-                _TAIL,
             )
         )
     except StructError as error:
         raise ValueError(f"map {game_map.name!r} has out-of-range values: {error}") from error
-    body = (int.from_bytes(fields, "little") << _BIT_SHIFT | _LEADING_BITS).to_bytes(
-        len(fields), "little"
-    )
-    return encode_datagram(-1, (Record(2, 8, 0, body),))

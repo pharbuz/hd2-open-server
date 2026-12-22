@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from math import isfinite
 from secrets import randbits
@@ -94,6 +95,10 @@ class DP8Host(asyncio.DatagramProtocol):
         self._clients: dict[_Address, _Client] = {}
         self._transport: asyncio.DatagramTransport | None = None
         self._keepalive_timer: asyncio.TimerHandle | None = None
+        # The game session: admits a named client (name, DPNID, IP address) and returns its
+        # connection number, or None when it is full; and learns that a client is gone.
+        self.admit: Callable[[str, int, str], int | None] = lambda name, dpnid, ip: 0
+        self.release: Callable[[int], None] = lambda dpnid: None
 
     async def start(self) -> None:
         """Bind the UDP listener on the running event loop."""
@@ -195,6 +200,7 @@ class DP8Host(asyncio.DatagramProtocol):
             if not frame.session_id:
                 return
             if client is None or client.connection.session_id != frame.session_id:
+                self._forget(addr)
                 # dwSessID is client-selected and MUST be echoed (MS-DPL8R §2.2.1.1).
                 # Generate a separate host ID for this connection's Core player entry.
                 connection = ReliableConnection(session_id=frame.session_id)
@@ -226,7 +232,7 @@ class DP8Host(asyncio.DatagramProtocol):
             connection = client.connection
             client.last_seen = monotonic()
             if frame.opcode == ExOpCode.HARD_DISCONNECT:
-                del self._clients[addr]
+                self._forget(addr)
             elif (
                 frame.opcode == ExOpCode.CONNECTED
                 and not frame.poll
@@ -260,6 +266,10 @@ class DP8Host(asyncio.DatagramProtocol):
         packet_type = decode_packet_type(frame.payload)
         if packet_type == DN_MSG_INTERNAL_PLAYER_CONNECT_INFO and connection.state == "connected":
             info = ConnectInfo.decode(frame.payload)
+            number = self.admit(info.name, player_id, addr[0])
+            if number is None:
+                self._forget(addr)
+                return
             response = SendConnectInfo(
                 current_players=2,
                 guid_instance=self._instance_guid,
@@ -267,7 +277,8 @@ class DP8Host(asyncio.DatagramProtocol):
                 session_name=self._session_name,
                 dpnid=player_id,
                 version=3,
-                reply=b"\x00",
+                # The client puts this connection number into every game-session datagram.
+                reply=bytes((number,)),
                 entries=(
                     NameTableEntry(
                         dpnid=_SERVER_ID, flags=0x402, version=2, dnet_version=info.dnet_version
@@ -372,12 +383,23 @@ class DP8Host(asyncio.DatagramProtocol):
             self._keepalive_interval, self._keepalive_tick
         )
 
+    def drop(self, player_id: int) -> None:
+        """Forget a client that the game session has removed."""
+        for addr, client in list(self._clients.items()):
+            if client.player_id == player_id:
+                self._forget(addr)
+
+    def _forget(self, addr: _Address) -> None:
+        client = self._clients.pop(addr, None)
+        if client is not None:
+            self.release(client.player_id)
+
     def _drop_silent_clients(self) -> None:
         now = monotonic()
         limit = max(_CLIENT_IDLE_TIMEOUT, _MISSED_KEEPALIVES * self._keepalive_interval)
         silent = [addr for addr, c in self._clients.items() if now - c.last_seen >= limit]
         for addr in silent:
-            del self._clients[addr]
+            self._forget(addr)
             _LOG.info("DirectPlay client timed out", extra={"peer": addr})
 
     def _keepalive_tick(self) -> None:

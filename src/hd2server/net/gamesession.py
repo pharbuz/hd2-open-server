@@ -5,76 +5,67 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from math import isfinite
 from struct import Struct
 from time import monotonic
 from typing import cast
 
+from hd2server.net import messages
 from hd2server.net.loadout import Loadout, parse_loadout
-from hd2server.net.replay_records import CAPTURED_DPNID as _CAPTURED_DPNID
-from hd2server.net.replay_records import JOIN_BODIES as _JOIN_BODIES
-from hd2server.net.replay_records import JOIN_DPNID_BIT as _JOIN_DPNID_BIT
-from hd2server.net.replay_records import JOIN_UPDATE_SEQUENCES as _JOIN_UPDATE_SEQUENCES
-from hd2server.net.replay_records import PERIODIC_CNT as _PERIODIC_CNT
-from hd2server.net.replay_records import PERIODIC_CONST as _PERIODIC_CONST
-from hd2server.net.replay_records import PERIODIC_RECORD_TYPE as _PERIODIC_RECORD_TYPE
-from hd2server.net.replay_records import PERIODIC_TAIL as _PERIODIC_TAIL
-from hd2server.net.replay_records import POSITION_BITS as _POSITION_BITS
-from hd2server.net.replay_records import RECORD_SIX_UPDATE as _RECORD_SIX_UPDATE
-from hd2server.net.replay_records import RECORD_ZERO as _RECORD_ZERO
+from hd2server.net.maps import SpawnPoints
 from hd2server.net.replay_records import SMALL_UPDATE as _SMALL_UPDATE
-from hd2server.net.replay_records import SPAWN_DPNID_BIT as _SPAWN_DPNID_BIT
-from hd2server.net.replay_records import SPAWN_LOADOUT_BIT as _SPAWN_LOADOUT_BIT
-from hd2server.net.replay_records import SPAWN_SEQUENCE as _SPAWN_SEQUENCE
-from hd2server.net.replay_records import SPAWN_TAIL_BITS as _SPAWN_TAIL_BITS
-from hd2server.net.replay_records import SPAWN_TRANSFORM_BIT as _SPAWN_TRANSFORM_BIT
-from hd2server.net.replay_records import SPAWN_TRANSFORMS as _SPAWN_TRANSFORMS
-from hd2server.net.replay_records import TRANSFORM_BITS as _TRANSFORM_BITS
-from hd2server.net.replay_records import UPDATE_TRANSFORM_BIT as _UPDATE_TRANSFORM_BIT
+from hd2server.net.snapshot import Vector, encode_snapshot, parse_client_snapshot
 
 _ACK_RECORD_CLASS = 1
 _HEADER_SIZE = 12
 _ACK_BASE = 0x400000
 _CHECKSUM_MASK = 0xFFFFFF
-# Decoded bytes 4-7 of the 12-byte header (after the class byte). Meaning
-# [UNKNOWN]; confirmed constant across all captured frames.
-_ACK_MAGIC = bytes.fromhex("00ffff3f")
+# Decoded bytes 5-7 of the 12-byte header, after the connection number: an LE24 -1 in the
+# notation of the ACK. Meaning [UNKNOWN]; constant across all captured frames.
+_ACK_MAGIC = bytes.fromhex("ffff3f")
 _RECORD_HEADER_SIZE = 6
 _RECORD_MARKER = 0x40
 _RELIABLE_TAG = 2
 _PROBE_SIZE = 11
-_PROBE_PREFIX = b"\x02\x00"
-_PROBE_KEY = bytes.fromhex("fd4217cd")
+_PROBE_CLASS = 2
+# The original server splits larger datagrams. Decoded, a fragment is the checksum, 0x80 with
+# the fragment's index, an LE32 packet number whose top bit marks the last fragment, and up to
+# 500 bytes of the datagram without its checksum.
+_FRAGMENT_FLAG = 0x80
+_LAST_FRAGMENT = 1 << 31
+_FRAGMENT_SIZE = 500
+_FRAGMENT_HEADER = Struct("<3sBI")
+_MIN_SIZE = 8  # A fragment header.
 
-# Decoded 12-byte datagram envelope: checksum + class + magic + ack(LE24) + count.
-_HEADER = Struct("<3sB4s3sB")
+# Decoded 12-byte envelope: checksum + class + connection + magic + ack(LE24) + count.
+_HEADER = Struct("<3sBB3s3sB")
 # Decoded 6-byte record header: length/tag + class + sequence + marker.
 _RECORD_HEADER = Struct("<HBHB")
-# Decoded probe fields at offset 5: probe id + tick + state.
-_PROBE_FIELDS = Struct("<BIB")
+# Decoded probe fields at offset 3: class + connection + probe id + tick + state.
+_PROBE_FIELDS = Struct("<BBBIB")
 
 type _Address = tuple[str, int] | tuple[str, int, int, int]
 
-# Derived periodic-record and liveness constants. The verbatim record bytes live
-# in hd2server.net.replay_records (with provenance and confidence labels); the two
-# clock-like fields below advance by _PERIODIC_STEP each tick and are not
-# established as the HUD round clock.
-_PERIODIC_X0 = 40050
-_PERIODIC_Y0 = 45100
-_PERIODIC_STEP = 2500
-_PERIODIC_INTERVAL = 5.0  # seconds; the client flags a stall after ~60 s
+_PERIODIC_INTERVAL = 5.05  # seconds between clock updates, as recorded
 _HEARTBEAT_INTERVAL = 0.05
-_MIN_ROUND_PLAYERS = 2
+# The clock of the whole map runs ahead of the round's by the original server's warm-up.
+_WARM_UP = 10.1  # seconds
 _PEER_IDLE_TIMEOUT = 30.0
 # Using a door (docs/reference/session-transport-31568.md, "Player action requests").
 _ENTITY_MESSAGE_TYPE = 13
 _ACTION_KIND = 3
 _END_KIND = 24  # Ends the list of parts; alone it reports a finished action.
 _USE_DOOR_ACTION = 27
-# First object number of a player's equipment in the capture that records 1-6 come from.
-_FIRST_ITEM_OBJECT = 43
+_DOOR_REQUEST_SIZE = 8
+_MESSAGE_END = 19
+_MAX_OBJECTS = 511  # End marker of the u9 object numbers in player states.
+# Limits for input, local policy: the recorded clients stay below 146 and 27 bytes.
+_MAX_DATAGRAM = 1500
+_MAX_STATE = 128
+# First free object number after the items of the recorded world (replay_records.ROSTER).
+_FIRST_ITEM_OBJECT = 37
 _FIRST_WORLD_OBJECT = 32  # Smaller numbers are player slots.
 _DOOR_MOVE_TIME = 0.75  # seconds; 0.71 to 0.78 in the four captured uses
 # The original server repeats an unacknowledged reliable record behind a fresh update record
@@ -83,10 +74,10 @@ _RESEND_DELAY = 0.25
 _MAX_RESEND_DELAY = 2.0
 # A peer that stays active but acknowledges nothing cannot recover and must not grow the queue.
 _MAX_UNACKED = 256
-# Slots on maps without known spawn positions; those peers stop before the spawn record.
-_UNSPAWNED_SLOTS = 2
-# Any address can create a peer with one datagram, so the table is bounded.
-_MAX_PEERS = 64
+# Players on maps without known spawn positions; they stop before the spawn record.
+_UNSPAWNED_PLAYERS = 2
+_CONNECTION_NUMBERS = 32  # The number is also the player's slot, a u5 in some messages.
+_MAX_NAME = 31  # Local policy; the client reads names into a 50-byte buffer.
 _LOG = logging.getLogger(__name__)
 
 
@@ -96,9 +87,7 @@ class DecodeError(ValueError):
 
 def _xor(payload: bytes) -> bytes:
     size = len(payload)
-    if size == _PROBE_SIZE:
-        key = _PROBE_KEY
-    elif size >= _HEADER_SIZE:
+    if size >= _MIN_SIZE:
         x = 8 * (size - _HEADER_SIZE) + 5
         key = bytes((x & 0xFF, ((0xBC - (x >> 8)) ^ 0xFF) & 0xFF, 0x17, 0xCD))
     else:
@@ -132,12 +121,15 @@ class Probe:
     probe_id: int
     tick: int
     state: int
+    connection: int = 0
 
 
 def encode_probe(probe: Probe) -> bytes:
     """Encode a probe or echo to its 11-byte wire form."""
-    fields = _PROBE_FIELDS.pack(probe.probe_id, probe.tick, probe.state)
-    return encode(b"\0" * 3 + _PROBE_PREFIX + fields)
+    fields = _PROBE_FIELDS.pack(
+        _PROBE_CLASS, probe.connection, probe.probe_id, probe.tick, probe.state
+    )
+    return encode(b"\0" * 3 + fields)
 
 
 def decode_probe(wire: bytes) -> Probe:
@@ -145,10 +137,10 @@ def decode_probe(wire: bytes) -> Probe:
     if len(wire) != _PROBE_SIZE:
         raise DecodeError("invalid probe size")
     decoded = decode(wire)
-    if decoded[3:5] != _PROBE_PREFIX:
-        raise DecodeError("invalid probe prefix")
-    probe_id, tick, state = _PROBE_FIELDS.unpack_from(decoded, 5)
-    return Probe(probe_id, tick, state)
+    kind, connection, probe_id, tick, state = _PROBE_FIELDS.unpack_from(decoded, 3)
+    if kind != _PROBE_CLASS:
+        raise DecodeError("invalid probe class")
+    return Probe(probe_id, tick, state, connection)
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,22 +164,46 @@ def encode_record(record: Record) -> bytes:
     )
 
 
-def encode_datagram(ack: int, records: tuple[Record, ...]) -> bytes:
+def encode_datagram(ack: int, records: tuple[Record, ...], connection: int = 0) -> bytes:
     """Encode a record-bearing datagram: 12-byte header, records, then wire XOR."""
+    return encode(_build_datagram(ack, records, connection))
+
+
+def _build_datagram(ack: int, records: tuple[Record, ...], connection: int) -> bytes:
     header = _HEADER.pack(
         b"\0" * 3,
         _ACK_RECORD_CLASS,
+        connection,
         _ACK_MAGIC,
         (ack + _ACK_BASE).to_bytes(3, "little"),
         len(records),
     )
-    return encode(header + b"".join(encode_record(record) for record in records))
+    return header + b"".join(encode_record(record) for record in records)
+
+
+def split_datagram(decoded: bytes, packet: int) -> tuple[bytes, ...]:
+    """Encode a datagram, in pieces if it is too large for one, like the original server."""
+    content = decoded[3:]
+    if len(content) <= _FRAGMENT_SIZE:
+        return (encode(decoded),)
+    parts = [content[i : i + _FRAGMENT_SIZE] for i in range(0, len(content), _FRAGMENT_SIZE)]
+    return tuple(
+        encode(
+            _FRAGMENT_HEADER.pack(
+                b"\0" * 3,
+                _FRAGMENT_FLAG | index,
+                packet | (_LAST_FRAGMENT if index == len(parts) - 1 else 0),
+            )
+            + part
+        )
+        for index, part in enumerate(parts)
+    )
 
 
 def _check_header(decoded: bytes) -> None:
     if len(decoded) < _HEADER_SIZE:
         raise DecodeError("invalid ACK/record header")
-    _, record_class, magic, _, _ = _HEADER.unpack_from(decoded)
+    _, record_class, _, magic, _, _ = _HEADER.unpack_from(decoded)
     if record_class != _ACK_RECORD_CLASS or magic != _ACK_MAGIC:
         raise DecodeError("invalid ACK/record header")
 
@@ -195,21 +211,27 @@ def _check_header(decoded: bytes) -> None:
 def extract_ack(decoded: bytes) -> int:
     """Read the ACK from a decoded ACK-only or record-bearing datagram."""
     _check_header(decoded)
-    _, _, _, ack, _ = _HEADER.unpack_from(decoded)
+    _, _, _, _, ack, _ = _HEADER.unpack_from(decoded)
     return int.from_bytes(ack, "little") - _ACK_BASE
 
 
-def encode_ack(ack: int) -> bytes:
+def extract_connection(decoded: bytes) -> int:
+    """Read the connection number that the host assigned to the client."""
+    _check_header(decoded)
+    return decoded[4]
+
+
+def encode_ack(ack: int, connection: int = 0) -> bytes:
     """Encode an ACK-only datagram: a header that announces no records."""
     if not -1 <= ack <= _CHECKSUM_MASK - _ACK_BASE:
         raise DecodeError("ACK out of range")
-    return encode_datagram(ack, ())
+    return encode_datagram(ack, (), connection)
 
 
 def parse_records(decoded: bytes) -> tuple[Record, ...]:
     """Parse all records in a decoded datagram; an ACK-only frame has none."""
     _check_header(decoded)
-    _, _, _, _, count = _HEADER.unpack_from(decoded)
+    _, _, _, _, _, count = _HEADER.unpack_from(decoded)
     records = []
     offset = _HEADER_SIZE
     for _ in range(count):
@@ -235,20 +257,16 @@ def parse_records(decoded: bytes) -> tuple[Record, ...]:
     return tuple(records)
 
 
-def _replace_bits(body: bytes, offset: int, width: int, value: int) -> bytes:
-    mask = ((1 << width) - 1) << offset
-    return ((int.from_bytes(body, "little") & ~mask) | (value << offset)).to_bytes(
-        len(body), "little"
-    )
-
-
-def _used_door(body: bytes) -> int | None:
-    """Return the object number if a client record asks to use a door."""
-    if len(body) < 7:
+def _used_door(body: bytes, slot: int) -> int | None:
+    """Return the object number if the player in this slot asks to use a door."""
+    if len(body) != _DOOR_REQUEST_SIZE:
         return None
     value = int.from_bytes(body, "little")
-    kind = (value & 0x1F, value >> 15 & 0x1F, value >> 20 & 0x3F)
-    if kind != (_ENTITY_MESSAGE_TYPE, _ACTION_KIND, _USE_DOOR_ACTION):
+    kind = (value & 0x1F, value >> 5 & 0x3FF, value >> 15 & 0x1F, value >> 20 & 0x3F)
+    if kind != (_ENTITY_MESSAGE_TYPE, slot, _ACTION_KIND, _USE_DOOR_ACTION):
+        return None
+    # The parameter was 0 in every recorded request; after it come the ends of list and message.
+    if value >> 42 != _END_KIND << 8 | _MESSAGE_END << 13:
         return None
     door = value >> 26 & 0xFFFF
     return door if _FIRST_WORLD_OBJECT <= door < 1 << 10 else None
@@ -257,43 +275,6 @@ def _used_door(body: bytes) -> int | None:
 def _encode_action_finished(entity: int) -> bytes:
     value = _ENTITY_MESSAGE_TYPE | entity << 5 | _END_KIND << 15
     return value.to_bytes(3, "little")
-
-
-@dataclass(frozen=True, slots=True)
-class _Player:
-    dpnid: int  # Game-session identity; not inferred from a different UDP port.
-    transform: int | None  # None: the map has no known spawn position.
-
-    def spawn_body(self, loadout: Loadout, first_object: int) -> bytes:
-        """Put the identity, the position and the chosen equipment into the captured record."""
-        if self.transform is None:
-            raise ValueError("no spawn position is known for this map")
-        body = _replace_bits(_JOIN_BODIES[-1], _SPAWN_DPNID_BIT, 32, self.dpnid)
-        body = _replace_bits(body, _SPAWN_TRANSFORM_BIT, _TRANSFORM_BITS, self.transform)
-        captured = int.from_bytes(body, "little")
-        equipment, width = loadout.encode(first_object)
-        end = _SPAWN_LOADOUT_BIT + width
-        value = captured & ((1 << _SPAWN_LOADOUT_BIT) - 1) | equipment << _SPAWN_LOADOUT_BIT
-        value |= captured >> (8 * len(body) - _SPAWN_TAIL_BITS) << end
-        return value.to_bytes((end + _SPAWN_TAIL_BITS + 7) // 8, "little")
-
-    def join_bodies(self, sequence: int, spawn_body: bytes = b"") -> tuple[bytes, bytes]:
-        """Return the update body and the reliable body of a join step."""
-        body = _JOIN_BODIES[sequence - 1]
-        update = _SMALL_UPDATE
-        if sequence == 1:
-            body = _replace_bits(body, _JOIN_DPNID_BIT, 32, self.dpnid)
-        elif sequence == _SPAWN_SEQUENCE:
-            if self.transform is None:
-                raise ValueError("no spawn position is known for this map")
-            body = spawn_body
-            update = _replace_bits(
-                _RECORD_SIX_UPDATE,
-                _UPDATE_TRANSFORM_BIT,
-                _POSITION_BITS,
-                self.transform & ((1 << _POSITION_BITS) - 1),
-            )
-        return update, body
 
 
 @dataclass(slots=True)
@@ -309,22 +290,50 @@ class _Unacked:
 
 @dataclass(slots=True)
 class _Peer:
-    record_zero_sent_at: float
+    """One player, from the DirectPlay connection until it ends."""
+
+    number: int  # Connection number and player slot.
+    dpnid: int
+    name: bytes
+    ip: str
     last_seen: float
-    record_zero_acked: bool = False
+    address: _Address | None = None  # Unknown until the first game-session datagram.
+    record_zero: bytes | None = None  # Built once; a repetition must not change it.
+    record_zero_sent_at: float = 0.0
     last_received: int = -1
-    join_sent: int = 0
-    player: _Player | None = None
+    last_sent: int = 0  # Reliable record 0 opens the session.
+    acked: int = -1
+    loaded: bool = False  # The client has the map and the roster is on its way.
+    team: int | None = None
+    spawn: messages.Spawn | None = None
     loadout: Loadout | None = None
-    spawn_acked: bool = False
-    periodic_ticks: int = 0
-    in_game_sent: int = 0  # Reliable records sent after the spawn record.
+    first_object: int = 0
+    position: Vector = (0.0, 0.0, 0.0)
     next_update_seq: int = 0
+    last_state: int | None = None  # Sequence of the newest state from the client.
     unacked: deque[_Unacked] = field(default_factory=deque)
+    # The reliable record that announces each player in the game to this peer, by slot.
+    announced: dict[int, int] = field(default_factory=dict)
+
+    @property
+    def in_game(self) -> bool:
+        return self.spawn is not None
+
+    def soldier(self) -> messages.Soldier | None:
+        if self.loadout is None:
+            return None
+        return messages.Soldier(self.number, self.position, self.loadout, self.first_object)
+
+    def is_newer_state(self, sequence: int) -> bool:
+        """Tell late and repeated states from new ones, and remember the newest."""
+        if self.last_state is not None and not 0 < (sequence - self.last_state) & 0xFFFF < 1 << 15:
+            return False
+        self.last_state = sequence
+        return True
 
 
 class GameSessionHost(asyncio.DatagramProtocol):
-    """Serve the separate UDP game session, including peer startup and liveness."""
+    """Serve the separate UDP game session for the players that DirectPlay admitted."""
 
     def __init__(
         self,
@@ -342,48 +351,104 @@ class GameSessionHost(asyncio.DatagramProtocol):
         self._retry_interval = retry_interval
         self._periodic_interval = periodic_interval
         self._transport: asyncio.DatagramTransport | None = None
-        self._peers: dict[_Address, _Peer] = {}
+        self._peers: dict[int, _Peer] = {}  # By connection number, in the order of joining.
+        self._next_number = 0
+        self._next_packet = 0
+        self._next_object = _FIRST_ITEM_OBJECT
         self._round_started_at: float | None = None
         self._periodic_task: asyncio.Task[None] | None = None
         self._heartbeat_task: asyncio.Task[None] | None = None
-        # Called after a player slot is taken and after silent peers are dropped.
+        # Called after a player joins the game session and after players leave.
         self.on_peers_changed: Callable[[], None] | None = None
-        self._record_zero = _RECORD_ZERO
-        self._next_object = _FIRST_ITEM_OBJECT
-        self._spawn_transforms: tuple[int, ...] = _SPAWN_TRANSFORMS
+        # Called with the DPNID of a player this host removed on its own.
+        self.on_dropped: Callable[[int], None] | None = None
+        self._map_settings = b""
+        self._spawn_points: SpawnPoints | None = None
+        self._round_limit = 0
 
-    def set_map(self, record_zero: bytes, spawn_transforms: tuple[int, ...]) -> None:
-        """Select the map for new peers.
+    def set_map(
+        self, map_settings: bytes, spawn_points: SpawnPoints | None, round_limit: int = 0
+    ) -> None:
+        """Select the map and the length of a round in minutes (0: unlimited).
 
         The message that moves connected clients to another map is not decoded, so the map
         can only change while nobody is connected.
         """
         if self._peers:
             raise RuntimeError("cannot change the map while peers are connected")
-        self._record_zero = record_zero
-        self._spawn_transforms = spawn_transforms
+        self._map_settings = map_settings
+        self._spawn_points = spawn_points
+        self._round_limit = round_limit
+
+    @property
+    def capacity(self) -> int:
+        """Number of players the current map has room for."""
+        points = self._spawn_points
+        limit = _UNSPAWNED_PLAYERS if points is None else len(points.spawns)
+        return min(limit, _CONNECTION_NUMBERS)
 
     @property
     def peer_count(self) -> int:
-        """Number of game-transport peers, including those still joining."""
+        """Number of admitted players, including those still joining."""
         return len(self._peers)
 
     @property
     def player_count(self) -> int:
-        """Number of peers that hold a player slot."""
-        return sum(peer.player is not None for peer in self._peers.values())
+        """Number of players who loaded the map."""
+        return sum(peer.loaded for peer in self._peers.values())
 
-    def _evict_joining_peer(self) -> bool:
-        """Drop the longest-silent peer without a player slot to make room for a new one."""
-        joining = [addr for addr, peer in self._peers.items() if peer.player is None]
-        if not joining:
-            return False
-        del self._peers[min(joining, key=lambda addr: self._peers[addr].last_seen)]
-        return True
+    @property
+    def round_elapsed(self) -> float | None:
+        """Return the round clock in seconds, or None while nobody has joined."""
+        if self._round_started_at is None:
+            return None
+        return monotonic() - self._round_started_at
 
     def _peers_changed(self) -> None:
         if self.on_peers_changed is not None:
             self.on_peers_changed()
+
+    # --- Players -----------------------------------------------------------
+
+    def admit(self, name: str, dpnid: int, ip: str) -> int | None:
+        """Take a DirectPlay client in and return its connection number, or None when full."""
+        if len(self._peers) >= self.capacity:
+            _LOG.warning("server full", extra={"peer": ip})
+            return None
+        if not self._peers:
+            self._next_object = _FIRST_ITEM_OBJECT
+        # Like the original server, do not reuse the number of a player who has just left: that
+        # client's late datagrams would pass for the new player's.
+        number = self._next_number
+        while number in self._peers:
+            number = (number + 1) % _CONNECTION_NUMBERS
+        self._next_number = (number + 1) % _CONNECTION_NUMBERS
+        text = "".join(char for char in name if char.isprintable())[:_MAX_NAME] or "Player"
+        peer = _Peer(number, dpnid, text.encode("latin-1", "replace"), ip, monotonic())
+        self._broadcast(messages.player_joined(peer.name))
+        self._peers[number] = peer
+        _LOG.info("player admitted", extra={"peer": ip, "slot": number, "dpnid": dpnid})
+        return number
+
+    def release(self, dpnid: int) -> None:
+        """Forget a player whose DirectPlay connection ended."""
+        gone = [peer for peer in self._peers.values() if peer.dpnid == dpnid]
+        if gone:
+            self._remove(gone, "player left")
+
+    def _remove(self, gone: list[_Peer], reason: str) -> None:
+        for peer in gone:
+            del self._peers[peer.number]
+            _LOG.info(reason, extra={"peer": peer.address or peer.ip, "slot": peer.number})
+        for peer in gone:
+            for other in self._peers.values():
+                other.announced.pop(peer.number, None)
+            self._broadcast(messages.player_left(peer.dpnid))
+        if not self._peers:
+            self._round_started_at = None
+        self._peers_changed()
+
+    # --- Life cycle --------------------------------------------------------
 
     async def start(self) -> None:
         """Bind on the running event loop, independently of the DP8 listener."""
@@ -401,18 +466,6 @@ class GameSessionHost(asyncio.DatagramProtocol):
             raise RuntimeError("GameSessionHost is not listening")
         return cast("_Address", self._transport.get_extra_info("sockname"))
 
-    def is_record_zero_acked(self, address: _Address) -> bool:
-        """Return whether the given UDP peer has acknowledged our record 0."""
-        peer = self._peers.get(address)
-        return peer is not None and peer.record_zero_acked
-
-    @property
-    def round_elapsed(self) -> float | None:
-        """Return the server-side round clock, or None while waiting for players."""
-        if self._round_started_at is None:
-            return None
-        return monotonic() - self._round_started_at
-
     def close(self) -> None:
         """Stop listening and discard peer and round state."""
         for task in (self._periodic_task, self._heartbeat_task):
@@ -426,37 +479,17 @@ class GameSessionHost(asyncio.DatagramProtocol):
         self._peers.clear()
         self._round_started_at = None
 
-    def _allocate_player(self) -> _Player | None:
-        occupied = {peer.player.dpnid for peer in self._peers.values() if peer.player is not None}
-        slots = self._spawn_transforms or (None,) * _UNSPAWNED_SLOTS
-        for slot, transform in enumerate(slots):
-            dpnid = _CAPTURED_DPNID + slot
-            if dpnid not in occupied:
-                return _Player(dpnid, transform)
-        return None
+    # --- Sending -----------------------------------------------------------
 
-    def _update_round(self, now: float) -> None:
-        if sum(peer.spawn_acked for peer in self._peers.values()) < _MIN_ROUND_PLAYERS:
-            self._round_started_at = None
-        elif self._round_started_at is None:
-            # Local round policy only. The stock client's HUD transition is not decoded.
-            self._round_started_at = now
-
-    @staticmethod
-    def _encode_periodic_body(tick: int) -> bytes:
-        """Build a 37-byte clock update."""
-        x = (_PERIODIC_X0 + tick * _PERIODIC_STEP) & 0xFFFFFFFF
-        y = (_PERIODIC_Y0 + tick * _PERIODIC_STEP) & 0xFFFFFFFF
-        return (
-            _PERIODIC_RECORD_TYPE
-            + b"\x00" * 6
-            + _PERIODIC_CNT
-            + _PERIODIC_CONST
-            + x.to_bytes(4, "little")
-            + y.to_bytes(4, "little")
-            + b"\x00" * 15
-            + _PERIODIC_TAIL
-        )
+    def _send(self, peer: _Peer, records: tuple[Record, ...]) -> None:
+        if self._transport is None or peer.address is None:
+            return
+        decoded = _build_datagram(peer.last_received, records, peer.number)
+        packets = split_datagram(decoded, self._next_packet)
+        if len(packets) > 1:
+            self._next_packet = (self._next_packet + 1) % _LAST_FRAGMENT
+        for packet in packets:
+            self._transport.sendto(packet, peer.address)
 
     @staticmethod
     def _next_update(peer: _Peer, body: bytes = _SMALL_UPDATE) -> Record:
@@ -464,22 +497,20 @@ class GameSessionHost(asyncio.DatagramProtocol):
         peer.next_update_seq = (sequence + 1) & 0xFFFF
         return Record(0, 4, sequence, body)
 
-    def _send_reliable(
-        self, peer: _Peer, addr: _Address, number: int, body: bytes, update: bytes = _SMALL_UPDATE
-    ) -> None:
-        """Send a reliable record and keep it for repetition until it is acknowledged."""
-        record = Record(_RELIABLE_TAG, 8, number & 0xFFFF, body)
-        item = _Unacked(number, record, update, monotonic(), _RESEND_DELAY)
+    def _send_reliable(self, peer: _Peer, body: bytes, update: bytes = _SMALL_UPDATE) -> None:
+        """Send the next reliable record and keep it until the peer acknowledges it."""
+        record = Record(_RELIABLE_TAG, 8, (peer.last_sent + 1) & 0xFFFF, body)
+        encode_record(record)  # Fail before the queue holds a record that cannot be sent.
+        peer.last_sent += 1
+        item = _Unacked(peer.last_sent, record, update, monotonic(), _RESEND_DELAY)
         peer.unacked.append(item)
-        self._transmit(peer, addr, item)
+        self._transmit(peer, item)
 
-    def _transmit(self, peer: _Peer, addr: _Address, item: _Unacked) -> None:
+    def _transmit(self, peer: _Peer, item: _Unacked) -> None:
         """Send a reliable record behind an update record, as every captured one is."""
-        if self._transport is not None:
-            records = (self._next_update(peer, item.update), item.record)
-            self._transport.sendto(encode_datagram(peer.last_received, records), addr)
+        self._send(peer, (self._next_update(peer, item.update), item.record))
 
-    def _resend_oldest(self, peer: _Peer, addr: _Address, now: float) -> None:
+    def _resend_oldest(self, peer: _Peer, now: float) -> None:
         """Repeat the first missing record; the peer accepts later ones only after it."""
         if not peer.unacked:
             return
@@ -487,158 +518,258 @@ class GameSessionHost(asyncio.DatagramProtocol):
         if now - item.sent_at >= item.delay:
             item.sent_at = now
             item.delay = min(2 * item.delay, _MAX_RESEND_DELAY)
-            self._transmit(peer, addr, item)
-            _LOG.debug("record repeated", extra={"peer": addr, "sequence": item.number})
+            self._transmit(peer, item)
+            _LOG.debug("record repeated", extra={"slot": peer.number, "sequence": item.number})
 
-    def _send_in_game(self, peer: _Peer, addr: _Address, body: bytes) -> None:
-        """Send the next in-game record; clock updates and replies share the sequence space."""
-        if self._peers.get(addr) is peer:
-            peer.in_game_sent += 1
-            self._send_reliable(peer, addr, _SPAWN_SEQUENCE + peer.in_game_sent, body)
+    def _loaded_peers(self) -> Iterator[_Peer]:
+        return (peer for peer in self._peers.values() if peer.loaded)
 
-    def _handle_in_game_record(self, peer: _Peer, record: Record, addr: _Address) -> None:
-        """Confirm the use of a door, then report the end of its movement."""
-        door = _used_door(record.body)
-        if door is None:
-            _LOG.debug("in-game record ignored", extra={"peer": addr, "body": record.body.hex()})
-            return
-        _LOG.info("door used", extra={"peer": addr, "door": door})
-        self._send_in_game(peer, addr, record.body)
-        asyncio.get_running_loop().call_later(
-            _DOOR_MOVE_TIME, self._send_in_game, peer, addr, _encode_action_finished(door)
+    def _broadcast(self, body: bytes, update: bytes = _SMALL_UPDATE) -> None:
+        """Send a reliable record to everybody who has the roster."""
+        for peer in self._loaded_peers():
+            self._send_reliable(peer, body, update)
+
+    def _clock_body(self, now: float) -> bytes:
+        started = now if self._round_started_at is None else self._round_started_at
+        elapsed = now - started
+        shown = min(elapsed, 60.0 * self._round_limit) if self._round_limit else elapsed
+        return messages.clock(
+            int(1000 * shown),
+            int(1000 * (elapsed + _WARM_UP)),
+            [peer.number for peer in self._peers.values() if peer.in_game],
         )
 
     async def _periodic_loop(self) -> None:
-        """Send clock updates to in-game peers without skipping reliable sequences."""
+        """Send the clock to everybody who has the roster."""
         while True:
             await asyncio.sleep(self._periodic_interval)
-            for addr, peer in self._peers.items():
-                if peer.join_sent == _SPAWN_SEQUENCE:
-                    body = self._encode_periodic_body(peer.periodic_ticks)
-                    peer.periodic_ticks += 1
-                    self._send_in_game(peer, addr, body)
+            self._broadcast(self._clock_body(monotonic()))
 
     async def _heartbeat_loop(self) -> None:
-        """Send a fast tag-0 heartbeat, repeat lost records and release slots of lost peers."""
+        """Send empty snapshots, repeat lost records and remove players who went silent."""
         while True:
             await asyncio.sleep(_HEARTBEAT_INTERVAL)
-            transport = self._transport
-            if transport is None:
-                continue
-            now = monotonic()
-            expired = [
-                addr
-                for addr, peer in self._peers.items()
-                if now - peer.last_seen >= _PEER_IDLE_TIMEOUT or len(peer.unacked) > _MAX_UNACKED
+            try:
+                self._heartbeat(monotonic())
+            except Exception:  # One bad peer must not end the task that serves all others.
+                _LOG.exception("heartbeat failed")
+
+    def _heartbeat(self, now: float) -> None:
+        silent = [
+            peer
+            for peer in self._peers.values()
+            if now - peer.last_seen >= _PEER_IDLE_TIMEOUT or len(peer.unacked) > _MAX_UNACKED
+        ]
+        if silent:
+            self._remove(silent, "player timed out")
+            if self.on_dropped is not None:
+                for peer in silent:
+                    self.on_dropped(peer.dpnid)
+        for peer in self._loaded_peers():
+            self._send(peer, (self._next_update(peer),))
+            self._resend_oldest(peer, now)
+
+    # --- Joining -----------------------------------------------------------
+
+    def _send_record_zero(self, peer: _Peer, now: float) -> None:
+        if peer.record_zero is None:
+            players = [
+                (other.name, other.in_game)
+                for other in self._peers.values()
+                if other is peer or other.record_zero is not None
             ]
-            if expired:
-                for addr in expired:
-                    if self._peers.pop(addr).player is not None:
-                        _LOG.info("player timed out", extra={"peer": addr})
-                self._update_round(now)
-                self._peers_changed()
-            for addr, peer in self._peers.items():
-                if peer.join_sent == _SPAWN_SEQUENCE:
-                    records = (self._next_update(peer),)
-                    transport.sendto(encode_datagram(peer.last_received, records), addr)
-                self._resend_oldest(peer, addr, now)
+            peer.record_zero = messages.settings(self._map_settings, players)
+        peer.record_zero_sent_at = now
+        # The first record travels alone and acknowledges nothing.
+        self._send(peer, (Record(_RELIABLE_TAG, 8, 0, peer.record_zero),))
+
+    def _send_roster(self, peer: _Peer) -> None:
+        """Answer a loaded map with all players and, for the first one, start the round."""
+        players = [(p.dpnid, p.name, p.soldier()) for p in self._peers.values()]
+        peer.loaded = True
+        self._send_reliable(peer, messages.roster(players))
+        for other in self._peers.values():
+            if other.in_game:
+                peer.announced[other.number] = peer.last_sent
+        _LOG.info("player joined", extra={"peer": peer.address, "slot": peer.number})
+        if self._round_started_at is None:
+            # Like joining the original server after its warm-up.
+            self._round_started_at = monotonic()
+            self._send_reliable(peer, messages.round_started())
+        self._peers_changed()
+
+    def _assign_team(self, peer: _Peer, wanted: int) -> None:
+        if wanted == messages.AUTO_TEAM:
+            # The original server gave its first nine clients the teams 1, 0, 1, 0, ...
+            teams = [other.team for other in self._peers.values() if other is not peer]
+            wanted = int(teams.count(1) <= teams.count(0))
+        peer.team = wanted
+        self._broadcast(messages.team_assigned(peer.number, wanted))
+
+    def _free_objects(self, count: int) -> int | None:
+        """Return the first of that many free object numbers, or None if there are none.
+
+        Numbers of players who left come back only after all higher ones were used.
+        """
+        used = [
+            (peer.first_object, peer.first_object + peer.loadout.object_count)
+            for peer in self._peers.values()
+            if peer.loadout is not None
+        ]
+        for first in (self._next_object, _FIRST_ITEM_OBJECT, *(end for _, end in sorted(used))):
+            end = first + count
+            if end <= _MAX_OBJECTS and all(end <= a or b <= first for a, b in used):
+                return first
+        return None
+
+    def _spawn(self, peer: _Peer, loadout: Loadout) -> None:
+        points = self._spawn_points
+        if points is None:
+            return
+        first_object = self._free_objects(loadout.object_count)
+        if first_object is None:
+            _LOG.warning("no object numbers left", extra={"slot": peer.number})
+            return
+        taken = {other.spawn for other in self._peers.values()}
+        spawn = next(spawn for spawn in points.spawns if spawn not in taken)
+        body = messages.spawned(peer.number, peer.dpnid, peer.name, spawn, loadout, first_object)
+        peer.spawn = spawn
+        peer.loadout = loadout
+        peer.position = points.geometry.position(spawn.x, spawn.y, spawn.z)
+        peer.first_object = first_object
+        self._next_object = first_object + loadout.object_count
+        self._broadcast(body, encode_snapshot(peer.number, *messages.spawn_state(spawn)))
+        for other in self._loaded_peers():
+            other.announced[peer.number] = other.last_sent
+        _LOG.info(
+            "player spawned",
+            extra={"slot": peer.number, "preset": loadout.preset.decode("latin-1")},
+        )
+
+    # --- Receiving ---------------------------------------------------------
+
+    def _handle_reliable(self, peer: _Peer, body: bytes) -> None:
+        if peer.in_game:
+            self._use_door(peer, body)
+            return
+        message = messages.parse_client_message(body)
+        if isinstance(message, messages.MapLoaded):
+            if not peer.loaded and message.slot == peer.number:
+                self._send_roster(peer)
+        elif isinstance(message, messages.TeamChoice):
+            if peer.loaded and message.slot == peer.number:
+                self._assign_team(peer, message.team)
+        elif peer.loaded:
+            loadout = parse_loadout(body, peer.number)
+            if loadout is not None:
+                self._spawn(peer, loadout)
+
+    def _use_door(self, peer: _Peer, body: bytes) -> None:
+        """Show everybody the use of a door, then the end of its movement."""
+        door = _used_door(body, peer.number)
+        if door is None:
+            _LOG.debug("in-game record ignored", extra={"slot": peer.number, "body": body.hex()})
+            return
+        _LOG.info("door used", extra={"slot": peer.number, "door": door})
+        self._broadcast(body)
+        asyncio.get_running_loop().call_later(
+            _DOOR_MOVE_TIME, self._broadcast, _encode_action_finished(door)
+        )
+
+    def _relay_state(self, peer: _Peer, body: bytes) -> None:
+        """Pass what a player does on to everybody who knows that player."""
+        if self._spawn_points is None:
+            return
+        try:
+            state = parse_client_snapshot(body, peer.number, self._spawn_points.geometry)
+        except ValueError:
+            _LOG.debug("snapshot ignored", extra={"slot": peer.number, "body": body.hex()})
+            return
+        if state is None:
+            return
+        if state.position is not None:
+            peer.position = state.position
+        snapshot = encode_snapshot(peer.number, state.bits, state.width)
+        for other in self._loaded_peers():
+            # Announcements are reliable but snapshots are not: they could overtake one.
+            announced = other.announced.get(peer.number)
+            if other is not peer and announced is not None and other.acked >= announced:
+                self._send(other, (self._next_update(other, snapshot),))
+
+    def _find_peer(self, number: int, addr: _Address) -> _Peer | None:
+        """Return the player with this connection number.
+
+        The original server believes the number from any address. This one also requires the IP
+        address of the DirectPlay connection, so nobody else can take the player over.
+        """
+        peer = self._peers.get(number)
+        return peer if peer is not None and peer.ip == addr[0] else None
 
     def connection_made(self, transport: asyncio.BaseTransport) -> None:
         self._transport = cast("asyncio.DatagramTransport", transport)
 
     def datagram_received(self, data: bytes, addr: _Address) -> None:
         transport = self._transport
-        if transport is None:
+        if transport is None or len(data) > _MAX_DATAGRAM:
+            return
+        if all(peer.ip != addr[0] for peer in self._peers.values()):
             return
         try:
             if len(data) == _PROBE_SIZE:
                 probe = decode_probe(data)
-                if probe.probe_id % 2 == 0:
-                    transport.sendto(
-                        encode_probe(Probe(probe.probe_id + 1, probe.tick, probe.state)), addr
-                    )
+                prober = self._find_peer(probe.connection, addr)
+                if prober is not None:
+                    prober.last_seen = monotonic()  # A client that loads a map only probes.
+                    if probe.probe_id % 2 == 0:
+                        reply = Probe(probe.probe_id + 1, probe.tick, probe.state, prober.number)
+                        transport.sendto(encode_probe(reply), addr)
                 return
             decoded = decode(data)
             ack = extract_ack(decoded)
             records = parse_records(decoded)
         except ValueError:
             return
-
-        peer = self._peers.get(addr)
-        now = monotonic()
-        # An acknowledged peer has no reason to poll again: this is a restarted client on the
-        # same address, and its polls must not keep the stale session alive.
-        if peer is not None and (records or ack != -1 or not peer.record_zero_acked):
-            peer.last_seen = now
-        if not records and ack == -1:
-            if peer is None:
-                if len(self._peers) >= _MAX_PEERS and not self._evict_joining_peer():
-                    return
-                if not self._peers:
-                    self._next_object = _FIRST_ITEM_OBJECT
-                transport.sendto(self._record_zero, addr)
-                self._peers[addr] = _Peer(record_zero_sent_at=now, last_seen=now)
-                _LOG.debug("peer connecting", extra={"peer": addr})
-            elif (
-                not peer.record_zero_acked
-                and now - peer.record_zero_sent_at >= self._retry_interval
-            ):
-                # Retry on client polls only, not on an unsolicited periodic timer.
-                transport.sendto(self._record_zero, addr)
-                peer.record_zero_sent_at = now
-            return
+        peer = self._find_peer(extract_connection(decoded), addr)
         if peer is None:
             return
-        if 0 <= ack <= peer.join_sent + peer.in_game_sent:
-            peer.record_zero_acked = True
+        now = monotonic()
+        if not records and ack == -1:
+            # A poll for record 0. A client that acknowledged it has no reason to poll again.
+            if peer.acked < 0:
+                peer.last_seen = now
+                peer.address = addr
+                if peer.record_zero is None or (
+                    now - peer.record_zero_sent_at >= self._retry_interval
+                ):
+                    self._send_record_zero(peer, now)
+            return
+        if peer.record_zero is None:
+            return
+        peer.last_seen = now
+        peer.address = addr
+        if peer.acked < ack <= peer.last_sent:
+            peer.acked = ack
             while peer.unacked and peer.unacked[0].number <= ack:
                 peer.unacked.popleft()
 
-        # Only contiguous reliable input can advance application state.
-        has_reliable = False
+        accepted = []
+        state: Record | None = None
         for record in records:
             if record.tag == _RELIABLE_TAG:
-                has_reliable = True
+                # Only contiguous reliable input can advance application state.
                 if record.sequence == (peer.last_received + 1) & 0xFFFF:
-                    peer.last_received = record.sequence
-                    if peer.join_sent < _SPAWN_SEQUENCE:
-                        loadout = parse_loadout(record.body)
-                        if loadout is not None:
-                            peer.loadout = loadout
-                    elif peer.spawn_acked:
-                        self._handle_in_game_record(peer, record, addr)
-        if has_reliable:
-            transport.sendto(encode_ack(peer.last_received), addr)
-
-        sent = peer.join_sent
-        if sent == _SPAWN_SEQUENCE:
-            if not peer.spawn_acked and sent <= ack <= sent + peer.in_game_sent:
-                peer.spawn_acked = True
-                _LOG.info("player spawned", extra={"peer": addr})
-                self._update_round(now)
-            return
-        if ack != sent or (sent == 0 and peer.last_received < 0):
-            return
-        if sent == _SPAWN_SEQUENCE - 1 and (peer.loadout is None or not self._spawn_transforms):
-            return
-        if peer.player is None:
-            peer.player = self._allocate_player()
-            if peer.player is not None:
-                _LOG.info("player joined", extra={"peer": addr, "dpnid": peer.player.dpnid})
-                self._peers_changed()
-        if peer.player is not None:
-            peer.join_sent = sent + 1
-            spawn_body = b""
-            if peer.join_sent == _SPAWN_SEQUENCE and peer.loadout is not None:
-                spawn_body = peer.player.spawn_body(peer.loadout, self._next_object)
-                self._next_object += peer.loadout.object_count
-                _LOG.info(
-                    "player equipped",
-                    extra={"peer": addr, "preset": peer.loadout.preset.decode("latin-1")},
-                )
-            update, body = peer.player.join_bodies(peer.join_sent, spawn_body)
-            # The captured numbering, unless repeated records already went past it.
-            peer.next_update_seq = max(
-                peer.next_update_seq, _JOIN_UPDATE_SEQUENCES[peer.join_sent - 1]
-            )
-            self._send_reliable(peer, addr, peer.join_sent, body, update)
+                    peer.last_received += 1
+                    accepted.append(record.body)
+            elif record.tag == 0 and state is None:  # The client sends one per datagram.
+                state = record
+        if (
+            state is not None
+            and len(state.body) <= _MAX_STATE
+            and peer.is_newer_state(state.sequence)
+            and peer.in_game
+        ):
+            self._relay_state(peer, state.body)
+        if any(record.tag == _RELIABLE_TAG for record in records):
+            transport.sendto(encode_ack(peer.last_received, peer.number), addr)
+        for body in accepted:
+            self._handle_reliable(peer, body)
