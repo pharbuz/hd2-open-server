@@ -39,7 +39,7 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
 | B4 | GameSpy player/team records and dynamic player counts | B3 optional | byte-exact tests vs captured populated response |
 | B5 | Map rotation / game styles from `mpmaplist.txt`; non-Africa1 maps | — | client loads a second map from our server |
 | B6 | Replace captured constants in join records 1–6 with decoded fields | B2 | fields documented; tests build records from fields |
-| B7 | ISD1 (Sabre Squadron) archive format | — | reader + real-file test |
+| B7 | ~~ISD1 (Sabre Squadron) archive format~~ DONE 2026-12-22 (audio block codec not decoded) | — | reader + real-file test |
 | B8 | Sabre Squadron executables interop | B5 | INTEROP record with `HD2_SabreSquadron.exe` |
 | B9 | Server structured logging + graceful shutdown + config validation | — | JSON log lines; SIGINT closes sockets; invalid CLI rejected with tests |
 | B10 | Interop under CrossOver (macOS) and Wine (Linux) | `hd2dev` | INTEROP record per platform; `docs/platforms.md` updated |

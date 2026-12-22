@@ -142,6 +142,9 @@ dtaGetPackDirectAccess, dtaGetTime, dtaBin2Text, dtaFQLBegin/FQLEnd, dtaOpenFile
   `LangEnglish.dta`, `Patch.dta`, `SabreSquadron.dta` → magic `ISD0`.
 - `PatchX01.dta` → magic `ISD1` (different/updated format revision).
 
+- Correction (2026-12-22): `LangEnglish.dta`, `Patch.dta` and `SabreSquadron.dta` in the current
+  `game/` copy are also `ISD1`; `Maps_U.dta` is `ISD0`.
+
 → `ISD` = Illusion Softworks Data archive. Illusion Softworks (now 2K Czech) also shipped
 the `.dta` format in Mafia; community knowledge may cover it [to verify].
 
@@ -196,7 +199,7 @@ Verified by decrypting `Others.DTA` and matching the header arithmetic
 `DTAUnpacker` reference (MassaSnygga / jovan-s).
 
 Layout:
-- 4 bytes magic `ISD0` (patch archives use `ISD1`, a different format).
+- 4 bytes magic `ISD0` (`ISD1` differs, see §10.1).
 - 16-byte header (obfuscated): `num_files`, `content_offset`, `content_size`, `extra`.
 - Content table (`num_files` × 28 bytes, obfuscated): `extra1`, `file_offset`,
   `extra2`, `name_hint[16]` (16-byte name hint, may truncate long names).
@@ -219,6 +222,36 @@ Scripts.dta     0xCF761298 0x0AB4E72D
 ```
 
 Implemented and tested in `src/hd2server/dta.py`.
+
+### 10.1 `ISD1` revision [CONFIRMED: experiment, 2026-12-22]
+
+Derived from the archive bytes (header arithmetic, known plaintext) and checked by exact-size
+decoding: every sampled block consumed its whole input and produced its declared size.
+Coverage: all files of `LangEnglish` (4,560), `Patch` (1,059) and `PatchX01` (1), and every third
+file of `SabreSquadron` (3,246 of 9,736); the block tables were checked for all files.
+
+- Same XOR obfuscation (restarting for each structure and block) and content table as `ISD0`;
+  table `extra2` is the offset of the file data.
+- Archive header: `num_files, content_offset, content_size, extra, extra` (5 × u32).
+- File header, 32 bytes: `u32 distance to the end of the file entry`, `u32 flags`
+  (0x20/0x21/0x80, [UNKNOWN]), `FILETIME`, `u32 size`, `u32 block_count`, `u32` [UNKNOWN],
+  `u8 name_len`, 3 bytes [UNKNOWN]; then the name.
+- `block_count` = ceil(size / 32768) plain `u32` words: low 16 bits = stored size, high 16 bits
+  [UNKNOWN]. Then `block_count` obfuscated type bytes, then the blocks.
+- Type 0 = stored. Type 1 = LZSS: big-endian u16 flags, MSB first; 0 = literal; 1 = 16-bit
+  token, 12-bit offset + 4-bit length (copy `length + 3`); offset 0 = run of
+  `(length << 8 | next byte) + 16` copies of the following byte.
+- Types 8, 12, 16, 20, 24, 28, 32 occur only in WAV files (audio codec, not decoded).
+
+Keys (from `content_size = 28 × num_files` and `content_offset + content_size = file size`):
+
+```
+LangEnglish.dta    0xA0A0A0A0 0xA0A0A0A0
+Patch.dta          0x10ACB252 0x5D805270
+PatchX01.dta       0xA0A0A0A0 0xA0A0A0A2
+SabreSquadron.dta  0xA0A0A0A0 0xA0A0A0A1
+Maps_U.dta (ISD0)  0xF26520FA 0xB038D1A1
+```
 
 ## 11. Command-line interface [CONFIRMED: shipped Readme.htm, section 6]
 

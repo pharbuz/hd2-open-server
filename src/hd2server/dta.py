@@ -1,6 +1,6 @@
-"""Illusion Softworks ``.dta`` archive reader/writer (``ISD0`` format).
+"""Illusion Softworks ``.dta`` archive reader (``ISD0``/``ISD1``) and ``ISD0`` writer.
 
-Format facts (each confirmed against the real HD2 files and the community
+``ISD0`` format facts (each confirmed against the real HD2 files and the community
 ``DTAUnpacker`` reference — see ``docs/reverse-engineering.md``):
 
 * 4-byte magic ``ISD0``.
@@ -16,6 +16,18 @@ Obfuscation is symmetric XOR: 8-byte chunks become
 ``[dword0 ^ key2, dword1 ^ key1]``; trailing bytes XOR with ``key2`` then
 ``key1`` little-endian byte order. (Equivalent to the original
 ``~((~x) ^ key)`` since ``~(a ^ b) == ~a ^ b``.)
+
+``ISD1`` keeps the obfuscation and content table but stores file data in blocks of
+32 KiB (evidence: ``docs/reverse-engineering.md`` section 10.1):
+
+* The archive header has a fifth ``u32``; the 32-byte file header is
+  ``table_distance``, ``flags``, ``FILETIME`` (2 x ``u32``), ``file_size``,
+  ``block_count``, ``extra``, ``name_len``, ``pad[3]``.
+* After the name: ``block_count`` plain ``u32`` values (low 16 bits = stored size, high
+  bits [UNKNOWN]), then ``block_count`` obfuscated block-type bytes, then the
+  individually obfuscated blocks.
+* Block type 0 is stored, 1 is LZSS with run-length tokens. Types 8..32 occur only in
+  audio files; their codec is not decoded and reading them raises ``DtaUnsupportedError``.
 """
 
 from __future__ import annotations
@@ -27,10 +39,28 @@ from pathlib import Path
 from typing import BinaryIO
 
 MAGIC = b"ISD0"
+MAGIC_ISD1 = b"ISD1"
+BLOCK_SIZE = 32768
+
+# Per-archive (key1, key2) of the ISD1 archives. Derived from the header arithmetic
+# (content table = 28 bytes per file and ends at the end of the archive).
+ISD1_KEYS = {
+    "langenglish.dta": (0xA0A0A0A0, 0xA0A0A0A0),
+    "patch.dta": (0x10ACB252, 0x5D805270),
+    "patchx01.dta": (0xA0A0A0A0, 0xA0A0A0A2),
+    "sabresquadron.dta": (0xA0A0A0A0, 0xA0A0A0A1),
+}
 
 _HEADER = struct.Struct("<4I")
 _CONTENT = struct.Struct("<3I16s")
 _FILE = struct.Struct("<6IB7s")
+_FILE_ISD1 = struct.Struct("<7IB3s")
+_BLOCK_STORED = 0
+_BLOCK_LZSS = 1
+
+
+class DtaUnsupportedError(ValueError):
+    """Raised for block types whose codec is not known (compressed audio)."""
 
 
 @dataclass(frozen=True)
@@ -40,6 +70,8 @@ class DtaEntry:
     name: str
     size: int
     data_offset: int
+    block_sizes: tuple[int, ...] = ()  # ISD1 only
+    block_types: bytes = b""  # ISD1 only
 
 
 def crypt(data: bytes, key1: int, key2: int) -> bytes:
@@ -62,8 +94,48 @@ def crypt(data: bytes, key1: int, key2: int) -> bytes:
     return bytes(out)
 
 
+def decompress_block(data: bytes, size: int) -> bytes:
+    """Decompress one de-obfuscated ISD1 LZSS block to exactly ``size`` bytes.
+
+    A big-endian ``u16`` announces the next 16 items, most significant bit first: 0 is a
+    literal byte, 1 a token ``oooooooo oooollll``. A nonzero 12-bit offset copies ``l + 3``
+    bytes from that far back; offset 0 repeats one byte ``(l << 8 | next) + 16`` times.
+    """
+    out = bytearray()
+    pos = 0
+    try:
+        while len(out) < size:
+            flags = data[pos] << 8 | data[pos + 1]
+            pos += 2
+            for bit in range(15, -1, -1):
+                if len(out) >= size:
+                    break
+                if not flags >> bit & 1:
+                    out.append(data[pos])
+                    pos += 1
+                    continue
+                offset = data[pos] << 4 | data[pos + 1] >> 4
+                length = data[pos + 1] & 0x0F
+                pos += 2
+                if offset == 0:
+                    out += bytes((data[pos + 1],)) * ((length << 8 | data[pos]) + 16)
+                    pos += 2
+                    continue
+                if offset > len(out):
+                    raise ValueError("invalid back-reference in compressed block")
+                length += 3
+                start = len(out) - offset
+                chunk = out[start : start + length]
+                out += (chunk * (length // len(chunk) + 1))[:length]
+    except IndexError:
+        raise ValueError("truncated compressed block") from None
+    if len(out) != size or pos != len(data):
+        raise ValueError("compressed block does not match its declared size")
+    return bytes(out)
+
+
 class DtaArchive:
-    """Read access to an ``ISD0`` archive, given the per-archive keys.
+    """Read access to an ``ISD0`` or ``ISD1`` archive, given the per-archive keys.
 
     The keys are hard-coded per game archive; see
     ``docs/reverse-engineering.md`` for the HD2 key table.
@@ -79,7 +151,12 @@ class DtaArchive:
     @classmethod
     def open(cls, path: str | Path, key1: int, key2: int) -> DtaArchive:
         """Open ``path`` as an archive. The returned handle closes the file on exit."""
-        return cls(Path(path).open("rb"), key1, key2)
+        stream = Path(path).open("rb")
+        try:
+            return cls(stream, key1, key2)
+        except BaseException:
+            stream.close()
+            raise
 
     def __enter__(self) -> DtaArchive:
         return self
@@ -90,8 +167,10 @@ class DtaArchive:
     def _load_index(self) -> None:
         stream = self._stream
         stream.seek(0)
-        if stream.read(4) != MAGIC:
-            raise ValueError("not an ISD0 archive (bad magic)")
+        magic = stream.read(4)
+        if magic not in (MAGIC, MAGIC_ISD1):
+            raise ValueError("not an ISD0/ISD1 archive (bad magic)")
+        read_entry = self._read_file_entry if magic == MAGIC else self._read_isd1_entry
         num_files, content_offset, content_size, _extra = _HEADER.unpack(
             crypt(stream.read(_HEADER.size), self._key1, self._key2)
         )
@@ -102,10 +181,10 @@ class DtaArchive:
             if len(raw) != _CONTENT.size:
                 raise ValueError("truncated content table")
             _extra1, file_offset, _extra2, _hint = _CONTENT.unpack(raw)
-            name, size, data_offset = self._read_file_entry(file_offset)
-            self._entries[name] = DtaEntry(name=name, size=size, data_offset=data_offset)
+            entry = read_entry(file_offset)
+            self._entries[entry.name] = entry
 
-    def _read_file_entry(self, file_offset: int) -> tuple[str, int, int]:
+    def _read_file_entry(self, file_offset: int) -> DtaEntry:
         stream = self._stream
         stream.seek(file_offset)
         header = crypt(stream.read(_FILE.size), self._key1, self._key2)
@@ -115,16 +194,54 @@ class DtaArchive:
         name_len = header[24]
         name = crypt(stream.read(name_len), self._key1, self._key2)
         data_offset = file_offset + _FILE.size + name_len
-        return name.decode("latin-1"), file_size, data_offset
+        return DtaEntry(name.decode("latin-1"), file_size, data_offset)
+
+    def _read_isd1_entry(self, file_offset: int) -> DtaEntry:
+        stream = self._stream
+        stream.seek(file_offset)
+        raw = stream.read(_FILE_ISD1.size)
+        if len(raw) != _FILE_ISD1.size:
+            raise ValueError("truncated file header")
+        fields = _FILE_ISD1.unpack(crypt(raw, self._key1, self._key2))
+        file_size, block_count, name_len = fields[4], fields[5], fields[7]
+        # Two empty files in Patch.dta carry a single zero-length block.
+        if block_count != -(-file_size // BLOCK_SIZE) and (file_size, block_count) != (0, 1):
+            raise ValueError("block count does not match the file size")
+        name = crypt(stream.read(name_len), self._key1, self._key2)
+        table = stream.read(4 * block_count)
+        types = crypt(stream.read(block_count), self._key1, self._key2)
+        if len(name) != name_len or len(table) != 4 * block_count or len(types) != block_count:
+            raise ValueError("truncated block table")
+        sizes = tuple(word & 0xFFFF for (word,) in struct.iter_unpack("<I", table))
+        data_offset = file_offset + _FILE_ISD1.size + name_len + 5 * block_count
+        return DtaEntry(name.decode("latin-1"), file_size, data_offset, sizes, types)
 
     def names(self) -> list[str]:
         return sorted(self._entries)
 
     def read(self, name: str) -> bytes:
-        """Return the raw bytes of ``name``."""
+        """Return the contents of ``name``.
+
+        Raises ``DtaUnsupportedError`` for ISD1 audio stored with an unknown codec.
+        """
         entry = self._entries[name]
         self._stream.seek(entry.data_offset)
-        return self._stream.read(entry.size)
+        if not entry.block_types:
+            return self._stream.read(entry.size)
+        out = bytearray()
+        for stored_size, block_type in zip(entry.block_sizes, entry.block_types, strict=True):
+            size = min(BLOCK_SIZE, entry.size - len(out))
+            if block_type not in (_BLOCK_STORED, _BLOCK_LZSS):
+                raise DtaUnsupportedError(f"unsupported block type {block_type} in {name!r}")
+            data = crypt(self._stream.read(stored_size), self._key1, self._key2)
+            if len(data) != stored_size:
+                raise ValueError("truncated data block")
+            if block_type == _BLOCK_LZSS:
+                data = decompress_block(data, size)
+            elif stored_size != size:
+                raise ValueError("stored block does not match its declared size")
+            out += data
+        return bytes(out)
 
 
 def write_archive(
