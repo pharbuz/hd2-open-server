@@ -39,7 +39,7 @@ must be running, and what to do if it will not start, is defined by
    leave `512,561`, yes `400,451`. Take a screenshot (`shot:FILE`) before choosing equipment: the
    list does not always scroll equally far, and an empty preset cannot be accepted.
 4. Keys (default set): arrows, left button = fire, Enter = reload, S = scoreboard with the remaining
-   time, T = say to all, Y = say to the team, M = map, right button = use.
+   time, right Ctrl = crouch, right Shift = lie down (the ZB 26 fires only then), T = say to all, Y = say to the team, M = map, right button = use.
 5. Check: both on the scoreboard, time counting down, chat both ways, movement and shots visible;
    leave with one: the other sees it at once; join again.
 

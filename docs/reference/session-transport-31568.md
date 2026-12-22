@@ -158,6 +158,8 @@ repeat a real client's messages. Recordings (local, git-ignored), as decoded tex
 | `original-leave-2026-12-22.log` | a client leaves; also the DirectPlay frames |
 | `original-eighteen-clients-2026-12-22.log` | eighteen clients: the count in the LAN list |
 | `own-server-two-real-clients*-2026-12-22.log` | two real clients on this server, five sessions |
+| `original-hits-*-2026-12-22.log` | hits, deaths, scores and respawns: up to sixteen scripted clients; columns are time, client, direction, bytes |
+| `own-server-kill-respawn-2026-12-22.log` | two real clients on this server shoot each other |
 
 The byte-exact tests are `tests/test_messages.py`, `test_snapshot.py` and `test_gamesession.py`.
 
@@ -168,8 +170,10 @@ rest of the last byte is garbage. Type 20 is followed by a `u32` subtype:
 |---|---|---|
 | 0 | server | record 0, see above |
 | 0 | client | spawn request: `u32` slot, then the equipment (bit 69) |
+| 1 | client | respawn request after a death, otherwise the same as 0 |
 | 2 | server | player left: `u32` DPNID |
 | 3 | client | chat: `u32` slot, `u32` [UNKNOWN], `u1` to the team, text (at most 99 characters), NUL |
+| 3 | server | respawn, see "Hits, death and respawn" |
 | 4 | server | the same fields as 3, sent to everybody, the sender included |
 | 5 | client | team choice: `u32` slot, `u32` team, 2 = automatic |
 | 7 | server | round restart |
@@ -184,8 +188,11 @@ rest of the last byte is garbage. Type 20 is followed by a `u32` subtype:
 **Order.** First client: record 0, roster, round started, team, spawn. Later clients get no "round
 started"; the clock tells them the round's time. Automatic teams: the smaller team, team 1 if equal.
 
-**Clock (8).** Per player in the game `u6` slot and 46 zero bits; `u6` 33; `u32` round time and `u32`
-map time in ms; 128 zero bits. Sent about every 5.05 s. The map time is ahead by 10,100 ms with
+**Clock (8).** Per player in the game `u6` slot and the 46-bit score; `u6` 33; `u32` round time and
+`u32` map time in ms; the sum of all scores in the same form; 82 zero bits. The score is `u11` points,
+`u10` kills, `u10` deaths and 15 bits [UNKNOWN] that are mostly 0, sometimes 1, 2 or 1024, and change
+without a visible reason (possibly the ping). In deathmatch the sum covers both teams: 75 of 75
+recorded clocks. Sent about every 5.05 s. The map time is ahead by 10,100 ms with
 `warmup 10`. The round time stops at the round limit (`roundlimit` 1: 60,000 ms). This is what drives
 the timer in the client; there is no separate message that starts it. The client shows
 `roundlimit` minutes minus the round time, in deathmatch only on the scoreboard ("Pozostały czas",
@@ -204,9 +211,10 @@ to every client about every 2 s, and the client answers with the next number. Th
 client's scoreboard may come from them [HYPOTHESIS]; on this server it stays 0.
 
 **Roster (21).** `u1` 1, `u8` count, then per player in the order of joining: `u32` DPNID, name, NUL,
-`u32` slot (`ffffffff` if not in the game), 46 score bits (zero). A player in the game adds three
-`f32` for the position, three for the direction, the equipment with an empty preset name, its pieces
-grouped by stack, a `u8` 0 and 256 zero bits. The state of the map's objects follows [UNKNOWN]
+`u32` slot (`ffffffff` if not in the game), the 46-bit score as in the clock. A player in the game adds three
+`f32` for the position, three for the direction, the equipment with an empty name and the present
+health, its pieces grouped by stack, a `u8` 0 and 256 zero bits. A dead player has
+health 0 and nothing in the hands. The state of the map's objects follows [UNKNOWN]
 except for one more zero bit per player in the game. The server sends the recorded state of a fresh
 Africa1 on every map.
 
@@ -232,8 +240,13 @@ ends the list. A player's object number is the slot. A state is
 The absolute widths are Africa1's and depend on the size of the map. A position `q` is
 `origin + q * step` per axis, fitted to 31 positions with an error below 4 mm (`net/maps.py`).
 
-A client sends three `f32` for the origin of a shot, the target in map coordinates, a `u8` and an
-optional `u4` after the actions 2-9 and 16, and `u16`, `u8` after action 5. The original server
+The lowest two bits of the item are the stance: 0 standing, 1 lying, 2 crouching [CONFIRMED:
+experiment]; 12, 13 and 14 with a weapon in the hands. A relative position is the way since the previous
+state, -0.3 to 0.3 m in 7 bits, fitted to 141 stretches between absolute positions (median error 2 cm).
+
+A client sends three `f32` for the direction of a shot (length one, spread included), the position of
+the muzzle in map coordinates, a `u8` time since the previous shot in 0.1 s and an
+optional `u4` [UNKNOWN] after the actions 2-9 and 16, and `u16`, `u8` after action 5. The original server
 passes the aim on for 4, 6, 7 and 16 only. All 25,748 recorded bodies parse, except two about object
 41 of the map.
 
@@ -277,18 +290,64 @@ field are not cleared by the game. Action 27 is using a door [CONFIRMED: experim
   [CONFIRMED: experiment]. Both records go to every player.
 * Server record `8d8609` (entity 52, kind 19, frame 1027 of the first capture) is [UNKNOWN].
 
+## Hits, death and respawn [CONFIRMED: experiment, 2026-12-22]
+
+A client reports only the ray of its shot. The server decides who is hit and tells everybody with an
+entity message about the victim. Field widths come from the client's readers `0x5b1510`, `0x5b16e0`,
+`0x5b1f10` and `0x5b22b0` [CONFIRMED: static]; all recorded messages parse to their end.
+
+| Part | Fields |
+|---|---|
+| 1 hit | `u10` health left (0 = dead), `u4` kind (1 = bullet), `u4` part of the body, `s16` attacker's slot, `u1` 1, place `7, flag + 7, 7`, yaw `u5`, flag + pitch `u5`, `u8` 1 |
+| 10 item dropped | `s16` object, yaw `u8`, flag + pitch `u8`, `u4` force, flag + `u16` running number. The weapon at death (before part 1) or a hit helmet (after it); not sent by this server |
+| 19 sound | `u8` 117 with 187 of 235 wounds, 115 with 15 of 29 deaths; `u1` 0 |
+
+* The place is in metres from the victim's feet, `floor((v + 2) * 63.5) & 127`, on the ray 0.55 m
+  before the axis of the body. An angle is `floor((a + 3.145) * 4.92846)`, yaw = atan2(z, x).
+* Example: `2d8030420000c073dfff099875f004`: entity 1, health 35, trunk, by player 0.
+* The clients show "you wounded ... in the ...", "you killed ..." and the skull by themselves.
+
+**Damage** = power, less a loss per metre beyond the weapon's range, times the factor of the part,
+truncated. The distance ends at the place above. `net/combat.py` has the numbers of 29 firearms. They
+were read from the memory of the running original server; shots confirm those of Bren and MP40 in full
+and the power of MP44 and BAR.
+
+| Part | Number | Factor | Height, standing |
+|---|---|---|---|
+| trunk | 0 | 1 | 1.0-1.5 m |
+| neck | 1 | 5 | 1.5-1.63 m |
+| arms | 2-5 | 0.2 | 1.0-1.5 m, beside the trunk |
+| legs | 6-9 | 0.33 | 0-1.0 m |
+| head | 11 | 5 | 1.63-1.85 m |
+
+* A helmet stopped 31 of 46 shots at the head: damage 0.2 x power - 30 instead of 5 x power, and it is
+  lost. The neck is not protected. The chance of 2/3 is this server's estimate.
+* A crouching player is about 1.0 m high with the head 0.3 m in front of the axis; a lying one about
+  0.3 m. This server uses upright cylinders, ignores walls, and counts a crouching or lying player's
+  head as trunk. The original uses the posed model.
+* No damage in the first 4.7 to 5.0 s after a spawn (`spawnprotection 5`).
+* The killer gets one point and one kill, the victim one death. Teams do not matter in deathmatch.
+
+**Respawn.** The client asks by itself 8.2 s after its death (`respawntime 5`). The original answers
+at once, also when the player lives; a dead player's subtype 0 is ignored. Answer to everybody, type
+20 subtype 3: `u32` slot, position and heading as in the spawn record, `u1` 0, equipment with new
+object numbers (up to 1941 seen), and the first 99 bits of the spawn record's end.
+
+**The end of both spawn records** starts with 7 zero bits, `u10` health and 56 bits of abilities that
+depend only on the soldier. `net/soldiers.py` holds them for soldiers 0-64; 65-122 share one value.
+
 ## Equipment (2026-12-22)
 
-Client record 2 (from bit 69) and the spawn record (from bit 170) share this LSB-first part.
+Client record 2 (from bit 69), the respawn records and the spawn record (from bit 170) share this LSB-first part.
 [CONFIRMED: experiment]: the spawn records of both original-server captures (frame 209 of
 `doors-original-2026-12-22e.pcap`, frame 951 of `hd2_v4_loopback.pcapng`) are rebuilt exactly
-from the client's choice, except for their last 102 bits.
+from the client's choice; for their last 102 bits see "Hits, death and respawn".
 
 | Bits | Field |
 |---|---|
-| 8 x (n + 1) | preset name, NUL |
-| 31 | [UNKNOWN]; the server clears the lowest bit |
-| 5 x 40 | fixed slots: `u16` network object, `u16` item, `u8` count; item `ffff` = empty, count 0 |
+| 8 x (n + 1) | the soldier's name, NUL |
+| 31 | `u1` [UNKNOWN], cleared by the server; `u7` soldier; 13 bits [UNKNOWN]; `u10` health, in the roster only |
+| 5 x 40 | fixed slots, the first for the head, the last for the hands: `u16` network object, `u16` item, `u8` count; item `ffff` = empty, count 0 |
 | 8 | number of further entries |
 | 40 each | further entries, same layout |
 | 257 | [UNKNOWN], copied by the server |

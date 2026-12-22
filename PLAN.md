@@ -20,7 +20,7 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
 
 ## M4 — Game-session protocol (PARTIAL)
 - Done: base+1 transport codec, record 0 built from the map list, records 1–6 replayed, repetition of lost records, ticks, `febb` heartbeat; per-peer DPNID/spawn. Two real clients in one round, round timer, chat, leave/rejoin (2026-12-22).
-- Open acceptance: damage, death, score, respawn (B12); round end.
+- Damage, death, score, respawn (B12, 2026-12-22). Open acceptance: round end.
 
 ## M5 — AI-native development workflow (DONE 2026-12-21)
 - Repository-as-memory, role definitions, shared skills, least-privilege agent settings,
@@ -43,7 +43,10 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
 | B8 | Sabre Squadron executables interop | B5 | INTEROP record with `HD2_SabreSquadron.exe` |
 | B9 | ~~Structured logging, graceful shutdown, config validation~~ DONE 2026-12-22 | — | JSON log lines; SIGINT closes sockets; invalid CLI rejected with tests |
 | B10 | Interop under CrossOver (macOS) and Wine (Linux) | `hd2dev` | INTEROP record per platform; `docs/platforms.md` updated |
-| B12 | Damage, death, score and respawn: decode hits and their answers | original server in LAN mode, two clients (`tools/game_input.py`) | byte-exact tests; a real client dies, the score counts, it respawns |
+| B12 | ~~Damage, death, score and respawn by firearms~~ DONE 2026-12-22 | — | byte-exact tests; INTEROP record in `STATUS.md` |
+| B13 | Walls stop bullets: read the map's collision shape from the game copy | map formats in the `.dta` archives | shots through a wall do no damage; real client |
+| B14 | End of the round by time or points, and the restart (types 7 and 13) | original server in LAN mode | byte-exact tests; real clients get the next round |
+| B15 | Grenades and explosives, knives, falls, pistols, dropped items | original server in LAN mode | byte-exact tests; real client |
 | B11 | ~~Normalize line endings~~ DONE 2026-12-21 (`.gitattributes`, `* text=auto`) | — | no CRLF-only diffs across Windows/macOS |
 
 ## Cross-cutting risks

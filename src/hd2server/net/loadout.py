@@ -2,8 +2,10 @@
 
 Both messages are LSB-first bit streams that share this part, starting at the preset name:
 
-* the NUL-terminated preset name and 31 bits [UNKNOWN] whose lowest bit the server clears;
-* five fixed slots, then a ``u8`` count and that many further entries;
+* the soldier's name, NUL and 31 bits: one [UNKNOWN] that the server clears, the soldier's
+  number (``u7``), 13 bits [UNKNOWN] and, only in the roster, the health (``u10``);
+* five fixed slots (the first is the head gear, the last the weapon in the hands), then a ``u8``
+  count and that many further entries;
 * each entry is ``u16`` network object, ``u16`` item (``0xFFFF``: empty slot), ``u8`` count;
 * fields [UNKNOWN] that the server copies.
 
@@ -14,11 +16,13 @@ Evidence: docs/reference/session-transport-31568.md, "Equipment".
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from hd2server.net.bits import BitReader, BitWriter
 
-_SPAWN_REQUEST = 20  # u5 message type 20, u32 subtype 0, then the player's u32 slot.
+# u5 message type 20, u32 subtype 0 or, after the player's death, 1; then the u32 slot.
+_SPAWN_REQUEST, _RESPAWN_REQUEST = 20, 20 | 1 << 5
 _SLOT_BIT = 37
 _NAME_BIT = 69
 _HEADER_BITS = 31
@@ -29,9 +33,8 @@ _MAX_PRESET = 64  # Local policy; the longest name seen has 20 characters.
 _MAX_ITEMS = 64  # Bounds the reply; the captured choices expand to 13 items.
 _COPIED_BITS = 257  # The same in all seven captured choices.
 _END_BITS = 19  # The end of the choice, which the server replaces. [UNKNOWN]
-# The header of a player who is already in the game: the high ten bits are 585 instead of 0 in
-# every recorded roster. [UNKNOWN]
-_PRESENT_HEADER = 585 << 21
+_HEALTH_BIT = 21
+_HEAD, _HANDS = 0, 4  # Indices of fixed slots.
 _PRESENT_TAIL_BITS = 264  # An empty second list, then zeros.
 
 
@@ -48,6 +51,19 @@ class Loadout:
         """Number of network objects the spawned player's equipment takes."""
         return sum(item != _NONE for item in self.slots) + sum(n for _, n in self.stacks)
 
+    @property
+    def soldier(self) -> int:
+        return self.header >> 1 & 0x7F
+
+    @property
+    def head_gear(self) -> int:
+        return self.slots[_HEAD]
+
+    @property
+    def weapon(self) -> int:
+        """The item in the hands."""
+        return self.slots[_HANDS]
+
     def _numbered(self, first_object: int) -> tuple[list[int | None], list[list[int]]]:
         """Return the object numbers of the fixed slots and of every stack's pieces."""
         number = first_object
@@ -63,9 +79,12 @@ class Loadout:
             number += extra
         return slots, pieces
 
-    def _write(self, writer: BitWriter, slots: list[int | None], pieces: list[int]) -> None:
+    @staticmethod
+    def _write(
+        writer: BitWriter, items: Sequence[int], slots: list[int | None], pieces: list[int]
+    ) -> None:
         """Write the fixed slots and the pieces, which are ``number | item << 16``."""
-        for number, item in zip(slots, self.slots, strict=True):
+        for number, item in zip(slots, items, strict=True):
             entry = _NONE | item << 16 if number is None else number | item << 16 | 1 << 32
             writer.add(entry, _ENTRY_BITS)
         writer.add(len(pieces), 8)
@@ -84,13 +103,19 @@ class Loadout:
         writer = BitWriter()
         writer.text(self.preset)
         writer.add(self.header & ~1, _HEADER_BITS)
-        self._write(writer, slots, firsts + extras)
+        self._write(writer, self.slots, slots, firsts + extras)
         writer.add(self.copied, _COPIED_BITS)
         return writer.value, writer.width
 
-    def encode_present(self, first_object: int) -> tuple[int, int]:
-        """Return the roster bits for a player who is already in the game, and their number."""
+    def encode_present(self, first_object: int, health: int) -> tuple[int, int]:
+        """Return the roster bits for a player who is already in the game, and their number.
+
+        A dead player has no health and nothing in the hands.
+        """
         slots, numbers = self._numbered(first_object)
+        items = list(self.slots)
+        if not health:
+            slots[_HANDS], items[_HANDS] = None, _NONE
         pieces = [
             number | item << 16
             for own, (item, _) in zip(numbers, self.stacks, strict=True)
@@ -98,14 +123,18 @@ class Loadout:
         ]
         writer = BitWriter()
         writer.text(b"")
-        writer.add(self.header & 0x1FFFFE | _PRESENT_HEADER, _HEADER_BITS)
-        self._write(writer, slots, pieces)
+        writer.add(self.header & 0x1FFFFE | health << _HEALTH_BIT, _HEADER_BITS)
+        self._write(writer, items, slots, pieces)
         writer.add(0, _PRESENT_TAIL_BITS)
         return writer.value, writer.width
 
 
-def parse_loadout(body: bytes, slot: int = 0) -> Loadout | None:
-    """Read the equipment choice of the client in a slot, or return None for anything else."""
+def parse_loadout(body: bytes, slot: int = 0, *, respawn: bool = False) -> Loadout | None:
+    """Read the equipment choice of the client in a slot, or return None for anything else.
+
+    A dead player asks for the next life with the same choice under another subtype.
+    """
+    request = _RESPAWN_REQUEST if respawn else _SPAWN_REQUEST
     reader = BitReader(body)
     preset = bytearray()
 
@@ -114,7 +143,7 @@ def parse_loadout(body: bytes, slot: int = 0) -> Loadout | None:
         return field >> 16 & 0xFFFF, field >> 32
 
     try:
-        if reader.take(_NAME_BIT) != _SPAWN_REQUEST | slot << _SLOT_BIT:
+        if reader.take(_NAME_BIT) != request | slot << _SLOT_BIT:
             return None
         while char := reader.take(8):
             preset.append(char)

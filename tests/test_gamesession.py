@@ -7,6 +7,8 @@ import socket
 import struct
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from math import hypot
+from struct import pack
 
 import pytest
 
@@ -404,7 +406,10 @@ def test_second_player_sees_the_first_and_both_see_the_second() -> None:
             soldier = host._peers[0].soldier()
             assert soldier is not None
             assert bert.reliable[1] == messages.roster(
-                [(1001, b"Anna", soldier), (1002, b"Bert", None)]
+                [
+                    (1001, b"Anna", messages.Score(), soldier),
+                    (1002, b"Bert", messages.Score(), None),
+                ]
             )
             team = messages.team_assigned(1, 0)
             assert team in anna.reliable and team in bert.reliable
@@ -553,6 +558,8 @@ def test_movement_waits_until_the_player_is_announced(unknown: str) -> None:
                 await anna.choose()
                 bert.silent = True
                 await anna.say(_CHOICE)
+                await anna.until(lambda: len(anna.spawns()) == 1)
+                await anna.settle()
                 await bert.until(lambda: len(bert.spawns()) == 1)
             bert.snapshots.clear()
             await anna.act(_idle(0))
@@ -633,7 +640,10 @@ def test_joining_while_another_player_loads() -> None:
             await anna.say(bytes.fromhex("3401000000d800cc"))
             await anna.wait_for(21)
             everybody = messages.roster(
-                [(1001, b"Anna", None), (1002, b"Bert", None), (1003, b"Carl", None)]
+                [
+                    (dpnid, name, messages.Score(), None)
+                    for dpnid, name in ((1001, b"Anna"), (1002, b"Bert"), (1003, b"Carl"))
+                ]
             )
             assert anna.reliable[1] == bert.reliable[1] == everybody
             # Loading the map again changes nothing.
@@ -689,10 +699,10 @@ def test_object_numbers_are_reused_when_they_run_out() -> None:
             await anna.join()
             assert host._peers[0].first_object == 37
             assert host._free_objects(13) == 50
-            host._next_object = 499
-            assert host._free_objects(12) == 499
+            host._next_object = 1930
+            assert host._free_objects(12) == 1930
             assert host._free_objects(13) == 50  # 37-49 are Anna's.
-            assert host._free_objects(462) is None
+            assert host._free_objects(1893) is None
             host._peers[0].first_object = 60
             assert host._free_objects(13) == 37
 
@@ -852,9 +862,9 @@ def test_clock_follows_the_round(monkeypatch: pytest.MonkeyPatch) -> None:
             await client.join()
             assert host.round_elapsed == 0
             now += 25.0
-            assert host._clock_body(now) == messages.clock(25_000, 35_100, [0])
+            assert host._clock_body(now) == messages.clock(25_000, 35_100, [(0, messages.Score())])
             now += 100.0  # The round is over: its clock stops, as recorded.
-            assert host._clock_body(now) == messages.clock(60_000, 135_100, [0])
+            assert host._clock_body(now) == messages.clock(60_000, 135_100, [(0, messages.Score())])
 
     _run(exchange)
 
@@ -1021,3 +1031,234 @@ def test_repetition_backs_off() -> None:
             sent.append(item.sent_at)
     gaps = [round(b - a, 2) for a, b in zip([0.0, *sent], sent, strict=False)]
     assert gaps == pytest.approx([0.25, 0.5, 1, 2, 2, 2, 2], abs=0.051)
+
+
+def _aim(client: _Client, target: messages.Vector, height: float = 1.25) -> bytes:
+    """A state with a shot from the client's player at a height above somebody's feet."""
+    position = client.host._peers[client.number].position
+    geometry = AFRICA1.geometry
+    cells = [
+        round((p + up - origin) / step)
+        for p, up, origin, step in zip(
+            position, (0, 1.25, 0), geometry.origin, geometry.step, strict=True
+        )
+    ]
+    muzzle = geometry.position(*cells)
+    way = [b + up - a for a, b, up in zip(muzzle, target, (0, height, 0), strict=True)]
+    direction = pack("<3f", *(part / hypot(*way) for part in way))
+    value, width = 1 | client.number << 1, 10
+    fields = ((0, 1), (1, 1), (0, 2), (2, 5), (int.from_bytes(direction, "little"), 96))
+    fields += ((cells[0], 16), (1, 1), (cells[1], 15), (cells[2], 16), (255, 8), (0, 1))
+    for field, size in (*fields, (3, 2), (1, 1), (12, 9), (511, 9)):
+        value |= field << width
+        width += size
+    return value.to_bytes((width + 7) // 8, "little")
+
+
+async def _shoot(client: _Client, body: bytes) -> None:
+    client.sent += 1
+    record = gs.Record(2, 4, client.sent, body)
+    await client.send(gs.encode_datagram(client.received, (record,), client.number))
+    await client.settle()
+
+
+def _hits(client: _Client) -> list[tuple[int, int, int, int]]:
+    """Victim, health left, part and shooter of every hit."""
+    return [
+        (_bits(b, 5, 10), _bits(b, 20, 10), _bits(b, 34, 4), _bits(b, 38, 16))
+        for b in client.reliable
+        if _bits(b, 0, 5) == 13 and _bits(b, 15, 5) == 1
+    ]
+
+
+async def _duel(host: gs.GameSessionHost) -> tuple[_Client, _Client]:
+    anna = _Client(host, "Anna", 1001)
+    await anna.join()
+    bert = _Client(host, "Bert", 1002)
+    await bert.join()
+    await anna.until(lambda: len(anna.spawns()) == 2)
+    await anna.settle()
+    await bert.settle()
+    return anna, bert
+
+
+def test_player_is_wounded_dies_and_returns(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(gs, "_SPAWN_PROTECTION", 0)
+
+    async def exchange() -> None:
+        async with _hosting(periodic_interval=0.1) as host:
+            anna, bert = await _duel(host)
+            shooter, victim = host._peers[0], host._peers[1]
+            shot = _aim(anna, victim.position)
+            await _shoot(anna, shot)
+            await _shoot(anna, shot)
+            # A Bren takes 550 of the soldier's 585, as in the recorded hit; everybody hears.
+            for client in (anna, bert):
+                await client.until(lambda client=client: len(_hits(client)) == 2)  # type: ignore[misc]
+                assert _hits(client) == [(1, 35, 0, 0), (1, 0, 0, 0)]
+            assert (shooter.score, victim.score) == (messages.Score(1, 1), messages.Score(0, 0, 1))
+            clocks = sum(_subtype(b) == 8 for b in bert.reliable)
+            clock = await bert.wait_for(8, clocks + 2)
+            assert _bits(clock, 43, 46) == 1 | 1 << 11
+            assert _bits(clock, 43 + 52, 46) == 1 << 21
+
+            # The dead neither act nor stop bullets, and new players learn of them.
+            anna.snapshots.clear()
+            await bert.act(_idle(1))
+            await _shoot(bert, _aim(bert, shooter.position))
+            await _shoot(anna, shot)
+            await anna.until(lambda: len(anna.snapshots) >= 4)
+            assert set(anna.snapshots) == {replay.SMALL_UPDATE}
+            assert shooter.health == 585
+            soldier = victim.soldier()
+            assert soldier is not None
+            assert soldier.health == 0
+
+            # The client asks for the next life by itself; the first choice no longer counts.
+            old, old_objects = victim.spawn, victim.first_object
+            await bert.say(_for_slot(_CHOICE, 1))
+            await bert.settle()
+            assert victim.health == 0
+            again = (int.from_bytes(_CHOICE, "little") | 1 << 5).to_bytes(len(_CHOICE), "little")
+            await bert.say(_for_slot(again, 1))
+            body = await bert.wait_for(3)
+            assert await anna.wait_for(3) == body
+            assert victim.spawn is not None
+            assert victim.loadout is not None
+            assert body == messages.respawned(1, victim.spawn, victim.loadout, 63)
+            assert (victim.health, old_objects, victim.first_object) == (585, 50, 63)
+            assert victim.spawn != shooter.spawn
+            assert old is not None
+            assert victim.position == AFRICA1.geometry.position(
+                victim.spawn.x, victim.spawn.y, victim.spawn.z
+            )
+            assert victim.score.deaths == 1
+            await bert.settle()
+            anna.snapshots.clear()
+            await anna.settle()
+            await bert.act(_idle(1))
+            await anna.until(lambda: encode_snapshot(1, _IDLE, 17) in anna.snapshots)
+
+    _run(exchange)
+
+
+def test_states_from_before_the_respawn_are_ignored() -> None:
+    async def exchange() -> None:
+        async with _hosting() as host:
+            anna, bert = await _duel(host)
+            victim = host._peers[1]
+            victim.health = 0
+            again = (int.from_bytes(_CHOICE, "little") | 1 << 5).to_bytes(len(_CHOICE), "little")
+            bert.silent = True
+            await bert.say(_for_slot(again, 1))
+            await bert.wait_for(3)
+            await anna.wait_for(3)  # It travels with the first state of the new life.
+            bert.received -= 1  # The client has not handled the record yet.
+            start = victim.position
+            assert victim.health == 585
+            anna.snapshots.clear()
+            await bert.act(_at(1, 30000, 3400, 40000))
+            await anna.until(lambda: len(anna.snapshots) >= 4)
+            assert set(anna.snapshots) == {replay.SMALL_UPDATE}
+            assert victim.position == start
+            bert.received += 1
+            await anna.settle()
+            await bert.act(_at(1, 30000, 3400, 40000))
+            await anna.until(lambda: set(anna.snapshots) != {replay.SMALL_UPDATE})
+            assert victim.position == AFRICA1.geometry.position(30000, 3400, 40000)
+
+    _run(exchange)
+
+
+def test_shots_are_limited(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(gs, "_SPAWN_PROTECTION", 0)
+    monkeypatch.setattr(gs.combat, "WEAPONS", {29: gs.combat.Weapon(1, 100, 0)})
+
+    async def exchange() -> None:
+        async with _hosting() as host:
+            anna, _ = await _duel(host)
+            shooter, victim = host._peers[0], host._peers[1]
+            shot = _aim(anna, victim.position)
+            for _ in range(60):  # No real client reports a shot in an unreliable state.
+                await anna.act(shot)
+            await asyncio.sleep(0.1)
+            assert victim.health == 585
+            shooter.event_allowance.rate = 0
+            shooter.event_allowance.left = 3
+            for _ in range(6):
+                await _shoot(anna, shot)
+            assert victim.health == 582
+
+    _run(exchange)
+
+
+def test_shots_that_do_not_count(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def exchange() -> None:
+        async with _hosting() as host:
+            anna, _ = await _duel(host)
+            shooter, victim = host._peers[0], host._peers[1]
+            shot = _aim(anna, victim.position)
+            await _shoot(anna, shot)  # Just spawned.
+            assert victim.health == 585
+            victim.protected_until = 0
+            await _shoot(anna, _aim(anna, victim.position, 2.0))  # Over the head.
+            assert victim.health == 585
+            here = shooter.position
+            shooter.position = (here[0] + 5, *here[1:])  # The muzzle is somewhere else.
+            await _shoot(anna, shot)
+            assert victim.health == 585
+            shooter.position = here
+            monkeypatch.setattr(gs.combat, "WEAPONS", {})  # Not a gun.
+            await _shoot(anna, shot)
+            assert victim.health == 585
+            monkeypatch.undo()
+            await _shoot(anna, shot)
+            assert victim.health == 35
+
+    _run(exchange)
+
+
+@pytest.mark.parametrize(
+    ("chance", "left", "keeps"),
+    [
+        (0.5, 505, False),  # The recorded hit on a helmet: 585 - 80.
+        (0.9, 0, True),
+    ],
+)
+def test_helmet_may_stop_a_shot(chance: float, left: int, keeps: bool) -> None:
+    async def exchange() -> None:
+        async with _hosting() as host:
+            anna, _ = await _duel(host)
+            victim = host._peers[1]
+            victim.protected_until = 0
+            assert victim.has_helmet
+            host._random.random = lambda: chance  # type: ignore[method-assign]
+            await _shoot(anna, _aim(anna, victim.position, 1.7))
+            assert (victim.health, victim.has_helmet) == (left, keeps)
+            await _shoot(anna, _aim(anna, victim.position, 1.7))
+            assert victim.health == 0
+
+    _run(exchange)
+
+
+def test_position_and_stance_follow_the_states() -> None:
+    async def exchange() -> None:
+        async with _hosting() as host:
+            anna = _Client(host, "Anna", 1001)
+            await anna.join()
+            peer = host._peers[0]
+            await anna.act(_at(0, 30000, 3400, 40000))
+            # A step of 127 * 0.6 / 127 - 0.3 m east and nothing else; then the item with stance.
+            value, width = 1, 10
+            fields = ((1, 1), (1, 1), (1, 1), (126, 7), (0, 1), (63, 7), (0, 2), (0, 2), (0, 1))
+            for field, size in (*fields, (1, 1), (14, 9), (511, 9)):
+                value |= field << width
+                width += size
+            await anna.act(value.to_bytes((width + 7) // 8, "little"))
+            async with asyncio.timeout(3):
+                while peer.stance != 2:
+                    await asyncio.sleep(0.005)
+            x, y, z = AFRICA1.geometry.position(30000, 3400, 40000)
+            assert peer.position == pytest.approx((x + 0.298, y, z), abs=1e-3)
+
+    _run(exchange)

@@ -22,13 +22,19 @@ _FROM_CLIENT = 1
 _OBJECT_BITS = 9
 _END_OF_OBJECTS = 511
 _RELATIVE_POSITION = (7, 7, 7)
+# [CONFIRMED: experiment] A relative position is the way since the previous state, from -0.3 to
+# 0.3 m; fitted to 141 stretches between absolute positions of real clients.
+_STEP_RANGE = 0.3
+_STEP = 2 * _STEP_RANGE / 127
 _VELOCITY = (8, 8, 8)
 _ABSOLUTE_DIRECTION = (10, 10, 10)
 _RELATIVE_DIRECTION = (5, 5, 5)
 _ITEM_BITS = 9
+_STANCE_BITS = 2  # The lowest bits of the item.
 _ACTION_EVENT, _PLAIN_EVENT, _FLAG_EVENT, _END_OF_EVENTS = range(4)
 _ACTION_WITH_VALUES = 5
-# Actions with an origin and a target: a client always writes them for 2-9 and 16, the
+_SHOT = 2  # The only action that recorded clients sent for firing a gun.
+# Actions with a direction and the position of the muzzle: a client always writes them for 2-9 and 16, the
 # original server only for these.
 _SERVER_AIMED_ACTIONS = frozenset({4, 6, 7, 16})
 _CLIENT_AIMED_ACTIONS = _SERVER_AIMED_ACTIONS | frozenset(range(2, 10))
@@ -54,10 +60,19 @@ class Geometry:
 
 
 @dataclass(frozen=True, slots=True)
+class Shot:
+    direction: Vector  # Of length one, with the weapon's spread.
+    muzzle: Vector  # In map coordinates.
+
+
+@dataclass(frozen=True, slots=True)
 class PlayerState:
     bits: int  # As the server sends it.
     width: int
-    position: Vector | None  # Set when the state carries an absolute position.
+    position: Vector | None = None  # Set when the state carries an absolute position.
+    step: Vector | None = None  # The way since the previous state, when it carries that.
+    stance: int | None = None  # 0 stands, 1 lies, 2 crouches.
+    shots: tuple[Shot, ...] = ()
 
 
 class _Copier:
@@ -66,6 +81,10 @@ class _Copier:
     def __init__(self, reader: BitReader) -> None:
         self.reader = reader
         self.writer = BitWriter()
+        self.position: Vector | None = None
+        self.step: Vector | None = None
+        self.stance: int | None = None
+        self.shots: list[Shot] = []
 
     def copy(self, width: int) -> int:
         value = self.reader.take(width)
@@ -89,23 +108,29 @@ def _copy_event(state: _Copier, kind: int, geometry: Geometry) -> None:
         if action in _CLIENT_AIMED_ACTIONS:
             # The original server leaves these fields out of the other actions.
             aimed = state if action in _SERVER_AIMED_ACTIONS else _Copier(state.reader)
-            origin = unpack("<3f", aimed.copy(96).to_bytes(12, "little"))
-            if not all(map(isfinite, origin)):
-                raise ValueError("an action has no valid origin")
-            aimed.vector(geometry.widths)
+            x, y, z = unpack("<3f", aimed.copy(96).to_bytes(12, "little"))
+            if not all(map(isfinite, (x, y, z))):
+                raise ValueError("an action has no valid direction")
+            muzzle = geometry.position(*aimed.vector(geometry.widths))
+            if action == _SHOT:
+                state.shots.append(Shot((x, y, z), muzzle))
             aimed.copy(8)
             if aimed.copy(1):
                 aimed.copy(4)
 
 
-def _copy_state(state: _Copier, geometry: Geometry) -> Vector | None:
-    position = None
+def _step(value: int | None) -> float:
+    return 0.0 if value is None else (value + 0.5) * _STEP - _STEP_RANGE
+
+
+def _copy_state(state: _Copier, geometry: Geometry) -> None:
     if state.copy(1):
         if state.copy(1):
             if state.copy(1):
-                state.vector(_RELATIVE_POSITION)
+                x, y, z = state.vector(_RELATIVE_POSITION)
+                state.step = (_step(x), _step(y), _step(z))
             else:
-                position = geometry.position(*state.vector(geometry.widths))
+                state.position = geometry.position(*state.vector(geometry.widths))
         if state.copy(1):
             state.vector(_VELOCITY)
         if state.copy(1):
@@ -115,8 +140,7 @@ def _copy_state(state: _Copier, geometry: Geometry) -> Vector | None:
         while (kind := state.copy(2)) != _END_OF_EVENTS:
             _copy_event(state, kind, geometry)
     if state.copy(1):
-        state.copy(_ITEM_BITS)
-    return position
+        state.stance = state.copy(_ITEM_BITS) & (1 << _STANCE_BITS) - 1
 
 
 def parse_client_snapshot(body: bytes, slot: int, geometry: Geometry) -> PlayerState | None:
@@ -136,8 +160,15 @@ def parse_client_snapshot(body: bytes, slot: int, geometry: Geometry) -> PlayerS
             if number != slot:
                 raise ValueError("a client may only report its own player")
             state = _Copier(reader)
-            position = _copy_state(state, geometry)
-            result = PlayerState(state.writer.value, state.writer.width, position)
+            _copy_state(state, geometry)
+            result = PlayerState(
+                state.writer.value,
+                state.writer.width,
+                state.position,
+                state.step,
+                state.stance,
+                tuple(state.shots),
+            )
             if reader.take(_OBJECT_BITS) != _END_OF_OBJECTS:
                 raise ValueError("more than one object in a client snapshot")
     except EOFError:

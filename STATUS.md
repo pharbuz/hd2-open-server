@@ -78,6 +78,22 @@ session 5, the commit that adds this record: LAN list 0 / 15, then 1 / 16; joine
 warnings: none; captures: captures/own-server-two-real-clients*-2026-12-22.log (local)
 ```
 
+- Damage, death, score and respawn, B12 (2026-12-22, Windows): measured on the original server with up to
+  sixteen scripted clients (byte-exact tests), then played with two real clients on one computer. One independent review; its
+  major finding (unlimited shots in unreliable states) and the minor ones are fixed or listed below.
+
+```text
+INTEROP B12 2026-12-22 windows/native (two copies of HD2.exe on one computer), the commit that adds
+  this record, before the changes from its review (unit-tested only); operated by the agent
+reached: hud; "Zraniłeś ... w korpus", "Zabiłeś ...", the victim's skull and observer message;
+  scoreboard 1/1/0 and 0/0/1 on both, later 1/1/1 and 1/1/0; respawn 8.2 s after death at another
+  place with full health and the soldier's own abilities; both players killed and came back;
+  a client that left and joined again saw the other's score
+seen: the shot that killed went through a wall (B13); the client that left and joined again listed one
+  more player "Test" without rank and score, the other client did not [UNKNOWN]
+warnings: none; capture: captures/own-server-kill-respawn-2026-12-22.log (local)
+```
+
 ```text
 INTEROP loss-handling 2026-12-22 windows/native commit=f7051b3 (server run through a scratch
   wrapper that discarded the first copy of every reliable record 1 and later)
@@ -115,15 +131,20 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6
 
 ## Next actions
 
-1. **B12** — damage, death, score and respawn. The original server runs in LAN mode on Windows and
-   agents can operate two clients (`docs/runbooks/client-interop-test.md`), so no human is needed.
+1. **B14** (end of the round) or **B13** (walls stop bullets). The original server runs in LAN mode on
+   Windows and agents can operate two clients (`docs/runbooks/client-interop-test.md`).
 2. B4 — record the original server's GameSpy answer with players in the round.
 3. Human: run `docs/runbooks/client-interop-test.md` with `--map Normandy` (B5) and with
    `launch --sabre client` (B8); check the CI result on the `origin` remote.
 
 ## Known limitations (honest scope)
 
-- No damage, deaths, score or respawn (B12), and no end of the round when the time is up.
+- Bullets go through walls (B13). The body is approximated by cylinders; a crouching or lying player's
+  head counts as trunk. A shot counts for the weapon chosen for the hands, also when it is fired from
+  a pistol. Rate of fire and ammunition are not checked.
+- No damage by grenades, explosives, knives or falls; dropped weapons and lost helmets are not shown, not
+  even to players who join later (B15).
+- No end of the round when the time is up or the point limit is reached (B14).
 - Africa1 has room for 16 players, other maps for two, who cannot spawn.
 - A full server gives no answer; one address can hold all slots with handshakes for 30 s.
 - The ping on the scoreboard is always 0. More than two real clients were not tested.

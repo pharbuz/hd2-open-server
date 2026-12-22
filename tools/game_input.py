@@ -5,7 +5,8 @@ Usage: uv run python tools/game_input.py PID COMMAND...
   at:X,Y          move the pointer to a pixel of a screenshot taken with this tool
   move:DX,DY      move the mouse (in the game: turn)
   click[:S]       press the left button (for S seconds); rclick is the right one
-  key:NAME[,S]    press a key: esc enter tab space back up down left right a-z 0-9 f1-f10
+  key:NAME[,S]    press a key: esc enter tab space back up down left right a-z 0-9 f1-f10,
+                  rctrl (crouch) rshift (crawl)
   hold:NAME,FILE  take a screenshot while a key is held (the scoreboard: S)
   text:WORDS      type lower-case letters, digits and spaces
   shot:FILE       write a PNG of the window
@@ -29,10 +30,16 @@ from pathlib import Path
 from typing import Any
 
 _EXTENDED = 0x100
-SCAN_CODES = {"esc": 0x01, "enter": 0x1C, "tab": 0x0F, "space": 0x39, "back": 0x0E}
+SCAN_CODES = {"esc": 0x01, "enter": 0x1C, "tab": 0x0F, "space": 0x39, "back": 0x0E, "rshift": 0x36}
 SCAN_CODES |= {
     name: _EXTENDED | code
-    for name, code in (("up", 0x48), ("down", 0x50), ("left", 0x4B), ("right", 0x4D))
+    for name, code in (
+        ("up", 0x48),
+        ("down", 0x50),
+        ("left", 0x4B),
+        ("right", 0x4D),
+        ("rctrl", 0x1D),
+    )
 }
 for _row, _first in (
     ("1234567890", 2),

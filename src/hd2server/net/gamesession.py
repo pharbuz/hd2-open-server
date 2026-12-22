@@ -8,15 +8,16 @@ from collections import deque
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from math import isfinite
+from random import Random
 from struct import Struct
 from time import monotonic
 from typing import cast
 
-from hd2server.net import messages
+from hd2server.net import combat, messages, soldiers
 from hd2server.net.loadout import Loadout, parse_loadout
 from hd2server.net.maps import SpawnPoints
 from hd2server.net.replay_records import SMALL_UPDATE as _SMALL_UPDATE
-from hd2server.net.snapshot import Vector, encode_snapshot, parse_client_snapshot
+from hd2server.net.snapshot import Shot, Vector, encode_snapshot, parse_client_snapshot
 
 _ACK_RECORD_CLASS = 1
 _HEADER_SIZE = 12
@@ -61,7 +62,8 @@ _END_KIND = 24  # Ends the list of parts; alone it reports a finished action.
 _USE_DOOR_ACTION = 27
 _DOOR_REQUEST_SIZE = 8
 _MESSAGE_END = 19
-_MAX_OBJECTS = 511  # End marker of the u9 object numbers in player states.
+# The original server had given its clients item numbers up to 1941 when a recording ended.
+_MAX_OBJECTS = 1942
 # Limits for input, local policy: the recorded clients stay below 146 and 27 bytes.
 _MAX_DATAGRAM = 1500
 # Local policy, per player and second: doors and chat lines, and states with an event. Unused
@@ -72,6 +74,10 @@ _MAX_STATE = 128
 # First free object number after the items of the recorded world (replay_records.ROSTER).
 _FIRST_ITEM_OBJECT = 37
 _FIRST_WORLD_OBJECT = 32  # Smaller numbers are player slots.
+_SPAWN_PROTECTION = 5.0  # seconds; the setting in the session configuration
+# Metres between a shooter and the muzzle: the weapon's height and length, and what the last
+# known position may be behind.
+_MAX_MUZZLE_DISTANCE = 4.0
 _DOOR_MOVE_TIME = 0.75  # seconds; 0.71 to 0.78 in the four captured uses
 # The original server repeats an unacknowledged reliable record behind a fresh update record
 # (frames 214, 218 and 223). The timing here is local policy; the delay doubles up to the maximum.
@@ -336,6 +342,11 @@ class _Peer:
     loadout: Loadout | None = None
     first_object: int = 0
     position: Vector = (0.0, 0.0, 0.0)
+    stance: int = 0
+    health: int = 0  # A dead player has none.
+    has_helmet: bool = False
+    protected_until: float = 0.0
+    score: messages.Score = field(default_factory=messages.Score)
     next_update_seq: int = 0
     message_allowance: _Allowance = field(
         default_factory=lambda: _Allowance(_MESSAGE_RATE, _MESSAGE_BURST)
@@ -350,12 +361,20 @@ class _Peer:
 
     @property
     def in_game(self) -> bool:
+        """Tell whether the player has appeared, alive or not."""
         return self.spawn is not None
+
+    @property
+    def knows_life(self) -> bool:
+        """Tell whether the client has seen its latest spawn; older states are from before."""
+        return self.acked >= self.announced.get(self.number, 0)
 
     def soldier(self) -> messages.Soldier | None:
         if self.loadout is None:
             return None
-        return messages.Soldier(self.number, self.position, self.loadout, self.first_object)
+        return messages.Soldier(
+            self.number, self.position, self.loadout, self.first_object, self.health
+        )
 
     def is_newer_state(self, sequence: int) -> bool:
         """Tell late and repeated states from new ones, and remember the newest."""
@@ -398,6 +417,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         self._map_settings = b""
         self._spawn_points: SpawnPoints | None = None
         self._round_limit = 0
+        self._random = Random()  # Start positions and helmets.
 
     def set_map(
         self, map_settings: bytes, spawn_points: SpawnPoints | None, round_limit: int = 0
@@ -569,7 +589,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         return messages.clock(
             int(1000 * shown),
             int(1000 * (elapsed + _WARM_UP)),
-            [peer.number for peer in self._peers.values() if peer.in_game],
+            [(peer.number, peer.score) for peer in self._peers.values() if peer.in_game],
         )
 
     async def _periodic_loop(self) -> None:
@@ -618,7 +638,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
 
     def _send_roster(self, peer: _Peer) -> None:
         """Answer a loaded map with all players and, for the first one, start the round."""
-        players = [(p.dpnid, p.name, p.soldier()) for p in self._peers.values()]
+        players = [(p.dpnid, p.name, p.score, p.soldier()) for p in self._peers.values()]
         peer.loaded = True
         self._send_reliable(peer, messages.roster(players))
         for other in self._peers.values():
@@ -656,6 +676,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         return None
 
     def _spawn(self, peer: _Peer, loadout: Loadout) -> None:
+        """Put a player on the map: for the first time or with a new life."""
         points = self._spawn_points
         if points is None:
             return
@@ -663,13 +684,24 @@ class GameSessionHost(asyncio.DatagramProtocol):
         if first_object is None:
             _LOG.warning("no object numbers left", extra={"slot": peer.number})
             return
-        taken = {other.spawn for other in self._peers.values()}
-        spawn = next(spawn for spawn in points.spawns if spawn not in taken)
-        body = messages.spawned(peer.number, peer.dpnid, peer.name, spawn, loadout, first_object)
+        taken = {other.spawn for other in self._peers.values() if other is not peer}
+        free = [spawn for spawn in points.spawns if spawn not in taken]
+        if peer.in_game:
+            spawn = self._random.choice(free)
+            body = messages.respawned(peer.number, spawn, loadout, first_object)
+        else:
+            spawn = free[0]
+            body = messages.spawned(
+                peer.number, peer.dpnid, peer.name, spawn, loadout, first_object
+            )
         peer.spawn = spawn
         peer.loadout = loadout
         peer.position = points.geometry.position(spawn.x, spawn.y, spawn.z)
         peer.first_object = first_object
+        peer.stance = 0
+        peer.health = soldiers.health(loadout.soldier)
+        peer.has_helmet = loadout.head_gear in combat.HELMETS
+        peer.protected_until = monotonic() + _SPAWN_PROTECTION
         self._next_object = first_object + loadout.object_count
         self._broadcast(body, encode_snapshot(peer.number, *messages.spawn_state(spawn)))
         for other in self._loaded_peers():
@@ -688,7 +720,13 @@ class GameSessionHost(asyncio.DatagramProtocol):
                 self._broadcast(messages.chat(message))
             return
         if peer.in_game:
-            self._use_door(peer, body)
+            # Like the original server, do not insist that the player is dead: only the client
+            # knows of deaths that this server does not handle, such as a fall.
+            again = parse_loadout(body, peer.number, respawn=True)
+            if again is None:
+                self._use_door(peer, body)
+            elif peer.message_allowance.take():
+                self._spawn(peer, again)
             return
         if isinstance(message, messages.MapLoaded):
             if not peer.loaded and message.slot == peer.number:
@@ -716,8 +754,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
         )
 
     def _relay_state(self, peer: _Peer, body: bytes, *, newest: bool = True) -> None:
-        """Pass what a player does on to everybody who knows that player."""
-        if self._spawn_points is None:
+        """Pass what a living player does on to everybody who knows that player."""
+        if self._spawn_points is None or not peer.health or not peer.knows_life:
             return
         try:
             state = parse_client_snapshot(body, peer.number, self._spawn_points.geometry)
@@ -726,14 +764,71 @@ class GameSessionHost(asyncio.DatagramProtocol):
             return
         if state is None:
             return
-        if state.position is not None and newest:
-            peer.position = state.position
+        if newest:
+            if state.position is not None:
+                peer.position = state.position
+            elif state.step is not None:
+                x, y, z = (a + b for a, b in zip(peer.position, state.step, strict=True))
+                peer.position = (x, y, z)
+            if state.stance is not None:
+                peer.stance = state.stance
         snapshot = encode_snapshot(peer.number, state.bits, state.width)
         for other in self._loaded_peers():
             # Announcements are reliable but snapshots are not: they could overtake one.
             announced = other.announced.get(peer.number)
             if other is not peer and announced is not None and other.acked >= announced:
                 self._send(other, (self._next_update(other, snapshot),))
+        # Real clients report shots in reliable states only, and only those count against the
+        # event allowance. A state has at most one shot.
+        if not newest:
+            for shot in state.shots[:1]:
+                self._shoot(peer, shot)
+
+    def _shoot(self, shooter: _Peer, shot: Shot) -> None:
+        """Let a shot hurt the first living player in its way."""
+        weapon = None if shooter.loadout is None else combat.WEAPONS.get(shooter.loadout.weapon)
+        if weapon is None or not combat.is_plausible(shot, shooter.position, _MAX_MUZZLE_DISTANCE):
+            return
+        hits = [
+            (hit, other)
+            for other in self._peers.values()
+            if other is not shooter
+            and other.health
+            and (hit := combat.trace(shot, other.position, other.stance)) is not None
+        ]
+        if not hits:
+            return
+        hit, victim = min(hits, key=lambda found: found[0].distance)
+        if monotonic() < victim.protected_until:
+            return
+        damage = weapon.damage(hit.distance)
+        if (
+            hit.part.number == combat.HEAD
+            and victim.has_helmet
+            and self._random.random() < combat.HELMET_CHANCE
+        ):
+            victim.has_helmet = False
+            lost = combat.through_helmet(damage)
+        else:
+            lost = combat.truncated(damage * hit.part.factor)
+        if not lost:
+            return
+        victim.health = max(0, victim.health - lost)
+        self._broadcast(
+            messages.hurt(
+                victim.number,
+                victim.health,
+                hit.part.number,
+                shooter.number,
+                hit.offset,
+                shot.direction,
+            )
+        )
+        if not victim.health:
+            victim.score.deaths += 1
+            shooter.score.kills += 1
+            shooter.score.points += 1
+            _LOG.info("player killed", extra={"slot": victim.number, "by": shooter.number})
 
     def _find_peer(self, number: int, addr: _Address) -> _Peer | None:
         """Return the player with this connection number.

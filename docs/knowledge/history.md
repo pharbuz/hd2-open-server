@@ -78,6 +78,9 @@ user. Going forward, patched executables must be *working copies* outside the ga
 - Scripted clients against the original server in LAN mode, for what a single game cannot show. Stop
   real games first: the original matches players by connection number only and mixes them up. A
   malformed enumeration query made the original server exit.
+- For hits (2026-12-22): sixteen scripted clients, one volley per question (height, side, distance),
+  and the health in the answer as the measure. One shot per datagram, at least 85 ms apart; some
+  machine guns only fire lying down.
 
 ## 6. Recurring problems and their fixes (do not rediscover)
 

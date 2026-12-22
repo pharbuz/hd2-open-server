@@ -6,6 +6,8 @@ bits after a message's end, so only the bits up to it are compared.
 
 from __future__ import annotations
 
+from math import cos, pi, sin
+
 import pytest
 
 from hd2server.net import messages
@@ -87,7 +89,11 @@ def test_clock_matches_recordings() -> None:
         start = 37 + 52 * len(slots) + 6
         round_ms, map_ms = _bits(raw, start, 32), _bits(raw, start + 32, 32)
         assert map_ms - round_ms == 10_100
-        assert _same(messages.clock(round_ms, map_ms, slots), captured, 0)
+        assert _same(
+            messages.clock(round_ms, map_ms, [(slot, messages.Score()) for slot in slots]),
+            captured,
+            0,
+        )
 
 
 def test_spawn_records_match_recordings() -> None:
@@ -115,9 +121,12 @@ def test_roster_with_a_player_in_the_game_matches_recording() -> None:
     raw = _ROSTER_BERT
     spawn = next(s for s in AFRICA1.spawns if s.x == _bits(_SPAWN_ANNA, 33, 16))
     position = AFRICA1.geometry.position(spawn.x, spawn.y, spawn.z)
-    anna = messages.Soldier(0, position, _loadout(), 37)
+    anna = messages.Soldier(0, position, _loadout(), 37, 585)
     built = messages.roster(
-        [(_bits(raw, 46, 32), b"Anna", anna), (_bits(raw, 1299, 32), b"Bert", None)]
+        [
+            (_bits(raw, 46, 32), b"Anna", messages.Score(), anna),
+            (_bits(raw, 1299, 32), b"Bert", messages.Score(), None),
+        ]
     )
     # The position is a float computed from the quantized one: equal to 5 mm, not in all bits.
     end = _ANNA_AT + 96
@@ -128,7 +137,7 @@ def test_roster_with_a_player_in_the_game_matches_recording() -> None:
 
 
 def test_roster_without_soldiers_matches_recording() -> None:
-    built = messages.roster([(_bits(ROSTER, 46, 32), b"Anna", None)])
+    built = messages.roster([(_bits(ROSTER, 46, 32), b"Anna", messages.Score(), None)])
     assert _same(built, ROSTER, 2)
 
 
@@ -192,3 +201,112 @@ def test_geometry_matches_positions_in_recorded_rosters(
     spawn = next(s for s in AFRICA1.spawns if s.x == spawn_x)
     found = AFRICA1.geometry.position(spawn.x, spawn.y, spawn.z)
     assert found == pytest.approx(position, abs=0.005)
+
+
+@pytest.mark.parametrize(
+    ("body", "slot", "health", "part", "shooter"),
+    [
+        # captures/original-hits-*-2026-12-22.log; the first was also a hit in the trunk.
+        ("2d8030420000c073dfff099875f004", 1, 35, 0, 0),
+        ("4d8030420000c07f1ffa0a9875f004", 2, 35, 0, 0),
+    ],
+)
+def test_hit_matches_recordings(body: str, slot: int, health: int, part: int, shooter: int) -> None:
+    raw = bytes.fromhex(body)
+    # The middle of each quantized step; the heights and places wrap around at 2.016 m.
+    x, y, z = (((_bits(raw, bit, 7) + 0.5) / 63.5) - 2 for bit in (55, 63, 70))
+    assert _bits(raw, 82, 1) == 0  # No pitch.
+    yaw = (_bits(raw, 77, 5) + 0.5) / 4.92846 - 3.145
+    direction = (cos(yaw), 0.0, sin(yaw))
+    built = messages.hurt(slot, health, part, shooter, (x, y + 128 / 63.5, z), direction)
+    content = 91 + 5 + 9 + 5 + 5
+    assert _bits(built, 0, content) == _bits(raw, 0, content)
+    assert len(built) == len(raw)
+
+
+def test_death_and_pitch_in_a_hit() -> None:
+    built = messages.hurt(3, 0, 11, 7, (0.0, 1.7, 0.0), (0.0, -1.0, 0.0))
+    assert _bits(built, 20, 10) == 0
+    assert _bits(built, 82, 1) == 1
+    assert _bits(built, 83, 5) == int((3.145 - pi / 2) * 4.92846)
+    assert _bits(built, 83 + 5 + 8, 13) == 19 | 115 << 5
+
+
+# original-hits-respawn: what a dead player asked for and got; the first answer in that log.
+_RESPAWNED = bytes.fromhex(
+    "7400000020000000c005752800c1ab93d21b9a1b08ca545b1a1d5a5e0ac8115bd99c581e8080ff018009a008"
+    "20a009400e20e0ffffff1fe0ffffff1fc009a0032040e109800720000ac01820200a200020400a601520600a"
+    "c00620800ac01820a00ac01820c00ac01820e00ac01820000b8007200020030000e09d2f3608000000000000"
+    "000000000000000000208b6c198801000020c956a67a0c3e471119143073"
+)
+
+
+def test_respawn_matches_recording() -> None:
+    body = _RESPAWNED
+    choice = (int.from_bytes(_for_bert(), "little") | 1 << 5).to_bytes(len(_CHOICE), "little")
+    assert parse_loadout(choice, 1) is None
+    loadout = parse_loadout(choice, 1, respawn=True)
+    assert loadout is not None
+    spawn = messages.Spawn(
+        _bits(body, 69, 16), _bits(body, 86, 15), _bits(body, 101, 16), _bits(body, 117, 8)
+    )
+    built = messages.respawned(1, spawn, loadout, 76)
+    content = 8 * len(body) - 7
+    assert _bits(built, 0, content) == _bits(body, 0, content)
+    assert len(built) == len(body)
+
+
+def test_clock_with_scores_matches_recording() -> None:
+    # original-hits-late-join: player 0 killed player 2.
+    raw = bytes.fromhex(
+        "14010000000840000000000200000000004000000001000006000000000020649f000000db01000840000100"
+        "000000000000000000000098"
+    )
+    none, dead = messages.Score(), messages.Score(deaths=1)
+    scores = [(0, messages.Score(1, 1)), (1, none), (2, dead), (3, none)]
+    start = 37 + 52 * len(scores) + 6
+    built = messages.clock(_bits(raw, start, 32), _bits(raw, start + 32, 32), scores)
+    assert _same(built, raw, 0)
+
+
+# The same log: the roster for a player who joined after that. Bert is wounded, Carl is dead.
+_ROSTER_LATE = bytes.fromhex(
+    "b402000060813f873459909b5b180000000040000200000080277f2204cfe4eb4387212a040000f803000000"
+    "000000000020e07f922c012802083001900308f8ffffff07f8ffffff073801e80008504001e001088801e001"
+    "0848013006086801300608700130060878013006088001300608500108000858015805086001b00108000000"
+    "000000000000000000000000000000000000000000000000000000000000c8e71025132a93a3030800000000"
+    "0000000000b0e17784e0997c7de83044850000007f00000000000000000004fc0f6532004500013300720001"
+    "ffffffff00ffffffff0034001d00010a35003c00013e003c00013600c600013a00c600013b00c600013c00c6"
+    "00013d00c6000137000100013800ab0001390036000100000000000000000000000000000000000000000000"
+    "0000000000000000000000f81cb2644361726c0002000000000020000000cefb93103c93af0f1d86a8100000"
+    "e00f00000000000000008080ff01e007a008200008400e20e0ffffff1fe0ffffff1fe0ffffff1f4041088007"
+    "2060098007206008c01820e008c018200009c018202009c018204009c018208008200020a008601520c008c0"
+    "0620000000000000000000000000000000000000000000000000000000000000000000609f43908c28ccae0c"
+    "60000000000000000000009f1f138267f2f5a1c31015020000fc01000000000000000010f03f496601140104"
+    "6801c80104fcffffff03fcffffff036c01740004287001f000049401f0000474011803048401180304880118"
+    "03048c01180304900118030478010400047c01ac02048001d800040000000000000000000000000000000000"
+    "00000000000000000000000000000000e87348923185d19501fcffffff030000000000000056ff0300160080"
+    "0e802080a6c1bf11a1debf9f008c888888480000d80100d80200d80300d80400d80500d80600d8ffff400700"
+    "d80800d80900d80a00d80b00d80c00d8ffff3500603b00603f00604300604700604b0060ffff3701804d0180"
+    "5d01806d01807d01808d0180fdff5f0600b60600f60600360700760700b60700f6ff7f1f00d82000d82100d8"
+    "2200d82300d82400d8ffff13"
+)
+
+
+def test_roster_with_wounded_and_dead_players_matches_recording() -> None:
+    raw = _ROSTER_LATE
+    bit = 46
+    for name, first, health, score in (
+        (b"Anna", 37, 585, messages.Score(1, 1)),
+        (b"Bert", 50, 404, messages.Score()),
+        (b"Carl", 63, 0, messages.Score(deaths=1)),
+    ):
+        soldier = messages.Soldier((first - 37) // 13, (0.0, 0.0, 0.0), _loadout(), first, health)
+        built = messages.roster([(_bits(raw, bit, 32), name, score, soldier)])
+        # Compared up to the position and after the direction, to the end of the equipment.
+        before = 32 + 40 + 32 + 46
+        assert _bits(built, 46, before) == _bits(raw, bit, before)
+        size = _loadout().encode_present(first, health)[1]
+        start = before + 192
+        assert _bits(built, 46 + start, size) == _bits(raw, bit + start, size)
+        bit += start + size

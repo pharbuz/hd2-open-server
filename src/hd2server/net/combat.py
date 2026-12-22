@@ -1,0 +1,169 @@
+"""Shots: which part of whom they hit, and how much health that costs.
+
+A client reports only the ray of its shot; the server decides. All numbers were measured on the
+original server with scripted clients (docs/reference/session-transport-31568.md, "Hits"):
+
+* damage = power, less ``falloff`` for every metre beyond ``reach``, times the factor of the
+  part of the body. The three numbers per weapon were read from the running original server and
+  agree with the shots of the four weapons that were fired there;
+* a helmet stopped 31 of 46 shots at the head and is lost by that.
+
+The body is an approximation: upright cylinders fitted to the points that were hit and missed.
+The original server uses the posed model. Walls do not stop shots here, because this server does
+not know the shape of the map.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from math import hypot, sqrt
+
+from hd2server.net.snapshot import Shot, Vector
+
+CROUCHING, LYING = 2, 1  # Stances in player states; 0 is standing.
+HELMET_CHANCE = 2 / 3
+_HELMET_FACTOR, _HELMET_ABSORBS = 0.2, 30
+_MAX_DISTANCE = 1000.0  # Metres; far beyond the point where every weapon's damage is zero.
+
+
+@dataclass(frozen=True, slots=True)
+class Weapon:
+    power: int
+    reach: float  # Metres without loss.
+    falloff: float  # Loss per metre after that.
+
+    def damage(self, distance: float) -> float:
+        return max(0.0, self.power - self.falloff * max(0.0, distance - self.reach))
+
+
+# By item number: the firearms that fit into a soldier's hands.
+WEAPONS = {
+    0: Weapon(300, 15, 14),
+    1: Weapon(216, 15, 8),
+    2: Weapon(280, 15, 12),
+    3: Weapon(270, 15, 10),
+    4: Weapon(488, 75, 1.5),
+    5: Weapon(225, 15, 8),
+    6: Weapon(419, 70, 1.8),
+    7: Weapon(620, 25, 10.35),
+    8: Weapon(405, 72, 1.5),
+    10: Weapon(390, 85, 1.6),
+    11: Weapon(341, 45, 3.2),
+    12: Weapon(410, 73, 1.5),
+    13: Weapon(488, 75, 1.5),
+    14: Weapon(490, 85, 1.4),
+    15: Weapon(490, 86, 1.4),
+    16: Weapon(410, 73, 1.5),
+    17: Weapon(419, 70, 1.8),
+    18: Weapon(340, 30, 5.5),
+    19: Weapon(555, 75, 2),
+    20: Weapon(380, 25, 6.6),
+    21: Weapon(300, 35, 5.7),
+    22: Weapon(275, 28, 5),
+    23: Weapon(1000, 40, 35),
+    24: Weapon(320, 18, 4.4),
+    25: Weapon(310, 20, 4.2),
+    26: Weapon(333, 60, 2),
+    28: Weapon(480, 75, 2),
+    29: Weapon(550, 75, 2),
+    31: Weapon(480, 84, 2),
+}
+# Head gear of the class that includes the helmet that was tested (69). Caps are another class.
+HELMETS = frozenset({27, 32, 69, *range(73, 87), 227})
+
+
+@dataclass(frozen=True, slots=True)
+class Part:
+    """A piece of the body: an upright cylinder around the player's axis."""
+
+    number: int  # As in the hit record.
+    factor: float
+    bottom: float
+    top: float
+    radius: float
+
+
+@dataclass(frozen=True, slots=True)
+class Hit:
+    part: Part
+    distance: float  # Metres from the muzzle, for the loss of power.
+    offset: Vector  # From the player's position to the place that the hit record shows.
+
+
+HEAD = 11
+_TORSO, _NECK, _ARM, _LEG = 0, 1, 2, 6  # Arms are 2-5 and legs 6-9; which one does not matter.
+# The original server's places of hits are this far before the middle of the body.
+_BEFORE_AXIS = 0.55
+
+# The outer parts come last: a shot that also goes through the trunk counts for the trunk.
+_STANDING = (
+    Part(HEAD, 5.0, 1.63, 1.85, 0.15),
+    Part(_NECK, 5.0, 1.5, 1.63, 0.15),
+    Part(_TORSO, 1.0, 1.0, 1.5, 0.15),
+    Part(_LEG, 0.33, 0.0, 1.0, 0.18),
+    Part(_ARM, 0.2, 1.0, 1.5, 0.32),
+)
+# A crouching or lying player's head is in front of the axis. This server does not follow where
+# players look, so a hit there counts for the trunk.
+_CROUCHING = (
+    Part(_TORSO, 1.0, 0.4, 1.05, 0.2),
+    Part(_LEG, 0.33, 0.0, 0.4, 0.25),
+    Part(_ARM, 0.2, 0.4, 1.05, 0.32),
+)
+_LYING = (Part(_TORSO, 1.0, 0.0, 0.3, 0.4), Part(_LEG, 0.33, 0.0, 0.3, 0.7))
+_BODIES = {CROUCHING: _CROUCHING, LYING: _LYING}
+
+
+def _crossing(origin: Vector, direction: Vector, part: Part) -> float | None:
+    """Return the distance at which a ray inside the cylinder is nearest to its axis."""
+    x, y, z = origin
+    dx, dy, dz = direction
+    near, far = 0.0, _MAX_DISTANCE
+    across = dx * dx + dz * dz
+    beside = x * x + z * z - part.radius**2
+    middle = 0.0
+    if across > 1e-9:
+        half = x * dx + z * dz
+        root = half * half - across * beside
+        if root < 0:
+            return None
+        middle = -half / across
+        near = max(near, middle - sqrt(root) / across)
+        far = min(far, middle + sqrt(root) / across)
+    elif beside > 0:
+        return None
+    if abs(dy) > 1e-9:
+        ends = sorted(((part.bottom - y) / dy, (part.top - y) / dy))
+        near, far = max(near, ends[0]), min(far, ends[1])
+    elif not part.bottom <= y <= part.top:
+        return None
+    return min(max(middle, near), far) if near <= far else None
+
+
+def trace(shot: Shot, position: Vector, stance: int) -> Hit | None:
+    """Return where a shot hits a player who stands, crouches or lies at the position."""
+    x, y, z = (a - b for a, b in zip(shot.muzzle, position, strict=True))
+    for part in _BODIES.get(stance, _STANDING):
+        crossing = _crossing((x, y, z), shot.direction, part)
+        if crossing is not None:
+            distance = max(0.0, crossing - _BEFORE_AXIS)
+            dx, dy, dz = shot.direction
+            offset = (x + distance * dx, y + distance * dy, z + distance * dz)
+            return Hit(part, distance, offset)
+    return None
+
+
+def through_helmet(damage: float) -> int:
+    """Return what is left of the weapon's damage when the helmet stops the shot."""
+    return max(0, truncated(_HELMET_FACTOR * damage) - _HELMET_ABSORBS)
+
+
+def truncated(damage: float) -> int:
+    """Return whole points of health, in spite of products such as 0.2 * 340 = 67.99..."""
+    return int(damage + 1e-6)
+
+
+def is_plausible(shot: Shot, position: Vector, limit: float) -> bool:
+    """Tell whether the shot starts near the shooter and has a direction of length one."""
+    apart = (a - b for a, b in zip(shot.muzzle, position, strict=True))
+    return hypot(*apart) <= limit and abs(hypot(*shot.direction) - 1) < 0.01
