@@ -82,8 +82,10 @@ payload (variable)
 `net/host.py` sends KeepAlives and acknowledges with SACK frames. A client that is silent for 30 s
 (or four KeepAlive intervals, if longer) is dropped; the limit is local policy.
 
-**Not yet implemented**: selective retransmission from SACK masks, the retry timer (a lost
-connect-info reply is not repeated), CONNECTED_SIGNED/signing, coalesced payloads.
+A repeated connect-info request gets the same reply again, with the same sequence and the RETRY bit
+(unit-tested; not observed with an original client).
+
+**Not yet implemented**: selective retransmission from SACK masks, the retry timer, CONNECTED_SIGNED/signing, coalesced payloads.
 
 ## 3. Server discovery (GameSpy)
 

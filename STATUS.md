@@ -54,6 +54,8 @@ is unchanged (`docs/workflows/hermes.md`).
 - Loss handling and Windows gates (2026-12-22, Windows): all gates pass natively again; unacknowledged
   game-session records are repeated; DirectPlay clients that vanish are dropped. Unit-tested, and
   observed with a real client, see the record below. Self-reviewed; no independent review was run.
+- Lost DirectPlay connect-info reply (2026-12-22): repeated when the client asks again. Unit-tested
+  over loopback only; not tried with a real client.
 - Live-game validation (2026-12-21, macOS/CrossOver): client reached the Polish main menu
   (profile `Test`), engine `LS3D V5.59.5` init in `game/Log.txt`, screenshots captured → level
   **game operational**. **Not** `real-client interop`: clicking `GRA WIELOOSOBOWA - LAN` did
@@ -119,10 +121,7 @@ Unblock action for the human: play one round with a second client while the rela
 1. Human: run `docs/runbooks/client-interop-test.md` (Africa1, then `--map Normandy`): closes the
    live part of B5 and B10; repeat with `launch --sabre client` for B8, with two clients for B1.
 2. Human: record a two-client session with the original server (B2, B4, B6).
-3. Repeat a lost DirectPlay connect-info reply: `net/host.py` ignores the client's repeated request
-   while it waits for the acknowledgement, so that join stalls (seen with a scripted client,
-   2026-12-22).
-4. Human: check the CI result on the `origin` remote (not checked from the agent session).
+3. Human: check the CI result on the `origin` remote (not checked from the agent session).
 
 ## Known limitations (honest scope)
 

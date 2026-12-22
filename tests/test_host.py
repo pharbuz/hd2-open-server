@@ -14,6 +14,7 @@ from hd2server.net.host import DP8Host
 from hd2server.net.reliable import (
     PROTOCOL_VERSION,
     CFrame,
+    ControlFlag,
     DataFrame,
     ExOpCode,
     ReliableConnection,
@@ -147,6 +148,44 @@ def test_silent_clients_are_dropped(monkeypatch: pytest.MonkeyPatch) -> None:
                 assert host.is_established(live.getsockname())
                 assert not host.is_established(silent.getsockname())
                 assert len(host._clients) == 1
+        finally:
+            host.close()
+
+    asyncio.run(asyncio.wait_for(exchange(), timeout=5))
+
+
+def test_lost_connect_info_reply_is_repeated() -> None:
+    async def exchange() -> None:
+        host = DP8Host("127.0.0.1", 0)
+        await host.start()
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+                sock.connect(host.address)
+                sock.setblocking(False)
+                loop = asyncio.get_running_loop()
+
+                async def request(seq: int, payload: bytes, control: int = 0) -> bytes:
+                    frame = DataFrame(
+                        command=0x7F, control=control, seq=seq, next_receive=seq, payload=payload
+                    )
+                    await loop.sock_sendall(sock, frame.encode())
+                    async with asyncio.timeout(1):
+                        return await loop.sock_recv(sock, 4096)
+
+                await loop.sock_sendall(sock, ReliableConnection(1).connect(0))
+                await loop.sock_recv(sock, 4096)
+                info = ConnectInfo(name="Test").encode()
+                lost = DataFrame.decode(await request(1, info))
+                for _ in range(2):
+                    repeated = DataFrame.decode(await request(1, info, ControlFlag.RETRY))
+                    assert repeated.control == ControlFlag.RETRY
+                    # The same message, with the same player ID, in the same place.
+                    assert (repeated.seq, repeated.next_receive) == (lost.seq, lost.next_receive)
+                    assert repeated.payload == lost.payload
+                assert not host.is_established(sock.getsockname())
+                ack = SackFrame.decode(await request(2, ACK_CONNECT_INFO))
+                assert (ack.nseq, ack.nrcv) == (2, 3)
+                assert host.is_established(sock.getsockname())
         finally:
             host.close()
 

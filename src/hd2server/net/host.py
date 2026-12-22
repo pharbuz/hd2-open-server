@@ -71,6 +71,7 @@ class _Client:
     connection: ReliableConnection
     player_id: int  # Assigned by the host.
     last_seen: float
+    connect_info: bytes = b""  # The Core reply, repeated if the client asks again.
 
 
 class DP8Host(asyncio.DatagramProtocol):
@@ -283,8 +284,25 @@ class DP8Host(asyncio.DatagramProtocol):
             connection.next_receive = (frame.seq + 1) & 0xFF
             # A client can proceed directly to Core without exchanging seq=0 KeepAlives.
             connection.next_send = 1
+            client.connect_info = response
             self._send_data(addr, connection, _CORE_COMMAND, payload=response)
             connection.state = "awaiting_ack"
+        elif (
+            packet_type == DN_MSG_INTERNAL_PLAYER_CONNECT_INFO
+            and connection.state == "awaiting_ack"
+            and frame.seq == (connection.next_receive - 1) & 0xFF
+        ):
+            # The client repeats its request because our reply was lost: repeat the same frame.
+            self._send(
+                DataFrame(
+                    seq=(connection.next_send - 1) & 0xFF,
+                    next_receive=connection.next_receive,
+                    payload=client.connect_info,
+                    command=_CORE_COMMAND,
+                    control=ControlFlag.RETRY,
+                ).encode(),
+                addr,
+            )
         elif (
             packet_type == DN_MSG_INTERNAL_ACK_CONNECT_INFO
             and frame.payload == ACK_CONNECT_INFO
