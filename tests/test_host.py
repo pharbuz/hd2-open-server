@@ -8,6 +8,7 @@ from uuid import UUID
 
 import pytest
 
+from hd2server.net import host as host_module
 from hd2server.net.core import ACK_CONNECT_INFO, ConnectInfo, SendConnectInfo
 from hd2server.net.host import DP8Host
 from hd2server.net.reliable import (
@@ -114,3 +115,39 @@ async def _handshake(initial_keepalive: bool) -> None:
             assert not host.is_established(client_addr)
     finally:
         host.close()
+
+
+def test_silent_clients_are_dropped(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(host_module, "_CLIENT_IDLE_TIMEOUT", 0.3)
+
+    async def exchange() -> None:
+        host = DP8Host("127.0.0.1", 0, keepalive_interval=0.02)
+        await host.start()
+        try:
+            with (
+                socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as silent,
+                socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as live,
+            ):
+                loop = asyncio.get_running_loop()
+                info = ConnectInfo(name="Test").encode()
+                for sock, session_id in ((silent, 1), (live, 2)):
+                    sock.connect(host.address)
+                    sock.setblocking(False)
+                    await loop.sock_sendall(sock, ReliableConnection(session_id).connect(0))
+                    for seq, payload in ((1, info), (2, ACK_CONNECT_INFO)):
+                        frame = DataFrame(command=0x7F, seq=seq, next_receive=seq, payload=payload)
+                        await loop.sock_sendall(sock, frame.encode())
+                    while not host.is_established(sock.getsockname()):
+                        await asyncio.sleep(0.005)
+                # Only one client keeps acknowledging, for twice the time limit.
+                deadline = loop.time() + 0.6
+                while loop.time() < deadline:
+                    await loop.sock_sendall(live, SackFrame(ExOpCode.SACK, 1, 0, 2, 3, 0).encode())
+                    await asyncio.sleep(0.02)
+                assert host.is_established(live.getsockname())
+                assert not host.is_established(silent.getsockname())
+                assert len(host._clients) == 1
+        finally:
+            host.close()
+
+    asyncio.run(asyncio.wait_for(exchange(), timeout=5))

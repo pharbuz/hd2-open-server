@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+from dataclasses import dataclass
 from math import isfinite
 from secrets import randbits
 from struct import Struct
 from struct import error as StructError
-from time import monotonic_ns
+from time import monotonic, monotonic_ns
 from typing import cast
 from uuid import uuid4
 
@@ -35,7 +37,8 @@ from hd2server.net.reliable import (
 from hd2server.net.replay_records import ENUM_APPLICATION_DATA as _ENUM_APPLICATION_DATA
 
 type _Address = tuple[str, int] | tuple[str, int, int, int]
-type _Client = tuple[ReliableConnection, int]  # wire state, host-assigned player ID
+
+_LOG = logging.getLogger(__name__)
 
 _APPLICATION_GUID = bytes.fromhex("82b0e52aa0cfd4119e1d0050fc213de6")
 _KEEPALIVE_COMMAND = (
@@ -56,8 +59,18 @@ _ENUM_QUERY_WITH_GUID = 0x01
 _ENUM_QUERY_WITHOUT_GUID = 0x02
 _ENUM_RESPONSE_HEADER = Struct("<2s2s14I16s16s")
 _APPLICATION_DESC_SIZE = 0x50  # [MC-DPLHP] ApplicationDesc structure size
+# A live client answers every KeepAlive poll, so several unanswered ones mean it is gone.
+_CLIENT_IDLE_TIMEOUT = 30.0
+_MISSED_KEEPALIVES = 4
 _MAX_PLAYERS = 0  # matches the capture (0 = unspecified)
 # Opaque 16-byte ApplicationData from the original host (see replay_records).
+
+
+@dataclass(slots=True)
+class _Client:
+    connection: ReliableConnection
+    player_id: int  # Assigned by the host.
+    last_seen: float
 
 
 class DP8Host(asyncio.DatagramProtocol):
@@ -99,7 +112,7 @@ class DP8Host(asyncio.DatagramProtocol):
     def is_established(self, address: _Address) -> bool:
         """Return whether the client at this UDP address completed the Core handshake."""
         client = self._clients.get(address)
-        return client is not None and client[0].state == "established"
+        return client is not None and client.connection.state == "established"
 
     def close(self) -> None:
         """Stop the listener and discard all connections."""
@@ -140,7 +153,9 @@ class DP8Host(asyncio.DatagramProtocol):
         name = (self._session_name + "\0").encode("utf-16le")
         # [MC-DPLHP] §2.2.2: offsets start after the lead, command, and enum token.
         name_offset = _ENUM_RESPONSE_HEADER.size - 4
-        current_players = 1 + sum(conn.state == "established" for conn, _ in self._clients.values())
+        current_players = 1 + sum(
+            client.connection.state == "established" for client in self._clients.values()
+        )
         header = _ENUM_RESPONSE_HEADER.pack(
             _ENUM_RESPONSE,
             data[2:4],  # Echo the query token unchanged.
@@ -164,28 +179,31 @@ class DP8Host(asyncio.DatagramProtocol):
         self._send(header + name + _ENUM_APPLICATION_DATA, addr)
 
     def _handle_command(self, data: bytes, addr: _Address) -> None:
+        client = self._clients.get(addr)
         if len(data) >= 2 and data[1] == ExOpCode.SACK:
             SackFrame.decode(data)
+            if client is not None:
+                client.last_seen = monotonic()
             return
 
         frame = CFrame.decode(data)
-        client = self._clients.get(addr)
         if frame.opcode == ExOpCode.CONNECT:
             # KeepAlive session-ID fields require Reliable v1.5 or later.
             if frame.version >> 16 != PROTOCOL_VERSION >> 16 or frame.version & 0xFFFF < 5:
                 return
             if not frame.session_id:
                 return
-            if client is None or client[0].session_id != frame.session_id:
+            if client is None or client.connection.session_id != frame.session_id:
                 # dwSessID is client-selected and MUST be echoed (MS-DPL8R §2.2.1.1).
                 # Generate a separate host ID for this connection's Core player entry.
                 connection = ReliableConnection(session_id=frame.session_id)
-                player_ids = {player_id for _, player_id in self._clients.values()}
+                player_ids = {client.player_id for client in self._clients.values()}
                 while (player_id := randbits(32)) in player_ids or player_id <= _SERVER_ID:
                     pass
-                self._clients[addr] = connection, player_id
+                self._clients[addr] = _Client(connection, player_id, monotonic())
             else:
-                connection = client[0]
+                connection = client.connection
+                client.last_seen = monotonic()
 
             timestamp = self._timestamp()
             if connection.state == "idle":
@@ -203,8 +221,9 @@ class DP8Host(asyncio.DatagramProtocol):
                     ).encode(),
                     addr,
                 )
-        elif client is not None and frame.session_id == client[0].session_id:
-            connection = client[0]
+        elif client is not None and frame.session_id == client.connection.session_id:
+            connection = client.connection
+            client.last_seen = monotonic()
             if frame.opcode == ExOpCode.HARD_DISCONNECT:
                 del self._clients[addr]
             elif (
@@ -221,11 +240,12 @@ class DP8Host(asyncio.DatagramProtocol):
         client = self._clients.get(addr)
         if client is None:
             return
-        connection, player_id = client
+        connection, player_id = client.connection, client.player_id
         frame = DataFrame.decode(data)
         if frame.session_id is not None:
             if frame.session_id != connection.session_id:
                 return
+            client.last_seen = monotonic()
             if connection.state == "connected" and connection.next_send == 0 and frame.seq == 0:
                 # A KeepAlive can arrive even if the client's final CONNECTED was lost.
                 self._send_keepalive(addr, connection)
@@ -235,6 +255,7 @@ class DP8Host(asyncio.DatagramProtocol):
                 self._send_ack(addr, connection)
             return
 
+        client.last_seen = monotonic()
         packet_type = decode_packet_type(frame.payload)
         if packet_type == DN_MSG_INTERNAL_PLAYER_CONNECT_INFO and connection.state == "connected":
             info = ConnectInfo.decode(frame.payload)
@@ -333,8 +354,17 @@ class DP8Host(asyncio.DatagramProtocol):
             self._keepalive_interval, self._keepalive_tick
         )
 
+    def _drop_silent_clients(self) -> None:
+        now = monotonic()
+        limit = max(_CLIENT_IDLE_TIMEOUT, _MISSED_KEEPALIVES * self._keepalive_interval)
+        silent = [addr for addr, c in self._clients.items() if now - c.last_seen >= limit]
+        for addr in silent:
+            del self._clients[addr]
+            _LOG.info("DirectPlay client timed out", extra={"peer": addr})
+
     def _keepalive_tick(self) -> None:
-        for addr, (connection, _) in self._clients.items():
-            if connection.state == "established":
-                self._send_keepalive(addr, connection)
+        self._drop_silent_clients()
+        for addr, client in self._clients.items():
+            if client.connection.state == "established":
+                self._send_keepalive(addr, client.connection)
         self._schedule_keepalive()
