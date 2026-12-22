@@ -103,14 +103,18 @@ def build_challenge_response(packet: bytes, instance_id: bytes) -> bytes | None:
 
 
 class GameSpyMaster(asyncio.DatagramProtocol):
-    """Register and serve full GameSpy queries on the same UDP port."""
+    """Register and serve full GameSpy queries on the same UDP port.
+
+    With ``master_address=None`` only queries are answered; nothing is sent to a master.
+    ``info`` is read for every packet, so callers may update its counts and map name.
+    """
 
     def __init__(
         self,
         host: str,
         info: ServerInfo,
         *,
-        master_address: tuple[str, int] = MASTER_ADDRESS,
+        master_address: tuple[str, int] | None = MASTER_ADDRESS,
         heartbeat_interval: float = HEARTBEAT_INTERVAL,
     ) -> None:
         if not isfinite(heartbeat_interval) or heartbeat_interval <= 0:
@@ -141,6 +145,8 @@ class GameSpyMaster(asyncio.DatagramProtocol):
         host = self._bind_address[0]
         if host != "0.0.0.0":
             return (host,)
+        if self._master_address is None:
+            return ()
         addresses: dict[str, None] = {}
         # UDP connect chooses the route's local interface without sending data.
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as route:
@@ -162,7 +168,7 @@ class GameSpyMaster(asyncio.DatagramProtocol):
         return tuple(addresses)[:2]
 
     def _send_heartbeat(self, statechanged: int) -> None:
-        if self._transport is not None:
+        if self._transport is not None and self._master_address is not None:
             packet = build_heartbeat(
                 self._instance_id, self._info, self._local_ips, statechanged=statechanged
             )
@@ -176,7 +182,7 @@ class GameSpyMaster(asyncio.DatagramProtocol):
         if self._transport is None:
             return
         response = build_response(data, self._info)
-        if response is None and addr == self._master_address:
+        if response is None and self._master_address is not None and addr == self._master_address:
             response = build_challenge_response(data, self._instance_id)
         if response is not None:
             self._transport.sendto(response, addr)

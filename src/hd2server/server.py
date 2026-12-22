@@ -4,7 +4,17 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import logging
+import signal
+import sys
+import xml.etree.ElementTree as ET
+from collections.abc import Sequence
+from ipaddress import IPv4Address
+from math import isfinite
+from pathlib import Path
 
+from hd2server import jsonlog
+from hd2server.config.maplist import Map, parse_map_list
 from hd2server.net.gamesession import GameSessionHost
 from hd2server.net.gamespy import ServerInfo
 from hd2server.net.gamespy_master import (
@@ -14,28 +24,154 @@ from hd2server.net.gamespy_master import (
     GameSpyMaster,
 )
 from hd2server.net.host import DP8Host
+from hd2server.net.replay_records import RECORD_ZERO, SPAWN_TRANSFORMS
+from hd2server.net.session_config import build_record_zero
+
+DEFAULT_MAP = "Africa1"
+_SPAWN_DIRECTORY = "africa1_mp"  # The only map with captured spawn positions.
+_STYLE = "deathmatch"  # Record 0 is decoded for this style only.
+_LOG = logging.getLogger("hd2server.server")  # Not __name__: this runs as __main__.
 
 
-def _parse_args() -> argparse.Namespace:
+class MapRotation:
+    """The configured maps, advanced whenever the server becomes empty."""
+
+    def __init__(self, maps: Sequence[Map] = ()) -> None:
+        # Build every record up front so a bad entry fails at startup.
+        self._entries = [
+            (
+                game_map.name,
+                build_record_zero(game_map),
+                SPAWN_TRANSFORMS if game_map.directory.lower() == _SPAWN_DIRECTORY else (),
+            )
+            for game_map in maps
+        ] or [(DEFAULT_MAP, RECORD_ZERO, SPAWN_TRANSFORMS)]
+        self._index = 0
+
+    @property
+    def map_name(self) -> str:
+        return self._entries[self._index][0]
+
+    def apply(self, session: GameSessionHost) -> None:
+        name, record_zero, spawns = self._entries[self._index]
+        session.set_map(record_zero, spawns)
+        if spawns:
+            _LOG.info("map selected", extra={"map": name})
+        else:
+            _LOG.warning(
+                "map selected without known spawn positions: clients load it but cannot spawn",
+                extra={"map": name},
+            )
+
+    def advance(self, session: GameSessionHost) -> None:
+        if len(self._entries) > 1:
+            self._index = (self._index + 1) % len(self._entries)
+            self.apply(session)
+
+
+def _positive_seconds(value: str) -> float:
+    seconds = float(value)
+    if not isfinite(seconds) or seconds <= 0:
+        raise argparse.ArgumentTypeError("must be a positive number of seconds")
+    return seconds
+
+
+def _session_name(value: str) -> str:
+    if not value.strip() or not value.isprintable():
+        raise argparse.ArgumentTypeError("must be non-empty printable text")
+    return value
+
+
+def _master(value: str) -> tuple[str, int] | None:
+    if value == "none":
+        return None
+    address, _, port = value.rpartition(":")
+    try:
+        result = str(IPv4Address(address)), int(port)
+    except ValueError:
+        result = "", 0
+    if not 1 <= result[1] <= 65535:
+        raise argparse.ArgumentTypeError("must be IPV4:PORT or 'none'")
+    return result
+
+
+def _load_maps(path: Path, names: Sequence[str]) -> list[Map]:
+    """Return the named deathmatch maps, or all of them, from ``mpmaplist.txt``."""
+    try:
+        styles = parse_map_list(path).styles
+    except (OSError, ValueError, ET.ParseError) as error:
+        raise ValueError(f"cannot read map list {path}: {error}") from error
+    available = [game_map for style in styles if style.type == _STYLE for game_map in style.maps]
+    if not available:
+        raise ValueError(f"map list {path} has no {_STYLE} maps")
+    if not names:
+        return available
+    by_name = {key.lower(): m for m in available for key in (m.name, m.directory)}
+    missing = [name for name in names if name.lower() not in by_name]
+    if missing:
+        known = ", ".join(m.name for m in available)
+        raise ValueError(f"unknown {_STYLE} map(s): {', '.join(missing)} (available: {known})")
+    return [by_name[name.lower()] for name in names]
+
+
+def _parse_args(argv: Sequence[str] | None = None) -> tuple[argparse.Namespace, MapRotation]:
     parser = argparse.ArgumentParser(description="HD2 DirectPlay 8 host server")
     parser.add_argument(
         "--host", default="0.0.0.0", help="IP to bind (set to the LAN IP on multi-homed hosts)"
     )
     parser.add_argument("--port", type=int, default=31567, help="UDP DP8 port (default 31567)")
-    parser.add_argument("--name", default="testgame", help="Session name")
+    parser.add_argument("--name", type=_session_name, default="testgame", help="Session name")
     parser.add_argument(
-        "--keepalive", type=float, default=3.0, help="KeepAlive interval in seconds (default 3.0)"
+        "--map-list", type=Path, help="mpmaplist.txt of your game copy; enables other maps"
+    )
+    parser.add_argument(
+        "--map",
+        action="append",
+        default=[],
+        dest="maps",
+        help="Deathmatch map from --map-list; repeat for a rotation (default: all)",
+    )
+    parser.add_argument(
+        "--master",
+        type=_master,
+        default=MASTER_ADDRESS,
+        help="GameSpy master as IPV4:PORT, or 'none' to stay unlisted",
+    )
+    parser.add_argument(
+        "--keepalive",
+        type=_positive_seconds,
+        default=3.0,
+        help="KeepAlive interval in seconds (default 3.0)",
     )
     parser.add_argument(
         "--heartbeat-interval",
-        type=float,
+        type=_positive_seconds,
         default=HEARTBEAT_INTERVAL,
         help="GameSpy heartbeat interval in seconds (default 60)",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if not 1 <= args.port <= 65535 - QUERY_PORT_OFFSET:
         parser.error(f"--port must be 1–{65535 - QUERY_PORT_OFFSET} (QR2 uses base + 3)")
-    return args
+    if args.map_list is None and [name.lower() for name in args.maps] not in (
+        [],
+        [DEFAULT_MAP.lower()],
+    ):
+        parser.error(f"--map-list is required for maps other than {DEFAULT_MAP}")
+    try:
+        maps = _load_maps(args.map_list, args.maps) if args.map_list is not None else []
+        return args, MapRotation(maps)
+    except ValueError as error:
+        parser.error(str(error))
+
+
+def _stop_on_signals(stop: asyncio.Event) -> None:
+    loop = asyncio.get_running_loop()
+    for signum in (signal.SIGINT, signal.SIGTERM):
+        try:
+            loop.add_signal_handler(signum, stop.set)
+        except NotImplementedError, RuntimeError, ValueError:
+            # Windows event loops: Ctrl+C still cancels the main task through asyncio.run.
+            return
 
 
 async def _run(
@@ -43,27 +179,44 @@ async def _run(
     session: GameSessionHost,
     session_name: str,
     *,
-    master_address: tuple[str, int] = MASTER_ADDRESS,
+    rotation: MapRotation | None = None,
+    master_address: tuple[str, int] | None = MASTER_ADDRESS,
     heartbeat_interval: float = HEARTBEAT_INTERVAL,
 ) -> None:
+    rotation = rotation or MapRotation()
     master: GameSpyMaster | None = None
+    stop = asyncio.Event()
+    _stop_on_signals(stop)
     try:
+        rotation.apply(session)
         await host.start()
         await session.start()
         ip, port = host.address[:2]
+        info = ServerInfo(hostname=session_name, host_port=port, mapname=rotation.map_name)
+
+        def peers_changed() -> None:
+            info.numplayers = session.player_count
+            if session.peer_count == 0:
+                rotation.advance(session)
+                info.mapname = rotation.map_name
+
+        session.on_peers_changed = peers_changed
         master = GameSpyMaster(
-            ip,
-            ServerInfo(hostname=session_name, host_port=port, mapname="Africa1"),
-            master_address=master_address,
-            heartbeat_interval=heartbeat_interval,
+            ip, info, master_address=master_address, heartbeat_interval=heartbeat_interval
         )
         await master.start()
-        print(
-            f"listening DP8 {ip}:{port} + session {session.address[0]}:{session.address[1]}"
-            f" + QR2 {ip}:{port + QUERY_PORT_OFFSET} name={session_name!r}",
-            flush=True,
+        _LOG.info(
+            "listening",
+            extra={
+                "address": ip,
+                "dp8_port": port,
+                "session_port": session.address[1],
+                "query_port": port + QUERY_PORT_OFFSET,
+                "session_name": session_name,
+                "master": master_address,
+            },
         )
-        await asyncio.Event().wait()
+        await stop.wait()
     finally:
         try:
             if master is not None:
@@ -71,17 +224,35 @@ async def _run(
         finally:
             host.close()
             session.close()
+            _LOG.info("stopped")
 
 
-def main() -> None:
-    args = _parse_args()
+def main(argv: Sequence[str] | None = None) -> int:
+    args, rotation = _parse_args(argv)
+    jsonlog.configure()
     host = DP8Host(args.host, args.port, session_name=args.name, keepalive_interval=args.keepalive)
     session = GameSessionHost(args.host, args.port + 1)
     try:
-        asyncio.run(_run(host, session, args.name, heartbeat_interval=args.heartbeat_interval))
+        asyncio.run(
+            _run(
+                host,
+                session,
+                args.name,
+                rotation=rotation,
+                master_address=args.master,
+                heartbeat_interval=args.heartbeat_interval,
+            )
+        )
     except KeyboardInterrupt:
         pass
+    except OSError as error:
+        _LOG.error(
+            "cannot start",
+            extra={"host": args.host, "port": args.port, "error": str(error)},
+        )
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

@@ -70,6 +70,14 @@ def _parse_bool(value: str) -> bool:
     raise ValueError(f"expected 0 or 1, got {value!r}")
 
 
+def _parse_port(value: str) -> int:
+    port = int(value) if value.isascii() and value.isdigit() else 0
+    # The server also binds port + 1 (game session) and port + 3 (GameSpy query).
+    if not 1 <= port <= 65532:
+        raise ValueError(f"-port must be 1-65532, got {value!r}")
+    return port
+
+
 def parse_args(argv: Sequence[str]) -> ServerConfig:
     """Parse ``hd2ds.exe``-style command-line arguments."""
     cfg = ServerConfig()
@@ -103,7 +111,7 @@ def parse_args(argv: Sequence[str]) -> ServerConfig:
             elif token == "-join":
                 cfg.join_address = value
             elif token == "-port":
-                cfg.port = int(value)
+                cfg.port = _parse_port(value)
             elif token == "-password":
                 cfg.password = value
             elif token == "-friendlyfire":

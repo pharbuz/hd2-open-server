@@ -59,3 +59,9 @@ def test_missing_value_rejected() -> None:
 def test_unknown_flag_rejected() -> None:
     with pytest.raises(ValueError, match="unknown argument"):
         parse_args(["-bogusflag"])
+
+
+@pytest.mark.parametrize("value", ["0", "65533", "-1", "abc", ""])
+def test_invalid_port_rejected(value: str) -> None:
+    with pytest.raises(ValueError, match="-port"):
+        parse_args(["-port", value])

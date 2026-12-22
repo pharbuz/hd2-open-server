@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from math import isfinite
 from struct import Struct
@@ -63,6 +65,9 @@ _PERIODIC_INTERVAL = 5.0  # seconds; the client flags a stall after ~60 s
 _HEARTBEAT_INTERVAL = 0.05
 _MIN_ROUND_PLAYERS = 2
 _PEER_IDLE_TIMEOUT = 30.0
+# Slots on maps without known spawn positions; those peers stop before the spawn record.
+_UNSPAWNED_SLOTS = 2
+_LOG = logging.getLogger(__name__)
 
 
 class DecodeError(ValueError):
@@ -240,7 +245,7 @@ def _selected_preset(body: bytes) -> bytes | None:
 @dataclass(frozen=True, slots=True)
 class _Player:
     dpnid: int  # Game-session identity; not inferred from a different UDP port.
-    transform: int
+    transform: int | None  # None: the map has no known spawn position.
 
     def join_records(self, sequence: int) -> tuple[Record, Record]:
         body = _JOIN_BODIES[sequence - 1]
@@ -248,6 +253,8 @@ class _Player:
         if sequence == 1:
             body = _replace_bits(body, _JOIN_DPNID_BIT, 32, self.dpnid)
         elif sequence == _SPAWN_SEQUENCE:
+            if self.transform is None:
+                raise ValueError("no spawn position is known for this map")
             body = _replace_bits(body, _SPAWN_DPNID_BIT, 32, self.dpnid)
             body = _replace_bits(body, _SPAWN_TRANSFORM_BIT, _TRANSFORM_BITS, self.transform)
             update = _replace_bits(
@@ -296,6 +303,35 @@ class GameSessionHost(asyncio.DatagramProtocol):
         self._round_started_at: float | None = None
         self._periodic_task: asyncio.Task[None] | None = None
         self._heartbeat_task: asyncio.Task[None] | None = None
+        # Called after a player slot is taken and after a silent peer is dropped.
+        self.on_peers_changed: Callable[[], None] | None = None
+        self._record_zero = _RECORD_ZERO
+        self._spawn_transforms: tuple[int, ...] = _SPAWN_TRANSFORMS
+
+    def set_map(self, record_zero: bytes, spawn_transforms: tuple[int, ...]) -> None:
+        """Select the map for new peers.
+
+        The message that moves connected clients to another map is not decoded, so the map
+        can only change while nobody is connected.
+        """
+        if self._peers:
+            raise RuntimeError("cannot change the map while peers are connected")
+        self._record_zero = record_zero
+        self._spawn_transforms = spawn_transforms
+
+    @property
+    def peer_count(self) -> int:
+        """Number of game-transport peers, including those still joining."""
+        return len(self._peers)
+
+    @property
+    def player_count(self) -> int:
+        """Number of peers that hold a player slot."""
+        return sum(peer.player is not None for peer in self._peers.values())
+
+    def _peers_changed(self) -> None:
+        if self.on_peers_changed is not None:
+            self.on_peers_changed()
 
     async def start(self) -> None:
         """Bind on the running event loop, independently of the DP8 listener."""
@@ -340,7 +376,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
 
     def _allocate_player(self) -> _Player | None:
         occupied = {peer.player.dpnid for peer in self._peers.values() if peer.player is not None}
-        for slot, transform in enumerate(_SPAWN_TRANSFORMS):
+        slots = self._spawn_transforms or (None,) * _UNSPAWNED_SLOTS
+        for slot, transform in enumerate(slots):
             dpnid = _CAPTURED_DPNID + slot
             if dpnid not in occupied:
                 return _Player(dpnid, transform)
@@ -395,6 +432,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
                 if now - peer.last_seen >= _PEER_IDLE_TIMEOUT:
                     del self._peers[addr]
                     self._update_round(now)
+                    _LOG.info("peer timed out", extra={"peer": addr})
+                    self._peers_changed()
                 elif peer.join_sent == _SPAWN_SEQUENCE:
                     seq = peer.next_heartbeat_seq
                     peer.next_heartbeat_seq = (seq + 1) & 0xFFFF
@@ -430,14 +469,15 @@ class GameSessionHost(asyncio.DatagramProtocol):
             peer.last_seen = now
         if not records and ack == -1:
             if peer is None:
-                transport.sendto(_RECORD_ZERO, addr)
+                transport.sendto(self._record_zero, addr)
                 self._peers[addr] = _Peer(record_zero_sent_at=now, last_seen=now)
+                _LOG.info("peer connecting", extra={"peer": addr})
             elif (
                 not peer.record_zero_acked
                 and now - peer.record_zero_sent_at >= self._retry_interval
             ):
                 # Retry on client polls only, not on an unsolicited periodic timer.
-                transport.sendto(_RECORD_ZERO, addr)
+                transport.sendto(self._record_zero, addr)
                 peer.record_zero_sent_at = now
             return
         if peer is None:
@@ -463,14 +503,18 @@ class GameSessionHost(asyncio.DatagramProtocol):
         if sent == _SPAWN_SEQUENCE:
             if not peer.spawn_acked and sent <= ack <= sent + peer.periodic_ticks:
                 peer.spawn_acked = True
+                _LOG.info("player spawned", extra={"peer": addr})
                 self._update_round(now)
             return
         if ack != sent or (sent == 0 and peer.last_received < 0):
             return
-        if sent == _SPAWN_SEQUENCE - 1 and peer.preset is None:
+        if sent == _SPAWN_SEQUENCE - 1 and (peer.preset is None or not self._spawn_transforms):
             return
         if peer.player is None:
             peer.player = self._allocate_player()
+            if peer.player is not None:
+                _LOG.info("player joined", extra={"peer": addr, "dpnid": peer.player.dpnid})
+                self._peers_changed()
         if peer.player is not None:
             peer.join_sent = sent + 1
             transport.sendto(

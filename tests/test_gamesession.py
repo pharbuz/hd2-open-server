@@ -432,3 +432,31 @@ def test_late_join_starts_its_own_reliable_tick_sequence() -> None:
                 assert len(second_tick.body) == 37
 
     asyncio.run(asyncio.wait_for(exchange(), timeout=5))
+
+
+def test_map_without_spawn_positions_stops_before_spawn_record() -> None:
+    preset = (int.from_bytes(b"John\0\0", "little") << 5).to_bytes(7, "little")
+
+    async def exchange() -> None:
+        async with _host_and_client() as (host, client):
+            loop = asyncio.get_running_loop()
+            custom = gs.encode_datagram(-1, (gs.Record(2, 8, 0, b"custom map"),))
+            host.set_map(custom, ())
+            await loop.sock_sendall(client, _FRAME_55)
+            assert await loop.sock_recv(client, 1024) == custom
+            seen = []
+            for ack in range(6):
+                body = b"\x14\0\0\0" + bytes(4) + preset
+                message = gs.encode_datagram(ack, (gs.Record(2, 8, ack, body),))
+                await loop.sock_sendall(client, message)
+                assert await loop.sock_recv(client, 1024) == gs.encode_ack(ack)
+                if ack < 5:
+                    records = gs.parse_records(gs.decode(await loop.sock_recv(client, 1024)))
+                    seen.append(records[1].sequence)
+            assert seen == [1, 2, 3, 4, 5]
+            # The probe echo is the next packet, so no spawn record was sent.
+            await loop.sock_sendall(client, _FRAME_228)
+            assert await loop.sock_recv(client, 1024) == _FRAME_230
+            assert host.player_count == 1
+
+    asyncio.run(asyncio.wait_for(exchange(), timeout=5))
