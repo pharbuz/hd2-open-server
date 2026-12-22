@@ -100,7 +100,8 @@ the original server, and in the list of a real client. The client shows exactly 
 and refuses to join, with the original server too, so an empty server for 16 announces 15.
 
 **Refusal** (not implemented): twice the original server on `-port 32000` answered a connect with
-Core message `0xC5` and the HRESULT `0x80158260`; the reason is [UNKNOWN]. This server gives no reply
+Core message `0xC5` (`DN_CONNECT_FAILED`) and the HRESULT `0x80158260` (`DPNERR_HOSTREJECTEDCONNECTION`,
+"the host application declined", [CONFIRMED: community] Microsoft's documentation); why it declined is [UNKNOWN]. This server gives no reply
 when it is full.
 
 A repeated connect-info request gets the same reply again, with the same sequence and the RETRY bit
@@ -187,9 +188,13 @@ Captured client↔server enumeration in `domain local` (LAN) mode (loopback capt
   2-byte sequence, then the application GUID.
 * Server replies from its session port with `00 03` (ENUM_RESPONSE): length/offset
   fields, a zeroed instance GUID, the application GUID, the session name as a
-  0-terminated UTF-16-LE string, and a 16-byte session address blob.
+  0-terminated UTF-16-LE string, and what the LAN list shows (below).
 * **Application GUID** (constant, needed for client compatibility):
-  `82b0e52a-a0cf-d411-9e1d-0050fc213de6`.
+  `{2AE5B082-CFA0-11D4-9E1D-0050FC213DE6}`, on the wire `82b0e52a a0cfd411 9e1d0050 fc213de6`
+  (a version 1 UUID, made on 2000-12-11).
+* **LAN list data**, LSB first: 2 zero bits, the map's name with NUL, `u8` 12, `u8` 1, `u4` 8, `u6` slots,
+  `u6` players, `u1` password, the rest constant. [CONFIRMED: experiment, 2026-12-22]: the original's
+  answers for Africa1, Normandy and Burma1 are rebuilt exactly. 12 and 1 may be version 1.12 [HYPOTHESIS].
 * In LAN mode the server binds EPHEMERAL session ports (e.g. `31567`), not the fixed
   `base+1..base+3` layout used in `domain internet` mode. Full enum-response decode
-  (offset/size semantics) needs [MC-DPLHP]; the session address blob is still TODO.
+  (offset/size semantics) needs [MC-DPLHP].

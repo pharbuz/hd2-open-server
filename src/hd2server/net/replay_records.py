@@ -89,8 +89,3 @@ SPAWN_STATE_BITS = 105
 SPAWN_STATE = int.from_bytes(RECORD_SIX_UPDATE, "little") >> 10 & (1 << SPAWN_STATE_BITS) - 1
 SPAWN_STATE_POSITION_BIT = 3
 SPAWN_TAIL_BITS = 102
-
-# --- DP8 enumeration application data --------------------------------------
-# The original host's 16 bytes with 32 slots and no players. `net/host.py` fills in both numbers;
-# the rest is constant over all recordings. [UNKNOWN].
-ENUM_APPLICATION_DATA = bytes.fromhex("0499c9a58d85c5003004200878da1300")

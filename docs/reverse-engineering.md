@@ -204,8 +204,11 @@ Layout:
 - Content table (`num_files` × 28 bytes, obfuscated): `extra1`, `file_offset`,
   `extra2`, `name_hint[16]` (16-byte name hint, may truncate long names).
 - Per file at `file_offset`: 32-byte header (`extra1..4`, `file_size`, `extra5`,
-  `name_len`, `pad[7]`) + `name_len` obfuscated filename bytes + `file_size` raw bytes
-  (file payload is NOT obfuscated).
+  `name_len`, `pad[7]`) + `name_len` obfuscated filename bytes + the data.
+  `extra2` is the flags field; all sampled files (about 210 in five archives) have 0x20: the
+  data are blocks of 32 KiB, each a `u32` (low 16 bits = stored size) and the obfuscated type byte and
+  block, with the types of §10.1 [CONFIRMED: experiment, 2026-12-22]. Until then this section
+  wrongly said that the data are raw. `write_archive` writes raw data without the flag.
 
 Obfuscation (symmetric XOR): 8-byte chunks → `[dword0 ^ key2, dword1 ^ key1]`;
 trailing bytes XOR with `key2` then `key1` little-endian bytes. Equivalent to the
@@ -252,6 +255,26 @@ PatchX01.dta       0xA0A0A0A0 0xA0A0A0A2
 SabreSquadron.dta  0xA0A0A0A0 0xA0A0A0A1
 Maps_U.dta (ISD0)  0xF26520FA 0xB038D1A1
 ```
+
+### 10.2 Names of the items: `TABLES\items.sav` [CONFIRMED: shipped file, 2026-12-22]
+
+The item numbers of the network messages are the places in this table (253 items in `Patch.dta`, 495 with
+Sabre Squadron). A `u32` 0 is an unused number; 1 is followed by 504 bytes:
+
+| Offset | Field |
+|---|---|
+| 0 | `u32` 0 ammunition, 1 weapon, 2 equipment and clothing |
+| 4 | name of the model |
+| 0x54 | name shown to players (28 bytes) |
+| 0x94 | `f32` power |
+| 0xBC, 0xC0 | `f32` reach in metres and loss per metre beyond it |
+
+Power, reach and loss of all 29 weapons in `net/combat.py` are equal to the table (`tests/test_combat.py`);
+they had been read from the memory of the running server before. Sabre Squadron differs for 23
+(reach 35), 26 (power 380, reach 70) and 28 (460, 70, 2.2). Ranges: 0-8 and 10-31 firearms, 33-39 machine
+guns and rocket launchers, 53/54 medical kits, 56/57 knives, 60-63 grenades, 66-68 explosives, 70/71
+mines, 73-94 and 102-113 head gear, 114-169 uniforms, 170-220 ammunition. No list of
+these numbers was found on the web.
 
 ## 11. Command-line interface [CONFIRMED: shipped Readme.htm, section 6]
 

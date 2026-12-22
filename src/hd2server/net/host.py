@@ -12,7 +12,7 @@ from struct import Struct
 from struct import error as StructError
 from time import monotonic, monotonic_ns
 from typing import cast
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from hd2server.net.core import (
     ACK_CONNECT_INFO,
@@ -35,13 +35,12 @@ from hd2server.net.reliable import (
     ReliableConnection,
     SackFrame,
 )
-from hd2server.net.replay_records import ENUM_APPLICATION_DATA as _ENUM_APPLICATION_DATA
 
 type _Address = tuple[str, int] | tuple[str, int, int, int]
 
 _LOG = logging.getLogger(__name__)
 
-_APPLICATION_GUID = bytes.fromhex("82b0e52aa0cfd4119e1d0050fc213de6")
+_APPLICATION_GUID = UUID("2ae5b082-cfa0-11d4-9e1d-0050fc213de6").bytes_le
 _KEEPALIVE_COMMAND = (
     CommandFlag.DATA
     | CommandFlag.RELIABLE
@@ -64,8 +63,12 @@ _APPLICATION_DESC_SIZE = 0x50  # [MC-DPLHP] ApplicationDesc structure size
 _CLIENT_IDLE_TIMEOUT = 30.0
 _MISSED_KEEPALIVES = 4
 _MAX_PLAYERS = 0  # matches the capture (0 = unspecified)
-# Bit fields of the ApplicationData: the numbers in the client's LAN list.
-_LISTED_CAPACITY_BIT, _LISTED_PLAYERS_BIT, _LISTED_MAX = 86, 92, 63
+# The ApplicationData of an enumeration answer, what the client's LAN list shows: two zero bits,
+# the map's name with its NUL, then these fields. The rest of the last bytes is constant in all
+# recordings and looks like memory that the original server did not clear.
+_LISTING_START = 12 | 1 << 8 | 8 << 16 | 0x27B4F << 33  # u8, u8, u4 and the rest: [UNKNOWN].
+_LISTED_CAPACITY_BIT, _LISTED_PLAYERS_BIT, _LISTED_MAX = 20, 26, 63
+_LISTING_SIZE = 9  # Bytes beside the letters of the name.
 
 
 @dataclass(slots=True)
@@ -76,16 +79,18 @@ class _Client:
     connect_info: bytes = b""  # The Core reply, repeated if the client asks again.
 
 
-def _listing(players: int, capacity: int) -> bytes:
+def _listing(map_name: str, players: int, capacity: int) -> bytes:
     """Return the application data of an enumeration answer."""
     if (players, capacity) == (0, 16):
         # The client shows exactly this pair as "0 / 33" and refuses to join, also with the
         # original server.
         capacity = 15
-    value = int.from_bytes(_ENUM_APPLICATION_DATA, "little")
+    fields = _LISTING_START
     for bit, number in ((_LISTED_CAPACITY_BIT, capacity), (_LISTED_PLAYERS_BIT, players)):
-        value = value & ~(_LISTED_MAX << bit) | min(number, _LISTED_MAX) << bit
-    return value.to_bytes(len(_ENUM_APPLICATION_DATA), "little")
+        fields |= min(number, _LISTED_MAX) << bit
+    name = map_name.encode("cp1250", "replace")
+    value = int.from_bytes(name, "little") << 2 | fields << 2 + 8 * (len(name) + 1)
+    return value.to_bytes(len(name) + _LISTING_SIZE, "little")
 
 
 class DP8Host(asyncio.DatagramProtocol):
@@ -113,6 +118,7 @@ class DP8Host(asyncio.DatagramProtocol):
         self.admit: Callable[[str, int, str], int | None] = lambda name, dpnid, ip: 0
         self.release: Callable[[int], None] = lambda dpnid: None
         self.capacity = 32  # Shown in the client's LAN list.
+        self.map_name = ""  # Also shown there.
 
     async def start(self) -> None:
         """Bind the UDP listener on the running event loop."""
@@ -174,11 +180,12 @@ class DP8Host(asyncio.DatagramProtocol):
         # [MC-DPLHP] §2.2.2: offsets start after the lead, command, and enum token.
         name_offset = _ENUM_RESPONSE_HEADER.size - 4
         players = sum(c.connection.state == "established" for c in self._clients.values())
+        listing = _listing(self.map_name, players, self.capacity)
         header = _ENUM_RESPONSE_HEADER.pack(
             _ENUM_RESPONSE,
             data[2:4],  # Echo the query token unchanged.
             name_offset + len(name),  # ReplyOffset
-            len(_ENUM_APPLICATION_DATA),  # ResponseSize
+            len(listing),  # ResponseSize
             _APPLICATION_DESC_SIZE,
             DPNSESSION_CLIENT_SERVER,
             _MAX_PLAYERS,
@@ -194,7 +201,7 @@ class DP8Host(asyncio.DatagramProtocol):
             self._instance_guid,
             _APPLICATION_GUID,
         )
-        self._send(header + name + _listing(players, self.capacity), addr)
+        self._send(header + name + listing, addr)
 
     def _handle_command(self, data: bytes, addr: _Address) -> None:
         client = self._clients.get(addr)

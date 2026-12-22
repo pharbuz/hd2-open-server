@@ -15,6 +15,7 @@ from pathlib import Path
 
 from hd2server import jsonlog
 from hd2server.config.maplist import Map, parse_map_list
+from hd2server.game_map import GameFiles, GameMap, load_map
 from hd2server.net.gamesession import GameSessionHost
 from hd2server.net.gamespy import ServerInfo
 from hd2server.net.gamespy_master import (
@@ -35,15 +36,37 @@ _MAX_POINT_LIMIT = 1000  # The score field holds up to 1023 here.
 _LOG = logging.getLogger("hd2server.server")  # Not __name__: this runs as __main__.
 
 
+def _load_walls(game_dir: Path, directory: str) -> GameMap | None:
+    """Read what stops shots on a map from the operator's game copy."""
+    try:
+        with GameFiles(game_dir) as files:
+            walls = load_map(files, directory)
+    except (OSError, ValueError) as error:
+        _LOG.warning(
+            "walls do not stop shots: cannot read the map",
+            extra={"map": directory, "error": str(error)},
+        )
+        return None
+    if walls.lost:
+        _LOG.warning("part of the map was not found", extra={"triangles": walls.lost})
+    return walls
+
+
 class MapRotation:
     """The configured maps, advanced when the server becomes empty after a game."""
 
     def __init__(
-        self, maps: Sequence[Map] = (), round_limit: int = 0, point_limit: int = 20
+        self,
+        maps: Sequence[Map] = (),
+        round_limit: int = 0,
+        point_limit: int = 20,
+        game_dir: Path | None = None,
     ) -> None:
         settings = SessionSettings(round_limit=round_limit, point_limit=point_limit)
         self._round_limit = round_limit
         self._point_limit = point_limit
+        # Read once: this takes about a second.
+        self._walls = None if game_dir is None else _load_walls(game_dir, _SPAWN_DIRECTORY)
         # Build all settings up front so a bad entry fails at startup.
         self._entries = [
             (
@@ -61,9 +84,10 @@ class MapRotation:
 
     def apply(self, session: GameSessionHost) -> None:
         name, settings, spawns = self._entries[self._index]
-        session.set_map(settings, spawns, self._round_limit, self._point_limit)
+        walls = None if spawns is None else self._walls
+        session.set_map(settings, spawns, self._round_limit, self._point_limit, walls)
         if spawns is not None:
-            _LOG.info("map selected", extra={"map": name})
+            _LOG.info("map selected", extra={"map": name, "walls": walls is not None})
         else:
             _LOG.warning(
                 "map selected without known spawn positions: clients load it but cannot spawn",
@@ -146,6 +170,11 @@ def _parse_args(argv: Sequence[str] | None = None) -> tuple[argparse.Namespace, 
         "--map-list", type=Path, help="mpmaplist.txt of your game copy; enables other maps"
     )
     parser.add_argument(
+        "--game-dir",
+        type=Path,
+        help="Folder of your game copy; lets walls stop shots (its files are only read)",
+    )
+    parser.add_argument(
         "--map",
         action="append",
         default=[],
@@ -190,9 +219,11 @@ def _parse_args(argv: Sequence[str] | None = None) -> tuple[argparse.Namespace, 
         [DEFAULT_MAP.lower()],
     ):
         parser.error(f"--map-list is required for maps other than {DEFAULT_MAP}")
+    if args.game_dir is not None and not args.game_dir.is_dir():
+        parser.error(f"--game-dir: no such folder: {args.game_dir}")
     try:
         maps = _load_maps(args.map_list, args.maps) if args.map_list is not None else []
-        return args, MapRotation(maps, args.round_limit, args.point_limit)
+        return args, MapRotation(maps, args.round_limit, args.point_limit, args.game_dir)
     except ValueError as error:
         parser.error(str(error))
 
@@ -226,6 +257,7 @@ async def _run(
         host.release = session.release
         session.on_dropped = host.drop
         host.capacity = session.capacity
+        host.map_name = rotation.map_name
         await host.start()
         await session.start()
         ip, port = host.address[:2]
@@ -245,7 +277,7 @@ async def _run(
             if played and session.peer_count == 0:
                 played = False
                 rotation.advance(session)
-                info.mapname = rotation.map_name
+                info.mapname = host.map_name = rotation.map_name
                 info.maxplayers = host.capacity = session.capacity
 
         session.on_peers_changed = peers_changed
@@ -276,8 +308,8 @@ async def _run(
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    args, rotation = _parse_args(argv)
     jsonlog.configure()
+    args, rotation = _parse_args(argv)
     host = DP8Host(args.host, args.port, session_name=args.name, keepalive_interval=args.keepalive)
     session = GameSessionHost(args.host, args.port + 1)
     try:

@@ -343,7 +343,8 @@ entity message about the victim. Field widths come from the client's readers `0x
 
 **Damage** = power, less a loss per metre beyond the weapon's range, times the factor of the part,
 truncated. The distance ends at the place above. `net/combat.py` has the numbers of 29 firearms. They
-were read from the memory of the running original server; shots confirm those of Bren and MP40 in full
+were read from the memory of the running original server and are those of the game's item table
+(`docs/reverse-engineering.md` §10.2); walls take some of the power (`map-geometry.md`); shots confirm those of Bren and MP40 in full
 and the power of MP44 and BAR.
 
 | Part | Number | Factor | Height, standing |
@@ -357,7 +358,7 @@ and the power of MP44 and BAR.
 * A helmet stopped 31 of 46 shots at the head: damage 0.2 x power - 30 instead of 5 x power, and it is
   lost. The neck is not protected. The chance of 2/3 is this server's estimate.
 * A crouching player is about 1.0 m high with the head 0.3 m in front of the axis; a lying one about
-  0.3 m. This server uses upright cylinders, ignores walls, and counts a crouching or lying player's
+  0.3 m. This server uses upright cylinders and counts a crouching or lying player's
   head as trunk. The original uses the posed model.
 * No damage in the first 4.7 to 5.0 s after a spawn (`spawnprotection 5`).
 * The killer gets one point and one kill, the victim one death. Teams do not matter in deathmatch.
@@ -367,8 +368,10 @@ at once, also when the player lives; a dead player's subtype 0 is ignored. Answe
 20 subtype 3: `u32` slot, position and heading as in the spawn record, `u1` 0, equipment with new
 object numbers (up to 1941 seen), and the first 99 bits of the spawn record's end.
 
-**The end of both spawn records** starts with 7 zero bits, `u10` health and 56 bits of abilities that
-depend only on the soldier. `net/soldiers.py` holds them for soldiers 0-64; 65-122 share one value.
+**The end of both spawn records** starts with 7 zero bits, `u10` health and eight `u7`
+abilities that depend only on the soldier: stamina, strength (kg), [UNKNOWN], shooting, [UNKNOWN], stealth,
+first aid, lock picking. The client shows the same numbers for soldiers 0, 1 and 13 (WYT, SIŁ, STR, SKR,
+LCZ, WŁM) [CONFIRMED: experiment]. `net/soldiers.py` holds them for soldiers 0-64; 65-122 share one value.
 
 ## Equipment (2026-12-22)
 

@@ -20,7 +20,7 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
 
 ## M4 — Game-session protocol (PARTIAL)
 - Done: base+1 transport codec, record 0 built from the map list, records 1–6 replayed, repetition of lost records, ticks, `febb` heartbeat; per-peer DPNID/spawn. Two real clients in one round, round timer, chat, leave/rejoin (2026-12-22).
-- Damage, death, score, respawn (B12), round end and restart (B14, 2026-12-22).
+- Damage, death, score, respawn (B12), round end and restart (B14, 2026-12-22), walls (B13).
 
 ## M5 — AI-native development workflow (DONE 2026-12-21)
 - Repository-as-memory, role definitions, shared skills, least-privilege agent settings,
@@ -44,7 +44,7 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
 | B9 | ~~Structured logging, graceful shutdown, config validation~~ DONE 2026-12-22 | — | JSON log lines; SIGINT closes sockets; invalid CLI rejected with tests |
 | B10 | Interop under CrossOver (macOS) and Wine (Linux) | `hd2dev` | INTEROP record per platform; `docs/platforms.md` updated |
 | B12 | ~~Damage, death, score and respawn by firearms~~ DONE 2026-12-22 | — | byte-exact tests; INTEROP record in `STATUS.md` |
-| B13 | Walls stop bullets: read the map's collision shape from the game copy | map formats in the `.dta` archives | shots through a wall do no damage; real client |
+| B13 | ~~Walls stop bullets: read the map's collision shape from the game copy~~ DONE 2026-12-22 | — | unit tests; INTEROP record in `STATUS.md` |
 | B14 | ~~End of the round by time or points, and the restart~~ DONE 2026-12-22 | — | byte-exact tests; INTEROP record in `STATUS.md` |
 | B16 | Next map with players connected (subtype 6 after `roundcount` rounds) | B5; recordings of B14 | byte-exact tests; real clients load the next map |
 | B15 | Grenades and explosives, knives, falls, pistols, dropped items | original server in LAN mode | byte-exact tests; real client |

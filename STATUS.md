@@ -108,6 +108,22 @@ reached: hud; three restarts in a row without a new connection: two after 60 s, 
 warnings: none; capture: captures/own-server-rounds-2026-12-22.log (local)
 ```
 
+- Walls stop bullets, B13 (2026-12-22, Windows): `--game-dir` reads the map from the operator's game copy. The
+  loss per material was measured on the original server with scripted shots (`docs/reference/map-geometry.md`).
+  The same work gave names to numbers: items and weapons, soldiers' abilities, the LAN list data (the list now
+  shows the real map; checked against the original's bytes for three maps, not seen in a client).
+  One independent review: seven minor findings, fixed with tests or noted as unknown in the reference.
+
+```text
+INTEROP B13 2026-12-22 windows/native (two copies of HD2.exe on one computer), the commit that adds
+  this record, before the changes from its review; operated by the agent. Start positions replaced by two places
+  6.8 m apart with a house wall (loss 350) between them, through a scratch wrapper
+reached: lan-list ("Africa1", 0 / 2); hud on both sides of the wall that the map files show there
+  Sten (300) through the wall: 4 aimed shots, no damage; the same shots with walls switched off: 300 per hit;
+  BAR (480) through the wall: trunk 515 -> 385 (130, as calculated), neck: killed (130 x 5)
+warnings: none; capture: captures/our-walls-two-clients-2026-12-22.log (local)
+```
+
 ```text
 INTEROP loss-handling 2026-12-22 windows/native commit=f7051b3 (server run through a scratch
   wrapper that discarded the first copy of every reliable record 1 and later)
@@ -145,7 +161,8 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6
 
 ## Next actions
 
-1. **B13** (walls stop bullets) or **B16** (next map with players connected). The original server runs in LAN mode on
+1. **B16** (next map with players connected) or **B15** (grenades, knives, dropped items; their item numbers
+   have names now, `docs/reverse-engineering.md` §10.2). The original server runs in LAN mode on
    Windows and agents can operate two clients (`docs/runbooks/client-interop-test.md`).
 2. B4 — record the original server's GameSpy answer with players in the round.
 3. Human: run `docs/runbooks/client-interop-test.md` with `--map Normandy` (B5) and with
@@ -153,7 +170,8 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6
 
 ## Known limitations (honest scope)
 
-- Bullets go through walls (B13). The body is approximated by cylinders; a crouching or lying player's
+- Bullets go through walls without `--game-dir`, and always through doors that players open or close: only
+  the static shape of the map is known. The body is approximated by cylinders; a crouching or lying player's
   head counts as trunk. A shot counts for the weapon chosen for the hands, also when it is fired from
   a pistol. Rate of fire and ammunition are not checked.
 - No damage by grenades, explosives, knives or falls; dropped weapons and lost helmets are not shown, not

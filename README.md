@@ -16,12 +16,13 @@ Early development. Implemented and covered by tests:
 - Several players: teams, spawn places, movement, shots, weapon changes, doors, chat, joining and
   leaving during a round.
 - Hits, damage by weapon, distance and part of the body, helmets, death, score and respawn.
+- Walls and other things that weaken or stop bullets, read from your own copy of the game (`--game-dir`).
 - Rounds that end by time or points and begin again after a warm-up.
 
 Verified with real clients: two Windows clients on one LAN played Africa1 deathmatch together,
 saw each other move and shoot, killed each other, respawned, chatted, and left and rejoined. Up to 16 players fit on Africa1;
 more than two were only tested with scripted clients.
-Not implemented yet: **walls do not stop bullets**; grenades, falls and other causes of damage; a map
+Not implemented yet: grenades, falls and other causes of damage; a map
 change with players connected (every round is on the same map). Not verified: public server-list visibility. Not possible yet: spawning on maps other than Africa1, other game
 styles, Sabre Squadron specifics.
 Details: [`STATUS.md`](STATUS.md) and [`PLAN.md`](PLAN.md).
@@ -55,6 +56,14 @@ To offer other deathmatch maps, point the server at the map list of your own gam
 ```bash
 uv run python -m hd2server.server --map-list game/mpmaplist.txt --map Africa1 --map Normandy
 ```
+
+Bullets go through walls unless the server can read the shape of the map from your copy of the game:
+
+```bash
+uv run python -m hd2server.server --game-dir "game/Hidden & Dangerous 2"
+```
+
+The files are only read. Doors that players open do not stop bullets.
 
 `--round-limit MINUTES` (default 0) and `--point-limit POINTS` of one player (default 20) end a round;
 0 means no limit. The next round begins about 15 seconds later on the same map.

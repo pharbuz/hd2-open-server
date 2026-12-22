@@ -11,6 +11,7 @@ import pytest
 from conftest import GAME_DIR
 from hd2server.dta import (
     BLOCK_SIZE,
+    ISD0_KEYS,
     ISD1_KEYS,
     DtaArchive,
     DtaUnsupportedError,
@@ -78,17 +79,19 @@ def test_bad_magic(tmp_path: object) -> None:
         fh.write(b"NOPE")
     with pytest.raises(ValueError, match="magic"):
         DtaArchive.open(path, 1, 2)
+    Path(path).write_bytes(b"ISD0" + bytes(9))
+    with pytest.raises(ValueError, match="truncated archive header"):
+        DtaArchive.open(path, 1, 2)
 
 
 @pytest.mark.skipif(not (GAME_DIR / "Others.DTA").exists(), reason="game dir not present")
 def test_real_others_archive() -> None:
-    key1, key2 = 0x65F7AB23, 0xEA85902A
-    with DtaArchive.open(GAME_DIR / "Others.DTA", key1, key2) as archive:
+    with DtaArchive.open(GAME_DIR / "Others.DTA", *ISD0_KEYS["others.dta"]) as archive:
         names = archive.names()
         assert "TABLES\\anim.sav" in names
         anim = archive.read("TABLES\\anim.sav")
-        assert len(anim) > 0
-        assert anim[:4] == b"\x00\x15\x00\x00"
+        assert len(anim) == 111624
+        assert anim[8:16] == b"!dvereST"
 
 
 def test_decompress_literals_and_back_reference() -> None:
@@ -120,6 +123,32 @@ def test_decompress_run_uses_twelve_bit_count() -> None:
 def test_decompress_rejects_malformed(data: bytes, size: int) -> None:
     with pytest.raises(ValueError, match="compressed block"):
         decompress_block(data, size)
+
+
+def test_isd0_file_in_blocks(tmp_path: Path) -> None:
+    """The shipped ISD0 archives keep a size and a type before every block."""
+    keys = (0xA1B2C3D4, 0x0F1E2D3C)
+    size = BLOCK_SIZE + 3
+    zeros = b"\xff\x00" + b"\x00\x0f\xef\x00" * 8 + bytes(8)
+    blocks = (b"\x01" + zeros, b"\x00end")
+    data = b"".join(
+        struct.pack("<HH", len(block), 0xBEEF) + crypt(block, *keys) for block in blocks
+    )
+    header = crypt(struct.pack("<6IB7s", 0, 0x20, 0, 0, size, 2, 7, b""), *keys)
+    table = crypt(struct.pack("<3I16s", 0, 20 + 28, 0, b"big.bin"), *keys)
+    body = header + crypt(b"big.bin", *keys) + data
+    head = crypt(struct.pack("<4I", 1, 20, len(table), 0), *keys)
+    path = tmp_path / "x.dta"
+    path.write_bytes(b"ISD0" + head + table + body)
+    with DtaArchive.open(path, *keys) as archive:
+        assert archive.read("big.bin") == bytes(BLOCK_SIZE) + b"end"
+    for lost in (2, 8):  # Inside the last block and before it.
+        path.write_bytes(b"ISD0" + head + table + body[:-lost])
+        with (
+            DtaArchive.open(path, *keys) as archive,
+            pytest.raises(ValueError, match="truncated data block"),
+        ):
+            archive.read("big.bin")
 
 
 def test_isd1_archive(tmp_path: Path) -> None:

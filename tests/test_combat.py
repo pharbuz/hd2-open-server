@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+from hashlib import sha256
 from math import inf
+from struct import unpack_from
 
 import pytest
 
+from conftest import GAME_DIR
+from hd2server.game_map import GameFiles
 from hd2server.net import combat, soldiers
 from hd2server.net.snapshot import Shot
 
@@ -100,3 +104,39 @@ def test_plausible_shots(
 def test_health_of_soldiers() -> None:
     assert [soldiers.health(number) for number in (0, 1, 64, 65, 122)] == [515, 585, 450, 800, 800]
     assert soldiers.health(127) == 800
+
+
+@pytest.mark.skipif(not (GAME_DIR / "Patch.dta").exists(), reason="game dir not present")
+def test_numbers_are_those_of_the_games_item_table() -> None:
+    with GameFiles(GAME_DIR) as files:
+        data = files.read("tables\\items.sav")
+    items, at = [], 0
+    while at < len(data):  # A flag, then 504 bytes for an item that exists.
+        there = data[at : at + 4] == b"\1\0\0\0"
+        items.append(data[at + 4 : at + 508] if there else b"")
+        at += 508 if there else 4
+    names = [item[0x54:0x70].split(b"\0")[0].decode("cp1250").strip() for item in items]
+    assert (names[0], names[18], names[29]) == ("Parabellum P08", "MP 40", "Bren gun")
+    for number, weapon in combat.WEAPONS.items():
+        assert weapon.power == unpack_from("<f", items[number], 0x94)[0]
+        assert (weapon.reach, weapon.falloff) == pytest.approx(
+            unpack_from("<2f", items[number], 0xBC)
+        )
+
+
+def test_soldiers_have_named_abilities() -> None:
+    # The numbers that the client shows for two of them.
+    british, german = soldiers.soldier(0), soldiers.soldier(13)
+    assert (british.health, british.strength, british.stamina, british.shooting) == (
+        515,
+        21,
+        75,
+        75,
+    )
+    assert (british.stealth, british.first_aid, british.lock_picking) == (37, 15, 70)
+    assert (german.health, german.strength, german.stamina, german.shooting) == (535, 25, 49, 74)
+    assert (german.stealth, german.first_aid, german.lock_picking) == (68, 55, 15)
+    assert soldiers.record(0) == 0x230F4B425E12B2E03
+    # All answers of the original server, as they were recorded in bits.
+    answers = b"".join(soldiers.record(number).to_bytes(9, "little") for number in range(66))
+    assert sha256(answers).hexdigest().startswith("8052a167fe3750af")

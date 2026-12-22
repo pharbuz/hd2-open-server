@@ -9,8 +9,10 @@ original server with scripted clients (docs/reference/session-transport-31568.md
 * a helmet stopped 31 of 46 shots at the head and is lost by that.
 
 The body is an approximation: upright cylinders fitted to the points that were hit and missed.
-The original server uses the posed model. Walls do not stop shots here, because this server does
-not know the shape of the map.
+The original server uses the posed model. ``game_map`` tells what a shot loses in walls.
+
+The numbers of the weapons and materials are the game's own: ``TABLES\\items.sav`` holds the name,
+the power, the reach and the falloff of every item. The names below are from there.
 """
 
 from __future__ import annotations
@@ -38,37 +40,38 @@ class Weapon:
 
 # By item number: the firearms that fit into a soldier's hands.
 WEAPONS = {
-    0: Weapon(300, 15, 14),
-    1: Weapon(216, 15, 8),
-    2: Weapon(280, 15, 12),
-    3: Weapon(270, 15, 10),
-    4: Weapon(488, 75, 1.5),
-    5: Weapon(225, 15, 8),
-    6: Weapon(419, 70, 1.8),
-    7: Weapon(620, 25, 10.35),
-    8: Weapon(405, 72, 1.5),
-    10: Weapon(390, 85, 1.6),
-    11: Weapon(341, 45, 3.2),
-    12: Weapon(410, 73, 1.5),
-    13: Weapon(488, 75, 1.5),
-    14: Weapon(490, 85, 1.4),
-    15: Weapon(490, 86, 1.4),
-    16: Weapon(410, 73, 1.5),
-    17: Weapon(419, 70, 1.8),
-    18: Weapon(340, 30, 5.5),
-    19: Weapon(555, 75, 2),
-    20: Weapon(380, 25, 6.6),
-    21: Weapon(300, 35, 5.7),
-    22: Weapon(275, 28, 5),
-    23: Weapon(1000, 40, 35),
-    24: Weapon(320, 18, 4.4),
-    25: Weapon(310, 20, 4.2),
-    26: Weapon(333, 60, 2),
-    28: Weapon(480, 75, 2),
-    29: Weapon(550, 75, 2),
-    31: Weapon(480, 84, 2),
+    0: Weapon(300, 15, 14),  # Parabellum P08
+    1: Weapon(216, 15, 8),  # Enfield .38
+    2: Weapon(280, 15, 12),  # Colt 1911
+    3: Weapon(270, 15, 10),  # Taisho 14
+    4: Weapon(488, 75, 1.5),  # Karabiner 98K
+    5: Weapon(225, 15, 8),  # Tokarev
+    6: Weapon(419, 70, 1.8),  # Enfield Mk. 4
+    7: Weapon(620, 25, 10.35),  # De Lisle
+    8: Weapon(405, 72, 1.5),  # Mosin-Nagant
+    10: Weapon(390, 85, 1.6),  # M1 Garand
+    11: Weapon(341, 45, 3.2),  # M1A1 Carbine
+    12: Weapon(410, 73, 1.5),  # Arisaka
+    13: Weapon(488, 75, 1.5),  # K98k with optics
+    14: Weapon(490, 85, 1.4),  # Springfield
+    15: Weapon(490, 86, 1.4),  # Springfield with optics
+    16: Weapon(410, 73, 1.5),  # Arisaka with optics
+    17: Weapon(419, 70, 1.8),  # Enfield Mk. 4 with optics
+    18: Weapon(340, 30, 5.5),  # MP 40
+    19: Weapon(555, 75, 2),  # ZB 26
+    20: Weapon(380, 25, 6.6),  # M1 Thompson
+    21: Weapon(300, 35, 5.7),  # Sten Mk2
+    22: Weapon(275, 28, 5),  # Sten with silencer
+    23: Weapon(1000, 40, 35),  # Side by Side
+    24: Weapon(320, 18, 4.4),  # PPSh
+    25: Weapon(310, 20, 4.2),  # PPS-1943
+    26: Weapon(333, 60, 2),  # MP 44
+    28: Weapon(480, 75, 2),  # BAR
+    29: Weapon(550, 75, 2),  # Bren
+    31: Weapon(480, 84, 2),  # Degtyarev
 }
-# Head gear of the class that includes the helmet that was tested (69). Caps are another class.
+# Head gear of the class that includes the helmet that was tested (69); the game's names of all
+# these items are helmets. Caps and berets are another class.
 HELMETS = frozenset({27, 32, 69, *range(73, 87), 227})
 
 
@@ -88,6 +91,7 @@ class Hit:
     part: Part
     distance: float  # Metres from the muzzle, for the loss of power.
     offset: Vector  # From the player's position to the place that the hit record shows.
+    reached: float  # Metres from the muzzle to the middle of the body; walls before it count.
 
 
 HEAD = 11
@@ -149,7 +153,7 @@ def trace(shot: Shot, position: Vector, stance: int) -> Hit | None:
             distance = max(0.0, crossing - _BEFORE_AXIS)
             dx, dy, dz = shot.direction
             offset = (x + distance * dx, y + distance * dy, z + distance * dz)
-            return Hit(part, distance, offset)
+            return Hit(part, distance, offset, crossing)
     return None
 
 

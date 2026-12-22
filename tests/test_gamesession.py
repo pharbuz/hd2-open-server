@@ -7,11 +7,12 @@ import socket
 import struct
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from math import hypot
+from math import hypot, inf
 from struct import pack
 
 import pytest
 
+from hd2server.game_map import GameMap, _Triangle
 from hd2server.net import gamesession as gs
 from hd2server.net import messages
 from hd2server.net import replay_records as replay
@@ -1466,6 +1467,37 @@ def test_helmet_may_stop_a_shot(chance: float, left: int, keeps: bool) -> None:
             assert (victim.health, victim.has_helmet) == (left, keeps)
             await _shoot(anna, _aim(anna, victim.position, 1.7))
             assert victim.health == 0
+
+    _run(exchange)
+
+
+def _wall(x: float, cost: float) -> _Triangle:
+    """A large triangle across all shots along x."""
+    corner = (x, -100.0, -500.0)
+    return _Triangle(corner, (0.0, 0.0, 2000.0), (0.0, 2000.0, 0.0), (1, 0, 0), True, cost, 0)
+
+
+@pytest.mark.parametrize(
+    ("place", "cost", "left"),
+    [(-1, 260, 35), (0.5, 260, 295), (0.5, 550, 585), (0.5, inf, 585), (1.01, inf, 35)],
+)
+def test_walls_stop_shots(place: float, cost: float, left: int) -> None:
+    """The wall is before the shooter, between both players or behind the victim."""
+
+    async def exchange() -> None:
+        async with _hosting() as host:
+            anna, _ = await _duel(host)
+            shooter, victim = host._peers[0], host._peers[1]
+            victim.protected_until = 0
+            a, b = shooter.position, victim.position
+            victim.position = b = (a[0] + 30, a[1], a[2])
+            wall = _wall(a[0] + place * 30, cost)
+            host._walls = GameMap()
+            top = tuple(p + q for p, q in zip(wall.corner, wall.edge2, strict=True))
+            side = tuple(p + q for p, q in zip(wall.corner, wall.edge1, strict=True))
+            host._walls.add(wall, [wall.corner, side, top])  # type: ignore[list-item]
+            await _shoot(anna, _aim(anna, b))
+            assert victim.health == left
 
     _run(exchange)
 

@@ -14,6 +14,7 @@ from struct import Struct
 from time import monotonic
 from typing import cast
 
+from hd2server.game_map import GameMap
 from hd2server.net import combat, messages, soldiers
 from hd2server.net.loadout import Loadout, parse_loadout
 from hd2server.net.maps import SpawnPoints
@@ -27,7 +28,7 @@ _ACK_BASE = 0x400000
 _CHECKSUM_MASK = 0xFFFFFF
 # Decoded bytes 5-7 of the 12-byte header, after the connection number: an LE24 -1 in the
 # notation of the ACK. Meaning [UNKNOWN]; constant across all captured frames.
-_ACK_MAGIC = bytes.fromhex("ffff3f")
+_ACK_MAGIC = (_ACK_BASE - 1).to_bytes(3, "little")
 _RECORD_HEADER_SIZE = 6
 _RECORD_MARKER = 0x40
 # The other marker. Both sides change from one to the other whenever a round begins again, so
@@ -439,6 +440,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         self.on_dropped: Callable[[int], None] | None = None
         self._map_settings = b""
         self._spawn_points: SpawnPoints | None = None
+        self._walls: GameMap | None = None
         self._round_limit = 0
         self._point_limit = 0
         self._random = Random()  # Start positions and helmets.
@@ -449,10 +451,11 @@ class GameSessionHost(asyncio.DatagramProtocol):
         spawn_points: SpawnPoints | None,
         round_limit: int = 0,
         point_limit: int = 0,
+        walls: GameMap | None = None,
     ) -> None:
         """Select the map and what ends a round: minutes and one player's points (0: nothing).
 
-        The message that moves connected clients to another map is not decoded, so the map
+        Without ``walls`` shots go through everything. The message that moves connected clients to another map is not decoded, so the map
         can only change while nobody is connected.
         """
         if self._peers:
@@ -461,6 +464,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         self._spawn_points = spawn_points
         self._round_limit = round_limit
         self._point_limit = point_limit
+        self._walls = walls
 
     @property
     def capacity(self) -> int:
@@ -899,6 +903,10 @@ class GameSessionHost(asyncio.DatagramProtocol):
         if monotonic() < victim.protected_until:
             return
         damage = weapon.damage(hit.distance)
+        if self._walls is not None:
+            damage -= self._walls.power_lost(shot.muzzle, shot.direction, hit.reached)
+            if damage <= 0:
+                return
         if (
             hit.part.number == combat.HEAD
             and victim.has_helmet

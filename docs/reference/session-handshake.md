@@ -27,7 +27,7 @@ Response (server 31567 -> 2302), 129 bytes:
 3361b08f4682b0e52aa0cfd4119e1d0050fc213de67400650073007400670061006d006500
 00000499c9a58d85c5003004200878da1300
 ```
-- application GUID = 82b0e52a-a0cf-d411-9e1d-0050fc213de6
+- application GUID = {2AE5B082-CFA0-11D4-9E1D-0050FC213DE6}
 - session name = "testgame" (UTF-16-LE)
 
 ## Reliable handshake (2302 <-> 31567), frames 179-188

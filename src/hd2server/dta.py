@@ -10,7 +10,10 @@
   ``extra1``, ``file_offset``, ``extra2``, ``name_hint[16]``.
 * Each file, at ``file_offset``: 32-byte header (``extra1..4``, ``file_size``,
   ``extra5``, ``name_len``, ``pad[7]``) + ``name_len`` obfuscated filename
-  bytes + ``file_size`` raw data bytes (data is NOT obfuscated).
+  bytes + the data. ``extra2`` is the ``flags`` field of ``ISD1``.
+* All files in the shipped archives have the flag 0x20: their data are blocks of 32 KiB, each
+  a ``u32`` (low 16 bits = stored size) and an obfuscated type byte with the block, the same
+  types as in ``ISD1``. Without the flag the data are ``file_size`` raw bytes.
 
 Obfuscation is symmetric XOR: 8-byte chunks become
 ``[dword0 ^ key2, dword1 ^ key1]``; trailing bytes XOR with ``key2`` then
@@ -33,7 +36,7 @@ Obfuscation is symmetric XOR: 8-byte chunks become
 from __future__ import annotations
 
 import struct
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import BinaryIO
@@ -42,8 +45,14 @@ MAGIC = b"ISD0"
 MAGIC_ISD1 = b"ISD1"
 BLOCK_SIZE = 32768
 
-# Per-archive (key1, key2) of the ISD1 archives. Derived from the header arithmetic
+# Per-archive (key1, key2). Those of the ISD0 archives are community knowledge, the others derived from the header arithmetic
 # (content table = 28 bytes per file and ends at the end of the archive).
+ISD0_KEYS = {
+    "maps.dta": (0xF26527FA, 0xB438D0A5),
+    "missions.dta": (0x22BCDA98, 0x7654A3F0),
+    "models.dta": (0x10ACB252, 0x5D805259),
+    "others.dta": (0x65F7AB23, 0xEA85902A),
+}
 ISD1_KEYS = {
     "langenglish.dta": (0xA0A0A0A0, 0xA0A0A0A0),
     "patch.dta": (0x10ACB252, 0x5D805270),
@@ -57,6 +66,7 @@ _FILE = struct.Struct("<6IB7s")
 _FILE_ISD1 = struct.Struct("<7IB3s")
 _BLOCK_STORED = 0
 _BLOCK_LZSS = 1
+_IN_BLOCKS = 0x20  # Flag of a file stored in blocks.
 
 
 class DtaUnsupportedError(ValueError):
@@ -72,6 +82,7 @@ class DtaEntry:
     data_offset: int
     block_sizes: tuple[int, ...] = ()  # ISD1 only
     block_types: bytes = b""  # ISD1 only
+    inline_blocks: bool = False  # ISD0: every block carries its size and type.
 
 
 def crypt(data: bytes, key1: int, key2: int) -> bytes:
@@ -79,19 +90,10 @@ def crypt(data: bytes, key1: int, key2: int) -> bytes:
 
     Symmetric: applying it twice returns the original bytes.
     """
-    out = bytearray(data)
-    i = 0
-    n = len(out)
-    while i + 8 <= n:
-        d0 = struct.unpack_from("<I", out, i)[0] ^ key2
-        d1 = struct.unpack_from("<I", out, i + 4)[0] ^ key1
-        struct.pack_into("<I", out, i, d0 & 0xFFFFFFFF)
-        struct.pack_into("<I", out, i + 4, d1 & 0xFFFFFFFF)
-        i += 8
-    keys = key2.to_bytes(4, "little") + key1.to_bytes(4, "little")
-    for j in range(n - i):
-        out[i + j] ^= keys[j]
-    return bytes(out)
+    size = len(data)
+    keys = (key2.to_bytes(4, "little") + key1.to_bytes(4, "little")) * (size // 8 + 1)
+    mixed = int.from_bytes(data, "little") ^ int.from_bytes(keys[:size], "little")
+    return mixed.to_bytes(size, "little")
 
 
 def decompress_block(data: bytes, size: int) -> bytes:
@@ -171,9 +173,10 @@ class DtaArchive:
         if magic not in (MAGIC, MAGIC_ISD1):
             raise ValueError("not an ISD0/ISD1 archive (bad magic)")
         read_entry = self._read_file_entry if magic == MAGIC else self._read_isd1_entry
-        num_files, content_offset, content_size, _extra = _HEADER.unpack(
-            crypt(stream.read(_HEADER.size), self._key1, self._key2)
-        )
+        header = crypt(stream.read(_HEADER.size), self._key1, self._key2)
+        if len(header) != _HEADER.size:
+            raise ValueError("truncated archive header")
+        num_files, content_offset, content_size, _extra = _HEADER.unpack(header)
         stream.seek(content_offset)
         table = crypt(stream.read(content_size), self._key1, self._key2)
         for i in range(num_files):
@@ -190,11 +193,13 @@ class DtaArchive:
         header = crypt(stream.read(_FILE.size), self._key1, self._key2)
         if len(header) != _FILE.size:
             raise ValueError("truncated file header")
-        file_size = _FILE.unpack(header)[4]
+        _, flags, _, _, file_size, *_ = _FILE.unpack(header)
         name_len = header[24]
         name = crypt(stream.read(name_len), self._key1, self._key2)
         data_offset = file_offset + _FILE.size + name_len
-        return DtaEntry(name.decode("latin-1"), file_size, data_offset)
+        return DtaEntry(
+            name.decode("latin-1"), file_size, data_offset, inline_blocks=bool(flags & _IN_BLOCKS)
+        )
 
     def _read_isd1_entry(self, file_offset: int) -> DtaEntry:
         stream = self._stream
@@ -219,6 +224,19 @@ class DtaArchive:
     def names(self) -> list[str]:
         return sorted(self._entries)
 
+    def _blocks(self, entry: DtaEntry) -> Iterator[tuple[int, int, bytes]]:
+        """Yield the stored size, the type and the de-obfuscated data of each block."""
+        if entry.block_types:
+            for size, block_type in zip(entry.block_sizes, entry.block_types, strict=True):
+                yield size, block_type, crypt(self._stream.read(size), self._key1, self._key2)
+            return
+        for _ in range(-(-entry.size // BLOCK_SIZE)):
+            size = int.from_bytes(self._stream.read(4), "little") & 0xFFFF
+            block = crypt(self._stream.read(size), self._key1, self._key2)
+            if not block:
+                raise ValueError("truncated data block")
+            yield size - 1, block[0], block[1:]
+
     def read(self, name: str) -> bytes:
         """Return the contents of ``name``.
 
@@ -226,14 +244,13 @@ class DtaArchive:
         """
         entry = self._entries[name]
         self._stream.seek(entry.data_offset)
-        if not entry.block_types:
+        if not entry.block_types and not entry.inline_blocks:
             return self._stream.read(entry.size)
         out = bytearray()
-        for stored_size, block_type in zip(entry.block_sizes, entry.block_types, strict=True):
+        for stored_size, block_type, data in self._blocks(entry):
             size = min(BLOCK_SIZE, entry.size - len(out))
             if block_type not in (_BLOCK_STORED, _BLOCK_LZSS):
                 raise DtaUnsupportedError(f"unsupported block type {block_type} in {name!r}")
-            data = crypt(self._stream.read(stored_size), self._key1, self._key2)
             if len(data) != stored_size:
                 raise ValueError("truncated data block")
             if block_type == _BLOCK_LZSS:

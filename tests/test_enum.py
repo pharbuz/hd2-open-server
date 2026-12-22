@@ -29,6 +29,7 @@ def test_enum_matches_capture_and_shares_handshake_socket() -> None:
 
 async def _enum_then_connect() -> None:
     host = DP8Host("127.0.0.1", 0, session_name="testgame")
+    host.map_name = "Africa1"
     await host.start()
     try:
         loop = asyncio.get_running_loop()
@@ -108,7 +109,17 @@ def test_lan_list_shows_players_and_capacity() -> None:
         (16, 32, "20 08 79"),
         (17, 32, "20 18 79"),
     ):
-        data = host_module._listing(players, capacity)
+        data = host_module._listing("Africa1", players, capacity)
         assert data[:10].hex() == "0499c9a58d85c5003004"
         assert data[10:13].hex(" ") == numbers
         assert data[13:].hex() == "da1300"
+
+
+def test_lan_list_shows_the_map() -> None:
+    # Answers of the original server without players, 2026-12-22.
+    for name, answer in (
+        ("Africa1", "0499c9a58d85c5003004200878da1300"),
+        ("Normandy", "38bdc9b585b991e5013004200878da1300"),
+        ("Burma1", "08d5c9b585c5003004200878da1300"),
+    ):
+        assert host_module._listing(name, 0, 32).hex() == answer

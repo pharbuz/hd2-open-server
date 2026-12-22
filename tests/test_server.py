@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pytest
 
+from hd2server import server
+from hd2server.game_map import GameMap
 from hd2server.net import gamesession as gs
 from hd2server.net.gamespy import QUERY_PACKET
 from hd2server.net.host import DP8Host
@@ -69,6 +71,7 @@ def _free_port() -> int:
         ["--round-limit", "1441"],
         ["--round-limit", "x"],
         ["--point-limit", "-1"],
+        ["--game-dir", "no/such/folder"],
         ["--point-limit", "1001"],
         ["--point-limit", "x"],
         ["--master", "example.com:27900"],
@@ -110,6 +113,23 @@ def test_point_limit_reaches_the_settings(map_list: Path) -> None:
         _parse_args(["--point-limit", "7", *extra])[1].apply(session)
         assert session._point_limit == 7
         assert session._map_settings[16:18] == b"\x07\0"
+
+
+def test_game_dir_gives_walls(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    session = gs.GameSessionHost()
+    _parse_args([])[1].apply(session)
+    assert session._walls is None
+    # A folder without the game's archives: the server runs, but says that walls are missing.
+    _parse_args(["--game-dir", str(tmp_path)])[1].apply(session)
+    assert session._walls is None
+    assert "walls do not stop shots" in caplog.text
+    walls = GameMap(lost=3)
+    monkeypatch.setattr(server, "load_map", lambda files, directory: walls)
+    _parse_args(["--game-dir", str(tmp_path)])[1].apply(session)
+    assert session._walls is walls
+    assert "part of the map was not found" in caplog.text
 
 
 def test_load_maps_selects_deathmatch_only(map_list: Path, tmp_path: Path) -> None:
