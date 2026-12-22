@@ -92,6 +92,7 @@ _SPAWN_PROTECTION = 5.0  # seconds; the setting in the session configuration
 # Metres between a shooter and the muzzle: the weapon's height and length, and what the last
 # known position may be behind.
 _MAX_MUZZLE_DISTANCE = 4.0
+_MAX_STAB_DISTANCE = 2.5  # From the feet to the eyes, and the same for the last position.
 _DOOR_MOVE_TIME = 0.75  # seconds; 0.71 to 0.78 in the four captured uses
 # The original server repeats an unacknowledged reliable record behind a fresh update record
 # (frames 214, 218 and 223). The timing here is local policy; the delay doubles up to the maximum.
@@ -364,6 +365,8 @@ class _Peer:
     spawn: messages.Spawn | None = None
     loadout: Loadout | None = None
     first_object: int = 0
+    items: dict[int, int] = field(default_factory=dict)  # Item number of each object.
+    held: int | None = None  # The object in the hands.
     position: Vector = (0.0, 0.0, 0.0)
     stance: int = 0
     health: int = 0  # A dead player has none.
@@ -398,7 +401,9 @@ class _Peer:
             return None
         # The original server does not show the players of the last round as dead.
         health = soldiers.health(self.loadout.soldier) if self.awaits_round else self.health
-        return messages.Soldier(self.number, self.position, self.loadout, self.first_object, health)
+        return messages.Soldier(
+            self.number, self.position, self.loadout, self.first_object, health, self.held
+        )
 
     def is_newer_state(self, sequence: int) -> bool:
         """Tell late and repeated states from new ones, and remember the newest."""
@@ -690,6 +695,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
                 # The client asks for a new life when the round starts.
                 peer.health, peer.awaits_round = 0, True
                 peer.loadout, peer.first_object = peer.loadout.emptied(), 0
+                peer.items, peer.held = {}, None
         self._next_object = self._first_object
         if self._spawn_points is not None:
             self._broadcast(self._spawn_points.world.reset())
@@ -814,6 +820,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
         peer.loadout = loadout
         peer.position = points.geometry.position(spawn.x, spawn.y, spawn.z)
         peer.first_object = first_object
+        peer.items = loadout.objects(first_object)
+        peer.held = loadout.first_held(first_object)
         peer.stance = 0
         peer.awaits_round = False
         peer.health = soldiers.health(loadout.soldier)
@@ -839,12 +847,16 @@ class GameSessionHost(asyncio.DatagramProtocol):
             return
         if peer.in_game:
             # Like the original server, do not insist that the player is dead: only the client
-            # knows of deaths that this server does not handle, such as a fall.
+            # knows of deaths that this server does not handle, such as an explosion.
             again = parse_loadout(body, peer.number, respawn=True)
             if old_round:
                 return  # The client asks for its life once more when the new round starts.
             if again is None:
-                self._use_door(peer, body)
+                report = messages.parse_report(body, peer.number)
+                if report is None:
+                    self._use_door(peer, body)
+                elif peer.health and peer.event_allowance.take():
+                    self._handle_report(peer, report)
             elif peer.message_allowance.take():
                 self._spawn(peer, again)
             return
@@ -860,6 +872,27 @@ class GameSessionHost(asyncio.DatagramProtocol):
             loadout = parse_loadout(body, peer.number)
             if loadout is not None:
                 self._spawn(peer, loadout)
+
+    def _handle_report(self, peer: _Peer, report: messages.Fall | messages.Handling) -> None:
+        if isinstance(report, messages.Fall):
+            factor = combat.PART_FACTORS.get(report.part)
+            if factor is None or monotonic() < peer.protected_until:
+                return
+            lost = combat.truncated(report.damage * factor)
+            if lost:
+                peer.health = max(0, peer.health - lost)
+                # The original server does not count such a death.
+                self._broadcast(messages.fallen(peer.number, peer.health, report.part))
+        elif report.item in peer.items and (report.other is None or report.other in peer.items):
+            # The hands count in any case, but other clients only get what real ones are known to
+            # send.
+            peer.held = report.held_after(peer.held)
+            if peer.loadout is not None and report.item == peer.first_object:
+                peer.has_helmet &= peer.items[report.item] != peer.loadout.head_gear
+            if report.is_known:
+                self._broadcast(messages.handled(peer.number, report))
+            else:
+                _LOG.debug("move not shown", extra={"slot": peer.number, "move": str(report)})
 
     def _use_door(self, peer: _Peer, body: bytes) -> None:
         """Show everybody the use of a door, then the end of its movement."""
@@ -915,9 +948,13 @@ class GameSessionHost(asyncio.DatagramProtocol):
                 self._shoot(peer, shot)
 
     def _shoot(self, shooter: _Peer, shot: Shot) -> None:
-        """Let a shot hurt the first living player in its way."""
-        weapon = None if shooter.loadout is None else combat.WEAPONS.get(shooter.loadout.weapon)
-        if weapon is None or not combat.is_plausible(shot, shooter.position, _MAX_MUZZLE_DISTANCE):
+        """Let a shot or a knife hurt the first living player in its way."""
+        item = None if shooter.held is None else shooter.items[shooter.held]
+        weapon = None if item is None or shot.stab else combat.WEAPONS.get(item)
+        blow = combat.KNIVES.get(item) if item is not None and shot.stab else None
+        if (weapon is None and blow is None) or not combat.is_plausible(
+            shot, shooter.position, _MAX_STAB_DISTANCE if shot.stab else _MAX_MUZZLE_DISTANCE
+        ):
             return
         hits = [
             (hit, other)
@@ -928,14 +965,32 @@ class GameSessionHost(asyncio.DatagramProtocol):
         ]
         if not hits:
             return
-        hit, victim = min(hits, key=lambda found: found[0].distance)
+        hit, victim = min(hits, key=lambda found: found[0].reached)
         if monotonic() < victim.protected_until:
             return
-        damage = weapon.damage(hit.distance)
-        if self._walls is not None:
-            damage -= self._walls.power_lost(shot.muzzle, shot.direction, hit.reached)
-            if damage <= 0:
-                return
+        absorbed = (
+            0.0
+            if self._walls is None
+            else self._walls.power_lost(shot.muzzle, shot.direction, hit.reached)
+        )
+        if weapon is not None:
+            self._hit_by_shot(shooter, victim, shot, hit, weapon.damage(hit.distance) - absorbed)
+        # That anything in the way stops a knife is local policy.
+        elif blow is not None and hit.reached <= combat.STAB_REACH and not absorbed:
+            if hit.part.number == combat.HEAD:
+                victim.has_helmet = False
+            lost = combat.truncated(blow * hit.part.factor)
+            victim.health = max(0, victim.health - lost)
+            self._broadcast(
+                messages.stabbed(victim.number, victim.health, hit.part.number, shooter.number)
+            )
+            self._count_death(shooter, victim)
+
+    def _hit_by_shot(
+        self, shooter: _Peer, victim: _Peer, shot: Shot, hit: combat.Hit, damage: float
+    ) -> None:
+        if damage <= 0:
+            return
         if (
             hit.part.number == combat.HEAD
             and victim.has_helmet
@@ -958,6 +1013,9 @@ class GameSessionHost(asyncio.DatagramProtocol):
                 shot.direction,
             )
         )
+        self._count_death(shooter, victim)
+
+    def _count_death(self, shooter: _Peer, victim: _Peer) -> None:
         if not victim.health and self._phase is _Phase.PLAYING:
             victim.score.deaths += 1
             shooter.score.kills += 1

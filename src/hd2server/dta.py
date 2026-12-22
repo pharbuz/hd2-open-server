@@ -49,9 +49,12 @@ BLOCK_SIZE = 32768
 # (content table = 28 bytes per file and ends at the end of the archive).
 ISD0_KEYS = {
     "maps.dta": (0xF26527FA, 0xB438D0A5),
+    "maps_u.dta": (0xF26520FA, 0xB038D1A1),
     "missions.dta": (0x22BCDA98, 0x7654A3F0),
     "models.dta": (0x10ACB252, 0x5D805259),
     "others.dta": (0x65F7AB23, 0xEA85902A),
+    "scripts.dta": (0xCF761298, 0x0AB4E72D),
+    "sounds.dta": (0x8D2965CA, 0x4FE85106),
 }
 ISD1_KEYS = {
     "langenglish.dta": (0xA0A0A0A0, 0xA0A0A0A0),

@@ -5,6 +5,7 @@ Usage: uv run python tools/game_input.py PID COMMAND...
   at:X,Y          move the pointer to a pixel of a screenshot taken with this tool
   move:DX,DY      move the mouse (in the game: turn)
   click[:S]       press the left button (for S seconds); rclick is the right one
+  drag:DX,DY      move the mouse with the left button down (items of the inventory)
   key:NAME[,S]    press a key: esc enter tab space back up down left right a-z 0-9 f1-f10,
                   rctrl (crouch) rshift (crawl)
   hold:NAME,FILE  take a screenshot while a key is held (the scoreboard: S)
@@ -267,6 +268,16 @@ if sys.platform == "win32":
                 self._mouse(down << 1, release=True)
             time.sleep(0.15)
 
+        def drag(self, dx: int, dy: int) -> None:
+            self._mouse(0x02)
+            try:
+                time.sleep(0.2)
+                self.move(dx, dy)
+                time.sleep(0.2)
+            finally:
+                self._mouse(0x04, release=True)
+            time.sleep(0.15)
+
         def press(self, code: int, action: Callable[[], None]) -> None:
             self._key(code, up=False)
             try:
@@ -310,6 +321,8 @@ if sys.platform == "win32":
                     window.at(*pair(value))
                 case "move":
                     window.move(*pair(value))
+                case "drag":
+                    window.drag(*pair(value))
                 case "click" | "rclick":
                     window.click(float(value or 0.08), 0x02 if name == "click" else 0x08)
                 case "key":

@@ -204,3 +204,17 @@ def test_real_isd1_archives() -> None:
     assert patched[:8] == base[:8]
     with DtaArchive.open(GAME_DIR / "Patch.dta", *ISD1_KEYS["patch.dta"]) as archive:
         assert archive.read("GAMEDATA\\mpmaplist.txt").lstrip().startswith(b"<")
+
+
+@pytest.mark.skipif(not (GAME_DIR / "Scripts.dta").exists(), reason="game dir not present")
+@pytest.mark.parametrize(
+    ("archive_name", "count"), [("Scripts.dta", 3182), ("Sounds.dta", 4673), ("Maps_U.dta", 3229)]
+)
+def test_other_real_archives(archive_name: str, count: int) -> None:
+    keys = ISD0_KEYS[archive_name.lower()]
+    with DtaArchive.open(GAME_DIR / archive_name, *keys) as archive:
+        names = archive.names()
+        assert len(names) == count
+        if archive_name == "Scripts.dta":
+            script = next(name for name in names if name.lower().endswith("af1_mp_letadlo.scr"))
+            assert b"MakeExplosion" in archive.read(script)

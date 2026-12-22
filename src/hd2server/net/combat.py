@@ -6,7 +6,9 @@ original server with scripted clients (docs/reference/session-transport-31568.md
 * damage = power, less ``falloff`` for every metre beyond ``reach``, times the factor of the
   part of the body. The three numbers per weapon were read from the running original server and
   agree with the shots of the four weapons that were fired there;
-* a helmet stopped 31 of 46 shots at the head and is lost by that.
+* a helmet stopped 31 of 46 shots at the head and is lost by that;
+* a knife takes its whole power within 1.2 m, the program's number, which is only approximate
+  for the bodies below; a helmet is lost but does not help.
 
 The body is an approximation: upright cylinders fitted to the points that were hit and missed.
 The original server uses the posed model. ``game_map`` tells what a shot loses in walls.
@@ -24,6 +26,8 @@ from hd2server.net.snapshot import Shot, Vector
 
 CROUCHING, LYING = 2, 1  # Stances in player states; 0 is standing.
 HELMET_CHANCE = 0.7  # [CONFIRMED: static] That a helmet stops a shot.
+KNIVES = {56: 500, 57: 500}  # Power by item number: the German and the British one.
+STAB_REACH = 1.2  # Metres [CONFIRMED: static].
 _HELMET_FACTOR, _HELMET_ABSORBS = 0.2, 30
 _MAX_DISTANCE = 1000.0  # Metres; far beyond the point where every weapon's damage is zero.
 
@@ -116,6 +120,14 @@ _CROUCHING = (
 )
 _LYING = (Part(_TORSO, 1.0, 0.0, 0.3, 0.4), Part(_LEG, 0.33, 0.0, 0.3, 0.7))
 _BODIES = {CROUCHING: _CROUCHING, LYING: _LYING}
+# What a part of the body makes of the damage, by its number.
+PART_FACTORS = {
+    HEAD: 5.0,
+    _TORSO: 1.0,
+    _NECK: 5.0,
+    **dict.fromkeys(range(2, 6), 0.2),
+    **dict.fromkeys(range(6, 10), 0.33),
+}
 
 
 def _crossing(origin: Vector, direction: Vector, part: Part) -> float | None:

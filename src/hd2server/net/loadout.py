@@ -58,14 +58,21 @@ class Loadout:
     def head_gear(self) -> int:
         return self.slots[_HEAD]
 
-    @property
-    def weapon(self) -> int:
-        """The item in the hands."""
-        return self.slots[_HANDS]
+    def first_held(self, first_object: int) -> int | None:
+        """Return the object that is in the hands at the start."""
+        return self._numbered(first_object)[0][_HANDS]
 
     def emptied(self) -> Loadout:
         """Return the same soldier without equipment."""
         return replace(self, slots=(_NONE,) * _FIXED_SLOTS, stacks=())
+
+    def objects(self, first_object: int) -> dict[int, int]:
+        """Return the item number of every network object."""
+        slots, pieces = self._numbered(first_object)
+        items = {n: item for n, item in zip(slots, self.slots, strict=True) if n is not None}
+        for own, (item, _) in zip(pieces, self.stacks, strict=True):
+            items |= dict.fromkeys(own, item)
+        return items
 
     def _numbered(self, first_object: int) -> tuple[list[int | None], list[list[int]]]:
         """Return the object numbers of the fixed slots and of every stack's pieces."""
@@ -118,20 +125,28 @@ class Loadout:
         writer.add(self.copied, _COPIED_BITS)
         return writer.value, writer.width
 
-    def encode_present(self, first_object: int, health: int) -> tuple[int, int]:
+    def encode_present(self, first_object: int, health: int, held: int | None) -> tuple[int, int]:
         """Return the roster bits for a player who is already in the game, and their number.
 
-        A dead player has no health and nothing in the hands.
+        ``held`` is the object that is in the hands now. A dead player has no health and has
+        dropped it.
         """
         slots, numbers = self._numbered(first_object)
         items = list(self.slots)
-        if not health:
-            slots[_HANDS], items[_HANDS] = None, _NONE
         pieces = [
             number | item << 16
             for own, (item, _) in zip(numbers, self.stacks, strict=True)
             for number in own
+            if number != held
         ]
+        first, first_item = slots[_HANDS], items[_HANDS]
+        if first is not None and first != held:
+            pieces.append(first | first_item << 16)
+        for index, number in enumerate(slots):
+            if number == held or index == _HANDS:
+                slots[index], items[index] = None, _NONE
+        if held is not None and health:
+            slots[_HANDS], items[_HANDS] = held, self.objects(first_object)[held]
         writer = BitWriter()
         self._write_soldier(writer, b"", health)
         self._write(writer, items, slots, pieces)

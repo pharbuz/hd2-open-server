@@ -16,6 +16,7 @@ Early development. Implemented and covered by tests:
 - Several players: teams, spawn places, movement, shots, weapon changes, doors, chat, joining and
   leaving during a round.
 - Hits, damage by weapon, distance and part of the body, helmets, death, score and respawn.
+- Knives, falls, and the weapon that a player takes out of the bags during the game.
 - Walls and other things that weaken or stop bullets, read from your own copy of the game (`--game-dir`).
 - All eight deathmatch maps with their own start positions, doors, guns, cars and weather, read from your copy of the game.
 - Rounds that end by time or points and begin again after a warm-up.
@@ -23,7 +24,7 @@ Early development. Implemented and covered by tests:
 Verified with real clients: two Windows clients on one LAN played Africa1 deathmatch together,
 saw each other move and shoot, killed each other, respawned, chatted, and left and rejoined. One client also started and walked on Burma1 and started on Africa5.
 More than two were only tested with scripted clients.
-Not implemented yet: grenades, falls and other causes of damage; a map
+Not implemented yet: grenades, mines and other explosions; a map
 change with players connected (every round is on the same map). Not verified: public server-list visibility. Not possible yet: other game
 styles, Sabre Squadron specifics.
 Details: [`STATUS.md`](STATUS.md) and [`PLAN.md`](PLAN.md).

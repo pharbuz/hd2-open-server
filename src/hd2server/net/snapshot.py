@@ -36,6 +36,7 @@ _STANCE_BITS = 2  # The lowest bits of the item.
 _ACTION_EVENT, _PLAIN_EVENT, _FLAG_EVENT, _END_OF_EVENTS = range(4)
 _ACTION_WITH_VALUES = 5
 _SHOT = 2  # The only action that recorded clients sent for firing a gun.
+_STAB = 8  # A knife's blow, a quarter of a second after action 1, its start.
 # Actions with a direction and the position of the muzzle: a client always writes them for 2-9 and 16, the
 # original server only for these.
 _SERVER_AIMED_ACTIONS = frozenset({4, 6, 7, 16})
@@ -119,6 +120,7 @@ class Geometry:
 class Shot:
     direction: Vector  # Of length one, with the weapon's spread.
     muzzle: Vector  # In map coordinates.
+    stab: bool = False  # With a knife, from the eyes instead of a muzzle.
 
 
 @dataclass(frozen=True, slots=True)
@@ -168,8 +170,8 @@ def _copy_event(state: _Copier, kind: int, geometry: Geometry) -> None:
             if not all(map(isfinite, (x, y, z))):
                 raise ValueError("an action has no valid direction")
             muzzle = geometry.position(*aimed.vector(geometry.widths))
-            if action == _SHOT:
-                state.shots.append(Shot((x, y, z), muzzle))
+            if action in (_SHOT, _STAB):
+                state.shots.append(Shot((x, y, z), muzzle, stab=action == _STAB))
             aimed.copy(8)
             if aimed.copy(1):
                 aimed.copy(4)

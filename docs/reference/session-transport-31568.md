@@ -294,9 +294,34 @@ passes each state on to the *other* players as it is, without the aim where the 
 out. A client may only get states of players it knows: they follow the acknowledgement of the roster
 or spawn record that introduced the player.
 
-All 4,054 tag-0 and 100 reliable states of two real clients parse (2026-12-22). Open: the original
-server did not pass on actions 6-9 of the scripted client, possibly for lack of a matching weapon
-[UNKNOWN]; this server does.
+All 4,054 tag-0 and 100 reliable states of two real clients parse (2026-12-22).
+
+**Actions by item** [CONFIRMED: experiment, a real client on the original server,
+`original-knife-grenades-mine-2026-12-22.pcapng`]:
+
+| In the hands | Actions |
+|---|---|
+| knife | 1 when the swing begins, 8 with the aim 0.25 s later; the original passes 8 on without the aim |
+| grenade | 1 key pressed, 14 pin out, 6 throw with the aim and in the `u4` the strength 1-15, 0 hands ready |
+| anything, "quick grenade" key | 16 preparation (aim zero, `u4` strength), 4 throw about 1.5 s later, `u4` strength |
+| mine | part 3 action 17 and state action 1; 2 s later the server announces the mine with a message of type 12 |
+| nothing | the client sends nothing |
+
+The absolute direction is three angles, not a vector: `u10` yaw = (v / 511.5 - 1) * pi, then pitch and roll
+[CONFIRMED: experiment].
+
+**Items moved in the equipment** [CONFIRMED: experiment, same recording]. The client sends an entity message for
+its own slot, the original server returns the same fields to everybody, the sender included:
+
+| Part | Fields |
+|---|---|
+| 7 move | `u16` object, `u3` from, `u3` to (1 bags, 3 hands), `u4` [UNKNOWN] 0, flag + `u10` count (never sent) |
+| 8 exchange | `u16` object that leaves the hands, `u16` object that comes, `u3` 3, `u3` 1, flag + `u10` |
+
+Examples: `0d80c30290013c01` takes object 44 out of the bags; `0d00c402d002b0c013` exchanges it for 45. Objects are
+those of the spawn record. What is in the hands decides what a shot or a blow does. The numbers of the other places
+(head, shoulder, back) are [UNKNOWN]: this server notes that such an item left or reached the hands, but does not
+pass the message on.
 
 ## Player action requests (2026-12-22)
 
@@ -330,7 +355,7 @@ entity message about the victim. Field widths come from the client's readers `0x
 
 | Part | Fields |
 |---|---|
-| 1 hit | `u10` health left (0 = dead), `u4` kind (1 = bullet), `u4` part of the body, `s16` attacker's slot, `u1` 1, place `7, flag + 7, 7`, yaw `u5`, flag + pitch `u5`, `u8` 1 |
+| 1 hit | `u10` health left (0 = dead), `u4` kind (0 fall, 1 bullet, 3 knife), `u4` part of the body, `s16` attacker's slot, `u1` 1, place `7, flag + 7, 7`, yaw `u5`, flag + pitch `u5`, `u8` 1; falls and knives have `u1` 0 instead of the place |
 | 10 item dropped | `s16` object, yaw `u8`, flag + pitch `u8`, `u4` force, flag + `u16` running number. The weapon at death (before part 1) or a hit helmet (after it); not sent by this server |
 | 19 sound | `u8` 117 with 187 of 235 wounds, 115 with 15 of 29 deaths; `u1` 0 |
 
@@ -361,6 +386,26 @@ and the power of MP44 and BAR.
   head as trunk. The original uses the posed model.
 * No damage in the first 4.7 to 5.0 s after a spawn (`spawnprotection 5`).
 * The killer gets one point and one kill, the victim one death. Teams do not matter in deathmatch.
+
+**Knives** [CONFIRMED: experiment; recordings `original-knife-2026-12-22a.log` and `b`]. Action 8 with item 56 or 57 takes
+500 times the factor of the part, as `4d8050c500008059074f` (slot 2, 85 left, by 0). A helmet falls off but does not
+help. The score counts as for a shot. Actions 2, 3, 7 and 9, or bare hands, did nothing. The program looks 1.2 m along
+the ray [CONFIRMED: static]; the posed model decided at the limit: hits with the victim's middle at 0.6 to 1.0 m,
+once at 1.25 m, once a miss at 1.05 m. This server hits up to 1.2 m. The same twelve blows against both servers: nine equal
+results; this one also hit at 1.05 m and at the ankle (0.3 m), and named another leg once. That things in the way stop a knife is this server's policy. The stab from behind
+that kills at once (kind 11 in the program) could not be triggered [UNKNOWN].
+
+**Falls** [CONFIRMED: static and experiment, `original-falls-scores-2026-12-22.log`]. The client works out
+`(height - 3 m) * 240`, at most 1000, and reports it with part 17: `u10` damage, `u4` kind 0, `u4` part of the body, `u10` own
+slot. The server multiplies by the factor of the part and tells everybody: `2d80c0236000805907cf` is slot 1 with 572 of
+585 left after 40 at part 8. A deadly fall has no sound part and changes no score. Reports of dead or protected players
+are ignored. The original also takes reports about other players; this server does not.
+
+**Grenades** (not implemented, B15) [CONFIRMED: experiment, `original-grenades-*-2026-12-22.log`]. They burst 3.5 s (item 61) and
+4.0 s (62) after the throw, 60 and 63 on contact. No message tells about the explosion; the clients work it out
+themselves. A grenade that rolls against a player takes 1 health with kind 5. Of the players within the radius
+one or two died and the others lost nothing, which the formula in the program
+(`docs/reverse-engineering.md` §10.2) does not explain [UNKNOWN].
 
 **Respawn.** The client asks by itself 8.2 s after its death (`respawntime 5`). The original answers
 at once, also when the player lives; a dead player's subtype 0 is ignored. Answer to everybody, type

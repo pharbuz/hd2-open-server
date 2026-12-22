@@ -73,3 +73,19 @@ the locked door 32 of Africa1 stays closed (scripted clients that did not stand 
 
 **After a round** the guns are filled: per gun `u5` 13, `u10` number, `u2` 0, its magazines, at the end `u5` 19
 (rebuilt exactly for Africa1). Whether cars get the same is [UNKNOWN]; this server does not send it.
+
+## Scripts [CONFIRMED: shipped files, 2026-12-22]
+
+`MISSIONS\<map>_mp\mpscripts.dta` names the scripts of a multiplayer map: `u16` 0, `u32` size, then pairs of chunks, each
+`u16` 1, `u32` size with this header and a string with NUL: the object, the script. The scripts are plain
+text, `SCRIPTS\<MAP>\*.scr`. The server does not run them; what they do in deathmatch:
+
+| Map | Scripts |
+|---|---|
+| Africa1 | five fuel tanks and a plane that explode when they are destroyed (`MakeExplosion`: power 2000 within 10 m, 150 within 15 m) |
+| Africa5, Arctic1 | fuel tanks |
+| Burma1 | rain, whose values are the ones in `net/maps.py`; 17 sounds that follow doors |
+| Normandy | barrels (1500 within 5 m), lighthouse, switch, weather that is defined but not switched on |
+| Africa3, Arctic2, Czech3 | none |
+
+How the original server announces a destroyed tank or barrel is [UNKNOWN] (B15).

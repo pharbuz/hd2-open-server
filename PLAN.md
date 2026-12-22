@@ -20,7 +20,7 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
 
 ## M4 — Game-session protocol (PARTIAL)
 - Done: base+1 transport codec, record 0 built from the map list, records 1–6 replayed, repetition of lost records, ticks, `febb` heartbeat; per-peer DPNID/spawn. Two real clients in one round, round timer, chat, leave/rejoin (2026-12-22).
-- Damage, death, score, respawn (B12), round end and restart (B14, 2026-12-22), walls (B13).
+- Damage, death, score, respawn (B12), knives and falls (part of B15), round end and restart (B14, 2026-12-22), walls (B13).
 
 ## M5 — AI-native development workflow (DONE 2026-12-21)
 - Repository-as-memory, role definitions, shared skills, least-privilege agent settings,
@@ -48,7 +48,7 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
 | B14 | ~~End of the round by time or points, and the restart~~ DONE 2026-12-22 | — | byte-exact tests; INTEROP record in `STATUS.md` |
 | B16 | Next map with players connected (subtype 6 after `roundcount` rounds) | B5; recordings of B14 | byte-exact tests; real clients load the next map |
 | B17 | Small gaps found in the program: ping in the scores, notice before a player is removed (type 20 subtype 17: `u32`, `u32` reason 0 administrator, 1 team killing, 2 ping, 3 inactivity), answer of a full server | recordings | byte-exact tests; real client |
-| B15 | Grenades and explosives, knives, falls, pistols, dropped items (formulas: `docs/reverse-engineering.md` §10.2) | original server in LAN mode | byte-exact tests; real client |
+| B15 | Knives, falls and the item in the hands DONE 2026-12-22; **open:** grenades and explosives (whom an explosion hurts does not fit the formula; measurements in session-transport, "Grenades"), mines, stab from behind, exploding tanks and barrels, dropped items | original server in LAN mode | byte-exact tests; real client |
 | B11 | ~~Normalize line endings~~ DONE 2026-12-21 (`.gitattributes`, `* text=auto`) | — | no CRLF-only diffs across Windows/macOS |
 
 ## Cross-cutting risks

@@ -10,6 +10,7 @@ from math import cos, pi, sin
 
 import pytest
 
+import replay_records as replay
 from hd2server.net import messages
 from hd2server.net.loadout import Loadout, parse_loadout
 from hd2server.net.maps import AFRICA1
@@ -153,7 +154,7 @@ def test_roster_with_a_player_in_the_game_matches_recording() -> None:
     raw = _ROSTER_BERT
     spawn = next(s for s in AFRICA1.spawns if s.x == _bits(_SPAWN_ANNA, 33, 16))
     position = AFRICA1.geometry.position(spawn.x, spawn.y, spawn.z)
-    anna = messages.Soldier(0, position, _loadout(), 37, 585)
+    anna = messages.Soldier(0, position, _loadout(), 37, 585, _loadout().first_held(37))
     built = messages.roster(
         [
             (_bits(raw, 46, 32), b"Anna", messages.Score(), anna),
@@ -338,12 +339,73 @@ def test_roster_with_wounded_and_dead_players_matches_recording() -> None:
         (b"Bert", 50, 404, messages.Score()),
         (b"Carl", 63, 0, messages.Score(deaths=1)),
     ):
-        soldier = messages.Soldier((first - 37) // 13, (0.0, 0.0, 0.0), _loadout(), first, health)
+        held = _loadout().first_held(first)
+        soldier = messages.Soldier(
+            (first - 37) // 13, (0.0, 0.0, 0.0), _loadout(), first, health, held
+        )
         built = messages.roster([(_bits(raw, bit, 32), name, score, soldier)], AFRICA1.world)
         # Compared up to the position and after the direction, to the end of the equipment.
         before = 32 + 40 + 32 + 46
         assert _bits(built, 46, before) == _bits(raw, bit, before)
-        size = _loadout().encode_present(first, health)[1]
+        size = _loadout().encode_present(first, health, held)[1]
         start = before + 192
         assert _bits(built, 46 + start, size) == _bits(raw, bit + start, size)
         bit += start + size
+
+
+# captures/original-knife-grenades-mine-2026-12-22.pcapng: what a real client reported and the
+# original server's record for everybody. The knife is object 44; the client's last byte ends
+# with bits of an older message.
+_HANDLED = (
+    ("0d80c30290013c01", "0d80c30290013c01", messages.Handling(44, None, 1, 3, 0, None)),
+    ("0d80230390013cc1", "0d80230390013c01", messages.Handling(50, None, 1, 3, 0, None)),
+    ("0d00c402d002b0c093", "0d00c402d002b0c013", messages.Handling(44, 45, 3, 1, 0, None)),
+)
+
+
+@pytest.mark.parametrize(("sent", "answer", "report"), _HANDLED)
+def test_handling_of_equipment_matches_captures(
+    sent: str, answer: str, report: messages.Handling
+) -> None:
+    assert messages.parse_report(bytes.fromhex(sent), 0) == report
+    assert messages.parse_report(bytes.fromhex(sent), 1) is None
+    assert messages.handled(0, report).hex() == answer
+    assert report.is_known
+    for size in range(len(sent) // 2):
+        assert messages.parse_report(bytes.fromhex(sent)[:size], 0) is None
+    assert messages.parse_report(bytes.fromhex(sent) + b"\0", 0) is None
+
+
+def test_handling_with_a_count_survives() -> None:
+    for report in (
+        messages.Handling(44, None, 3, 1, 15, 1023),
+        messages.Handling(44, 45, 1, 3, 0, 7),
+    ):
+        assert messages.parse_report(messages.handled(31, report), 31) == report
+        assert not report.is_known
+
+
+def test_what_is_in_the_hands_after_handling() -> None:
+    def held(start: int, end: int, other: int | None = None) -> int | None:
+        return messages.Handling(44, other, start, end, 0, None).held_after(9)
+
+    assert [held(1, 3), held(3, 1), held(1, 2)] == [44, None, 9]
+    assert [held(3, 1, 45), held(1, 3, 45), held(1, 2, 45)] == [45, 44, 9]
+
+
+def test_reported_falls() -> None:
+    assert messages.parse_report(replay.fall_report(1, 40, 8), 1) == messages.Fall(40, 8)
+    assert messages.parse_report(replay.fall_report(1, 40), 2) is None  # Somebody else.
+    assert messages.parse_report(replay.fall_report(1, 40, kind=1), 1) is None  # Not a fall.
+    assert messages.parse_report(replay.fall_report(1, 40, by=2), 1) is None
+
+
+def test_records_of_falls_and_stabs_match_captures() -> None:
+    # captures/original-falls-scores-2026-12-22.log: 40 points at a leg and a knife in the trunk. The
+    # bit after the end of the first one is a rest of an older message.
+    recorded = int.from_bytes(bytes.fromhex("2d80c0236000805907cf"), "little")
+    assert int.from_bytes(messages.fallen(1, 572, 8), "little") == recorded & ~(1 << 79)
+    assert messages.stabbed(2, 85, 0, 0).hex() == "4d8050c500008059074f"
+    # The original server gives no sound with a deadly fall, but 115 with a deadly stab.
+    assert len(messages.fallen(1, 0, 0)) == 9
+    assert int.from_bytes(messages.stabbed(2, 0, 0, 0), "little") >> 60 & 0xFF == 115

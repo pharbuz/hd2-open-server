@@ -140,6 +140,21 @@ not tried there: cars, doors, a second player
 warnings: none; capture: scratch only, not kept
 ```
 
+- Knives, falls and items taken into the hands, part of B15 (2026-12-22, Windows; one independent review: two major and
+  five minor findings, fixed with tests), after a search of the whole game
+  folder for rules of the server: `docs/reference/session-transport-31568.md`. Records are byte-exact against recordings of the
+  original; the same scripts gave the same falls, deaths and scores on both servers and 9 of 12 equal knife
+  blows (the rest at the limit of the reach and at the legs). Keys of three more archives. Grenades were measured but not
+  implemented: the victims do not fit the formula of the program.
+
+```text
+INTEROP B15-knife 2026-12-22 windows/native (one HD2.exe and one scripted client), Africa1; operated by the agent
+reached: knife taken from the bags into the hands; killed the scripted player with it ("Zabiłeś Bert strzałem w głowę");
+  stabbed by it: health 515 to 15, the client showed 2%; its deadly fall was sent to the client, no longer seen standing
+not tried there: a fall of the real player
+capture: scratch only, not kept
+```
+
 ```text
 INTEROP loss-handling 2026-12-22 windows/native commit=f7051b3 (server run through a scratch
   wrapper that discarded the first copy of every reliable record 1 and later)
@@ -177,8 +192,7 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6
 
 ## Next actions
 
-1. **B16** (next map with players connected) or **B15** (grenades, knives, dropped items; their item numbers
-   have names now, `docs/reverse-engineering.md` §10.2). The original server runs in LAN mode on
+1. **B16** (next map with players connected) or the rest of **B15** (first find out whom an explosion hurts). The original server runs in LAN mode on
    Windows and agents can operate two clients (`docs/runbooks/client-interop-test.md`).
 2. B4 — record the original server's GameSpy answer with players in the round.
 3. Human: run `docs/runbooks/client-interop-test.md` with
@@ -188,9 +202,9 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6
 
 - Bullets go through walls without `--game-dir`, and always through doors that players open or close: only
   the static shape of the map is known. The body is approximated by cylinders; a crouching or lying player's
-  head counts as trunk. A shot counts for the weapon chosen for the hands, also when it is fired from
-  a pistol. Rate of fire and ammunition are not checked.
-- No damage by grenades, explosives, knives or falls; dropped weapons and lost helmets are not shown, not
+  head counts as trunk. Rate of fire and ammunition are not checked. A client tells itself how hard it fell.
+  Items that a player moves to the shoulder, the back or the head are not shown to others.
+- No damage by grenades, mines, explosives or exploding tanks, and no deadly stab from behind; dropped weapons and lost helmets are not shown, not
   even to players who join later (B15).
 - Every round is on the same map; the rotation advances only when the server is empty (B16).
 - Without `--game-dir` Africa1 has room for 16 players and the other maps cannot be played.

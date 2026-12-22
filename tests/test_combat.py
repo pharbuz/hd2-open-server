@@ -118,6 +118,9 @@ def test_numbers_are_those_of_the_games_item_table() -> None:
         at += 508 if there else 4
     names = [item[0x54:0x70].split(b"\0")[0].decode("cp1250").strip() for item in items]
     assert (names[0], names[18], names[29]) == ("Parabellum P08", "MP 40", "Bren gun")
+    for number, power in combat.KNIVES.items():
+        assert names[number].startswith("knife")
+        assert power == unpack_from("<f", items[number], 0x94)[0]
     for number, weapon in combat.WEAPONS.items():
         assert weapon.power == unpack_from("<f", items[number], 0x94)[0]
         assert (weapon.reach, weapon.falloff) == pytest.approx(
@@ -149,3 +152,9 @@ def test_soldiers_have_named_abilities() -> None:
     # All answers of the original server, as they were recorded in bits.
     answers = b"".join(_record(number).to_bytes(9, "little") for number in range(66))
     assert sha256(answers).hexdigest().startswith("8052a167fe3750af")
+
+
+def test_factors_are_the_same_for_parts_and_their_numbers() -> None:
+    for part in (*combat._STANDING, *combat._CROUCHING, *combat._LYING):
+        assert combat.PART_FACTORS[part.number] == part.factor
+    assert set(combat.PART_FACTORS) == {*range(10), combat.HEAD}

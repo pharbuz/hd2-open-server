@@ -226,6 +226,11 @@ Scripts.dta     0xCF761298 0x0AB4E72D
 
 Implemented and tested in `src/hd2server/dta.py`.
 
+What the archives and loose files of the installation hold (all opened 2026-12-22): sounds, models, pictures, texts and
+films are for the client only. Rules of the server are in the programs, `TABLES\items.sav`, `mpmaplist.txt`, the maps, and
+the scripts of `Scripts.dta` (3,182), `Patch.dta` (701) and `SabreSquadron.dta` (2,165), see `docs/reference/map-objects.md`,
+"Scripts".
+
 ### 10.1 `ISD1` revision [CONFIRMED: experiment, 2026-12-22]
 
 Derived from the archive bytes (header arithmetic, known plaintext) and checked by exact-size
@@ -271,9 +276,17 @@ Sabre Squadron). A `u32` 0 is an unused number; 1 is followed by 504 bytes:
 | 0x9C, 0xB8 | ms between two uses; muzzle speed [CONFIRMED: static] |
 | 0xD0, 0xE0, 0xE4 | fuse in ms, power and radius of the explosion [CONFIRMED: static] |
 
-Not used by the server yet (B15), read from the program [CONFIRMED: static]: an explosion takes
-`power * (1 - distance / radius)` minus the loss of what lies between; a fall `(height - 3 m) * 240`, at most
-1000, if `fallingdmg` is set; a knife reaches 1.2 m with power 500, from behind it kills.
+Read from the program [CONFIRMED: static]: a fall takes `(height - 3 m) * 240`, at most 1000, if `fallingdmg` is
+set; a knife reaches 1.2 m with power 500. Both are implemented
+(`docs/reference/session-transport-31568.md`, "Hits, death and respawn").
+
+Not used by the server yet (B15) [CONFIRMED: static]:
+
+* A thrown grenade starts with `max(least, strength * most)` m/s, strength 0 to 1; most is the `f32` at 0xBC (18) and least
+  the one at 0xC4 (5). It bounces as a rigid body (HD2.exe `0x4cc520` to `0x4cf440`). Fuse 0 means on contact, which
+  ignores the thrower for the first 200 ms.
+* An explosion takes `power * (1 - distance / radius)` minus the loss of what lies between. The measured
+  victims do not fit this (session-transport, "Grenades").
 
 Power, reach and loss of all 29 weapons in `net/combat.py` are equal to the table (`tests/test_combat.py`);
 they had been read from the memory of the running server before. Sabre Squadron differs for 23

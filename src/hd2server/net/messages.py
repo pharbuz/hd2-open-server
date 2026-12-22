@@ -20,6 +20,7 @@ from hd2server.net.snapshot import Geometry, Vector
 from hd2server.net.world import World
 
 AUTO_TEAM = 2
+IN_BAGS, IN_HANDS = 1, 3  # Places of the equipment.
 _ENTITY_MESSAGE, _SESSION_MESSAGE = 13, 20
 _END_OF_MESSAGES = 19
 _SETTINGS, _PLAYER_LEFT, _CLOCK, _PLAYER_JOINED, _ROUND_STARTED = 0, 2, 8, 9, 11
@@ -39,7 +40,8 @@ _CLOCK_TAIL_BITS = 82  # Zero in all recordings. [UNKNOWN]
 # Parts of an entity message, u5 each.
 _HIT_PART, _SOUND_PART, _END_OF_PARTS = 1, 19, 24
 _PLAYER_APPEARS_PART = 0  # u2, of a message to a start position.
-_BULLET = 1  # The kind of hit; the only one recorded.
+_FALL, _BULLET, _KNIFE = 0, 1, 3  # Kinds of hits.
+_ITEM_MOVED, _ITEMS_SWAPPED, _DAMAGE_REPORT = 7, 8, 17  # From clients.
 _HURT_SOUND, _DEATH_SOUND = 117, 115  # In 187 of 235 and 15 of 29 recorded hits.
 # The place of a hit: metres from the player's position, 7 bits each that wrap around.
 _OFFSET_BITS, _OFFSET_SCALE = 7, 63.5
@@ -67,6 +69,7 @@ class Soldier:
     loadout: Loadout
     first_object: int
     health: int
+    held: int | None  # The object in the hands.
 
 
 @dataclass(slots=True)
@@ -97,6 +100,45 @@ class Chat:
     slot: int
     header: int
     text: bytes
+
+
+@dataclass(frozen=True, slots=True)
+class Fall:
+    """The client's report that its player fell; the client works out the damage."""
+
+    damage: int
+    part: int
+
+
+@dataclass(frozen=True, slots=True)
+class Handling:
+    """An item that a player moves from one place of the equipment to another.
+
+    When ``other`` is there, it comes back from ``end`` to ``start`` in exchange.
+    """
+
+    item: int  # Network object.
+    other: int | None
+    start: int
+    end: int
+    number: int  # [UNKNOWN]; 0 in all recordings.
+    count: int | None  # Never sent by recorded clients.
+
+    @property
+    def is_known(self) -> bool:
+        """Whether real clients are known to send this: between the bags and the hands."""
+        return (
+            {self.start, self.end} == {IN_BAGS, IN_HANDS}
+            and self.item != self.other
+            and self.number == 0
+            and self.count is None
+        )
+
+    def held_after(self, held: int | None) -> int | None:
+        """Return the object in the hands after this."""
+        if self.start == IN_HANDS:
+            return self.other
+        return self.item if self.end == IN_HANDS else held
 
 
 def _message(subtype: int) -> BitWriter:
@@ -215,7 +257,9 @@ def roster(
         if soldier is not None:
             for number in (*soldier.position, *_HEADING_ZERO):
                 writer.add(int.from_bytes(pack("<f", number), "little"), 32)
-            writer.add(*soldier.loadout.encode_present(soldier.first_object, soldier.health))
+            writer.add(
+                *soldier.loadout.encode_present(soldier.first_object, soldier.health, soldier.held)
+            )
     world.write(writer, sum(soldier is not None for *_, soldier in players), used_doors)
     return writer.to_bytes()
 
@@ -270,22 +314,36 @@ def _add_soldier(writer: BitWriter, loadout: Loadout, first_object: int) -> None
     soldiers.write(writer, loadout.soldier)
 
 
-def hurt(
-    slot: int, health: int, part: int, shooter: int, offset: Vector, direction: Vector
-) -> bytes:
-    """Build the record of a hit: the health that is left (0: dead), the place and who shot.
-
-    The original server also makes a dead player drop the weapon and a hit helmet fall off. That
-    needs objects in the world that this server does not have.
-    """
+def _hit(slot: int, health: int, kind: int, part: int, by: int) -> BitWriter:
     writer = BitWriter()
     writer.add(_ENTITY_MESSAGE, 5)
     writer.add(slot, 10)
     writer.add(_HIT_PART, 5)
     writer.add(health, 10)
-    writer.add(_BULLET, 4)
+    writer.add(kind, 4)
     writer.add(part, 4)
-    writer.add(shooter, 16)
+    writer.add(by, 16)
+    return writer
+
+
+def _finish_hit(writer: BitWriter, sound: int | None) -> bytes:
+    if sound is not None:
+        writer.add(_SOUND_PART, 5)
+        writer.add(sound, 8)
+        writer.add(0, 1)
+    writer.add(_END_OF_PARTS, 5)
+    return _finish(writer)
+
+
+def hurt(
+    slot: int, health: int, part: int, shooter: int, offset: Vector, direction: Vector
+) -> bytes:
+    """Build the record of a shot: the health that is left (0: dead), the place and who shot.
+
+    The original server also makes a dead player drop the weapon and a hit helmet fall off. That
+    needs objects in the world that this server does not have.
+    """
+    writer = _hit(slot, health, _BULLET, part, shooter)
     writer.add(1, 1)
     x, y, z = (int((metres + 2) * _OFFSET_SCALE) % (1 << _OFFSET_BITS) for metres in offset)
     writer.add(x, _OFFSET_BITS)
@@ -299,9 +357,68 @@ def hurt(
     if abs(pitch) >= _SMALL_ANGLE:
         writer.add(_angle(pitch), _ANGLE_BITS)
     writer.add(1, 8)  # The length of the direction.
-    writer.add(_SOUND_PART, 5)
-    writer.add(_HURT_SOUND if health else _DEATH_SOUND, 8)
+    return _finish_hit(writer, _HURT_SOUND if health else _DEATH_SOUND)
+
+
+def stabbed(slot: int, health: int, part: int, by: int) -> bytes:
+    """Build the record of a knife's blow; it does not tell the place."""
+    writer = _hit(slot, health, _KNIFE, part, by)
     writer.add(0, 1)
+    return _finish_hit(writer, _HURT_SOUND if health else _DEATH_SOUND)
+
+
+def fallen(slot: int, health: int, part: int) -> bytes:
+    """Build the record of a fall; the original server gives no sound for a deadly one."""
+    writer = _hit(slot, health, _FALL, part, slot)
+    writer.add(0, 1)
+    return _finish_hit(writer, _HURT_SOUND if health else None)
+
+
+def parse_report(body: bytes, slot: int) -> Fall | Handling | None:
+    """Read what a client tells about its own player; None for anything else."""
+    reader = BitReader(body)
+    try:
+        if (reader.take(5), reader.take(10)) != (_ENTITY_MESSAGE, slot):
+            return None
+        report: Fall | Handling
+        kind = reader.take(5)
+        if kind == _DAMAGE_REPORT:
+            damage, cause, part, by = (reader.take(width) for width in (10, 4, 4, 10))
+            if (cause, by) != (_FALL, slot):
+                return None
+            report = Fall(damage, part)
+        elif kind in (_ITEM_MOVED, _ITEMS_SWAPPED):
+            item = reader.take(16)
+            other = reader.take(16) if kind == _ITEMS_SWAPPED else None
+            start, end = reader.take(3), reader.take(3)
+            number = reader.take(4) if kind == _ITEM_MOVED else 0
+            count = reader.take(10) if reader.take(1) else None
+            report = Handling(item, other, start, end, number, count)
+        else:
+            return None
+        if (reader.take(5), reader.take(5)) != (_END_OF_PARTS, _END_OF_MESSAGES):
+            return None
+    except EOFError:
+        return None
+    return report if reader.left < 8 else None
+
+
+def handled(slot: int, report: Handling) -> bytes:
+    """Build the record that shows everybody what a player did with the equipment."""
+    writer = BitWriter()
+    writer.add(_ENTITY_MESSAGE, 5)
+    writer.add(slot, 10)
+    writer.add(_ITEM_MOVED if report.other is None else _ITEMS_SWAPPED, 5)
+    writer.add(report.item, 16)
+    if report.other is not None:
+        writer.add(report.other, 16)
+    writer.add(report.start, 3)
+    writer.add(report.end, 3)
+    if report.other is None:
+        writer.add(report.number, 4)
+    writer.add(int(report.count is not None), 1)
+    if report.count is not None:
+        writer.add(report.count, 10)
     writer.add(_END_OF_PARTS, 5)
     return _finish(writer)
 
