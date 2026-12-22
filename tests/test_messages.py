@@ -148,6 +148,24 @@ def test_client_messages() -> None:
     assert parse(bytes.fromhex("3401000040d800cc")) == messages.MapLoaded(2)
     assert parse(bytes.fromhex("b400000000000000400000006003")) == messages.TeamChoice(0, 2)
     assert parse(bytes.fromhex("b4000000400000004000000060ce")) == messages.TeamChoice(2, 2)
+    # "chat": the original server returns a line with the next subtype to everybody.
+    for line, sent in (
+        (
+            "740000000000000000000000405e5dda1b5cd81c99d9199ada1a9b1ede98dd989d9b989d981bc0fc",
+            "940000000000000000000000405e5dda1b5cd81c99d9199ada1a9b1ede98dd989d9b989d981bc004",
+        ),
+        ("7400000000000000805978605a5e5dda1b1cc01c", "9400000000000000805978605a5e5dda1b1cc01c"),
+        ("7400000040000000a05978605a5e5dda1b1cc01c", "9400000040000000a05978605a5e5dda1b1cc01c"),
+    ):
+        chat = parse(bytes.fromhex(line))
+        assert isinstance(chat, messages.Chat)
+        assert chat.text.startswith(b"yuiop")
+        assert _same(messages.chat(chat), sent, 5)
+        for size in range(len(line) // 2):
+            assert parse(bytes.fromhex(line)[:size]) is None
+        assert parse(bytes.fromhex(line) + b"\0") is None
+    empty = 20 | 3 << 5 | 19 << 110
+    assert parse(empty.to_bytes(15, "little")) is None
     for other in ("", "14", "3401", "b40000000000", "b4000000000000006000000060ce", "ff" * 9):
         assert parse(bytes.fromhex(other)) is None
     assert parse(_CHOICE) is None

@@ -25,6 +25,9 @@ _TEAM_ASSIGNED, _ROSTER = 14, 21
 _TEAM_CHOICE, _MAP_LOADED = 5, 9
 _IN_GAME, _NOT_SPAWNED = 1, 2
 _NO_SLOT = 0xFFFFFFFF
+_CHAT_FROM_CLIENT, _CHAT = 3, 4
+_CHAT_HEADER_BITS = 33  # Between the slot and the text; copied by the server. [UNKNOWN]
+_MAX_CHAT = 200  # Local policy.
 _SCORE_BITS = 46  # Zero for a player without score; the fields are [UNKNOWN].
 _CLOCK_END = 33  # Ends the clock's list of slots.
 _CLOCK_TAIL_BITS = 128  # Zero in all recordings. [UNKNOWN]
@@ -62,6 +65,13 @@ class TeamChoice:
     team: int
 
 
+@dataclass(frozen=True, slots=True)
+class Chat:
+    slot: int
+    header: int
+    text: bytes
+
+
 def _message(subtype: int) -> BitWriter:
     writer = BitWriter()
     writer.add(_SESSION_MESSAGE, 5)
@@ -89,6 +99,14 @@ def settings(map_settings: bytes, players: Sequence[tuple[bytes, bool]]) -> byte
 def player_joined(name: bytes) -> bytes:
     writer = _message(_PLAYER_JOINED)
     writer.text(name)
+    return _finish(writer)
+
+
+def chat(line: Chat) -> bytes:
+    writer = _message(_CHAT)
+    writer.add(line.slot, 32)
+    writer.add(line.header, _CHAT_HEADER_BITS)
+    writer.text(line.text)
     return _finish(writer)
 
 
@@ -176,8 +194,8 @@ def spawn_state(spawn: Spawn) -> tuple[int, int]:
     return state, replay.SPAWN_STATE_BITS
 
 
-def parse_client_message(body: bytes) -> MapLoaded | TeamChoice | None:
-    """Read a joining client's message; None for anything else."""
+def parse_client_message(body: bytes) -> MapLoaded | TeamChoice | Chat | None:
+    """Read a client's message; None for anything else."""
     reader = BitReader(body)
     try:
         if reader.take(5) != _SESSION_MESSAGE:
@@ -190,6 +208,19 @@ def parse_client_message(body: bytes) -> MapLoaded | TeamChoice | None:
         if subtype == _TEAM_CHOICE:
             choice = TeamChoice(reader.take(32), reader.take(32))
             return choice if choice.team <= AUTO_TEAM else None
+        if subtype == _CHAT_FROM_CLIENT:
+            return _read_chat(reader)
     except EOFError:
         pass
     return None
+
+
+def _read_chat(reader: BitReader) -> Chat | None:
+    slot, header = reader.take(32), reader.take(_CHAT_HEADER_BITS)
+    text = bytearray()
+    while char := reader.take(8):
+        text.append(char)
+    # The original server drops an empty line, too.
+    if not 0 < len(text) <= _MAX_CHAT or reader.take(5) != _END_OF_MESSAGES or reader.left >= 8:
+        return None
+    return Chat(slot, header, bytes(text))

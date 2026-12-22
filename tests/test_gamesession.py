@@ -891,6 +891,28 @@ def test_door_records_match_captures() -> None:
         assert gs._used_door(bytes.fromhex(other), 0) is None
 
 
+def test_chat_reaches_everybody_at_a_limited_rate(monkeypatch: pytest.MonkeyPatch) -> None:
+    line = bytes.fromhex("7400000000000000805978605a5e5dda1b1cc01c")
+
+    async def exchange() -> None:
+        async with _hosting() as host:
+            anna = _Client(host, "Anna", 1001)
+            await anna.join()
+            bert = _Client(host, "Bert", 1002)
+            await bert.load()
+            await bert.say(line)  # In the name of player 0.
+            await bert.say(_for_slot(line, 1))
+            await bert.say(_for_slot(line, 1))  # Too soon.
+            for client in (anna, bert):
+                assert _bits(await client.wait_for(4), 37, 32) == 1
+            monkeypatch.setattr(gs, "_MESSAGE_INTERVAL", 0)
+            await anna.say(line)
+            for client in (anna, bert):
+                assert _bits(await client.wait_for(4, 2), 37, 32) == 0
+
+    _run(exchange)
+
+
 def test_door_use_is_shown_once_to_everybody(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(gs, "_DOOR_MOVE_TIME", 0.1)
     action, finished = bytes.fromhex("0d80b1910000e009"), bytes.fromhex("8d040c")

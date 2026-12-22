@@ -64,6 +64,7 @@ _MESSAGE_END = 19
 _MAX_OBJECTS = 511  # End marker of the u9 object numbers in player states.
 # Limits for input, local policy: the recorded clients stay below 146 and 27 bytes.
 _MAX_DATAGRAM = 1500
+_MESSAGE_INTERVAL = 0.1  # Seconds between doors and chat lines of one player.
 _MAX_STATE = 128
 # First free object number after the items of the recorded world (replay_records.ROSTER).
 _FIRST_ITEM_OBJECT = 37
@@ -311,6 +312,7 @@ class _Peer:
     first_object: int = 0
     position: Vector = (0.0, 0.0, 0.0)
     next_update_seq: int = 0
+    last_message_at: float = -1.0  # Of the last one that went to everybody.
     last_state: int | None = None  # Sequence of the newest state from the client.
     unacked: deque[_Unacked] = field(default_factory=deque)
     # The reliable record that announces each player in the game to this peer, by slot.
@@ -649,11 +651,24 @@ class GameSessionHost(asyncio.DatagramProtocol):
 
     # --- Receiving ---------------------------------------------------------
 
+    def _may_broadcast(self, peer: _Peer) -> bool:
+        """Keep one player from filling the reliable queues of the others."""
+        now = monotonic()
+        if now - peer.last_message_at < _MESSAGE_INTERVAL:
+            _LOG.debug("message ignored: too many", extra={"slot": peer.number})
+            return False
+        peer.last_message_at = now
+        return True
+
     def _handle_reliable(self, peer: _Peer, body: bytes) -> None:
+        message = messages.parse_client_message(body)
+        if isinstance(message, messages.Chat):
+            if peer.loaded and message.slot == peer.number and self._may_broadcast(peer):
+                self._broadcast(messages.chat(message))
+            return
         if peer.in_game:
             self._use_door(peer, body)
             return
-        message = messages.parse_client_message(body)
         if isinstance(message, messages.MapLoaded):
             if not peer.loaded and message.slot == peer.number:
                 self._send_roster(peer)
@@ -670,6 +685,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
         door = _used_door(body, peer.number)
         if door is None:
             _LOG.debug("in-game record ignored", extra={"slot": peer.number, "body": body.hex()})
+            return
+        if not self._may_broadcast(peer):
             return
         _LOG.info("door used", extra={"slot": peer.number, "door": door})
         self._broadcast(body)

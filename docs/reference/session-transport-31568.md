@@ -154,6 +154,7 @@ repeat a real client's messages. Recordings (local, git-ignored), as decoded tex
 | `original-join-leave-2026-12-22.log` | join before the first player spawned, leave, rejoin |
 | `original-nine-clients-2026-12-22.log` | nine clients: numbers, teams, spawn positions |
 | `original-real-shots-2026-12-22.log` | reliable states of a real client, repeated by a scripted one |
+| `original-chat*-2026-12-22.log` | chat lines of a real client, repeated by three scripted ones |
 | `own-server-two-real-clients-2026-12-22.log` | two real clients on this server |
 
 The byte-exact tests are `tests/test_messages.py`, `test_snapshot.py` and `test_gamesession.py`.
@@ -166,6 +167,8 @@ rest of the last byte is garbage. Type 20 is followed by a `u32` subtype:
 | 0 | server | record 0, see above |
 | 0 | client | spawn request: `u32` slot, then the equipment (bit 69) |
 | 2 | server | player left: `u32` DPNID |
+| 3 | client | chat: `u32` slot, 33 bits [UNKNOWN], text, NUL |
+| 4 | server | the same fields as 3, sent to everybody, the sender included |
 | 5 | client | team choice: `u32` slot, `u32` team, 2 = automatic |
 | 7 | server | round restart |
 | 8 | server | clock, see below |
