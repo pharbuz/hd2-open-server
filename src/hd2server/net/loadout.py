@@ -5,7 +5,7 @@ Both messages are LSB-first bit streams that share this part, starting at the pr
 * the soldier's name, NUL, the team (``u1``, cleared by the server), the soldier's number
   (``u8``), the zone to start in (``u10``), two flags, the second for the VIP, and the health
   (``u10``, only in the roster);
-* five fixed slots (the first is the head gear, the last the weapon in the hands), then a ``u8``
+* five fixed slots (head gear, uniform, [UNKNOWN], shoulder, hands), then a ``u8``
   count and that many further entries;
 * each entry is ``u16`` network object, ``u16`` item (``0xFFFF``: empty slot), ``u8`` count;
 * a second list of the same form, always empty, and eight ``u32`` [UNKNOWN] that look like the
@@ -18,7 +18,7 @@ Evidence: docs/reference/session-transport-31568.md, "Equipment".
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
 
 from hd2server.net.bits import BitReader, BitWriter
@@ -35,7 +35,7 @@ _MAX_PRESET = 64  # Local policy; the longest name seen has 20 characters.
 _MAX_ITEMS = 64  # Bounds the reply; the captured choices expand to 13 items.
 _COPIED_BITS = 8 * 32
 _END_OF_MESSAGES = 19
-_HEAD, _HANDS = 0, 4  # Indices of fixed slots.
+_HEAD, _SHOULDER, _HANDS = 0, 3, 4  # Indices of fixed slots.
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,6 +61,10 @@ class Loadout:
     def first_held(self, first_object: int) -> int | None:
         """Return the object that is in the hands at the start."""
         return self._numbered(first_object)[0][_HANDS]
+
+    def first_shouldered(self, first_object: int) -> int | None:
+        """Return the object that hangs on the shoulder at the start."""
+        return self._numbered(first_object)[0][_SHOULDER]
 
     def emptied(self) -> Loadout:
         """Return the same soldier without equipment."""
@@ -125,28 +129,41 @@ class Loadout:
         writer.add(self.copied, _COPIED_BITS)
         return writer.value, writer.width
 
-    def encode_present(self, first_object: int, health: int, held: int | None) -> tuple[int, int]:
+    def encode_present(
+        self,
+        first_object: int,
+        health: int,
+        held: int | None,
+        shouldered: int | None = None,
+        used: Collection[int] = (),
+    ) -> tuple[int, int]:
         """Return the roster bits for a player who is already in the game, and their number.
 
-        ``held`` is the object that is in the hands now. A dead player has no health and has
-        dropped it.
+        ``held`` and ``shouldered`` are the objects in the hands and on the shoulder now, ``used``
+        those that are gone. A dead player has no health and has dropped what was in the hands.
         """
         slots, numbers = self._numbered(first_object)
         items = list(self.slots)
+        placed = {_SHOULDER: shouldered, _HANDS: held}
+        elsewhere = {*placed.values(), *used}
         pieces = [
             number | item << 16
             for own, (item, _) in zip(numbers, self.stacks, strict=True)
             for number in own
-            if number != held
+            if number not in elsewhere
         ]
-        first, first_item = slots[_HANDS], items[_HANDS]
-        if first is not None and first != held:
-            pieces.append(first | first_item << 16)
         for index, number in enumerate(slots):
-            if number == held or index == _HANDS:
+            if number is None:
+                continue
+            if index in placed and number not in elsewhere:
+                pieces.append(number | items[index] << 16)
+            if index in placed or number in elsewhere:
                 slots[index], items[index] = None, _NONE
-        if held is not None and health:
-            slots[_HANDS], items[_HANDS] = held, self.objects(first_object)[held]
+        if not health:
+            placed[_HANDS] = None
+        for index, number in placed.items():
+            if number is not None:
+                slots[index], items[index] = number, self.objects(first_object)[number]
         writer = BitWriter()
         self._write_soldier(writer, b"", health)
         self._write(writer, items, slots, pieces)

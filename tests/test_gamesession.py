@@ -7,9 +7,11 @@ import socket
 import struct
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from math import hypot, inf
 from random import Random
 from struct import pack
+from typing import Any
 
 import pytest
 
@@ -1698,6 +1700,37 @@ def test_falls_hurt_but_do_not_count(monkeypatch: pytest.MonkeyPatch) -> None:
     _run(exchange)
 
 
+def _moves(client: _Client) -> list[bytes]:
+    return [b for b in client.reliable if _bits(b, 0, 5) == 13 and _bits(b, 15, 5) in (7, 8)]
+
+
+def test_guns_go_to_the_shoulder_and_back() -> None:
+    async def exchange() -> None:
+        async with _hosting() as host:
+            anna, bert = await _duel(host)
+            peer = host._peers[0]
+            gun = peer.held
+            assert gun is not None
+            places = []
+            for start, end in ((3, 2), (2, 3), (3, 7)):
+                move = messages.Handling(gun, None, start, end, 0, None)
+                await anna.say(messages.handled(0, move))
+                await anna.settle()
+                places.append((peer.held, peer.shouldered))
+            assert places == [(None, gun), (gun, None), (None, gun)]
+            await bert.until(lambda: len(_moves(bert)) == 3)
+            # The original server names the shoulder where the client left the place open.
+            assert _moves(bert) == [
+                messages.handled(0, messages.Handling(gun, None, start, end, 0, None))
+                for start, end in ((3, 2), (2, 3), (3, 2))
+            ]
+            soldier = peer.soldier()
+            assert soldier is not None
+            assert (soldier.held, soldier.shouldered) == (None, gun)
+
+    _run(exchange)
+
+
 def test_unknown_moves_count_but_are_not_shown() -> None:
     async def exchange() -> None:
         async with _hosting() as host:
@@ -1706,26 +1739,25 @@ def test_unknown_moves_count_but_are_not_shown() -> None:
             gun, helmet = peer.held, peer.first_object
             assert gun is not None
             strange = (
-                messages.Handling(gun, None, 3, 2, 0, None),  # Perhaps to the shoulder.
-                messages.Handling(gun, None, 2, 3, 0, None),
+                messages.Handling(gun, None, 3, 5, 0, None),  # To the back.
+                messages.Handling(gun, None, 5, 3, 0, None),
                 messages.Handling(gun, None, 1, 3, 1, None),
                 messages.Handling(gun, None, 1, 3, 0, 9),
                 messages.Handling(gun, gun, 1, 3, 0, None),
+                messages.Handling(gun, None, 1, 2, 0, None),  # Never seen without the hands.
             )
             held = []
             for move in strange:
                 await anna.say(messages.handled(0, move))
                 await anna.settle()
                 held.append(peer.held)
-            assert held == [None, gun, gun, gun, gun]
+            assert held == [None, gun, gun, gun, gun, gun]
             assert peer.has_helmet
             await anna.say(messages.handled(0, messages.Handling(helmet, None, 0, 3, 0, None)))
             await anna.settle()
             await bert.settle()
             assert (peer.held, peer.has_helmet) == (helmet, False)
-            assert not [
-                b for b in bert.reliable if _bits(b, 0, 5) == 13 and _bits(b, 15, 5) in (7, 8)
-            ]
+            assert not _moves(bert)
 
     _run(exchange)
 
@@ -1812,5 +1844,222 @@ def test_blows_that_do_not_count(monkeypatch: pytest.MonkeyPatch) -> None:
             host._walls = None
             await _shoot(anna, blow)  # The nearer one is hit, whoever joined first.
             assert (far.health, near.health) == (585, 85)
+
+    _run(exchange)
+
+
+def _throw(client: _Client, direction: tuple[float, float, float], strength: int) -> bytes:
+    """A state that throws the grenade in the hands from 1.5 m above the feet."""
+    x, y, z = client.host._peers[client.number].position
+    cells = AFRICA1.geometry.quantize((x, y + 1.5, z))
+    assert cells[1] is not None
+    value, width = 1 | client.number << 1, 10
+    aim = int.from_bytes(pack("<3f", *direction), "little")
+    fields = ((0, 1), (1, 1), (0, 2), (6, 5), (aim, 96), (cells[0], 16), (1, 1), (cells[1], 15))
+    for field, size in (
+        *fields,
+        *((cells[2], 16), (0, 8), (1, 1), (strength, 4), (3, 2), (1, 1), (12, 9), (511, 9)),
+    ):
+        value |= field << width
+        width += size
+    return value.to_bytes((width + 7) // 8, "little")
+
+
+def _ground(height: float) -> GameMap:
+    ground = GameMap()
+    corners = ((-2000.0, height, -2000.0), (6000.0, height, -2000.0), (-2000.0, height, 6000.0))
+    edges = (8000.0, 0.0, 0.0), (0.0, 0.0, 8000.0)
+    triangle = _Triangle(corners[0], *edges, (0.0, -1.0, 0.0), False, inf, 0)
+    ground.triangles.append(triangle)
+    ground._cells = _Everywhere(triangle)
+    return ground
+
+
+class _Everywhere(dict[tuple[int, int], Any]):
+    """Every cell of the map holds the same thing."""
+
+    def __init__(self, thing: _Triangle) -> None:
+        self._thing = thing
+
+    def get(self, _cell: tuple[int, int], _default: Any = None) -> Any:
+        return [self._thing]
+
+
+def test_grenade_hurts_everybody_near(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(gs, "_SPAWN_PROTECTION", 0)
+    monkeypatch.setattr(gs.explosions, "GRENADES", {60: gs.explosions.Explosive(1500, 5)})
+
+    async def exchange() -> None:
+        async with _hosting() as host:
+            anna, bert = await _duel(host)
+            carl = _Client(host, "Carl", 1003)
+            await carl.join()
+            thrower, near, far = (host._peers[n] for n in range(3))
+            x, y, z = thrower.position
+            host._walls = _ground(y)
+            near.position, far.position = (x + 2, y, z), (x, y, z + 4.5)
+            near.held = far.held = None
+            await _shoot(anna, _throw(anna, (0.0, -1.0, 0.0), 1))
+            assert (near.health, far.health) == (585, 585)  # The gun is in the hands.
+            await anna.say(_to_hands(anna, 60))
+            await anna.settle()
+            grenade = thrower.held
+            assert grenade is not None
+            await _shoot(anna, _throw(anna, (0.0, -1.0, 0.0), 1))
+            assert (thrower.held, grenade in thrower.items) == (None, False)
+            await bert.until(lambda: len(_hits(bert)) == 2)
+            # The farthest one stretches the radius and loses nothing.
+            assert far.health == 585
+            assert (thrower.health, near.health) == (0, 0)
+            assert {hit[:1] + hit[3:] for hit in _hits(bert)} == {(0, 0), (1, 0)}
+            assert thrower.score == messages.Score(points=0, kills=1, deaths=1)
+            assert near.score == messages.Score(deaths=1)
+            soldier = thrower.soldier()
+            assert soldier is not None
+            assert soldier.used == {grenade}
+
+    _run(exchange)
+
+
+def test_wall_protects_from_a_grenade_and_a_restart_removes_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(gs, "_SPAWN_PROTECTION", 0)
+
+    async def exchange() -> None:
+        async with _hosting() as host:
+            _, _ = await _duel(host)
+            thrower, victim = host._peers[0], host._peers[1]
+            x, y, z = thrower.position
+            victim.position = (x + 3, y, z)
+            thrower.position = (x + 200, y, z)
+            wall = _wall(x + 1.5, inf)
+            host._walls = GameMap()
+            top = tuple(p + q for p, q in zip(wall.corner, wall.edge2, strict=True))
+            side = tuple(p + q for p, q in zip(wall.corner, wall.edge1, strict=True))
+            host._walls.add(wall, [wall.corner, side, top])  # type: ignore[list-item]
+            mighty = gs.explosions.Explosive(1999, 10)
+            host._explode((x, y + 0.2, z), mighty, thrower)
+            assert victim.health == 585
+            host._walls = _ground(y)
+
+            def fly(restarts: int) -> None:
+                thrower.flying = 1
+                falling = gs.explosions.Grenade(mighty, (x, y + 0.2, z), (0, -5, 0))
+                host._fly(falling, thrower, restarts, 0)
+                assert thrower.flying == 0
+
+            fly(host._restarts - 1)
+            del host._peers[0]  # The thrower leaves.
+            fly(host._restarts)
+            host._peers[0] = thrower
+            assert victim.health == 585
+            fly(host._restarts)
+            assert victim.health == 0
+            victim.health, thrower.score = 585, messages.Score()
+            host._walls = None
+            host._explode((x, y + 0.2, z), mighty, thrower)
+            assert victim.health == 0
+            assert thrower.score == messages.Score(points=1, kills=1)
+
+    _run(exchange)
+
+
+def test_mine_kills_whoever_steps_on_it_but_not_its_owner(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(gs, "_SPAWN_PROTECTION", 0)
+    monkeypatch.setattr(gs.explosions, "MINE_LAID_AFTER", 0)
+    monkeypatch.setattr(gs.explosions, "MINE_ARMED_AFTER", 0)
+
+    async def exchange() -> None:
+        async with _hosting() as host:
+            anna, bert = await _duel(host)
+            owner, victim = host._peers[0], host._peers[1]
+            await anna.say(messages.laying_mine(0))
+            await anna.settle()
+            assert not host._mines  # There is none in the hands.
+            gun = owner.held
+            assert gun is not None
+            owner.items[gun] = 70
+            await anna.say(messages.laying_mine(0))
+            await anna.until(lambda: bool(host._mines))
+            (mine, _), *_ = host._mines
+            assert owner.held is None
+            assert messages.laying_mine(0) in anna.reliable
+            late = _Client(host, "Carl", 1003)
+            await late.load()
+            await late.until(lambda: host._mine_body(mine) in late.reliable)
+            for peer in (owner, victim):
+                peer.position = (mine.position[0] + 3, *mine.position[1:])
+            owner.position = mine.position
+            host._step_on_mine(owner)
+            host._step_on_mine(victim)
+            assert (owner.health, victim.health, len(host._mines)) == (585, 585, 1)
+            owner.position = (mine.position[0] + 300, *mine.position[1:])
+            victim.position = (mine.position[0] + 0.4, *mine.position[1:])
+            host._step_on_mine(victim)
+            assert (victim.health, host._mines) == (0, [])
+            assert owner.score == messages.Score(points=1, kills=1)
+            await bert.until(lambda: messages.mine_gone(mine.number) in bert.reliable)
+
+    _run(exchange)
+
+
+def test_mines_wait_to_be_armed_and_leave_with_their_owner() -> None:
+    async def exchange() -> None:
+        async with _hosting() as host:
+            anna, bert = await _duel(host)
+            owner, victim = host._peers[0], host._peers[1]
+            gun = owner.held
+            assert gun is not None
+            owner.items[gun] = 70
+            laying = messages.LayingMine()
+            count = len(owner.unacked)
+            host._handle_report(owner, laying)
+            host._handle_report(owner, laying)  # Once is enough.
+            assert len(owner.unacked) == count + 1
+            for start, end in ((3, 1), (1, 3)):  # Taking it out of the hands stops the work.
+                host._handle_report(owner, messages.Handling(gun, None, start, end, 0, None))
+            host._lay_mine(owner, gun, host._restarts)
+            assert not host._mines
+            host._handle_report(owner, laying)
+            host._lay_mine(owner, gun, host._restarts - 1)
+            owner.health = 0
+            host._lay_mine(owner, gun, host._restarts)
+            assert not host._mines
+            owner.health = 585
+            host._lay_mine(owner, gun, host._restarts)
+            (mine, _), *_ = host._mines
+            victim.position, victim.protected_until = mine.position, 0
+            host._step_on_mine(victim)
+            assert (victim.health, len(host._mines)) == (585, 1)
+            host._remove([owner], "test")
+            assert not host._mines
+            await bert.until(lambda: messages.mine_gone(mine.number) in bert.reliable)
+
+    _run(exchange)
+
+
+def test_quick_throws_are_counted_but_not_guessed() -> None:
+    async def exchange() -> None:
+        async with _hosting() as host:
+            await _duel(host)
+            peer = host._peers[0]
+            grenades = peer.bagged_grenades()
+            assert len(grenades) >= 2
+            throw = gs.Throw((1.0, 0.0, 0.0), peer.position, 5, quick=True)
+            for _ in range(len(grenades) + 1):
+                host._throw(peer, throw)
+            assert peer.quick_throws == peer.flying == len(grenades)
+            assert peer.items.keys() >= set(grenades)
+            soldier = peer.soldier()
+            assert soldier is not None
+            assert soldier.used == set(grenades)
+            # One of them may still come into the hands: the client knows better.
+            move = messages.Handling(peer.held or 0, grenades[0], 3, 1, 0, None)
+            host._handle_report(peer, move)
+            assert peer.held == grenades[0]
+            peer.flying = 99
+            host._throw(peer, replace(throw, quick=False))
+            assert peer.held == grenades[0]  # Too many are in the air.
 
     _run(exchange)

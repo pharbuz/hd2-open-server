@@ -17,7 +17,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from math import floor, inf
+from math import floor, hypot, inf
 from pathlib import Path
 from struct import Struct, error, unpack_from
 from typing import NamedTuple
@@ -360,6 +360,11 @@ class _Box(NamedTuple):
     cost: float
 
 
+class Surface(NamedTuple):
+    distance: float  # Metres along the ray.
+    normal: Vector  # Of length one, against the ray.
+
+
 @dataclass(slots=True)
 class GameMap:
     """The solid things of a map."""
@@ -398,7 +403,7 @@ class GameMap:
                     continue
                 seen.add(id(thing))
                 if isinstance(thing, _Box):
-                    if _enters_box(thing, origin, direction, length):
+                    if _enters_box(thing, origin, direction, length) is not None:
                         lost += thing.cost
                 elif (distance := _enters_triangle(thing, origin, direction, length)) is not None:
                     # A shot through the common edge of two triangles enters once.
@@ -409,6 +414,23 @@ class GameMap:
                         lost += thing.cost
                     entered.append((thing.solid, distance))
         return lost
+
+    def first_surface(self, origin: Vector, direction: Vector, length: float) -> Surface | None:
+        """Return the nearest surface that a flying thing meets from outside."""
+        nearest: Surface | None = None
+        for cell in self._way(origin, direction, length):
+            for thing in self._cells.get(cell, ()):
+                if isinstance(thing, _Box):
+                    entry = _enters_box(thing, origin, direction, length)
+                    if entry is None or (nearest and nearest.distance <= entry[0]):
+                        continue
+                    x, y, z = (thing.inverse[4 * n + entry[1]] for n in range(3))
+                    nearest = Surface(entry[0], _against(direction, (x, y, z)))
+                else:
+                    distance = _enters_triangle(thing, origin, direction, length)
+                    if distance is not None and not (nearest and nearest.distance <= distance):
+                        nearest = Surface(distance, _against(direction, thing.normal))
+        return nearest
 
     @staticmethod
     def _way(origin: Vector, direction: Vector, length: float) -> Iterator[tuple[int, int]]:
@@ -446,6 +468,11 @@ def _minus(a: Vector, b: Vector) -> Vector:
     return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
 
 
+def _against(direction: Vector, normal: Vector) -> Vector:
+    size = hypot(*normal) * (-1 if _dot(direction, normal) > 0 else 1)
+    return (normal[0] / size, normal[1] / size, normal[2] / size)
+
+
 def _enters_triangle(
     it: _Triangle, origin: Vector, direction: Vector, length: float
 ) -> float | None:
@@ -467,19 +494,24 @@ def _enters_triangle(
     return distance
 
 
-def _enters_box(it: _Box, origin: Vector, direction: Vector, length: float) -> bool:
+def _enters_box(
+    it: _Box, origin: Vector, direction: Vector, length: float
+) -> tuple[float, int] | None:
+    """Return the distance to the box and the axis of the side where the ray enters."""
     m = it.inverse
-    near, far = -inf, inf
+    near, far, side = -inf, inf, 0
     for axis in range(3):
         start = sum(origin[n] * m[4 * n + axis] for n in range(3)) + m[12 + axis]
         way = sum(direction[n] * m[4 * n + axis] for n in range(3))
         if abs(way) < 1e-9:
             if not it.low[axis] <= start <= it.high[axis]:
-                return False
+                return None
             continue
         ends = sorted(((it.low[axis] - start) / way, (it.high[axis] - start) / way))
-        near, far = max(near, ends[0]), min(far, ends[1])
-    return 0 <= near <= min(far, length)
+        if ends[0] > near:
+            near, side = ends[0], axis
+        far = min(far, ends[1])
+    return (near, side) if 0 <= near <= min(far, length) else None
 
 
 _COLLISION_VERSION = 0x00010005

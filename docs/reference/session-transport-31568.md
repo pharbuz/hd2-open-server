@@ -315,13 +315,26 @@ its own slot, the original server returns the same fields to everybody, the send
 
 | Part | Fields |
 |---|---|
-| 7 move | `u16` object, `u3` from, `u3` to (1 bags, 3 hands), `u4` [UNKNOWN] 0, flag + `u10` count (never sent) |
+| 7 move | `u16` object, `u3` from, `u3` to, `u4` [UNKNOWN] 0, flag + `u10` other entity (never sent) |
 | 8 exchange | `u16` object that leaves the hands, `u16` object that comes, `u3` 3, `u3` 1, flag + `u10` |
 
 Examples: `0d80c30290013c01` takes object 44 out of the bags; `0d00c402d002b0c013` exchanges it for 45. Objects are
-those of the spawn record. What is in the hands decides what a shot or a blow does. The numbers of the other places
-(head, shoulder, back) are [UNKNOWN]: this server notes that such an item left or reached the hands, but does not
-pass the message on.
+those of the spawn record. What is in the hands decides what a shot or a blow does. 
+
+Places: 0 head, 1 bags, 2 shoulder, 3 hands, 4 uniform, 5 back, 6 backpack, 7 anywhere [CONFIRMED: static].
+The original passed on 3 to 2, 2 to 3, 1 to 3 and 3 to 1, and 3 to 7 as 3 to **2** (a Bren gun). It
+ignored moves from and to the back (5) and the head (0), and other things than guns for the shoulder [CONFIRMED: experiment,
+`original-item-moves-2026-12-22.log`]. This server does the same, but follows what the client's hands hold in any case. A late
+player finds the gun on the shoulder in slot 3 of the roster entry.
+
+**A record holds a row of messages.** After one message (an entity's parts end with `u5` 24) comes either the `u5` type of the
+next or 19, the end [CONFIRMED: experiment].
+
+**Parts of the entity message (13)** [CONFIRMED: static, `HD2.exe 0x577ce0`], beyond those used above: 0 appears, 1 hit,
+2 `u16` object, 4 place + `u9`, 6 `u10`, 9 `u16`, `u3`, 10 item dropped (direction, force, running number), 11 `u10`, `u4`, flag +
+(`u16`, `u3`), 12 effect, 13 whole equipment (`u3` place, 2 x `u32`, end 7), 14 `u10`, `u16`, `u10`, `u1`, 15 and 16 `u4`,
+18 text, `u16`, `u16`, `u1`, 19 sound `u8`, `u1`, 20 `u16` + equipment, 22 and 23 `u1`. The program also writes messages of type 4, 7, 12, 14, 16 and
+18 [UNKNOWN except 12].
 
 ## Player action requests (2026-12-22)
 
@@ -392,7 +405,7 @@ and the power of MP44 and BAR.
 help. The score counts as for a shot. Actions 2, 3, 7 and 9, or bare hands, did nothing. The program looks 1.2 m along
 the ray [CONFIRMED: static]; the posed model decided at the limit: hits with the victim's middle at 0.6 to 1.0 m,
 once at 1.25 m, once a miss at 1.05 m. This server hits up to 1.2 m. The same twelve blows against both servers: nine equal
-results; this one also hit at 1.05 m and at the ankle (0.3 m), and named another leg once. That things in the way stop a knife is this server's policy. The stab from behind
+results; this one also hit at 1.05 m and at the ankle (0.3 m), and named another leg once. That things in the way stop a knife is this server's policy.
 that kills at once (kind 11 in the program) could not be triggered [UNKNOWN].
 
 **Falls** [CONFIRMED: static and experiment, `original-falls-scores-2026-12-22.log`]. The client works out
@@ -401,11 +414,49 @@ slot. The server multiplies by the factor of the part and tells everybody: `2d80
 585 left after 40 at part 8. A deadly fall has no sound part and changes no score. Reports of dead or protected players
 are ignored. The original also takes reports about other players; this server does not.
 
-**Grenades** (not implemented, B15) [CONFIRMED: experiment, `original-grenades-*-2026-12-22.log`]. They burst 3.5 s (item 61) and
-4.0 s (62) after the throw, 60 and 63 on contact. No message tells about the explosion; the clients work it out
-themselves. A grenade that rolls against a player takes 1 health with kind 5. Of the players within the radius
-one or two died and the others lost nothing, which the formula in the program
-(`docs/reverse-engineering.md` §10.2) does not explain [UNKNOWN].
+**Explosions** [CONFIRMED: static and experiment; `original-explosions-2026-12-22.log`, `-numbers.txt` (what a
+debugger read from the running original server), `original-boxes-2026-12-22a.txt` and `b`]. No message tells about an
+explosion. Clients work it out from the throw; the server sends only the damage:
+
+* Everybody whose body is within the radius is on the list, the thrower too. For each, `d2` is the *square* of the
+  distance from the explosion to a box around the body and the item in the hands. The program never takes the root.
+* `R = max(radius, largest d2 on the list)`; the damage is `power * (1 - d2 / R)`. So the farthest player loses
+  nothing if `d2` exceeds the radius, and then raises the damage of the others: 205.7, 1168.5 and 0 were read where the
+  usual formula gives something else. Something must be in clear view: this server tries three heights of the body.
+* The box turns with the player and is not symmetric: without a gun -0.36 to 0.34 m aside and -0.27 to 0.34 m ahead,
+  with a Bren gun -2.5 to 1.9 m and -1.8 to 2.5 m. `net/explosions.py` has it for every gun. It moves with the
+  animation by up to 0.2 m.
+* The record is that of a hit with kind 2, part 0, no place, by the thrower, and the sound 117 or 115:
+  `mine_gone` below shows one. Every player killed gives the thrower a point and a kill. The own death takes one
+  point and adds a death; points below zero are sent modulo 2048.
+* Not on this server's list: dropped weapons, bodies and movable things of the map, which can raise `R` on the original.
+
+**Grenades** [CONFIRMED: experiment, `original-grenades-*-2026-12-22.log`, `original-grenade-ways-2026-12-22a.txt` and
+`b`]. Speed `max(5, 18 * strength / 15)` m/s from the place and in the direction of the state with action 6 or 4,
+gravity 9.8, steps of 0.1 s. Items 60 and 63 go off 0.2 m above what they touch; for the first 0.2 s they pass their thrower.
+61 and 62 go off after 3.5 and 4.0 s where they lie. They do not jump: the landing leaves about 0.7 of the
+speed along the ground, less when steep, and then they lose 3.2 m/s each second. The original has some chance in this. Of 18
+recorded throws this server ends within 0.8 m for 11, within 4 m for 17; one that turned aside is 10 m off. What a wall does was
+not measured: here the grenade slides along it. Which grenade the "quick" key takes from the bags is
+not certain (once the last one in the order of objects); this server only counts them.
+
+**Mines** [CONFIRMED: static and experiment, `original-mines-2026-12-22.log` and `b`; shown and set off by a real client].
+The client asks with part 3, action 17 (`0d8011010000e009` for slot 0); the original passes it on and 2 s later puts the
+mine 0.8 m ahead and 0.18 m aside on the ground. After 2 more seconds it goes off (power 2500, radius 5, 0.33 m above the
+ground) under every living player who *moves* within 0.65 m, except its owner. The heavy mine 71 ignores players; vehicles are not implemented.
+Message of type 12:
+
+| Record | Fields after `u5` 12 |
+|---|---|
+| new | `u2` 1, `u2` 0, `u16` number, `u16` owner, `u16` item, place in the map's widths, slope as `u8` angle, flag 1, `u8` angle, `u5` 19 |
+| gone off | `u2` 0, `u10` number, `u2` 0, then more messages or `u5` 19 |
+
+Examples: `2c000002008c00b4f5623402f9fefe4e` is mine 0 of player 1 on level ground;
+`0c006803282780bf9f3300200020100060cec113` is its end together with the death of player 3. Local policy: 64 mines at once; a
+leaving owner's mines go; who joins later gets the messages of all mines (what the original does then is [UNKNOWN]).
+
+**The stab from behind** that kills at once (kind 11) is dead code in both programs: the only caller
+(`HD2.exe 0x451230`, `HD2DS.exe 0x46bd30`) never asks for it [CONFIRMED: static]. There is nothing to implement.
 
 **Respawn.** The client asks by itself 8.2 s after its death (`respawntime 5`). The original answers
 at once, also when the player lives; a dead player's subtype 0 is ignored. Answer to everybody, type

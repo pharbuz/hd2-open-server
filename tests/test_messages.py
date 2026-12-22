@@ -367,37 +367,37 @@ _HANDLED = (
 def test_handling_of_equipment_matches_captures(
     sent: str, answer: str, report: messages.Handling
 ) -> None:
-    assert messages.parse_report(bytes.fromhex(sent), 0) == report
-    assert messages.parse_report(bytes.fromhex(sent), 1) is None
+    assert messages.parse_reports(bytes.fromhex(sent), 0) == (report,)
+    assert messages.parse_reports(bytes.fromhex(sent), 1) == ()
     assert messages.handled(0, report).hex() == answer
     assert report.is_known
     for size in range(len(sent) // 2):
-        assert messages.parse_report(bytes.fromhex(sent)[:size], 0) is None
-    assert messages.parse_report(bytes.fromhex(sent) + b"\0", 0) is None
+        assert messages.parse_reports(bytes.fromhex(sent)[:size], 0) == ()
+    assert messages.parse_reports(bytes.fromhex(sent) + b"\0", 0) == ()
 
 
-def test_handling_with_a_count_survives() -> None:
+def test_handling_with_another_owner_survives() -> None:
     for report in (
         messages.Handling(44, None, 3, 1, 15, 1023),
         messages.Handling(44, 45, 1, 3, 0, 7),
     ):
-        assert messages.parse_report(messages.handled(31, report), 31) == report
+        assert messages.parse_reports(messages.handled(31, report), 31) == (report,)
         assert not report.is_known
 
 
 def test_what_is_in_the_hands_after_handling() -> None:
     def held(start: int, end: int, other: int | None = None) -> int | None:
-        return messages.Handling(44, other, start, end, 0, None).held_after(9)
+        return messages.Handling(44, other, start, end, 0, None).after(3, 9)
 
     assert [held(1, 3), held(3, 1), held(1, 2)] == [44, None, 9]
     assert [held(3, 1, 45), held(1, 3, 45), held(1, 2, 45)] == [45, 44, 9]
 
 
 def test_reported_falls() -> None:
-    assert messages.parse_report(replay.fall_report(1, 40, 8), 1) == messages.Fall(40, 8)
-    assert messages.parse_report(replay.fall_report(1, 40), 2) is None  # Somebody else.
-    assert messages.parse_report(replay.fall_report(1, 40, kind=1), 1) is None  # Not a fall.
-    assert messages.parse_report(replay.fall_report(1, 40, by=2), 1) is None
+    assert messages.parse_reports(replay.fall_report(1, 40, 8), 1) == (messages.Fall(40, 8),)
+    assert messages.parse_reports(replay.fall_report(1, 40), 2) == ()  # Somebody else.
+    assert messages.parse_reports(replay.fall_report(1, 40, kind=1), 1) == ()  # Not a fall.
+    assert messages.parse_reports(replay.fall_report(1, 40, by=2), 1) == ()
 
 
 def test_records_of_falls_and_stabs_match_captures() -> None:
@@ -409,3 +409,46 @@ def test_records_of_falls_and_stabs_match_captures() -> None:
     # The original server gives no sound with a deadly fall, but 115 with a deadly stab.
     assert len(messages.fallen(1, 0, 0)) == 9
     assert int.from_bytes(messages.stabbed(2, 0, 0, 0), "little") >> 60 & 0xFF == 115
+
+
+def test_a_record_may_hold_several_reports() -> None:
+    move = messages.Handling(44, None, 1, 3, 0, None)
+    records = [messages.handled(3, move), messages.laying_mine(3), replay.fall_report(3, 40, 8)]
+    value, width = 0, 0
+    for record in records:  # Without the end of all but the last one.
+        bits = int.from_bytes(record, "little")
+        size = max(n for n in range(5, 8 * len(record)) if bits >> n == 19)
+        value |= (bits & (1 << size) - 1) << width
+        width += size
+    for end, expected in (
+        (19, (move, messages.LayingMine(), messages.Fall(40, 8))),
+        (31, (move, messages.LayingMine(), messages.Fall(40, 8))),
+    ):
+        joined = (value | end << width).to_bytes((width + 5 + 7) // 8, "little")
+        assert messages.parse_reports(joined, 3) == expected
+        assert messages.parse_reports(joined[: len(records[0])], 3) == (move,)
+        assert messages.parse_reports(joined, 2) == ()
+
+
+def test_mine_records_match_captures() -> None:
+    # captures/original-mines-2026-12-22.log: the mine of player 1 on level ground, then another
+    # player steps on it. The second record goes on with that player's end.
+    laid = bytes.fromhex("2c000002008c00b4f5623402f9fefe4e")
+    value = int.from_bytes(laid, "little")
+    x, y, z = value >> 57 & 0xFFFF, value >> 74 & 0x7FFF, value >> 89 & 0xFFFF
+    place = AFRICA1.geometry.position(x, y, z)
+    middle = tuple(p + s / 2 for p, s in zip(place, AFRICA1.geometry.step, strict=True))
+    built = messages.mine_laid(0, 1, 70, middle, (0, 1, 0), AFRICA1.geometry)  # type: ignore[arg-type]
+    assert built == laid
+    gone = int.from_bytes(bytes.fromhex("0c006803282780bf9f3300200020100060cec113"), "little")
+    assert int.from_bytes(messages.mine_gone(0), "little") == gone & (1 << 19) - 1 | 19 << 19
+    parts = int.from_bytes(messages.blown_up(3, 0, 1), "little") >> 15
+    size = 5 + 10 + 4 + 4 + 16 + 1 + 5 + 8 + 1 + 5 + 5
+    assert any(gone >> n & (1 << size) - 1 == parts for n in range(19, 160 - size + 1))
+
+
+def test_points_may_fall_below_zero() -> None:
+    # captures/original-mines-2026-12-22.log and others: 2047 in 11 bits after an own grenade.
+    body = messages.clock(0, 0, [(0, messages.Score(points=-1, deaths=1))])
+    value = int.from_bytes(body, "little")
+    assert any(value >> n & 0x7FF | (value >> n + 11 & 0x3FF) << 11 == 2047 for n in range(60, 200))

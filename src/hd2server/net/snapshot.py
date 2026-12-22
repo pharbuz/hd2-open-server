@@ -13,7 +13,7 @@ Evidence: docs/reference/session-transport-31568.md, "Player states".
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import floor, isfinite, log2
+from math import floor, isfinite, log2, pi
 from struct import pack, unpack
 
 from hd2server.net.bits import BitReader, BitWriter
@@ -29,6 +29,7 @@ _STEP = 2 * _STEP_RANGE / 127
 _VELOCITY = (8, 8, 8)
 _ABSOLUTE_DIRECTION = (10, 10, 10)
 _RELATIVE_DIRECTION = (5, 5, 5)
+_HALF_TURN = 511.5  # Of an absolute direction.
 _NO_VELOCITY, _NO_DIRECTION = (127, None, 127), (511, None, 511)  # The middle: zero.
 _APPEARED_MODE = 2
 _ITEM_BITS = 9
@@ -36,6 +37,7 @@ _STANCE_BITS = 2  # The lowest bits of the item.
 _ACTION_EVENT, _PLAIN_EVENT, _FLAG_EVENT, _END_OF_EVENTS = range(4)
 _ACTION_WITH_VALUES = 5
 _SHOT = 2  # The only action that recorded clients sent for firing a gun.
+_QUICK_THROW, _THROW = 4, 6  # Of a grenade out of the bags, and of the one in the hands.
 _STAB = 8  # A knife's blow, a quarter of a second after action 1, its start.
 # Actions with a direction and the position of the muzzle: a client always writes them for 2-9 and 16, the
 # original server only for these.
@@ -124,6 +126,14 @@ class Shot:
 
 
 @dataclass(frozen=True, slots=True)
+class Throw:
+    direction: Vector  # Of length one.
+    hand: Vector  # Where the grenade starts, in map coordinates.
+    strength: int  # 0 to 15.
+    quick: bool  # Taken out of the bags for this.
+
+
+@dataclass(frozen=True, slots=True)
 class PlayerState:
     bits: int  # As the server sends it.
     width: int
@@ -131,6 +141,8 @@ class PlayerState:
     step: Vector | None = None  # The way since the previous state, when it carries that.
     stance: int | None = None  # 0 stands, 1 lies, 2 crouches.
     shots: tuple[Shot, ...] = ()
+    throws: tuple[Throw, ...] = ()
+    yaw: float | None = None  # Radians; set when the state carries an absolute direction.
 
 
 class _Copier:
@@ -143,6 +155,8 @@ class _Copier:
         self.step: Vector | None = None
         self.stance: int | None = None
         self.shots: list[Shot] = []
+        self.throws: list[Throw] = []
+        self.yaw: float | None = None
 
     def copy(self, width: int) -> int:
         value = self.reader.take(width)
@@ -173,8 +187,11 @@ def _copy_event(state: _Copier, kind: int, geometry: Geometry) -> None:
             if action in (_SHOT, _STAB):
                 state.shots.append(Shot((x, y, z), muzzle, stab=action == _STAB))
             aimed.copy(8)
-            if aimed.copy(1):
-                aimed.copy(4)
+            strength = aimed.copy(4) if aimed.copy(1) else 0
+            if action in (_QUICK_THROW, _THROW):
+                state.throws.append(
+                    Throw((x, y, z), muzzle, strength, quick=action == _QUICK_THROW)
+                )
 
 
 def _step(value: int | None) -> float:
@@ -192,7 +209,10 @@ def _copy_state(state: _Copier, geometry: Geometry) -> None:
         if state.copy(1):
             state.vector(_VELOCITY)
         if state.copy(1):
-            state.vector(_RELATIVE_DIRECTION if state.copy(1) else _ABSOLUTE_DIRECTION)
+            if state.copy(1):
+                state.vector(_RELATIVE_DIRECTION)
+            else:
+                state.yaw = (state.vector(_ABSOLUTE_DIRECTION)[0] / _HALF_TURN - 1) * pi
         state.copy(2)
     if state.copy(1):
         while (kind := state.copy(2)) != _END_OF_EVENTS:
@@ -226,6 +246,8 @@ def parse_client_snapshot(body: bytes, slot: int, geometry: Geometry) -> PlayerS
                 state.step,
                 state.stance,
                 tuple(state.shots),
+                tuple(state.throws),
+                state.yaw,
             )
             if reader.take(_OBJECT_BITS) != _END_OF_OBJECTS:
                 raise ValueError("more than one object in a client snapshot")

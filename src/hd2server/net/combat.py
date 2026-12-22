@@ -26,6 +26,7 @@ from hd2server.net.snapshot import Shot, Vector
 
 CROUCHING, LYING = 2, 1  # Stances in player states; 0 is standing.
 HELMET_CHANCE = 0.7  # [CONFIRMED: static] That a helmet stops a shot.
+PISTOLS = frozenset({0, 1, 2, 3, 5})  # They do not fit on the shoulder.
 KNIVES = {56: 500, 57: 500}  # Power by item number: the German and the British one.
 STAB_REACH = 1.2  # Metres [CONFIRMED: static].
 _HELMET_FACTOR, _HELMET_ABSORBS = 0.2, 30

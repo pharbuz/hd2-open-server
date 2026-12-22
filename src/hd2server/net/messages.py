@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
-from math import asin, atan2
+from math import asin, atan2, pi
 from struct import pack
 
 from hd2server.net import soldiers
@@ -20,7 +20,8 @@ from hd2server.net.snapshot import Geometry, Vector
 from hd2server.net.world import World
 
 AUTO_TEAM = 2
-IN_BAGS, IN_HANDS = 1, 3  # Places of the equipment.
+# Places of the equipment. The original server moved a gun that was to go anywhere to the shoulder.
+IN_BAGS, ON_SHOULDER, IN_HANDS, ANYWHERE = 1, 2, 3, 7
 _ENTITY_MESSAGE, _SESSION_MESSAGE = 13, 20
 _END_OF_MESSAGES = 19
 _SETTINGS, _PLAYER_LEFT, _CLOCK, _PLAYER_JOINED, _ROUND_STARTED = 0, 2, 8, 9, 11
@@ -40,8 +41,11 @@ _CLOCK_TAIL_BITS = 82  # Zero in all recordings. [UNKNOWN]
 # Parts of an entity message, u5 each.
 _HIT_PART, _SOUND_PART, _END_OF_PARTS = 1, 19, 24
 _PLAYER_APPEARS_PART = 0  # u2, of a message to a start position.
-_FALL, _BULLET, _KNIFE = 0, 1, 3  # Kinds of hits.
-_ITEM_MOVED, _ITEMS_SWAPPED, _DAMAGE_REPORT = 7, 8, 17  # From clients.
+_FALL, _BULLET, _EXPLOSION, _KNIFE = range(4)  # Kinds of hits.
+_ACTION_PART, _ITEM_MOVED, _ITEMS_SWAPPED, _DAMAGE_REPORT = 3, 7, 8, 17  # From clients.
+_LAY_MINE = 17  # Number of an action.
+_ITEM_ON_MAP, _NEW_ITEM = 12, 1  # A message, and what it is about; 0 is an item already there.
+_FINE_HALF_TURN = 127.5  # Of an angle in 8 bits.
 _HURT_SOUND, _DEATH_SOUND = 117, 115  # In 187 of 235 and 15 of 29 recorded hits.
 # The place of a hit: metres from the player's position, 7 bits each that wrap around.
 _OFFSET_BITS, _OFFSET_SCALE = 7, 63.5
@@ -70,6 +74,8 @@ class Soldier:
     first_object: int
     health: int
     held: int | None  # The object in the hands.
+    shouldered: int | None = None
+    used: frozenset[int] = frozenset()  # Objects that are gone, such as thrown grenades.
 
 
 @dataclass(slots=True)
@@ -79,7 +85,9 @@ class Score:
     deaths: int = 0
 
     def write(self, writer: BitWriter) -> None:
-        writer.add(min(self.points, _MAX_COUNT), _POINTS_BITS)
+        # Who dies by the own grenade loses a point, also below zero.
+        points = max(-_MAX_COUNT, min(self.points, _MAX_COUNT))
+        writer.add(points & (1 << _POINTS_BITS) - 1, _POINTS_BITS)
         writer.add(min(self.kills, _MAX_COUNT), _KILLS_BITS)
         writer.add(min(self.deaths, _MAX_COUNT), _DEATHS_BITS)
 
@@ -122,23 +130,31 @@ class Handling:
     start: int
     end: int
     number: int  # [UNKNOWN]; 0 in all recordings.
-    count: int | None  # Never sent by recorded clients.
+    owner: int | None  # Of the place at the end, if that is not the player; never recorded.
 
     @property
     def is_known(self) -> bool:
-        """Whether real clients are known to send this: between the bags and the hands."""
+        """Whether the original server is known to show this to the others."""
         return (
-            {self.start, self.end} == {IN_BAGS, IN_HANDS}
+            {self.start, self.end} in ({IN_BAGS, IN_HANDS}, {ON_SHOULDER, IN_HANDS})
             and self.item != self.other
             and self.number == 0
-            and self.count is None
+            and self.owner is None
         )
 
-    def held_after(self, held: int | None) -> int | None:
-        """Return the object in the hands after this."""
-        if self.start == IN_HANDS:
+    def after(self, place: int, there: int | None) -> int | None:
+        """Return the object in a place after this; ``there`` is the one before."""
+        if self.start == place:
             return self.other
-        return self.item if self.end == IN_HANDS else held
+        return self.item if self.end == place else there
+
+
+@dataclass(frozen=True, slots=True)
+class LayingMine:
+    """The client's report that its player begins to lay the mine in the hands."""
+
+
+type Report = Fall | Handling | LayingMine
 
 
 def _message(subtype: int) -> BitWriter:
@@ -258,7 +274,13 @@ def roster(
             for number in (*soldier.position, *_HEADING_ZERO):
                 writer.add(int.from_bytes(pack("<f", number), "little"), 32)
             writer.add(
-                *soldier.loadout.encode_present(soldier.first_object, soldier.health, soldier.held)
+                *soldier.loadout.encode_present(
+                    soldier.first_object,
+                    soldier.health,
+                    soldier.held,
+                    soldier.shouldered,
+                    soldier.used,
+                )
             )
     world.write(writer, sum(soldier is not None for *_, soldier in players), used_doors)
     return writer.to_bytes()
@@ -374,33 +396,96 @@ def fallen(slot: int, health: int, part: int) -> bytes:
     return _finish_hit(writer, _HURT_SOUND if health else None)
 
 
-def parse_report(body: bytes, slot: int) -> Fall | Handling | None:
-    """Read what a client tells about its own player; None for anything else."""
+def blown_up(slot: int, health: int, by: int) -> bytes:
+    """Build the record of an explosion's damage."""
+    writer = _hit(slot, health, _EXPLOSION, 0, by)
+    writer.add(0, 1)
+    return _finish_hit(writer, _HURT_SOUND if health else _DEATH_SOUND)
+
+
+def laying_mine(slot: int) -> bytes:
+    """Build the record that shows everybody that a player lays a mine."""
+    writer = BitWriter()
+    for value, width in (
+        (_ENTITY_MESSAGE, 5),
+        (slot, 10),
+        (_ACTION_PART, 5),
+        (_LAY_MINE, 6),
+        (0, 24),
+        (_END_OF_PARTS, 5),
+    ):
+        writer.add(value, width)
+    return _finish(writer)
+
+
+def mine_laid(
+    number: int, owner: int, item: int, position: Vector, normal: Vector, geometry: Geometry
+) -> bytes:
+    """Build the record that puts a mine on the ground."""
+    writer = BitWriter()
+    writer.add(_ITEM_ON_MAP, 5)
+    writer.add(_NEW_ITEM, 2)
+    writer.add(0, 2)  # The only kind there is.
+    for value in (number, owner, item):
+        writer.add(value, 16)
+    geometry.write(writer, *geometry.quantize(position))
+    x, y, z = normal
+    writer.add(int((atan2(z, x) / pi + 1) * _FINE_HALF_TURN), 8)
+    writer.add(1, 1)
+    writer.add(int((asin(max(-1.0, min(1.0, y))) / pi + 1) * _FINE_HALF_TURN), 8)
+    return _finish(writer)
+
+
+def mine_gone(number: int) -> bytes:
+    """Build the record of a mine that goes off."""
+    writer = BitWriter()
+    writer.add(_ITEM_ON_MAP, 5)
+    writer.add(0, 2)
+    writer.add(number, 10)
+    writer.add(0, 2)
+    return _finish(writer)
+
+
+def parse_reports(body: bytes, slot: int) -> tuple[Report, ...]:
+    """Read what a client tells about its own player.
+
+    A record holds one message or several. Anything not understood ends the reading; what came
+    before it counts.
+    """
     reader = BitReader(body)
+    reports: list[Report] = []
     try:
-        if (reader.take(5), reader.take(10)) != (_ENTITY_MESSAGE, slot):
-            return None
-        report: Fall | Handling
         kind = reader.take(5)
-        if kind == _DAMAGE_REPORT:
-            damage, cause, part, by = (reader.take(width) for width in (10, 4, 4, 10))
-            if (cause, by) != (_FALL, slot):
-                return None
-            report = Fall(damage, part)
-        elif kind in (_ITEM_MOVED, _ITEMS_SWAPPED):
-            item = reader.take(16)
-            other = reader.take(16) if kind == _ITEMS_SWAPPED else None
-            start, end = reader.take(3), reader.take(3)
-            number = reader.take(4) if kind == _ITEM_MOVED else 0
-            count = reader.take(10) if reader.take(1) else None
-            report = Handling(item, other, start, end, number, count)
-        else:
-            return None
-        if (reader.take(5), reader.take(5)) != (_END_OF_PARTS, _END_OF_MESSAGES):
-            return None
+        while kind == _ENTITY_MESSAGE and reader.take(10) == slot:
+            found = []
+            while (part := reader.take(5)) != _END_OF_PARTS:
+                report = _read_part(reader, part, slot)
+                if report is None:
+                    return tuple(reports)
+                found.append(report)
+            kind = reader.take(5)
+            if kind == _END_OF_MESSAGES and reader.left >= 8:
+                break
+            reports += found
     except EOFError:
-        return None
-    return report if reader.left < 8 else None
+        pass
+    return tuple(reports)
+
+
+def _read_part(reader: BitReader, part: int, slot: int) -> Report | None:
+    if part == _DAMAGE_REPORT:
+        damage, cause, where, by = (reader.take(width) for width in (10, 4, 4, 10))
+        return Fall(damage, where) if (cause, by) == (_FALL, slot) else None
+    if part in (_ITEM_MOVED, _ITEMS_SWAPPED):
+        item = reader.take(16)
+        other = reader.take(16) if part == _ITEMS_SWAPPED else None
+        start, end = reader.take(3), reader.take(3)
+        number = reader.take(4) if part == _ITEM_MOVED else 0
+        owner = reader.take(10) if reader.take(1) else None
+        return Handling(item, other, start, end, number, owner)
+    if part == _ACTION_PART and (reader.take(6), reader.take(24)) == (_LAY_MINE, 0):
+        return LayingMine()
+    return None
 
 
 def handled(slot: int, report: Handling) -> bytes:
@@ -416,9 +501,9 @@ def handled(slot: int, report: Handling) -> bytes:
     writer.add(report.end, 3)
     if report.other is None:
         writer.add(report.number, 4)
-    writer.add(int(report.count is not None), 1)
-    if report.count is not None:
-        writer.add(report.count, 10)
+    writer.add(int(report.owner is not None), 1)
+    if report.owner is not None:
+        writer.add(report.owner, 10)
     writer.add(_END_OF_PARTS, 5)
     return _finish(writer)
 

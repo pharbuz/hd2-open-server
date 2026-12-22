@@ -280,13 +280,14 @@ Read from the program [CONFIRMED: static]: a fall takes `(height - 3 m) * 240`, 
 set; a knife reaches 1.2 m with power 500. Both are implemented
 (`docs/reference/session-transport-31568.md`, "Hits, death and respawn").
 
-Not used by the server yet (B15) [CONFIRMED: static]:
+Explosions (`docs/reference/session-transport-31568.md`, "Explosions") [CONFIRMED: static]:
 
 * A thrown grenade starts with `max(least, strength * most)` m/s, strength 0 to 1; most is the `f32` at 0xBC (18) and least
   the one at 0xC4 (5). It bounces as a rigid body (HD2.exe `0x4cc520` to `0x4cf440`). Fuse 0 means on contact, which
   ignores the thrower for the first 200 ms.
-* An explosion takes `power * (1 - distance / radius)` minus the loss of what lies between. The measured
-  victims do not fit this (session-transport, "Grenades").
+* An explosion takes `power * |1 - d2 / R|` with the squared distance `d2` and `R = max(radius, largest d2)`. An
+  earlier reading missed the square, so the measured victims did not seem to fit. Mines: `0x5fe440` to `0x5ff0f0`; their
+  power and radius are at 0x94 and 0xAC. Confirmed with a debugger on the running server (`0x727640`, `0x726960`, `0x727044`).
 
 Power, reach and loss of all 29 weapons in `net/combat.py` are equal to the table (`tests/test_combat.py`);
 they had been read from the memory of the running server before. Sabre Squadron differs for 23

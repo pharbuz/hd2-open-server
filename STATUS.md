@@ -144,8 +144,7 @@ warnings: none; capture: scratch only, not kept
   five minor findings, fixed with tests), after a search of the whole game
   folder for rules of the server: `docs/reference/session-transport-31568.md`. Records are byte-exact against recordings of the
   original; the same scripts gave the same falls, deaths and scores on both servers and 9 of 12 equal knife
-  blows (the rest at the limit of the reach and at the legs). Keys of three more archives. Grenades were measured but not
-  implemented: the victims do not fit the formula of the program.
+  blows (the rest at the limit of the reach and at the legs). Keys of three more archives.
 
 ```text
 INTEROP B15-knife 2026-12-22 windows/native (one HD2.exe and one scripted client), Africa1; operated by the agent
@@ -153,6 +152,20 @@ reached: knife taken from the bags into the hands; killed the scripted player wi
   stabbed by it: health 515 to 15, the client showed 2%; its deadly fall was sent to the client, no longer seen standing
 not tried there: a fall of the real player
 capture: scratch only, not kept
+```
+
+- Grenades, mines, the score of an own grenade and the gun on the shoulder, more of B15 (2026-12-22, Windows; one independent
+  review: two major and seven minor findings, fixed with tests): `docs/reference/session-transport-31568.md`, "Explosions".
+  Records and the roster entry are byte-exact against the original. The same ten throws gave the same deaths on both servers
+  as far as the recording shows them; one player at the edge kept 255 health instead of 380.
+
+```text
+INTEROP B15-explosions 2026-12-22 windows/native (one HD2.exe and two scripted clients), Africa1, before the commit; operated by the agent
+reached: a scripted player's gun went from the hands to the shoulder on the real client's screen; the real client walked on a
+  scripted player's mine and died ("Bbxy zabił Test"), as did others near; its quick grenade killed a scripted player at the moment
+  when the real client drew the explosion ("Zabiłeś Aaxy")
+not tried there: a mine laid by the real client, grenades against walls, two real clients
+warnings: none; capture: scratch only, not kept
 ```
 
 ```text
@@ -192,7 +205,7 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6
 
 ## Next actions
 
-1. **B16** (next map with players connected) or the rest of **B15** (first find out whom an explosion hurts). The original server runs in LAN mode on
+1. **B16** (next map with players connected) or the rest of **B15** (explosives 66-68, vehicles, barrels, dropped items). The original server runs in LAN mode on
    Windows and agents can operate two clients (`docs/runbooks/client-interop-test.md`).
 2. B4 — record the original server's GameSpy answer with players in the round.
 3. Human: run `docs/runbooks/client-interop-test.md` with
@@ -203,9 +216,10 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6
 - Bullets go through walls without `--game-dir`, and always through doors that players open or close: only
   the static shape of the map is known. The body is approximated by cylinders; a crouching or lying player's
   head counts as trunk. Rate of fire and ammunition are not checked. A client tells itself how hard it fell.
-  Items that a player moves to the shoulder, the back or the head are not shown to others.
-- No damage by grenades, mines, explosives or exploding tanks, and no deadly stab from behind; dropped weapons and lost helmets are not shown, not
-  even to players who join later (B15).
+  Items that a player moves to the back or the head are not shown to others (nor by the original).
+- No damage by laid explosives (items 66-68), heavy mines or exploding tanks and barrels; dropped weapons and lost helmets are
+  not shown, not even to players who join later (B15). A grenade ends about where the clients see it, not exactly, and
+  without `--game-dir` there is no ground, so grenades do no damage on contact and those with a fuse go off far below.
 - Every round is on the same map; the rotation advances only when the server is empty (B16).
 - Without `--game-dir` Africa1 has room for 16 players and the other maps cannot be played.
 - Only Burma1 and Africa5 were tried with a real client besides Africa1. Cars stand there but driving is not implemented.
