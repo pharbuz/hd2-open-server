@@ -187,9 +187,12 @@ class DP8Host(asyncio.DatagramProtocol):
     def _handle_command(self, data: bytes, addr: _Address) -> None:
         client = self._clients.get(addr)
         if len(data) >= 2 and data[1] == ExOpCode.SACK:
-            SackFrame.decode(data)
+            sack = SackFrame.decode(data)
             if client is not None:
                 client.last_seen = monotonic()
+                connection = client.connection
+                if connection.state == "closing" and sack.nrcv == connection.next_send:
+                    self._forget(addr)
             return
 
         frame = CFrame.decode(data)
@@ -263,6 +266,9 @@ class DP8Host(asyncio.DatagramProtocol):
             return
 
         client.last_seen = monotonic()
+        if frame.control & ControlFlag.END_STREAM:
+            self._end_stream(addr, client, frame.seq)
+            return
         packet_type = decode_packet_type(frame.payload)
         if packet_type == DN_MSG_INTERNAL_PLAYER_CONNECT_INFO and connection.state == "connected":
             info = ConnectInfo.decode(frame.payload)
@@ -324,6 +330,23 @@ class DP8Host(asyncio.DatagramProtocol):
             connection.next_receive = (frame.seq + 1) & 0xFF
             connection.state = "established"
             self._send_ack(addr, connection)
+
+    def _end_stream(self, addr: _Address, client: _Client, seq: int) -> None:
+        """Answer a client that leaves; it waits for this before it returns to its menu."""
+        connection = client.connection
+        control = ControlFlag.END_STREAM
+        if connection.state == "established" and seq == connection.next_receive:
+            connection.next_receive = (seq + 1) & 0xFF
+            connection.state = "closing"
+            self.release(client.player_id)
+        elif connection.state == "closing" and seq == (connection.next_receive - 1) & 0xFF:
+            # The client repeats its frame because our answer was lost: repeat that, too.
+            connection.next_send = (connection.next_send - 1) & 0xFF
+            control |= ControlFlag.RETRY
+        else:
+            return
+        self._send_ack(addr, connection)
+        self._send_data(addr, connection, _KEEPALIVE_COMMAND, control=control)
 
     def _send_ack(self, addr: _Address, connection: ReliableConnection) -> None:
         self._send(
@@ -391,7 +414,7 @@ class DP8Host(asyncio.DatagramProtocol):
 
     def _forget(self, addr: _Address) -> None:
         client = self._clients.pop(addr, None)
-        if client is not None:
+        if client is not None and client.connection.state != "closing":
             self.release(client.player_id)
 
     def _drop_silent_clients(self) -> None:

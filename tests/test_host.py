@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import socket
+from time import monotonic
 from uuid import UUID
 
 import pytest
@@ -116,6 +117,47 @@ async def _handshake(initial_keepalive: bool) -> None:
             assert not host.is_established(client_addr)
     finally:
         host.close()
+
+
+def test_leaving_client_gets_the_original_answer() -> None:
+    # Client "Anna" of original-leave-2026-12-22.log; a real client sends the same frame.
+    async def exchange() -> None:
+        host = DP8Host("127.0.0.1", 0, keepalive_interval=60)
+        released: list[int] = []
+        host.release = released.append
+        await host.start()
+        loop = asyncio.get_running_loop()
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+                sock.connect(host.address)
+                sock.setblocking(False)
+                connection = ReliableConnection(5, next_receive=3, next_send=4)
+                connection.state = "established"
+                host._clients[sock.getsockname()] = host_module._Client(connection, 77, monotonic())
+
+                async def ask(frame: str) -> list[bytes]:
+                    await loop.sock_sendall(sock, bytes.fromhex(frame))
+                    async with asyncio.timeout(2):
+                        return [await loop.sock_recv(sock, 4096) for _ in range(2)]
+
+                await loop.sock_sendall(sock, bytes.fromhex("3f080404"))  # Out of order.
+                ack, end = await ask("3f080304")
+                assert ack[:8].hex() == "8006010004040000"
+                assert end.hex() == "3f080404"
+                assert released == [77]
+                assert not host.is_established(sock.getsockname())
+                ack, end = await ask("3f090304")  # Our answer was lost.
+                assert ack[:8].hex() == "8006010004040000"
+                assert end.hex() == "3f090404"
+                await loop.sock_sendall(sock, bytes.fromhex("8006010004050000c6a27a39"))
+                async with asyncio.timeout(2):
+                    while host._clients:
+                        await asyncio.sleep(0.005)
+                assert released == [77]
+        finally:
+            host.close()
+
+    asyncio.run(exchange())
 
 
 def test_silent_clients_are_dropped(monkeypatch: pytest.MonkeyPatch) -> None:

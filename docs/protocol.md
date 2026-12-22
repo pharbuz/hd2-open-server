@@ -82,6 +82,13 @@ payload (variable)
 `net/host.py` sends KeepAlives and acknowledges with SACK frames. A client that is silent for 30 s
 (or four KeepAlive intervals, if longer) is dropped; the limit is local policy.
 
+**Leaving** [CONFIRMED: experiment] (`original-leave-2026-12-22.log`; the same first frame from a
+real client in `own-server-real-leave-dp8-2026-12-22.log`): the client sends an empty data frame with
+END_STREAM (`3f 08 seq nrcv`). The original host answers at once with a SACK and its own `3f 08`
+frame, which the client acknowledges, and tells the other players (session message 2) about
+50 ms later. Without the answer the client repeats its frame and waits on a black screen.
+This server does the same; it repeats the answer with RETRY when the client repeats its frame.
+
 A repeated connect-info request gets the same reply again, with the same sequence and the RETRY bit
 (unit-tested; not observed with an original client).
 
