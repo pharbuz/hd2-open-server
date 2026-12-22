@@ -8,16 +8,16 @@ docs/reference/session-transport-31568.md, "Session messages".
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from math import asin, atan2
 from struct import pack
 
-from hd2server.net import replay_records as replay
 from hd2server.net import soldiers
 from hd2server.net.bits import BitReader, BitWriter
 from hd2server.net.loadout import Loadout
-from hd2server.net.snapshot import Vector
+from hd2server.net.snapshot import Geometry, Vector
+from hd2server.net.world import World
 
 AUTO_TEAM = 2
 _ENTITY_MESSAGE, _SESSION_MESSAGE = 13, 20
@@ -38,23 +38,22 @@ _SLOTS_END = 33  # Ends a list of slots, u6 each.
 _CLOCK_TAIL_BITS = 82  # Zero in all recordings. [UNKNOWN]
 # Parts of an entity message, u5 each.
 _HIT_PART, _SOUND_PART, _END_OF_PARTS = 1, 19, 24
+_PLAYER_APPEARS_PART = 0  # u2, of a message to a start position.
 _BULLET = 1  # The kind of hit; the only one recorded.
 _HURT_SOUND, _DEATH_SOUND = 117, 115  # In 187 of 235 and 15 of 29 recorded hits.
 # The place of a hit: metres from the player's position, 7 bits each that wrap around.
 _OFFSET_BITS, _OFFSET_SCALE = 7, 63.5
 # Two angles in 5 bits each; the second only when it is not small.
 _ANGLE_BITS, _ANGLE_SCALE, _HALF_TURN, _SMALL_ANGLE = 5, 31 / 6.29, 3.145, 0.2
-_SOLDIER_BIT = 7  # Of the end of a spawn record.
-_RESPAWN_TAIL_BITS = 99
 _HEADING_ZERO = (1.0, 0.0, 0.0)  # The direction of a player who has not turned yet.
 
 
 @dataclass(frozen=True, slots=True)
 class Spawn:
-    """A captured start position of a map, in the map's quantized units."""
+    """A start position of a map, in the map's quantized units."""
 
     x: int
-    y: int
+    y: int | None  # None is a height of zero.
     z: int
     heading: int
 
@@ -199,7 +198,11 @@ def clock(round_ms: int, map_ms: int, scores: Sequence[tuple[int, Score]]) -> by
     return _finish(writer)
 
 
-def roster(players: Sequence[tuple[int, bytes, Score, Soldier | None]]) -> bytes:
+def roster(
+    players: Sequence[tuple[int, bytes, Score, Soldier | None]],
+    world: World,
+    used_doors: Collection[int] = (),
+) -> bytes:
     """Build the answer to a loaded map: all players (DPNID, name, ...) and the world."""
     writer = _message(_ROSTER)
     writer.add(1, 1)
@@ -213,58 +216,58 @@ def roster(players: Sequence[tuple[int, bytes, Score, Soldier | None]]) -> bytes
             for number in (*soldier.position, *_HEADING_ZERO):
                 writer.add(int.from_bytes(pack("<f", number), "little"), 32)
             writer.add(*soldier.loadout.encode_present(soldier.first_object, soldier.health))
-    world, flag_bit = replay.WORLD_STATE, replay.WORLD_STATE_SOLDIER_BIT
-    writer.add(world & ((1 << flag_bit) - 1), flag_bit)
-    for *_, soldier in players:
-        if soldier is not None:
-            writer.add(0, 1)
-    writer.add(world >> flag_bit, replay.WORLD_STATE_BITS - flag_bit)
+    world.write(writer, sum(soldier is not None for *_, soldier in players), used_doors)
     return writer.to_bytes()
 
 
 def spawned(
-    slot: int, dpnid: int, name: bytes, spawn: Spawn, loadout: Loadout, first_object: int
+    slot: int,
+    dpnid: int,
+    name: bytes,
+    spawn: Spawn,
+    loadout: Loadout,
+    first_object: int,
+    geometry: Geometry,
+    first_start: int,
 ) -> bytes:
-    """Put the player, the position and the chosen equipment into the captured record."""
-    captured = int.from_bytes(replay.RECORD_SIX, "little")
+    """Build the record that puts a player on the map for the first time.
+
+    Whatever start position a player gets, the message names the map's first one.
+    """
     writer = BitWriter()
-    writer.add(captured & 0x1FFFF, 17)
+    writer.add(_ENTITY_MESSAGE, 5)
+    writer.add(first_start, 10)
+    writer.add(_PLAYER_APPEARS_PART, 2)
     writer.add(slot, 8)
     writer.add(slot, 8)
-    _add_spawn(writer, spawn)
-    writer.add(0, 9)
+    _add_spawn(writer, spawn, geometry)
+    writer.add(0, 9)  # [UNKNOWN]
     writer.text(name)
     writer.add(dpnid, 32)
-    writer.add(*loadout.encode(first_object))
-    writer.add(_spawn_end(loadout), replay.SPAWN_TAIL_BITS)
-    return writer.to_bytes()
+    _add_soldier(writer, loadout, first_object)
+    return _finish(writer)
 
 
-def respawned(slot: int, spawn: Spawn, loadout: Loadout, first_object: int) -> bytes:
+def respawned(
+    slot: int, spawn: Spawn, loadout: Loadout, first_object: int, geometry: Geometry
+) -> bytes:
     """Build the record that brings a dead player back, with new equipment."""
     writer = _message(_RESPAWNED)
     writer.add(slot, 32)
-    _add_spawn(writer, spawn)
-    writer.add(0, 1)
-    writer.add(*loadout.encode(first_object))
-    writer.add(_spawn_end(loadout) & (1 << _RESPAWN_TAIL_BITS) - 1, _RESPAWN_TAIL_BITS)
-    return writer.to_bytes()
+    _add_spawn(writer, spawn, geometry)
+    writer.add(0, 1)  # [UNKNOWN]
+    _add_soldier(writer, loadout, first_object)
+    return _finish(writer)
 
 
-def _add_spawn(writer: BitWriter, spawn: Spawn) -> None:
-    writer.add(spawn.x, 16)
-    writer.add(1, 1)
-    writer.add(spawn.y, 15)
-    writer.add(spawn.z, 16)
+def _add_spawn(writer: BitWriter, spawn: Spawn, geometry: Geometry) -> None:
+    geometry.write(writer, spawn.x, spawn.y, spawn.z)
     writer.add(spawn.heading, 8)
 
 
-def _spawn_end(loadout: Loadout) -> int:
-    """Return the end of the captured spawn record with the abilities of the chosen soldier."""
-    captured = int.from_bytes(replay.RECORD_SIX, "little")
-    end = captured >> 8 * len(replay.RECORD_SIX) - replay.SPAWN_TAIL_BITS
-    mask = (1 << soldiers.SOLDIER_BITS) - 1 << _SOLDIER_BIT
-    return end & ~mask | soldiers.record(loadout.soldier) << _SOLDIER_BIT
+def _add_soldier(writer: BitWriter, loadout: Loadout, first_object: int) -> None:
+    writer.add(*loadout.encode(first_object))
+    soldiers.write(writer, loadout.soldier)
 
 
 def hurt(
@@ -305,14 +308,6 @@ def hurt(
 
 def _angle(radians: float) -> int:
     return int((radians + _HALF_TURN) * _ANGLE_SCALE)
-
-
-def spawn_state(spawn: Spawn) -> tuple[int, int]:
-    """Return the snapshot state that accompanies a spawn record, and its width."""
-    position = spawn.x | 1 << 16 | spawn.y << 17 | spawn.z << 32
-    mask = ((1 << 48) - 1) << replay.SPAWN_STATE_POSITION_BIT
-    state = replay.SPAWN_STATE & ~mask | position << replay.SPAWN_STATE_POSITION_BIT
-    return state, replay.SPAWN_STATE_BITS
 
 
 def parse_client_message(body: bytes) -> MapLoaded | TeamChoice | Chat | None:

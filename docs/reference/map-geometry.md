@@ -14,7 +14,7 @@ game were found by reading its files to their last byte.
 * All 16 known start positions are on a floor of the map (largest difference 5 cm).
 * 21 of 22 multiplayer maps load in 0.6 to 3.3 s; 0 to 6 % of their triangles are not found
   (Normandy2 and Normandy3 most). `normandy3_mp_zone` is refused: its `scene2.bin` has a chunk that
-  does not fit [UNKNOWN]. Only Africa1 has known start positions, so only it is used.
+  does not fit [UNKNOWN]. The server uses the eight deathmatch maps.
 
 ## What a shot loses [CONFIRMED: experiment]
 
@@ -68,7 +68,7 @@ and the victim (`captures/original-walls-*-2026-12-22.log`, local).
 ## `.4ds`, version 41
 
 Header, materials, then nodes: `u8` type (a visual node has `u8` kind and 2 flags more), `u16` parent (from 1),
-position ×3, rotation x, y, z, w, scale ×3, `f32`, `u8`, name and parameters (`u8` length + text), body.
+position ×3, rotation x, y, z, w, scale ×3, `f32`, `u8`, name and properties (`u8` length + text), body.
 A point is scaled, turned by the **inverse** of the stored rotation and moved, then the same for each parent.
 Mesh: `u16` instance (another node's mesh) or 0, `u8` levels; each has `f32` distance, `u32` extra, `u16`
 count, vertices of 32 bytes (position first), `4 x extra x count` bytes, then the groups of triangles.

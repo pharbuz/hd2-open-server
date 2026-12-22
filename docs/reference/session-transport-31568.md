@@ -107,25 +107,25 @@ The 483-byte body is five leading bits (`0x14 & 0x1f`) followed by byte-sized fi
 LSB-first. Offsets below are bytes after those five bits. Evidence: aligning frame 190 with the
 original server's configuration dump (`XDServer_*.txt`) and `mpmaplist.txt` of the same
 installation. `net/session_config.py` rebuilds the captured datagram byte-for-byte from the
-`mpmaplist.txt` entry. [CONFIRMED: experiment] for Africa1 deathmatch; no other map has been
-observed on the wire.
+`mpmaplist.txt` entry. [CONFIRMED: experiment] for Africa1 deathmatch. The original server was
+also recorded on the seven other deathmatch maps; their record 0 was not compared.
 
 | Offset | Field |
 |---|---|
-| 0–13 | zero, except 4–7: a `u32` that differs in every run of the original server and grows with the time of its start, probably a random seed [HYPOTHESIS]; this server always sends the captured `62 2b 52 16` |
+| 0–13 | zero, except 4–7: a `u32` that differs in every run of the original server and grows with the time of its start, the random seed [CONFIRMED: static]; this server sends a random number per map |
 | 14–63 | 25 × 16-bit settings: maxclients, pointlimit, roundlimit, roundcount, warmup, respawntime, allowrespawn, friendlyfire, autoteambalance, 3rdpersonview, spawnprotection, inversedamage, fallingdmg, [UNKNOWN] = 1, [UNKNOWN] = 1, allowvehicles, autorestart, coopdifficulty, cooplives (signed), allowcrosshair, spawnonstart, teamlives, maxfreq, maxping, maxinactivity |
 | 64– | map name, NUL; map directory, NUL |
-| | `ff ff ff ff 00 ff ff` [UNKNOWN] |
+| | 4 x `u8` limits of the teams, `ff` none; `u8` 0 mode; `u16` `ffff` [CONFIRMED: static] |
 | | preset list as in `ALLOWEDPRESETS` (quoted, space separated), NUL |
-| | `00` [UNKNOWN]; `u8` item count |
+| | `u8` 0 number of objectives [CONFIRMED: static]; `u8` item count |
 | | per item: `u16 item_id`, `u8 item_num`, `u8 ammo_num` (`ff` = attribute absent) |
 | | `u8` number of players; per player: name, NUL, `u7`: 1 in the game, 2 not spawned |
 | | `u5` 19, the end of the message |
 
 Settings with distinctive values (32, 20, 3, 10, 5, 5, 100, 3, -1, 50, 300) are
 [CONFIRMED: experiment]. The 0/1 flags between them are placed by the order of the dump only
-[HYPOTHESIS]; the server keeps their captured values. No game-style field has been identified,
-so only deathmatch maps are offered.
+[HYPOTHESIS]; the server keeps their captured values. The `u32` at 12 is the game style, 0 for
+deathmatch [CONFIRMED: static]; other styles were not recorded, so only deathmatch maps are offered.
 
 ## Ordered flow (CONFIRMED)
 
@@ -196,8 +196,7 @@ started"; the clock tells them the round's time. Automatic teams: the smaller te
 
 **Clock (8).** Per player in the game `u6` slot and the 46-bit score; `u6` 33; `u32` round time and
 `u32` map time in ms; the sum of all scores in the same form; 82 zero bits. The score is `u11` points,
-`u10` kills, `u10` deaths and 15 bits [UNKNOWN] that are mostly 0, sometimes 1, 2 or 1024, and change
-without a visible reason (possibly the ping). In deathmatch the sum covers both teams: 75 of 75
+`u10` kills, `u10` deaths, `u10` ping in ms [CONFIRMED: static] and `u5` [UNKNOWN]. This server sends ping 0. In deathmatch the sum covers both teams: 75 of 75
 recorded clocks. Sent about every 5.05 s. The map time is ahead by 10,100 ms with
 `warmup 10`. The round time stops at the round limit (`roundlimit` 1: 60,000 ms). This is what drives
 the timer in the client; there is no separate message that starts it. The client shows
@@ -220,14 +219,13 @@ client's scoreboard may come from them [HYPOTHESIS]; on this server it stays 0.
 `u32` slot (`ffffffff` if not in the game), the 46-bit score as in the clock. A player in the game adds three
 `f32` for the position, three for the direction, the equipment with an empty name and the present
 health, its pieces grouped by stack, a `u8` 0 and 256 zero bits. A dead player has
-health 0 and nothing in the hands. The state of the map's objects follows [UNKNOWN]
-except for one more zero bit per player in the game. The server sends the recorded state of a fresh
-Africa1 on every map.
+health 0 and nothing in the hands. The state of the map follows
+(`map-objects.md`).
 
-**Spawn (type 13).** 17 constant bits, `u8` slot twice, position `u16` x, `u1` height present, `u15`
+**Spawn (type 13).** `u5` 13, `u10` number of the map's first start position, `u2` 0, `u8` slot twice, position `u16` x, `u1` height present, `u15`
 y, `u16` z, `u8` heading, 9 zero bits; then from bit 98 name, DPNID and equipment. Sent to everybody
-behind the player's first state. The server picks a free spawn point; how the original server
-chooses is [UNKNOWN]. `net/maps.py` lists the 16 points seen on Africa1.
+behind the player's first state. The server picks a random free start position of the map
+(`map-objects.md`). `net/maps.py` lists the 16 points seen on Africa1, for use without the game's files.
 
 **Round end and restart.** Recorded with the original server for the time limit and the point limit
 (both end the round in the same way); times are after the round end.
@@ -250,7 +248,7 @@ chooses is [UNKNOWN]. `net/maps.py` lists the 16 points seen on Africa1.
 * **Roster in the warm-up.** Players of the last round are listed with full health and no equipment.
 * **World state.** The items of a fresh Africa1 as in the roster; five of the six lists change places
   from restart to restart. Object numbers begin again. It does not
-  depend on the number of players (one to three). This server always sends one recorded order.
+  depend on the number of players (one to three). This server always sends the order of `items.dat`.
 * **6 instead of 7** came after a round on a server with `-roundcount 2`, with the map part of record 0;
   then the world state, 20, twice 12, and the client goes back to the equipment screen and chooses its
   team again. That `roundcount` decides is a [HYPOTHESIS]. Not implemented: this server always restarts
@@ -356,7 +354,8 @@ and the power of MP44 and BAR.
 | head | 11 | 5 | 1.63-1.85 m |
 
 * A helmet stopped 31 of 46 shots at the head: damage 0.2 x power - 30 instead of 5 x power, and it is
-  lost. The neck is not protected. The chance of 2/3 is this server's estimate.
+  lost. The neck is not protected. The chance is 0.7
+  [CONFIRMED: static].
 * A crouching player is about 1.0 m high with the head 0.3 m in front of the axis; a lying one about
   0.3 m. This server uses upright cylinders and counts a crouching or lying player's
   head as trunk. The original uses the posed model.
@@ -368,8 +367,8 @@ at once, also when the player lives; a dead player's subtype 0 is ignored. Answe
 20 subtype 3: `u32` slot, position and heading as in the spawn record, `u1` 0, equipment with new
 object numbers (up to 1941 seen), and the first 99 bits of the spawn record's end.
 
-**The end of both spawn records** starts with 7 zero bits, `u10` health and eight `u7`
-abilities that depend only on the soldier: stamina, strength (kg), [UNKNOWN], shooting, [UNKNOWN], stealth,
+**The end of both spawn records** starts with 7 zero bits, `u10` health and eleven `u7`
+abilities (the last three always 50, 80, 0; then `u5` 19) that depend only on the soldier: stamina, strength (kg), [UNKNOWN], shooting, [UNKNOWN], stealth,
 first aid, lock picking. The client shows the same numbers for soldiers 0, 1 and 13 (WYT, SIŁ, STR, SKR,
 LCZ, WŁM) [CONFIRMED: experiment]. `net/soldiers.py` holds them for soldiers 0-64; 65-122 share one value.
 
@@ -378,16 +377,17 @@ LCZ, WŁM) [CONFIRMED: experiment]. `net/soldiers.py` holds them for soldiers 0-
 Client record 2 (from bit 69), the respawn records and the spawn record (from bit 170) share this LSB-first part.
 [CONFIRMED: experiment]: the spawn records of both original-server captures (frame 209 of
 `doors-original-2026-12-22e.pcap`, frame 951 of `hd2_v4_loopback.pcapng`) are rebuilt exactly
-from the client's choice; for their last 102 bits see "Hits, death and respawn".
+from the client's choice; for their end see "Hits, death and respawn".
 
 | Bits | Field |
 |---|---|
 | 8 x (n + 1) | the soldier's name, NUL |
-| 31 | `u1` [UNKNOWN], cleared by the server; `u7` soldier; 13 bits [UNKNOWN]; `u10` health, in the roster only |
+| 31 | `u1` [UNKNOWN], cleared by the server; `u7` soldier; `u10` zone, 2 flags [CONFIRMED: static]; `u10` health, in the roster only |
 | 5 x 40 | fixed slots, the first for the head, the last for the hands: `u16` network object, `u16` item, `u8` count; item `ffff` = empty, count 0 |
 | 8 | number of further entries |
 | 40 each | further entries, same layout |
-| 257 | [UNKNOWN], copied by the server |
+| 8 | number of entries of a second list, always 0 so far; a client that sends one is refused |
+| 8 x 32 | memory of the client without meaning, copied by the server |
 
 * The client sends object `ffff` and stack counts. The server gives each item its own object number
   (consecutive, from the first free number: 37 on a fresh Africa1, 50 for the second player) and splits stacks: the first

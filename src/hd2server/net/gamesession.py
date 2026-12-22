@@ -17,10 +17,16 @@ from typing import cast
 from hd2server.game_map import GameMap
 from hd2server.net import combat, messages, soldiers
 from hd2server.net.loadout import Loadout, parse_loadout
-from hd2server.net.maps import SpawnPoints
-from hd2server.net.replay_records import SMALL_UPDATE as _SMALL_UPDATE
-from hd2server.net.replay_records import WORLD_RESET
-from hd2server.net.snapshot import Shot, Vector, encode_snapshot, parse_client_snapshot
+from hd2server.net.maps import AFRICA1, SpawnPoints
+from hd2server.net.snapshot import (
+    Shot,
+    Vector,
+    appeared,
+    empty_snapshot,
+    encode_snapshot,
+    parse_client_snapshot,
+)
+from hd2server.net.world import FIRST_ENTITY
 
 _ACK_RECORD_CLASS = 1
 _HEADER_SIZE = 12
@@ -81,9 +87,7 @@ _MAX_DATAGRAM = 1500
 _MESSAGE_RATE, _MESSAGE_BURST = 10, 5
 _EVENT_RATE, _EVENT_BURST = 40, 40
 _MAX_STATE = 128
-# First free object number after the items of the recorded world (replay_records.ROSTER).
-_FIRST_ITEM_OBJECT = 37
-_FIRST_WORLD_OBJECT = 32  # Smaller numbers are player slots.
+_NO_NEWS = empty_snapshot()
 _SPAWN_PROTECTION = 5.0  # seconds; the setting in the session configuration
 # Metres between a shooter and the muzzle: the weapon's height and length, and what the last
 # known position may be behind.
@@ -292,7 +296,7 @@ def _used_door(body: bytes, slot: int) -> int | None:
     if value >> 42 != _END_KIND << 8 | _MESSAGE_END << 13:
         return None
     door = value >> 26 & 0xFFFF
-    return door if _FIRST_WORLD_OBJECT <= door < 1 << 10 else None
+    return door if FIRST_ENTITY <= door < 1 << 10 else None
 
 
 def _encode_action_finished(entity: int) -> bytes:
@@ -426,7 +430,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         self._peers: dict[int, _Peer] = {}  # By connection number, in the order of joining.
         self._next_number = 0
         self._next_packet = 0
-        self._next_object = _FIRST_ITEM_OBJECT
+        self._next_object = 0
         self._round_started_at: float | None = None
         self._restarts = 0
         self._phase = _Phase.PLAYING
@@ -441,6 +445,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         self._map_settings = b""
         self._spawn_points: SpawnPoints | None = None
         self._walls: GameMap | None = None
+        self._used_doors: set[int] = set()
         self._round_limit = 0
         self._point_limit = 0
         self._random = Random()  # Start positions and helmets.
@@ -465,6 +470,13 @@ class GameSessionHost(asyncio.DatagramProtocol):
         self._round_limit = round_limit
         self._point_limit = point_limit
         self._walls = walls
+        self._next_object = self._first_object
+        self._used_doors.clear()
+
+    @property
+    def _first_object(self) -> int:
+        """The first object number after those of the map's own items."""
+        return 0 if self._spawn_points is None else self._spawn_points.world.object_count
 
     @property
     def capacity(self) -> int:
@@ -510,7 +522,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
             _LOG.warning("server full", extra={"peer": ip})
             return None
         if not self._peers:
-            self._next_object = _FIRST_ITEM_OBJECT
+            self._next_object = self._first_object
         # Like the original server, do not reuse the number of a player who has just left: that
         # client's late datagrams would pass for the new player's.
         number = self._next_number
@@ -541,6 +553,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         if not self._peers:
             self._round_started_at = None
             self._phase = _Phase.PLAYING
+            self._used_doors.clear()
         self._peers_changed()
 
     # --- Life cycle --------------------------------------------------------
@@ -572,6 +585,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
             self._transport.close()
             self._transport = None
         self._peers.clear()
+        self._used_doors.clear()
         self._round_started_at = None
         self._phase = _Phase.PLAYING
 
@@ -589,12 +603,12 @@ class GameSessionHost(asyncio.DatagramProtocol):
             self._transport.sendto(packet, peer.address)
 
     @staticmethod
-    def _next_update(peer: _Peer, body: bytes = _SMALL_UPDATE) -> Record:
+    def _next_update(peer: _Peer, body: bytes = _NO_NEWS) -> Record:
         sequence = peer.next_update_seq
         peer.next_update_seq = (sequence + 1) & 0xFFFF
         return Record(0, 4, sequence, body)
 
-    def _send_reliable(self, peer: _Peer, body: bytes, update: bytes = _SMALL_UPDATE) -> None:
+    def _send_reliable(self, peer: _Peer, body: bytes, update: bytes = _NO_NEWS) -> None:
         """Send the next reliable record and keep it until the peer acknowledges it."""
         record = Record(_RELIABLE_TAG, 8, (peer.last_sent + 1) & 0xFFFF, body)
         encode_record(record)  # Fail before the queue holds a record that cannot be sent.
@@ -621,7 +635,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
     def _loaded_peers(self) -> Iterator[_Peer]:
         return (peer for peer in self._peers.values() if peer.loaded)
 
-    def _broadcast(self, body: bytes, update: bytes = _SMALL_UPDATE) -> None:
+    def _broadcast(self, body: bytes, update: bytes = _NO_NEWS) -> None:
         """Send a reliable record to everybody who has the roster."""
         for peer in self._loaded_peers():
             self._send_reliable(peer, body, update)
@@ -676,8 +690,10 @@ class GameSessionHost(asyncio.DatagramProtocol):
                 # The client asks for a new life when the round starts.
                 peer.health, peer.awaits_round = 0, True
                 peer.loadout, peer.first_object = peer.loadout.emptied(), 0
-        self._next_object = _FIRST_ITEM_OBJECT
-        self._broadcast(WORLD_RESET)
+        self._next_object = self._first_object
+        if self._spawn_points is not None:
+            self._broadcast(self._spawn_points.world.reset())
+        self._used_doors.clear()
         teams = [(p.number, p.team) for p in self._peers.values() if p.team is not None]
         self._broadcast(messages.teams(teams))
 
@@ -731,8 +747,10 @@ class GameSessionHost(asyncio.DatagramProtocol):
     def _send_roster(self, peer: _Peer) -> None:
         """Answer a loaded map with all players and, for the first one, start the round."""
         players = [(p.dpnid, p.name, p.score, p.soldier()) for p in self._peers.values()]
+        points = self._spawn_points or AFRICA1  # Without a known map nobody can play anyway.
+        world = points.world
         peer.loaded = True
-        self._send_reliable(peer, messages.roster(players))
+        self._send_reliable(peer, messages.roster(players, world, self._used_doors))
         for other in self._peers.values():
             if other.in_game:
                 peer.announced[other.number] = peer.last_sent
@@ -761,7 +779,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
             for peer in self._peers.values()
             if peer.loadout is not None and peer.loadout.object_count
         ]
-        for first in (self._next_object, _FIRST_ITEM_OBJECT, *(end for _, end in sorted(used))):
+        for first in (self._next_object, self._first_object, *(end for _, end in sorted(used))):
             end = first + count
             if end <= _MAX_OBJECTS and all(end <= a or b <= first for a, b in used):
                 return first
@@ -778,13 +796,19 @@ class GameSessionHost(asyncio.DatagramProtocol):
             return
         taken = {other.spawn for other in self._peers.values() if other is not peer}
         free = [spawn for spawn in points.spawns if spawn not in taken]
+        spawn = self._random.choice(free)
         if peer.in_game:
-            spawn = self._random.choice(free)
-            body = messages.respawned(peer.number, spawn, loadout, first_object)
+            body = messages.respawned(peer.number, spawn, loadout, first_object, points.geometry)
         else:
-            spawn = free[0]
             body = messages.spawned(
-                peer.number, peer.dpnid, peer.name, spawn, loadout, first_object
+                peer.number,
+                peer.dpnid,
+                peer.name,
+                spawn,
+                loadout,
+                first_object,
+                points.geometry,
+                points.world.first_start,
             )
         peer.spawn = spawn
         peer.loadout = loadout
@@ -796,7 +820,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
         peer.has_helmet = loadout.head_gear in combat.HELMETS
         peer.protected_until = monotonic() + _SPAWN_PROTECTION
         self._next_object = first_object + loadout.object_count
-        self._broadcast(body, encode_snapshot(peer.number, *messages.spawn_state(spawn)))
+        state = appeared((spawn.x, spawn.y, spawn.z), points.geometry)
+        self._broadcast(body, encode_snapshot(peer.number, *state))
         for other in self._loaded_peers():
             other.announced[peer.number] = other.last_sent
         _LOG.info(
@@ -842,8 +867,12 @@ class GameSessionHost(asyncio.DatagramProtocol):
         if door is None:
             _LOG.debug("in-game record ignored", extra={"slot": peer.number, "body": body.hex()})
             return
+        if self._spawn_points is None or door not in self._spawn_points.world.doors:
+            _LOG.debug("not a door", extra={"slot": peer.number, "door": door})
+            return
         if not peer.message_allowance.take():
             return
+        self._used_doors.add(door)
         _LOG.info("door used", extra={"slot": peer.number, "door": door})
         self._broadcast(body)
         asyncio.get_running_loop().call_later(

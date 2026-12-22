@@ -2,12 +2,14 @@
 
 Both messages are LSB-first bit streams that share this part, starting at the preset name:
 
-* the soldier's name, NUL and 31 bits: one [UNKNOWN] that the server clears, the soldier's
-  number (``u7``), 13 bits [UNKNOWN] and, only in the roster, the health (``u10``);
+* the soldier's name, NUL, the team (``u1``, cleared by the server), the soldier's number
+  (``u8``), the zone to start in (``u10``), two flags, the second for the VIP, and the health
+  (``u10``, only in the roster);
 * five fixed slots (the first is the head gear, the last the weapon in the hands), then a ``u8``
   count and that many further entries;
 * each entry is ``u16`` network object, ``u16`` item (``0xFFFF``: empty slot), ``u8`` count;
-* fields [UNKNOWN] that the server copies.
+* a second list of the same form, always empty, and eight ``u32`` [UNKNOWN] that look like the
+  client's memory; the server copies them.
 
 The client sends stacks without object numbers. The original server gives every item an object
 number of its own and splits stacks: the extra pieces follow the list, last stack first.
@@ -25,35 +27,32 @@ from hd2server.net.bits import BitReader, BitWriter
 _SPAWN_REQUEST, _RESPAWN_REQUEST = 20, 20 | 1 << 5
 _SLOT_BIT = 37
 _NAME_BIT = 69
-_HEADER_BITS = 31
+_TEAM_BITS, _SOLDIER_BITS, _ZONE_BITS, _FLAGS_BITS, _HEALTH_BITS = 1, 8, 10, 2, 10
 _FIXED_SLOTS = 5
 _ENTRY_BITS = 40
 _NONE = 0xFFFF
 _MAX_PRESET = 64  # Local policy; the longest name seen has 20 characters.
 _MAX_ITEMS = 64  # Bounds the reply; the captured choices expand to 13 items.
-_COPIED_BITS = 257  # The same in all seven captured choices.
-_END_BITS = 19  # The end of the choice, which the server replaces. [UNKNOWN]
-_HEALTH_BIT = 21
+_COPIED_BITS = 8 * 32
+_END_OF_MESSAGES = 19
 _HEAD, _HANDS = 0, 4  # Indices of fixed slots.
-_PRESENT_TAIL_BITS = 264  # An empty second list, then zeros.
 
 
 @dataclass(frozen=True, slots=True)
 class Loadout:
     preset: bytes
-    header: int
+    soldier: int
+    zone: int
+    flags: int
+    health: int  # As the client wrote it; the server knows better.
     slots: tuple[int, ...]  # Item numbers of the fixed slots, _NONE when empty.
     stacks: tuple[tuple[int, int], ...]  # (item, count)
-    copied: int
+    copied: int  # The eight numbers after the lists.
 
     @property
     def object_count(self) -> int:
         """Number of network objects the spawned player's equipment takes."""
         return sum(item != _NONE for item in self.slots) + sum(n for _, n in self.stacks)
-
-    @property
-    def soldier(self) -> int:
-        return self.header >> 1 & 0x7F
 
     @property
     def head_gear(self) -> int:
@@ -95,6 +94,14 @@ class Loadout:
         for piece in pieces:
             writer.add(piece | 1 << 32, _ENTRY_BITS)
 
+    def _write_soldier(self, writer: BitWriter, name: bytes, health: int) -> None:
+        writer.text(name)
+        writer.add(0, _TEAM_BITS)
+        writer.add(self.soldier, _SOLDIER_BITS)
+        writer.add(self.zone, _ZONE_BITS)
+        writer.add(self.flags, _FLAGS_BITS)
+        writer.add(health, _HEALTH_BITS)
+
     def encode(self, first_object: int) -> tuple[int, int]:
         """Return the spawn-record bits from the preset name on, and their number."""
         slots, numbers = self._numbered(first_object)
@@ -105,9 +112,9 @@ class Loadout:
             for number in own[1:]
         ]
         writer = BitWriter()
-        writer.text(self.preset)
-        writer.add(self.header & ~1, _HEADER_BITS)
+        self._write_soldier(writer, self.preset, self.health)
         self._write(writer, self.slots, slots, firsts + extras)
+        writer.add(0, 8)  # An empty second list.
         writer.add(self.copied, _COPIED_BITS)
         return writer.value, writer.width
 
@@ -126,10 +133,10 @@ class Loadout:
             for number in own
         ]
         writer = BitWriter()
-        writer.text(b"")
-        writer.add(self.header & 0x1FFFFE | health << _HEALTH_BIT, _HEADER_BITS)
+        self._write_soldier(writer, b"", health)
         self._write(writer, items, slots, pieces)
-        writer.add(0, _PRESENT_TAIL_BITS)
+        writer.add(0, 8)  # An empty second list.
+        writer.add(0, _COPIED_BITS)
         return writer.value, writer.width
 
 
@@ -153,16 +160,22 @@ def parse_loadout(body: bytes, slot: int = 0, *, respawn: bool = False) -> Loado
             preset.append(char)
             if len(preset) > _MAX_PRESET:
                 return None
-        header = reader.take(_HEADER_BITS)
+        reader.take(_TEAM_BITS)
+        soldier, zone, flags, health = (
+            reader.take(width) for width in (_SOLDIER_BITS, _ZONE_BITS, _FLAGS_BITS, _HEALTH_BITS)
+        )
         slots = tuple(entry()[0] for _ in range(_FIXED_SLOTS))
         stacks = tuple(entry() for _ in range(reader.take(8)))
+        if reader.take(8):  # No recorded client has filled the second list.
+            return None
         copied = reader.take(_COPIED_BITS)
-        reader.take(_END_BITS)
+        if reader.take(5) != _END_OF_MESSAGES:
+            return None
     except EOFError:
         return None
     if not preset:
         return None
-    loadout = Loadout(bytes(preset), header, slots, stacks, copied)
-    if reader.left or any(item == _NONE or count == 0 for item, count in stacks):
+    loadout = Loadout(bytes(preset), soldier, zone, flags, health, slots, stacks, copied)
+    if reader.left >= 8 or any(item == _NONE or count == 0 for item, count in stacks):
         return None
     return loadout if loadout.object_count <= _MAX_ITEMS else None

@@ -6,8 +6,8 @@ import pytest
 
 from hd2server.net.bits import BitReader, BitWriter
 from hd2server.net.maps import AFRICA1
-from hd2server.net.replay_records import RECORD_SIX_UPDATE
 from hd2server.net.snapshot import PlayerState, encode_snapshot, parse_client_snapshot
+from replay_records import RECORD_SIX_UPDATE
 
 _GEOMETRY = AFRICA1.geometry
 _IDLE = bytes.fromhex("018432f89f")

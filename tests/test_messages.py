@@ -13,7 +13,7 @@ import pytest
 from hd2server.net import messages
 from hd2server.net.loadout import Loadout, parse_loadout
 from hd2server.net.maps import AFRICA1
-from hd2server.net.replay_records import ROSTER
+from replay_records import ROSTER
 
 # "two-clients-actions": what both clients chose, both spawn records and the second roster.
 _CHOICE = bytes.fromhex(
@@ -127,10 +127,22 @@ def test_spawn_records_match_recordings() -> None:
         assert loadout is not None
         spawn = next(s for s in AFRICA1.spawns if s.x == _bits(body, 33, 16))
         built = messages.spawned(
-            slot, _bits(body, dpnid_bit, 32), name, spawn, loadout, first_object
+            slot,
+            _bits(body, dpnid_bit, 32),
+            name,
+            spawn,
+            loadout,
+            first_object,
+            AFRICA1.geometry,
+            42,
         )
         assert len(built) == len(body)
-        assert _bits(built, 0, 1329) == _bits(body, 0, 1329)
+        assert _same(built, body, 8 * len(body) - _length(built))
+
+
+def _length(built: bytes) -> int:
+    """Return the bits of a message; its last field, 19, has the top bit set."""
+    return int.from_bytes(built, "little").bit_length()
 
 
 def _for_bert() -> bytes:
@@ -146,7 +158,8 @@ def test_roster_with_a_player_in_the_game_matches_recording() -> None:
         [
             (_bits(raw, 46, 32), b"Anna", messages.Score(), anna),
             (_bits(raw, 1299, 32), b"Bert", messages.Score(), None),
-        ]
+        ],
+        AFRICA1.world,
     )
     # The position is a float computed from the quantized one: equal to 5 mm, not in all bits.
     end = _ANNA_AT + 96
@@ -157,14 +170,16 @@ def test_roster_with_a_player_in_the_game_matches_recording() -> None:
 
 
 def test_roster_without_soldiers_matches_recording() -> None:
-    built = messages.roster([(_bits(ROSTER, 46, 32), b"Anna", messages.Score(), None)])
+    built = messages.roster(
+        [(_bits(ROSTER, 46, 32), b"Anna", messages.Score(), None)], AFRICA1.world
+    )
     assert _same(built, ROSTER, 2)
 
 
 def test_variable_names_keep_the_following_fields() -> None:
     spawn = AFRICA1.spawns[0]
-    short = messages.spawned(3, 0x12345678, b"A", spawn, _loadout(), 60)
-    long = messages.spawned(3, 0x12345678, b"A" * 20, spawn, _loadout(), 60)
+    short = messages.spawned(3, 0x12345678, b"A", spawn, _loadout(), 60, AFRICA1.geometry, 42)
+    long = messages.spawned(3, 0x12345678, b"A" * 20, spawn, _loadout(), 60, AFRICA1.geometry, 42)
     assert _bits(short, 98 + 16, 32) == _bits(long, 98 + 168, 32) == 0x12345678
     with pytest.raises(ValueError, match="NUL"):
         messages.player_joined(b"a\0b")
@@ -220,7 +235,9 @@ def test_geometry_matches_positions_in_recorded_rosters(
 ) -> None:
     spawn = next(s for s in AFRICA1.spawns if s.x == spawn_x)
     found = AFRICA1.geometry.position(spawn.x, spawn.y, spawn.z)
-    assert found == pytest.approx(position, abs=0.005)
+    # The server cuts the numbers off: the true place is up to one step further.
+    for exact, value, step in zip(position, found, AFRICA1.geometry.step, strict=True):
+        assert -1e-4 <= exact - value < step
 
 
 @pytest.mark.parametrize(
@@ -270,7 +287,7 @@ def test_respawn_matches_recording() -> None:
     spawn = messages.Spawn(
         _bits(body, 69, 16), _bits(body, 86, 15), _bits(body, 101, 16), _bits(body, 117, 8)
     )
-    built = messages.respawned(1, spawn, loadout, 76)
+    built = messages.respawned(1, spawn, loadout, 76, AFRICA1.geometry)
     content = 8 * len(body) - 7
     assert _bits(built, 0, content) == _bits(body, 0, content)
     assert len(built) == len(body)
@@ -322,7 +339,7 @@ def test_roster_with_wounded_and_dead_players_matches_recording() -> None:
         (b"Carl", 63, 0, messages.Score(deaths=1)),
     ):
         soldier = messages.Soldier((first - 37) // 13, (0.0, 0.0, 0.0), _loadout(), first, health)
-        built = messages.roster([(_bits(raw, bit, 32), name, score, soldier)])
+        built = messages.roster([(_bits(raw, bit, 32), name, score, soldier)], AFRICA1.world)
         # Compared up to the position and after the direction, to the end of the equipment.
         before = 32 + 40 + 32 + 46
         assert _bits(built, 46, before) == _bits(raw, bit, before)

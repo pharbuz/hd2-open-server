@@ -16,9 +16,11 @@ import pytest
 
 from hd2server import server
 from hd2server.game_map import GameMap
+from hd2server.map_objects import MapObjects
 from hd2server.net import gamesession as gs
 from hd2server.net.gamespy import QUERY_PACKET
 from hd2server.net.host import DP8Host
+from hd2server.net.maps import AFRICA1
 from hd2server.net.messages import settings
 from hd2server.net.session_config import SessionSettings, build_settings
 from hd2server.server import MapRotation, _load_maps, _parse_args, _run
@@ -126,10 +128,19 @@ def test_game_dir_gives_walls(
     assert session._walls is None
     assert "walls do not stop shots" in caplog.text
     walls = GameMap(lost=3)
-    monkeypatch.setattr(server, "load_map", lambda files, directory: walls)
+    monkeypatch.setattr(server, "MapModels", lambda files, directory: directory)
+    monkeypatch.setattr(server, "load_map", lambda models: walls)
+
+    def damaged(models: object) -> MapObjects:
+        raise ValueError("damaged")
+
+    monkeypatch.setattr(server, "load_objects", damaged)
     _parse_args(["--game-dir", str(tmp_path)])[1].apply(session)
     assert session._walls is walls
     assert "part of the map was not found" in caplog.text
+    # The map files are damaged, but the default map is also known without them.
+    assert "start positions not read" in caplog.text
+    assert session._spawn_points is AFRICA1
 
 
 def test_load_maps_selects_deathmatch_only(map_list: Path, tmp_path: Path) -> None:
@@ -159,6 +170,7 @@ def test_player_count_and_rotation(
         host = DP8Host("127.0.0.1", port)
         session = gs.GameSessionHost("127.0.0.1", port + 1)
         maps = _load_maps(map_list, ["Africa1", "Normandy"])
+        monkeypatch.setattr(server, "randrange", lambda stop: 7)
         rotation = MapRotation(maps)
         task = asyncio.create_task(
             _run(host, session, "Rotation", rotation=rotation, master_address=None)
@@ -189,7 +201,7 @@ def test_player_count_and_rotation(
                         await _until(lambda: session.peer_count == 0)
 
                 def record_zero(index: int, number: int = 0) -> bytes:
-                    body = settings(build_settings(maps[index]), [(b"Test", False)])
+                    body = settings(build_settings(maps[index], seed=7), [(b"Test", False)])
                     return gs.encode_datagram(-1, (gs.Record(2, 8, 0, body),), number)
 
                 # A peer that never joins does not rotate the map.

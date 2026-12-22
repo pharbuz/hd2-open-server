@@ -17,13 +17,14 @@ Early development. Implemented and covered by tests:
   leaving during a round.
 - Hits, damage by weapon, distance and part of the body, helmets, death, score and respawn.
 - Walls and other things that weaken or stop bullets, read from your own copy of the game (`--game-dir`).
+- All eight deathmatch maps with their own start positions, doors, guns, cars and weather, read from your copy of the game.
 - Rounds that end by time or points and begin again after a warm-up.
 
 Verified with real clients: two Windows clients on one LAN played Africa1 deathmatch together,
-saw each other move and shoot, killed each other, respawned, chatted, and left and rejoined. Up to 16 players fit on Africa1;
-more than two were only tested with scripted clients.
+saw each other move and shoot, killed each other, respawned, chatted, and left and rejoined. One client also started and walked on Burma1 and started on Africa5.
+More than two were only tested with scripted clients.
 Not implemented yet: grenades, falls and other causes of damage; a map
-change with players connected (every round is on the same map). Not verified: public server-list visibility. Not possible yet: spawning on maps other than Africa1, other game
+change with players connected (every round is on the same map). Not verified: public server-list visibility. Not possible yet: other game
 styles, Sabre Squadron specifics.
 Details: [`STATUS.md`](STATUS.md) and [`PLAN.md`](PLAN.md).
 
@@ -54,10 +55,11 @@ Events are logged to stderr as JSON lines. Ctrl+C or SIGTERM stops the server cl
 To offer other deathmatch maps, point the server at the map list of your own game copy:
 
 ```bash
-uv run python -m hd2server.server --map-list game/mpmaplist.txt --map Africa1 --map Normandy
+uv run python -m hd2server.server --game-dir "game/Hidden & Dangerous 2" --map-list "game/Hidden & Dangerous 2/mpmaplist.txt" --map Africa1 --map Normandy
 ```
 
-Bullets go through walls unless the server can read the shape of the map from your copy of the game:
+`--game-dir` is the folder of your copy of the game. Without it only Africa1 is playable, for 16 players,
+and bullets go through walls. With it the default server is started like this:
 
 ```bash
 uv run python -m hd2server.server --game-dir "game/Hidden & Dangerous 2"
@@ -68,8 +70,7 @@ The files are only read. Doors that players open do not stop bullets.
 `--round-limit MINUTES` (default 0) and `--point-limit POINTS` of one player (default 20) end a round;
 0 means no limit. The next round begins about 15 seconds later on the same map.
 
-The rotation advances when the last player has left. Clients can only spawn on Africa1 so far;
-the start positions of the other maps are not known.
+The rotation advances when the last player has left. Reading a map takes 1 to 3 seconds.
 
 ## Development
 

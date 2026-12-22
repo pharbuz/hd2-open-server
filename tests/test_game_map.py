@@ -13,7 +13,16 @@ import pytest
 
 from conftest import GAME_DIR
 from hd2server.dta import ISD0_KEYS, write_archive
-from hd2server.game_map import GameFiles, GameMap, Model, Vector, _Triangle, load_map, read_costs
+from hd2server.game_map import (
+    GameFiles,
+    GameMap,
+    MapModels,
+    Model,
+    Vector,
+    _Triangle,
+    load_map,
+    read_costs,
+)
 from hd2server.net.maps import AFRICA1
 
 _HALF = sqrt(0.5)
@@ -34,9 +43,10 @@ def _node(
     parent: int = 0,
     body: bytes = bytes(32),
     kind: bytes = b"\x06",
+    properties: str = "",
 ) -> bytes:
     place = pack("<11f", *position, *rotation, *scale, 0)
-    return kind + pack("<H", parent) + place + b"\0" + _text(name) + _text("") + body
+    return kind + pack("<H", parent) + place + b"\0" + _text(name) + _text(properties) + body
 
 
 def _mesh(name: str, position: Vector, parent: int = 0, instance: int = 0) -> bytes:
@@ -68,7 +78,13 @@ def _chunk(number: int, data: bytes) -> bytes:
     return pack("<HI", number, 6 + len(data)) + data
 
 
-def _scene_object(name: str, position: Vector, rotation: tuple[float, ...], parent: str) -> bytes:
+def _scene_object(
+    name: str,
+    position: Vector,
+    rotation: tuple[float, ...],
+    parent: str,
+    model: str = "hut",
+) -> bytes:
     x, y, z, w = rotation
     return _chunk(
         0x4010,
@@ -77,7 +93,7 @@ def _scene_object(name: str, position: Vector, rotation: tuple[float, ...], pare
         + _chunk(0x22, pack("<4f", w, x, y, z))
         + _chunk(0x2D, pack("<3f", 1, 1, 1))
         + _chunk(0x4020, _chunk(0x10, parent.encode() + b"\0"))
-        + _chunk(0x2012, b"hut\0"),
+        + _chunk(0x2012, model.encode() + b"\0"),
     )
 
 
@@ -147,7 +163,7 @@ def _write_game(directory: Path, scene_end: bytes = b"") -> None:
 def _small(tmp_path: Path) -> GameMap:
     _write_game(tmp_path)
     with GameFiles(tmp_path) as files:
-        return load_map(files, "small_mp")
+        return load_map(MapModels(files, "small_mp"))
 
 
 def test_map_is_read(small: GameMap) -> None:
@@ -216,9 +232,9 @@ def test_damaged_files_are_refused(tmp_path: Path) -> None:
     _write_game(tmp_path, scene_end=b"\0\0\1\0\0\0")
     with GameFiles(tmp_path) as files:
         with pytest.raises(ValueError, match="scene chunk"):
-            load_map(files, "small_mp")
+            load_map(MapModels(files, "small_mp"))
         with pytest.raises(FileNotFoundError):
-            load_map(files, "other_mp")
+            load_map(MapModels(files, "other_mp"))
     for data in (b"", b"4DS\0\x1d\0" + bytes(20), _model(_node("a", (0, 0, 0), parent=1))):
         with pytest.raises(ValueError, match="4DS model|before its parent"):
             Model(data)
@@ -227,7 +243,7 @@ def test_damaged_files_are_refused(tmp_path: Path) -> None:
 @pytest.mark.skipif(not (GAME_DIR / "Missions.dta").exists(), reason="game dir not present")
 def test_real_map() -> None:
     with GameFiles(GAME_DIR) as files:
-        africa = load_map(files, "africa1_mp")
+        africa = load_map(MapModels(files, "africa1_mp"))
     assert (len(africa.triangles), len(africa.boxes), africa.lost) == (18252, 458, 0)
     # Every known start position stands on the ground.
     for spawn in AFRICA1.spawns:

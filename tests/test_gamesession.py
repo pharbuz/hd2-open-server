@@ -8,17 +8,19 @@ import struct
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from math import hypot, inf
+from random import Random
 from struct import pack
 
 import pytest
 
+import replay_records as replay
+from hd2server.config.default_map import AFRICA1 as AFRICA1_ENTRY
 from hd2server.game_map import GameMap, _Triangle
 from hd2server.net import gamesession as gs
 from hd2server.net import messages
-from hd2server.net import replay_records as replay
 from hd2server.net.maps import AFRICA1
-from hd2server.net.session_config import captured_settings
-from hd2server.net.snapshot import encode_snapshot
+from hd2server.net.session_config import build_settings
+from hd2server.net.snapshot import empty_snapshot, encode_snapshot
 
 # UDP payloads from tshark -r captures/hd2_v4_loopback.pcapng.
 _FRAME_55 = bytes.fromhex("40fffecc05bce8f2fabc2800")
@@ -60,6 +62,8 @@ _FRAME_950 = bytes.fromhex(
     "29816dd7db7e8022e67e732424b473dd25817ddddb8a8c73db7e8a22e57175d2c47173de3500cc92d4"
     "717cd2d4717cd2d4717cd2d47175d68f11b092d47173001"
 )
+
+_SETTINGS = build_settings(AFRICA1_ENTRY, seed=0x16522B62)  # The seed of the recorded run.
 
 
 _FRAGMENTS = (
@@ -175,7 +179,7 @@ def test_fragments_match_capture() -> None:
     (record,) = gs.parse_records(gs.decode(whole))
     # The settings differ from RECORD_ZERO only in the run's own bytes; the list has two names.
     fields = (int.from_bytes(record.body, "little") >> 5).to_bytes(len(record.body), "little")
-    settings = fields[: len(captured_settings())]
+    settings = fields[: len(_SETTINGS)]
     assert messages.settings(settings, [(b"Anna", True), (b"Bert", False)]) == record.body
 
 
@@ -338,7 +342,14 @@ async def _hosting(
     point_limit: int = 0,
 ) -> AsyncIterator[gs.GameSessionHost]:
     host = gs.GameSessionHost("127.0.0.1", 0, retry_interval=0, periodic_interval=periodic_interval)
-    host.set_map(captured_settings(), AFRICA1 if points else None, round_limit, point_limit)
+    host.set_map(
+        _SETTINGS,
+        AFRICA1 if points else None,
+        round_limit,
+        point_limit,
+    )
+    # Tests need known places; test_first_places_are_random has the real choice.
+    host._random.choice = lambda free: free[0]  # type: ignore[method-assign, assignment]
     await host.start()
     try:
         yield host
@@ -410,7 +421,7 @@ def test_second_player_sees_the_first_and_both_see_the_second() -> None:
             await bert.join()
             await anna.until(lambda: len(anna.spawns()) == 2)
 
-            settings = captured_settings()
+            settings = _SETTINGS
             assert bert.reliable[0] == messages.settings(
                 settings, [(b"Anna", True), (b"Bert", False)]
             )
@@ -420,7 +431,8 @@ def test_second_player_sees_the_first_and_both_see_the_second() -> None:
                 [
                     (1001, b"Anna", messages.Score(), soldier),
                     (1002, b"Bert", messages.Score(), None),
-                ]
+                ],
+                AFRICA1.world,
             )
             team = messages.team_assigned(1, 0)
             assert team in anna.reliable and team in bert.reliable
@@ -456,12 +468,12 @@ def test_movement_reaches_the_other_player_only() -> None:
                 await other.until(lambda other=other, seen=expected: seen in other.snapshots)  # type: ignore[misc]
                 assert other.snapshots.count(expected) == 1
                 await client.until(lambda client=client: len(client.snapshots) >= 3)  # type: ignore[misc]
-                assert set(client.snapshots) == {replay.SMALL_UPDATE}
+                assert set(client.snapshots) == {empty_snapshot()}
             # Nobody can move somebody else.
             bert.snapshots.clear()
             await anna.act((1 | 1 << 1 | _IDLE << 10 | 511 << 27).to_bytes(5, "little"))
             await bert.until(lambda: len(bert.snapshots) >= 3)
-            assert set(bert.snapshots) == {replay.SMALL_UPDATE}
+            assert set(bert.snapshots) == {empty_snapshot()}
 
     _run(exchange)
 
@@ -508,7 +520,7 @@ def test_reliable_events_reach_the_other_player(body: str, event: str) -> None:
             await anna.send(wire)
             await anna.send(wire)  # A repetition is not a second shot.
             await bert.until(lambda: len(bert.snapshots) >= 5)
-            (state,) = [body for body in bert.snapshots if body != replay.SMALL_UPDATE]
+            (state,) = [body for body in bert.snapshots if body != empty_snapshot()]
             text = f"{int.from_bytes(state, 'little'):0{8 * len(state)}b}"[::-1]
             assert text.startswith("0" * 10 + "01" + event)
             assert text[12 + len(event) :].startswith("111")  # End of events, then an item.
@@ -543,8 +555,8 @@ def test_events_of_one_player_are_limited(monkeypatch: pytest.MonkeyPatch) -> No
             anna.sent += len(many)
             await anna.send(gs.encode_datagram(anna.received, many, 0))
             await bert.until(lambda: host._peers[0].last_received == anna.sent)
-            await bert.until(lambda: bert.snapshots.count(replay.SMALL_UPDATE) >= 5)
-            assert len(bert.snapshots) - bert.snapshots.count(replay.SMALL_UPDATE) == 3
+            await bert.until(lambda: bert.snapshots.count(empty_snapshot()) >= 5)
+            assert len(bert.snapshots) - bert.snapshots.count(empty_snapshot()) == 3
 
     _run(exchange)
 
@@ -645,7 +657,7 @@ def test_joining_while_another_player_loads() -> None:
             carl = _Client(host, "Carl", 1003)
             await anna.ack()
             await anna.wait_for(0)
-            settings = captured_settings()
+            settings = _SETTINGS
             assert anna.reliable[0] == messages.settings(settings, [(b"Anna", False)])
             await bert.load()
             await anna.say(bytes.fromhex("3401000000d800cc"))
@@ -654,7 +666,8 @@ def test_joining_while_another_player_loads() -> None:
                 [
                     (dpnid, name, messages.Score(), None)
                     for dpnid, name in ((1001, b"Anna"), (1002, b"Bert"), (1003, b"Carl"))
-                ]
+                ],
+                AFRICA1.world,
             )
             assert anna.reliable[1] == bert.reliable[1] == everybody
             # Loading the map again changes nothing.
@@ -988,12 +1001,38 @@ def test_door_use_is_shown_once_to_everybody(monkeypatch: pytest.MonkeyPatch) ->
             await bert.join()
             await anna.until(lambda: len(anna.spawns()) == 2)
             await anna.say(bytes.fromhex("01487883ff"))  # Not a door, not answered.
+            # Action 27 with thing 41, a gun.
+            await anna.say((int.from_bytes(action, "little") + (5 << 26)).to_bytes(8, "little"))
             await anna.say(action)
             anna.sent -= 1
             await anna.say(action)  # The same record again.
             for client in (anna, bert):
                 await client.until(lambda client=client: finished in client.reliable)  # type: ignore[misc]
                 assert client.reliable[-2:] == [action, finished]
+            # The door stands open for whoever joins now, and is closed again when all have left.
+            late = _Client(host, "Late", 1003)
+            await late.load()
+            players = [(p.dpnid, p.name, p.score, p.soldier()) for p in host._peers.values()]
+            assert late.reliable[1] == messages.roster(players, AFRICA1.world, {36})
+            assert late.reliable[1] != messages.roster(players, AFRICA1.world)
+            for client in (anna, bert, late):
+                host.release(client.dpnid)
+            assert not host._used_doors
+
+    _run(exchange)
+
+
+def test_first_places_are_random() -> None:
+    async def exchange() -> None:
+        places = set()
+        for seed in range(8):
+            async with _hosting() as host:
+                host._random = Random(seed)
+                client = _Client(host, "Anna", 1001)
+                await client.join()
+                places.add(host._peers[0].spawn)
+        assert len(places) > 2
+        assert places <= set(AFRICA1.spawns)
 
     _run(exchange)
 
@@ -1122,7 +1161,7 @@ def test_player_is_wounded_dies_and_returns(monkeypatch: pytest.MonkeyPatch) -> 
             await _shoot(bert, _aim(bert, shooter.position))
             await _shoot(anna, shot)
             await anna.until(lambda: len(anna.snapshots) >= 4)
-            assert set(anna.snapshots) == {replay.SMALL_UPDATE}
+            assert set(anna.snapshots) == {empty_snapshot()}
             assert shooter.health == 585
             soldier = victim.soldier()
             assert soldier is not None
@@ -1139,7 +1178,7 @@ def test_player_is_wounded_dies_and_returns(monkeypatch: pytest.MonkeyPatch) -> 
             assert await anna.wait_for(3) == body
             assert victim.spawn is not None
             assert victim.loadout is not None
-            assert body == messages.respawned(1, victim.spawn, victim.loadout, 63)
+            assert body == messages.respawned(1, victim.spawn, victim.loadout, 63, AFRICA1.geometry)
             assert (victim.health, old_objects, victim.first_object) == (585, 50, 63)
             assert victim.spawn != shooter.spawn
             assert old is not None
@@ -1173,12 +1212,12 @@ def test_states_from_before_the_respawn_are_ignored() -> None:
             anna.snapshots.clear()
             await bert.act(_at(1, 30000, 3400, 40000))
             await anna.until(lambda: len(anna.snapshots) >= 4)
-            assert set(anna.snapshots) == {replay.SMALL_UPDATE}
+            assert set(anna.snapshots) == {empty_snapshot()}
             assert victim.position == start
             bert.received += 1
             await anna.settle()
             await bert.act(_at(1, 30000, 3400, 40000))
-            await anna.until(lambda: set(anna.snapshots) != {replay.SMALL_UPDATE})
+            await anna.until(lambda: set(anna.snapshots) != {empty_snapshot()})
             assert victim.position == AFRICA1.geometry.position(30000, 3400, 40000)
 
     _run(exchange)
@@ -1270,7 +1309,7 @@ def test_round_ends_at_the_point_limit_and_begins_again(monkeypatch: pytest.Monk
                 await client.wait_for(12)
                 assert client.reliable[-3:] == [
                     messages.round_restart(),
-                    replay.WORLD_RESET,
+                    AFRICA1.world.reset(),
                     messages.teams([(0, 1), (1, 0)]),
                 ]
                 assert client.marker == 0xC0

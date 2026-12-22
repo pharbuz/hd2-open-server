@@ -23,7 +23,7 @@ from math import hypot, sqrt
 from hd2server.net.snapshot import Shot, Vector
 
 CROUCHING, LYING = 2, 1  # Stances in player states; 0 is standing.
-HELMET_CHANCE = 2 / 3
+HELMET_CHANCE = 0.7  # [CONFIRMED: static] That a helmet stops a shot.
 _HELMET_FACTOR, _HELMET_ABSORBS = 0.2, 30
 _MAX_DISTANCE = 1000.0  # Metres; far beyond the point where every weapon's damage is zero.
 

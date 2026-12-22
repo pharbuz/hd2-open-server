@@ -1,0 +1,75 @@
+# What a map holds besides its walls (2026-12-22)
+
+Read by `src/hd2server/map_objects.py` from the operator's own game copy; `net/maps.py` and `net/world.py`
+turn it into messages. Labels as in `AGENTS.md`; the chunks are described in `map-geometry.md`.
+
+**Evidence.** The original server was recorded with two scripted clients on all eight deathmatch maps of
+`mpmaplist.txt`. From the files alone the server rebuilds every start position that was used (52 of 52
+per map, Africa5 48 of 52: one place differs by one step, 5 mm, from rounding) and, bit for bit, the state
+of the map in the roster (Africa5 except the places of its four cars). The tests hold a few of these
+numbers. Real client: Burma1 and Africa5, see `STATUS.md`.
+
+## Things and their numbers [CONFIRMED: experiment]
+
+`scene2.bin` and `actors.bin` hold chunk 0xAE20 with chunks 0xAE21: 0xAE22 kind (`u32`), 0xAE23 name, 0xAE24
+data, and again 0xAE21 for things that belong to this one. Position and model are in the 0x4010 object with
+the same name. The number of a thing in the messages is 32 + its place in the list of `scene2.bin`, then
+`actors.bin`, children right after their parent. The client reports the number of things when it has loaded
+the map; the original server ignores a client with another number.
+
+| Kind | Thing | Data that is used | In the roster |
+|---|---|---|---|
+| 4 | car | — | 3 `f32` position, 4 `f32` axis and angle, magazines like a gun, `f32` 100, `u1` 0, `u1` 0 per part, `u16` fuel x 65535 / 5000 |
+| 6 | door | `u32` at 4: 0 or 3 closed, 1 or 2 open; `u8` at 32: locked | `u1` locked, `u3` 1 closed, 0 open |
+| 10 | start | sub-chunks 1: kind (1 multiplayer), 2: team (0 any, 1, 2) | — |
+| 13 | switch | sub-chunk 0: state | `u8` state |
+| 21 | gun | `items.dat` | `u2` 1, per magazine `u16` object and `u8` item, `ffff` |
+| 25 | animation | — | `u1` runs |
+| 5, 8, 29, 32, 33 | barrel, ladder, birds, fish, spectator | — | — |
+
+* Deathmatch starts are those of kind 1 with team 0 or 2: 32 on every map. The original server chooses at random
+  and tries again while the place is taken [CONFIRMED: static]; this server chooses a random free one.
+* The names "locked" and "fuel" are a [HYPOTHESIS]. Parts and fuel of the two models of cars were read from the
+  recordings; where the files hold them is [UNKNOWN]. A map with another car, or with a kind that
+  is not in this table, is refused: nobody can start there.
+* `items.dat`: `u32` 16, then per item `u32` length and name of the owner, `u32`, `u8` [UNKNOWN], `u32` item,
+  `u32` object number, 12 zero bytes. The players' objects begin behind these numbers.
+
+## Scale of the positions [CONFIRMED: experiment]
+
+The messages hold positions as steps between two corners of the map. The corners are those of the box around the
+turned boxes of all visual nodes of `scene.4ds` and of the models of `scene2.bin` and `actors.bin`, without
+those below "Backdrop sector" (the sky), and 0.05 m more on each side. A lamp's glow counts as a cube of ±0.05.
+
+    bits  = floor(log2(size / precision)) + 1      precision 0.01, 0.0013, 0.01 (x, y, z)
+    value = trunc((position - low) * (2^bits - 1) / size)
+
+A height below 0.0013 is left out (`u1` 0). Heading: `trunc((a + 3.145) * 255 / 6.29)` with a = atan2(z, x) of the
+direction in which the start looks, the rotation of its parent included.
+
+Arctic2 reaches 0.64 m farther to low z than its models; the reason is [UNKNOWN]. The value, 14.978, was
+measured from the recorded positions (all fit only between 14.9776 and 14.9786).
+
+## State of the map in the roster
+
+In this order [CONFIRMED: experiment, all eight maps; meaning of the parts: static]:
+
+1. Fallen objects, only on maps that have a node with `phobj` in its properties: `u16` number, `u8` direction
+   each, end `ffff`. Arctic1, Burma1, Czech3.
+2. Weather: `u1`; if 1, 13 values of 32 bits (`Weather` in `net/world.py`) and `u1` snow. Only Burma1.
+3. Sounds: `u16` count, each name, NUL, `u1` on. Only Burma1, 17 names.
+4. Objects with parts that can be exchanged ("version" in the properties of a node of their model): `u16`
+   `-32 - count`; before it, those that changed.
+5. Things that change: `u16` count, each `u6` kind and its data, `u6` 0. At the start only wires that can be cut
+   (kind 35: `u16` number, `u1` cut): nodes with `phobj`, `break` and `plotdir`; 114 on Arctic1, 59 on Czech3.
+6. `u1` 0 per player in the game, then the things of the table above in the order of their numbers, `u5` 19.
+
+Weather and sounds are set by scripts, which this server does not run; `net/maps.py` holds the values of
+Burma1. Normandy has a weather script too, but no weather when it was recorded.
+
+**Doors.** A door that was used is sent as open to players who join later, also after two, three and four uses;
+the locked door 32 of Africa1 stays closed (scripted clients that did not stand at the door)
+[CONFIRMED: experiment]. How a real player closes a door for later players is [UNKNOWN].
+
+**After a round** the guns are filled: per gun `u5` 13, `u10` number, `u2` 0, its magazines, at the end `u5` 19
+(rebuilt exactly for Africa1). Whether cars get the same is [UNKNOWN]; this server does not send it.

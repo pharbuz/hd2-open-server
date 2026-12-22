@@ -268,6 +268,12 @@ Sabre Squadron). A `u32` 0 is an unused number; 1 is followed by 504 bytes:
 | 0x54 | name shown to players (28 bytes) |
 | 0x94 | `f32` power |
 | 0xBC, 0xC0 | `f32` reach in metres and loss per metre beyond it |
+| 0x9C, 0xB8 | ms between two uses; muzzle speed [CONFIRMED: static] |
+| 0xD0, 0xE0, 0xE4 | fuse in ms, power and radius of the explosion [CONFIRMED: static] |
+
+Not used by the server yet (B15), read from the program [CONFIRMED: static]: an explosion takes
+`power * (1 - distance / radius)` minus the loss of what lies between; a fall `(height - 3 m) * 240`, at most
+1000, if `fallingdmg` is set; a knife reaches 1.2 m with power 500, from behind it kills.
 
 Power, reach and loss of all 29 weapons in `net/combat.py` are equal to the table (`tests/test_combat.py`);
 they had been read from the memory of the running server before. Sabre Squadron differs for 23

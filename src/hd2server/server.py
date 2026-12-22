@@ -12,10 +12,13 @@ from collections.abc import Sequence
 from ipaddress import IPv4Address
 from math import isfinite
 from pathlib import Path
+from random import randrange
 
 from hd2server import jsonlog
+from hd2server.config.default_map import AFRICA1 as DEFAULT_MAP
 from hd2server.config.maplist import Map, parse_map_list
-from hd2server.game_map import GameFiles, GameMap, load_map
+from hd2server.game_map import GameFiles, GameMap, MapModels, load_map
+from hd2server.map_objects import load_objects
 from hd2server.net.gamesession import GameSessionHost
 from hd2server.net.gamespy import ServerInfo
 from hd2server.net.gamespy_master import (
@@ -25,31 +28,40 @@ from hd2server.net.gamespy_master import (
     GameSpyMaster,
 )
 from hd2server.net.host import DP8Host
-from hd2server.net.maps import AFRICA1
-from hd2server.net.session_config import SessionSettings, build_settings, captured_settings
+from hd2server.net.maps import AFRICA1, SpawnPoints, playable
+from hd2server.net.session_config import SessionSettings, build_settings
 
-DEFAULT_MAP = "Africa1"
-_SPAWN_DIRECTORY = "africa1_mp"  # The only map with captured spawn positions.
 _STYLE = "deathmatch"  # Record 0 is decoded for this style only.
 _MAX_ROUND_LIMIT = 1440
 _MAX_POINT_LIMIT = 1000  # The score field holds up to 1023 here.
 _LOG = logging.getLogger("hd2server.server")  # Not __name__: this runs as __main__.
 
 
-def _load_walls(game_dir: Path, directory: str) -> GameMap | None:
-    """Read what stops shots on a map from the operator's game copy."""
-    try:
-        with GameFiles(game_dir) as files:
-            walls = load_map(files, directory)
-    except (OSError, ValueError) as error:
-        _LOG.warning(
-            "walls do not stop shots: cannot read the map",
-            extra={"map": directory, "error": str(error)},
-        )
-        return None
-    if walls.lost:
-        _LOG.warning("part of the map was not found", extra={"triangles": walls.lost})
-    return walls
+def _is_default(game_map: Map) -> bool:
+    return game_map.directory.lower() == DEFAULT_MAP.directory.lower()
+
+
+def _read_map(game_dir: Path | None, game_map: Map) -> tuple[SpawnPoints | None, GameMap | None]:
+    """Return where players start and what stops shots on a map, from the operator's game copy.
+
+    Without the files only the default map is playable, and there shots go through walls.
+    """
+    points, walls = AFRICA1 if _is_default(game_map) else None, None
+    if game_dir is not None:
+        extra = {"map": game_map.name}
+        try:
+            with GameFiles(game_dir) as files:
+                models = MapModels(files, game_map.directory)
+                try:
+                    points = playable(load_objects(models), game_map.directory)
+                except (OSError, ValueError) as error:
+                    _LOG.warning("start positions not read", extra=extra | {"error": str(error)})
+                walls = load_map(models)
+        except (OSError, ValueError) as error:
+            _LOG.warning("walls do not stop shots", extra=extra | {"error": str(error)})
+        if walls is not None and walls.lost:
+            _LOG.warning("part of the map was not found", extra=extra | {"triangles": walls.lost})
+    return points, walls
 
 
 class MapRotation:
@@ -63,35 +75,45 @@ class MapRotation:
         game_dir: Path | None = None,
     ) -> None:
         settings = SessionSettings(round_limit=round_limit, point_limit=point_limit)
+        seed = randrange(1 << 32)
         self._round_limit = round_limit
         self._point_limit = point_limit
-        # Read once: this takes about a second.
-        self._walls = None if game_dir is None else _load_walls(game_dir, _SPAWN_DIRECTORY)
+        self._game_dir = game_dir
         # Build all settings up front so a bad entry fails at startup.
         self._entries = [
-            (
-                game_map.name,
-                build_settings(game_map, settings),
-                AFRICA1 if game_map.directory.lower() == _SPAWN_DIRECTORY else None,
-            )
-            for game_map in maps
-        ] or [(DEFAULT_MAP, captured_settings(settings), AFRICA1)]
+            (game_map, build_settings(game_map, settings, seed))
+            for game_map in maps or (DEFAULT_MAP,)
+        ]
         self._index = 0
+        self._read: dict[int, tuple[SpawnPoints | None, GameMap | None]] = {}
 
     @property
     def map_name(self) -> str:
-        return self._entries[self._index][0]
+        return self._entries[self._index][0].name
 
     def apply(self, session: GameSessionHost) -> None:
-        name, settings, spawns = self._entries[self._index]
-        walls = None if spawns is None else self._walls
-        session.set_map(settings, spawns, self._round_limit, self._point_limit, walls)
-        if spawns is not None:
-            _LOG.info("map selected", extra={"map": name, "walls": walls is not None})
+        """Select the present map. Reading its files takes one to three seconds, once per map.
+
+        Nobody plays then: the first map is read before the start, others when the server is empty.
+        """
+        game_map, settings = self._entries[self._index]
+        if self._index not in self._read:
+            self._read[self._index] = _read_map(self._game_dir, game_map)
+        points, walls = self._read[self._index]
+        session.set_map(settings, points, self._round_limit, self._point_limit, walls)
+        if points is not None:
+            _LOG.info(
+                "map selected",
+                extra={
+                    "map": game_map.name,
+                    "starts": len(points.spawns),
+                    "walls": walls is not None,
+                },
+            )
         else:
             _LOG.warning(
-                "map selected without known spawn positions: clients load it but cannot spawn",
-                extra={"map": name},
+                "map selected without known start positions: clients load it but cannot spawn",
+                extra={"map": game_map.name},
             )
 
     def advance(self, session: GameSessionHost) -> None:
@@ -172,7 +194,8 @@ def _parse_args(argv: Sequence[str] | None = None) -> tuple[argparse.Namespace, 
     parser.add_argument(
         "--game-dir",
         type=Path,
-        help="Folder of your game copy; lets walls stop shots (its files are only read)",
+        help="Folder of your game copy, only read; makes all deathmatch maps playable and lets "
+        "walls stop shots",
     )
     parser.add_argument(
         "--map",
@@ -216,9 +239,9 @@ def _parse_args(argv: Sequence[str] | None = None) -> tuple[argparse.Namespace, 
         parser.error(f"--port must be 1–{65535 - QUERY_PORT_OFFSET} (QR2 uses base + 3)")
     if args.map_list is None and [name.lower() for name in args.maps] not in (
         [],
-        [DEFAULT_MAP.lower()],
+        [DEFAULT_MAP.name.lower()],
     ):
-        parser.error(f"--map-list is required for maps other than {DEFAULT_MAP}")
+        parser.error(f"--map-list is required for maps other than {DEFAULT_MAP.name}")
     if args.game_dir is not None and not args.game_dir.is_dir():
         parser.error(f"--game-dir: no such folder: {args.game_dir}")
     try:

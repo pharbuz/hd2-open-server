@@ -15,6 +15,7 @@ not stop bullets.
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from math import floor, inf
 from pathlib import Path
@@ -29,10 +30,20 @@ Quaternion = tuple[float, float, float, float]  # x, y, z, w
 _EDGE = 0.001  # Metres; two triangles that a shot enters this close together share an edge.
 _FARTHEST = 10_000.0  # Metres; the largest map is far smaller.
 _ON_PLANE = 0.05  # Metres; stored planes and vertices agree within 0.02.
+_GLOW = 6  # The kind of a visual node that is only a lamp's glow.
 _CELL = 6.0  # Metres; the side of the cells in which triangles and boxes are looked up.
 # The patch comes before the files that it replaces. The archives of Sabre Squadron have no other
 # files of Africa1, and the same costs for all 98 materials of the base game.
 _ARCHIVES = ("patch.dta", "missions.dta", "models.dta", "others.dta")
+
+
+@contextmanager
+def damage_reported(place: str) -> Iterator[None]:
+    """Turn whatever a damaged map file causes into a ``ValueError`` that names the place."""
+    try:
+        yield
+    except (error, LookupError, OverflowError, RecursionError) as problem:
+        raise ValueError(f"invalid map files in {place}: {problem}") from problem
 
 
 class GameFiles:
@@ -83,7 +94,7 @@ class _Reader:
         return self.data[self.at - size : self.at].decode("cp1250", "replace")
 
 
-def _rotate(q: Quaternion, v: Vector) -> Vector:
+def rotate(q: Quaternion, v: Vector) -> Vector:
     x, y, z, w = q
     a, b, c = 2 * (y * v[2] - z * v[1]), 2 * (z * v[0] - x * v[2]), 2 * (x * v[1] - y * v[0])
     return (
@@ -94,7 +105,7 @@ def _rotate(q: Quaternion, v: Vector) -> Vector:
 
 
 @dataclass(frozen=True, slots=True)
-class _Place:
+class Place:
     """Where something is: a step from its own coordinates to its parent's."""
 
     position: Vector
@@ -103,7 +114,7 @@ class _Place:
 
     def apply(self, point: Vector) -> Vector:
         scaled = (point[0] * self.scale[0], point[1] * self.scale[1], point[2] * self.scale[2])
-        turned = _rotate(self.rotation, scaled)
+        turned = rotate(self.rotation, scaled)
         return (
             turned[0] + self.position[0],
             turned[1] + self.position[1],
@@ -112,15 +123,17 @@ class _Place:
 
 
 @dataclass(frozen=True, slots=True)
-class _Node:
+class Node:
     name: str
     parent: int  # Counted from 1; 0 is none.
-    place: _Place
+    place: Place
     vertices: Sequence[Vector]
+    is_glow: bool = False  # A lamp's glow, which has no vertices.
+    properties: str = ""  # Settings that the makers of the map wrote as text.
 
 
-def _x_quaternion(x: float, y: float, z: float, w: float) -> Quaternion:
-    """Return the rotation in the direction that ``_rotate`` expects; the files store its inverse."""
+def stored_quaternion(w: float, x: float, y: float, z: float) -> Quaternion:
+    """Return the rotation in the direction that ``rotate`` expects; the files store its inverse."""
     return (-x, -y, -z, w)
 
 
@@ -134,7 +147,7 @@ class Model:
         reader.skip(14)
         for _ in range(reader.number("H")):
             self._skip_material(reader)
-        self.nodes: list[_Node] = []
+        self.nodes: list[Node] = []
         for _ in range(reader.number("H")):
             self.nodes.append(self._node(reader))
 
@@ -150,7 +163,7 @@ class Model:
         if flags & 0x600:
             reader.skip(18)
 
-    def _node(self, reader: _Reader) -> _Node:
+    def _node(self, reader: _Reader) -> Node:
         kind = reader.number("B")
         visual = int(reader.values("3B")[0]) if kind == 1 else None
         parent = reader.number("H")
@@ -159,15 +172,17 @@ class Model:
         x, y, z, qx, qy, qz, qw, sx, sy, sz, _ = reader.values("11f")
         reader.skip(1)
         name = reader.text()
-        reader.text()
+        properties = reader.text()
         vertices: Sequence[Vector] = ()
-        if visual is not None:
+        if visual == _GLOW:
+            for _ in range(reader.number("B")):
+                reader.skip(10)
+        elif visual is not None:
             vertices = self._visual(reader, visual)
         else:
             self._skip_other(reader, kind)
-        return _Node(
-            name, parent, _Place((x, y, z), _x_quaternion(qx, qy, qz, qw), (sx, sy, sz)), vertices
-        )
+        place = Place((x, y, z), stored_quaternion(qw, qx, qy, qz), (sx, sy, sz))
+        return Node(name, parent, place, vertices, visual == _GLOW, properties)
 
     def _visual(self, reader: _Reader, visual: int) -> Sequence[Vector]:
         vertices: Sequence[Vector] = ()
@@ -189,8 +204,6 @@ class Model:
             reader.skip(48)
         if visual == 4:
             reader.skip(5)
-        elif visual == 6:
-            reader.skip(10 * reader.number("B"))
         elif visual in (7, 9):
             reader.skip(4 if visual == 7 else 5)
         elif visual == 8:
@@ -236,7 +249,7 @@ class Model:
         else:
             raise ValueError(f"unknown node type {kind}")
 
-    def places(self, node: _Node) -> list[_Place]:
+    def places(self, node: Node) -> list[Place]:
         """Return the steps from the node's coordinates to the model's."""
         found = [node.place]
         while node.parent:
@@ -246,63 +259,75 @@ class Model:
 
 
 @dataclass(frozen=True, slots=True)
-class _SceneObject:
+class SceneObject:
     model: str
-    place: _Place
+    place: Place
+    parent: str
 
 
-def _chunks(data: bytes, start: int, end: int) -> Iterator[tuple[int, int, int]]:
-    """Yield the number, the start and the end of each chunk in a part of ``scene2.bin``."""
+def chunks(data: bytes, start: int, end: int) -> Iterator[tuple[int, int, int]]:
+    """Yield the number, the start and the end of each chunk in a part of a scene file."""
     while start < end:
         number, size = unpack_from("<HI", data, start)
-        if size < 6 or start + size > end:
+        if size < CHUNK_HEADER or start + size > end:
             raise ValueError("invalid scene chunk")
-        yield number, start + 6, start + size
+        yield number, start + CHUNK_HEADER, start + size
         start += size
 
 
-_SCENE, _OBJECT, _NAME, _POSITION, _ROTATION, _SCALE, _PARENT, _MODEL = (
+CHUNK_HEADER = 6  # Bytes; also the size of the header of the whole file.
+_SCENE, _OBJECT, NAME, POSITION, _ROTATION, _SCALE, _PARENT, _MODEL = (
     *(0x4000, 0x4010, 0x0010, 0x002C, 0x0022, 0x002D, 0x4020, 0x2012),
 )
 
 
-def read_scene(data: bytes, scene: Model) -> dict[str, _SceneObject]:
-    """Return the objects of ``scene2.bin`` that have a model of their own."""
+def scene_records(data: bytes) -> Iterator[dict[int, bytes]]:
+    """Yield the fields of every object in ``scene2.bin`` or ``actors.bin``."""
+    for number, start, end in chunks(data, CHUNK_HEADER, len(data)):
+        if number == _SCENE:
+            for kind, first, last in chunks(data, start, end):
+                if kind == _OBJECT:
+                    yield {n: data[a:b] for n, a, b in chunks(data, first, last)}
+
+
+def _node_rotations(scene: Model) -> dict[str, Quaternion]:
+    """Return how the nodes of the map's model are turned on the map, by name."""
     turned: dict[str, Quaternion] = {}
     for node in scene.nodes:
         rotation = node.place.rotation
         for place in scene.places(node)[1:]:
             rotation = _combined(place.rotation, rotation)
         turned.setdefault(node.name.lower(), rotation)
-    found: dict[str, _SceneObject] = {}
-    for number, start, end in _chunks(data, 6, len(data)):
-        if number != _SCENE:
-            continue
-        for kind, first, last in _chunks(data, start, end):
-            if kind != _OBJECT:
-                continue
-            fields = {n: data[a:b] for n, a, b in _chunks(data, first, last)}
-            name = _text(fields.get(_NAME, b""))
-            x, y, z = _floats(fields, _POSITION, (0.0, 0.0, 0.0))
-            w, qx, qy, qz = _floats(fields, _ROTATION, (1.0, 0.0, 0.0, 0.0))
-            sx, sy, sz = _floats(fields, _SCALE, (1.0, 1.0, 1.0))
-            rotation = _x_quaternion(qx, qy, qz, w)
-            if parent := fields.get(_PARENT):
-                above = turned.get(_text(parent[6:]))
-                if above is not None:
-                    rotation = _combined(above, rotation)
-            turned[name] = rotation
-            if model := fields.get(_MODEL):
-                place = _Place((x, y, z), rotation, (sx, sy, sz))
-                found.setdefault(name, _SceneObject(_text(model), place))
+    return turned
+
+
+def read_scene(data: bytes, turned: dict[str, Quaternion]) -> dict[str, SceneObject]:
+    """Return the objects of ``scene2.bin`` or ``actors.bin`` that have a model of their own.
+
+    ``turned`` holds the rotations of what may be a parent; all objects are added to it.
+    """
+    found: dict[str, SceneObject] = {}
+    for fields in scene_records(data):
+        name = text(fields.get(NAME, b""))
+        x, y, z = floats(fields, POSITION, (0.0, 0.0, 0.0))
+        w, qx, qy, qz = floats(fields, _ROTATION, (1.0, 0.0, 0.0, 0.0))
+        sx, sy, sz = floats(fields, _SCALE, (1.0, 1.0, 1.0))
+        rotation = stored_quaternion(w, qx, qy, qz)
+        parent = text(fields.get(_PARENT, b"")[CHUNK_HEADER:])
+        if (above := turned.get(parent)) is not None:
+            rotation = _combined(above, rotation)
+        turned[name] = rotation
+        if model := fields.get(_MODEL):
+            place = Place((x, y, z), rotation, (sx, sy, sz))
+            found.setdefault(name, SceneObject(text(model), place, parent))
     return found
 
 
-def _text(raw: bytes) -> str:
+def text(raw: bytes) -> str:
     return raw.split(b"\0")[0].decode("cp1250", "replace").lower()
 
 
-def _floats(fields: dict[int, bytes], number: int, default: tuple[float, ...]) -> tuple[float, ...]:
+def floats(fields: dict[int, bytes], number: int, default: tuple[float, ...]) -> tuple[float, ...]:
     raw = fields.get(number)
     return default if raw is None else unpack_from(f"<{len(default)}f", raw)
 
@@ -463,13 +488,17 @@ _FACE = Struct("<4B6H4f")
 _BOX_SIZE, _TURNED_BOX_SIZE, _OTHER_SIZE = 192, 160, 32
 
 
-class _Meshes:
-    """Finds the vertices of the meshes that ``tree.klz`` names."""
+class MapModels:
+    """The models of a map; also finds the vertices of the meshes that ``tree.klz`` names."""
 
-    def __init__(self, files: GameFiles, folder: str) -> None:
-        self._files = files
-        self._scene = Model(files.read(f"{folder}\\scene.4ds"))
-        self._objects = read_scene(files.read(f"{folder}\\scene2.bin"), self._scene)
+    def __init__(self, files: GameFiles, directory: str) -> None:
+        self.files = files
+        self.folder = f"missions\\{directory}"
+        with damage_reported(self.folder):
+            self.scene = Model(files.read(f"{self.folder}\\scene.4ds"))
+            self.scenery = files.read(f"{self.folder}\\scene2.bin")
+            self.turned = _node_rotations(self.scene)
+            self.objects = read_scene(self.scenery, self.turned)
         self._models: dict[str, Model | None] = {}
         self._known: dict[str, list[list[Vector]]] = {}
 
@@ -481,15 +510,15 @@ class _Meshes:
         return self._known[name]
 
     def _find(self, name: str) -> Iterator[list[Vector]]:
-        yield from self._in(self._scene, name, None)
+        yield from self._in(self.scene, name, None)
         owner, _, part = name.partition(".")
-        if part and (thing := self._objects.get(owner)):
-            model = self._model(thing.model)
+        if part and (thing := self.objects.get(owner)):
+            model = self.model(thing.model)
             if model is not None:
                 yield from self._in(model, part, thing.place)
 
     @staticmethod
-    def _in(model: Model, name: str, outer: _Place | None) -> Iterator[list[Vector]]:
+    def _in(model: Model, name: str, outer: Place | None) -> Iterator[list[Vector]]:
         for node in model.nodes:
             if node.name.lower() == name and node.vertices:
                 points = list(node.vertices)
@@ -497,26 +526,24 @@ class _Meshes:
                     points = [place.apply(point) for point in points]
                 yield points
 
-    def _model(self, name: str) -> Model | None:
+    def model(self, name: str) -> Model | None:
+        """Return a model by its name, or None if the game copy does not have it."""
         if name not in self._models:
             try:
-                self._models[name] = Model(self._files.read(f"models\\{name}.4ds"))
+                self._models[name] = Model(self.files.read(f"models\\{name}.4ds"))
             except FileNotFoundError:
                 self._models[name] = None
         return self._models[name]
 
 
-def load_map(files: GameFiles, directory: str) -> GameMap:
-    """Read the collision model of the map in a directory such as ``africa1_mp``."""
-    folder = f"missions\\{directory}"
-    try:
-        costs = read_costs(files.read("tables\\hdmaterials.def"))
-        return _read_map(files.read(f"{folder}\\tree.klz"), _Meshes(files, folder), costs)
-    except (error, IndexError) as problem:
-        raise ValueError(f"invalid map files of {directory}: {problem}") from problem
+def load_map(models: MapModels) -> GameMap:
+    """Read the collision model of a map."""
+    with damage_reported(models.folder):
+        costs = read_costs(models.files.read("tables\\hdmaterials.def"))
+        return _read_map(models.files.read(f"{models.folder}\\tree.klz"), models, costs)
 
 
-def _read_map(data: bytes, meshes: _Meshes, costs: Sequence[float]) -> GameMap:
+def _read_map(data: bytes, meshes: MapModels, costs: Sequence[float]) -> GameMap:
     magic, version, grid, count = unpack_from("<4s3I", data)
     if magic != b"GifC" or version != _COLLISION_VERSION:
         raise ValueError("not a collision file of this game")
@@ -546,7 +573,7 @@ def _read_face(
     data: bytes,
     at: int,
     names: Sequence[str],
-    meshes: _Meshes,
+    meshes: MapModels,
     costs: Sequence[float],
 ) -> None:
     _, _, flags, material, *links, a, b, c, d = _FACE.unpack_from(data, at)

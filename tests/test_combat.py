@@ -11,6 +11,7 @@ import pytest
 from conftest import GAME_DIR
 from hd2server.game_map import GameFiles
 from hd2server.net import combat, soldiers
+from hd2server.net.bits import BitWriter
 from hd2server.net.snapshot import Shot
 
 
@@ -124,6 +125,14 @@ def test_numbers_are_those_of_the_games_item_table() -> None:
         )
 
 
+def _record(number: int) -> int:
+    writer = BitWriter()
+    soldiers.write(writer, number)
+    assert writer.width == 87
+    assert writer.value >> 66 == 50 | 80 << 7  # The same for everybody.
+    return writer.value & (1 << 66) - 1
+
+
 def test_soldiers_have_named_abilities() -> None:
     # The numbers that the client shows for two of them.
     british, german = soldiers.soldier(0), soldiers.soldier(13)
@@ -136,7 +145,7 @@ def test_soldiers_have_named_abilities() -> None:
     assert (british.stealth, british.first_aid, british.lock_picking) == (37, 15, 70)
     assert (german.health, german.strength, german.stamina, german.shooting) == (535, 25, 49, 74)
     assert (german.stealth, german.first_aid, german.lock_picking) == (68, 55, 15)
-    assert soldiers.record(0) == 0x230F4B425E12B2E03
+    assert _record(0) == 0x230F4B425E12B2E03
     # All answers of the original server, as they were recorded in bits.
-    answers = b"".join(soldiers.record(number).to_bytes(9, "little") for number in range(66))
+    answers = b"".join(_record(number).to_bytes(9, "little") for number in range(66))
     assert sha256(answers).hexdigest().startswith("8052a167fe3750af")

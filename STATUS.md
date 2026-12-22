@@ -124,6 +124,22 @@ reached: lan-list ("Africa1", 0 / 2); hud on both sides of the wall that the map
 warnings: none; capture: captures/our-walls-two-clients-2026-12-22.log (local)
 ```
 
+- All deathmatch maps, B5 and B6 (2026-12-22, Windows): start positions, scale, doors, guns, cars, wires, weather and
+  the state of the map in the roster come from the operator's game copy (`docs/reference/map-objects.md`).
+  Compared with recordings of the original server on all eight maps. No captured message is left in `src/`: the
+  blocks of hexadecimal numbers are builders with named fields; the recordings are in the tests. A helmet stops a
+  shot with chance 0.7 as in the game; the first start is random; used doors are open for later players.
+  One independent review: one major finding (a cut-off map file
+  stopped the server) and six minor ones, fixed with tests; a map that is refused still gets a wrong roster (see limitations).
+
+```text
+INTEROP B5 2026-12-22 windows/native (one copy of HD2.exe), the commit that adds this record, before the changes
+  from its review; --game-dir, --map-list, --map Burma1, then a new server with --map Africa5; operated by the agent
+reached: lan-list ("Burma1", 0 / 32); hud on Burma1 in the rain, walking; hud on Africa5 (starts in a watchtower), standing
+not tried there: cars, doors, a second player
+warnings: none; capture: scratch only, not kept
+```
+
 ```text
 INTEROP loss-handling 2026-12-22 windows/native commit=f7051b3 (server run through a scratch
   wrapper that discarded the first copy of every reliable record 1 and later)
@@ -165,7 +181,7 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6
    have names now, `docs/reverse-engineering.md` §10.2). The original server runs in LAN mode on
    Windows and agents can operate two clients (`docs/runbooks/client-interop-test.md`).
 2. B4 — record the original server's GameSpy answer with players in the round.
-3. Human: run `docs/runbooks/client-interop-test.md` with `--map Normandy` (B5) and with
+3. Human: run `docs/runbooks/client-interop-test.md` with
    `launch --sabre client` (B8); check the CI result on the `origin` remote.
 
 ## Known limitations (honest scope)
@@ -177,13 +193,14 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6
 - No damage by grenades, explosives, knives or falls; dropped weapons and lost helmets are not shown, not
   even to players who join later (B15).
 - Every round is on the same map; the rotation advances only when the server is empty (B16).
-- Africa1 has room for 16 players, other maps for two, who cannot spawn.
+- Without `--game-dir` Africa1 has room for 16 players and the other maps cannot be played.
+- Only Burma1 and Africa5 were tried with a real client besides Africa1. Cars stand there but driving is not implemented.
 - A full server gives no answer; one address can hold all slots with handshakes for 30 s.
 - The ping on the scoreboard is always 0. More than two real clients were not tested.
-- Maps other than Africa1: record 0 is generated, but records 1–5 are the Africa1 capture and there
-  is no spawn. No real client has loaded such a map from our server.
-- The roster always describes the map objects of a fresh Africa1 (for example its doors), also to a
-  player who joins later.
+- A map that is refused (or any other than Africa1 without `--game-dir`) can be chosen with `--map`; clients then get the
+  world state of Africa1 and cannot start.
+- Scripts of the maps do not run: weather and sounds are those of the beginning.
+- Doors: every use opens; how later players see a door that somebody closed is not known.
 - Public listing, populated GameSpy records, ISD1 audio,
   Sabre Squadron specifics, other maps/styles: not verified.
 - CI results are unknown. The gates pass on macOS and Windows; Linux is expected, not verified.

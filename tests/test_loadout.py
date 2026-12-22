@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import pytest
 
-from hd2server.net import replay_records as replay
 from hd2server.net.loadout import parse_loadout
 from hd2server.net.maps import AFRICA1
 from hd2server.net.messages import spawned
@@ -31,13 +30,22 @@ def test_choice_fields() -> None:
     assert choice.object_count == 13
 
 
-def test_spawn_record_matches_capture_up_to_its_unknown_end() -> None:
+def test_spawn_record_matches_capture_up_to_its_padding() -> None:
     choice = parse_loadout(_CHOICE)
     assert choice is not None
     dpnid = int.from_bytes(_SPAWN, "little") >> 138 & 0xFFFFFFFF
-    body = spawned(0, dpnid, b"Test", AFRICA1.spawns[0], choice, 37)
+    body = spawned(
+        0,
+        dpnid,
+        b"Test",
+        next(s for s in AFRICA1.spawns if s.x == 25596),
+        choice,
+        37,
+        AFRICA1.geometry,
+        42,
+    )
     assert len(body) == len(_SPAWN)
-    known = 8 * len(_SPAWN) - replay.SPAWN_TAIL_BITS
+    known = 8 * len(_SPAWN) - 8  # The end is garbage.
     mask = (1 << known) - 1
     assert int.from_bytes(body, "little") & mask == int.from_bytes(_SPAWN, "little") & mask
 

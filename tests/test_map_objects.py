@@ -1,0 +1,411 @@
+"""The things on a map: the reader of the game's files and the messages made from them.
+
+The small map is made up here; no game data are part of the tests. The numbers of the real maps
+are those that the original server sent (captures/original-maps-2026-12-22/*.log).
+"""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from hashlib import sha256
+from math import pi, sqrt
+from pathlib import Path
+from struct import pack
+
+import pytest
+
+from conftest import GAME_DIR
+from hd2server.config.default_map import AFRICA1 as DEFAULT_MAP
+from hd2server.dta import ISD0_KEYS, write_archive
+from hd2server.game_map import GameFiles, MapModels
+from hd2server.map_objects import Actor, MapItem, MapObjects, Start, load_objects, read_items
+from hd2server.net.bits import BitWriter
+from hd2server.net.maps import AFRICA1, playable, quantize_angle
+from hd2server.net.snapshot import Geometry, appeared, encode_snapshot
+from hd2server.net.world import Animation, Car, CarModel, Door, Gun, Switch, World
+from hd2server.server import _read_map
+from replay_records import RECORD_SIX_UPDATE, WORLD_RESET
+from test_game_map import _ONE, _chunk, _mesh, _model, _node, _scene_object
+
+_TURNED = (0.0, sqrt(0.5), 0.0, sqrt(0.5))  # x, y, z, w: a quarter turn.
+_DOOR, _START, _GUN, _ANIMATION, _BARREL, _SWITCH, _CAR = 6, 10, 21, 25, 5, 13, 4
+
+
+def _actor(kind: int, name: str, data: bytes = b"", *children: bytes) -> bytes:
+    return _chunk(
+        0xAE21,
+        _chunk(0xAE23, name.encode() + b"\0")
+        + _chunk(0xAE22, pack("<I", kind))
+        + _chunk(0xAE24, data)
+        + b"".join(children),
+    )
+
+
+def _start(name: str, kind: int = 1, team: int = 0) -> bytes:
+    data = _chunk(0, pack("<I", 3)) + _chunk(1, pack("<I", kind)) + _chunk(2, pack("<I", team))
+    return _actor(_START, name, data)
+
+
+def _door(state: int, locked: int) -> bytes:
+    return pack("<2I24xB3x", 0, state, locked)
+
+
+def _frame(
+    name: str, x: float, y: float, z: float, parent: str = "none", model: str = "missing"
+) -> bytes:
+    return _scene_object(name, (x, y, z), _ONE, parent, model=model)
+
+
+def _items(*items: tuple[str, int, int]) -> bytes:
+    return pack("<I", 16) + b"".join(
+        pack("<I", len(owner) + 1) + owner.encode() + b"\0" + pack("<IBII12x", 1, 0, item, number)
+        for owner, item, number in items
+    )
+
+
+def _write_game(directory: Path, *more: bytes, items: bytes | None = None) -> None:
+    lamp = _node(
+        "glow",
+        (0, 0, 0),
+        properties="version = 1",
+        body=pack("<B2fH", 1, 0, 1.0, 2),
+        kind=b"\x01\x06\x00\x00",
+    )
+    files = {
+        "MISSIONS\\SMALL_MP\\scene.4ds": _model(
+            _mesh("Wall", (10, 0, 0)),
+            _node("sector", (0, 0, 0), _TURNED),
+            _node("fence", (0, 0, 0), properties="PhObj = 1 break = 1 plotdir = 2"),
+            _node("crate", (0, 0, 0), properties="phobj = 1"),
+        ),
+        "MISSIONS\\SMALL_MP\\scene2.bin": bytes(6)
+        + _chunk(
+            0x4000,
+            _scene_object("hut1", (5, 0, 30), _ONE, "Primary sector")
+            + _scene_object("sky", (900, 0, 0), _ONE, "Backdrop sector"),
+        )
+        + _chunk(0xAE20, _actor(_DOOR, "door1", _door(1, 0)) + _actor(_DOOR, "door2", _door(3, 1))),
+        "MISSIONS\\SMALL_MP\\actors.bin": bytes(6)
+        + _chunk(
+            0x4000,
+            _frame("tiger", 1, 0, 1, model="la_tiger")
+            + _frame("start1", 6, 1, 7)
+            + _frame("start2", 7, 0, 9, "sector")
+            + _frame("s3", 8, 1, 9),
+        )
+        + _chunk(
+            0xAE20,
+            _actor(_GUN, "gun")
+            + _actor(_BARREL, "barrel", b"", _start("start1"), _start("start2", team=2))
+            + _start("s3", team=1)
+            + _actor(_ANIMATION, "plane")
+            + _actor(_SWITCH, "lever", _chunk(0, pack("<I", 1)))
+            + _actor(_CAR, "tiger")
+            + b"".join(more),
+        ),
+        "MISSIONS\\SMALL_MP\\items.dat": items
+        or _items(("GUN", 216, 0), ("GUN", 216, 1), ("tiger", 211, 2)),
+        "MODELS\\hut.4ds": _model(_mesh("wall", (0, 0, 0)), lamp),
+    }
+    write_archive(directory / "Missions.dta", files, *ISD0_KEYS["missions.dta"])
+
+
+def test_small_map(tmp_path: Path) -> None:
+    _write_game(tmp_path)
+    with GameFiles(tmp_path) as files:
+        objects = load_objects(MapModels(files, "small_mp"))
+    # The wall, the hut with the glow of its lamp, and not the sky.
+    assert objects.low == (4.95, -0.05, 0)
+    assert objects.high == (10, 2, 32)
+    names = ["door1", "door2", "gun", "barrel", "start1", "start2", "s3", "plane", "lever", "tiger"]
+    assert [actor.name for actor in objects.actors] == names
+    assert objects.items == (
+        MapItem("gun", 216, 0),
+        MapItem("gun", 216, 1),
+        MapItem("tiger", 211, 2),
+    )
+    # The third one is for a team; the second one is turned by its sector.
+    assert [start.position for start in objects.starts] == [(6, 1, 7), (7, 0, 9)]
+    first, second = (start.heading for start in objects.starts)
+    assert first == pytest.approx(pi / 2)
+    assert abs(abs(first - second) - pi / 2) < 1e-6
+
+    points = playable(objects)
+    assert points.geometry.widths == (10, 11, 12)
+    assert points.spawns[0].heading == quantize_angle(pi / 2) == 191
+    assert points.spawns[1].y is None  # At a height of zero.
+    assert points.world == World(
+        (
+            Door(32, is_open=True),
+            Door(33, locked=True),
+            Gun(34, 216, (0, 1)),
+            Animation(39),
+            Switch(40, 1),
+            Car(41, CarModel(18, 450), (1, 0, 1), (0, 1, 0), 0, ((2, 211),)),
+        ),
+        first_start=36,
+        groups=2,
+        can_fall=True,
+        wires=1,
+    )
+    assert points.world.doors == {32, 33}
+    assert points.world.object_count == 3
+
+
+def test_unknown_things_and_damage_are_refused(tmp_path: Path) -> None:
+    for number, (thing, problem) in enumerate(
+        (
+            (_actor(_CAR, "truck"), "car truck"),
+            (_actor(77, "device"), "kind 77"),
+            (_actor(_DOOR, "gate"), "invalid map files"),
+            (_actor(_SWITCH, "lever2"), "invalid map files"),
+        )
+    ):
+        folder = tmp_path / f"map{number}"
+        folder.mkdir()
+        _write_game(folder, thing)
+        with GameFiles(folder) as files:
+            objects = load_objects(MapModels(files, "small_mp"))
+        with pytest.raises(ValueError, match=problem):
+            playable(objects)
+    for more, items in ((_start("nowhere"), None), (b"", _items(("GUN", 1, 1))[:-20])):
+        folder = tmp_path / str(len(more))
+        folder.mkdir()
+        _write_game(folder, more, items=items)
+        with GameFiles(folder) as files, pytest.raises(ValueError, match="invalid map files"):
+            load_objects(MapModels(files, "small_mp"))
+
+
+@pytest.mark.parametrize("name", ["scene.4ds", "scene2.bin", "actors.bin", "items.dat"])
+def test_damaged_files_do_not_stop_the_server(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    _write_game(tmp_path)
+    game_map = replace(DEFAULT_MAP, directory="SMALL_MP")
+    points, walls = _read_map(tmp_path, game_map)
+    assert points is not None and len(points.spawns) == 2
+    assert walls is None  # There is no tree.klz.
+    read = GameFiles.read
+
+    def cut(files: GameFiles, wanted: str) -> bytes:
+        data = read(files, wanted)
+        return data[: len(data) // 2] if wanted.lower().endswith(name) else data
+
+    monkeypatch.setattr(GameFiles, "read", cut)
+    with GameFiles(tmp_path) as files, pytest.raises(ValueError, match="invalid|unpack|chunk"):
+        load_objects(MapModels(files, "SMALL_MP"))
+    assert _read_map(tmp_path, game_map) == (None, None)
+
+
+def test_useless_starts_and_numbers_that_do_not_fit() -> None:
+    start = Actor(_START, "s", b"")
+    here, outside = Start((1, 1, 1), 0.0), Start((500, 1, 1), 0.0)
+    objects = MapObjects((0, 0, 0), (9, 9, 9), (start,), (), (here, here, outside), {}, 0, False, 0)
+    assert len(playable(objects).spawns) == 1
+    with pytest.raises(ValueError, match="no start positions"):
+        playable(replace(objects, starts=(outside,)))
+    with pytest.raises(ValueError, match="invalid map files"):
+        playable(replace(objects, high=(float("inf"), 9, 9)))
+    with pytest.raises(ValueError):
+        playable(
+            replace(
+                objects,
+                actors=(start, Actor(_GUN, "gun", b"")),
+                items=(MapItem("gun", 999, 0),),
+            )
+        )
+
+
+def test_things_nested_too_deep_are_refused(tmp_path: Path) -> None:
+    thing = b""
+    for _ in range(3000):
+        thing = _actor(_BARREL, "b", b"", thing)
+    _write_game(tmp_path, thing)
+    with GameFiles(tmp_path) as files, pytest.raises(ValueError, match="invalid map files"):
+        load_objects(MapModels(files, "small_mp"))
+
+
+def test_empty_item_list() -> None:
+    assert read_items(pack("<I", 16)) == ()
+
+
+def test_reset_matches_recording() -> None:
+    built = AFRICA1.world.reset()
+    size = int.from_bytes(built, "little").bit_length()
+    assert len(built) == len(WORLD_RESET)
+    assert int.from_bytes(WORLD_RESET, "little") & (1 << size) - 1 == int.from_bytes(
+        built, "little"
+    )
+
+
+def test_state_after_a_start_matches_recording() -> None:
+    built = encode_snapshot(0, *appeared((27529, 3685, 48811), AFRICA1.geometry))
+    assert built[:-1] == RECORD_SIX_UPDATE[:-1]
+    assert built[-1] == RECORD_SIX_UPDATE[-1] & 0x0F  # The rest is garbage.
+
+
+def test_used_doors_stand_open_for_new_players() -> None:
+    # The original server on 2026-12-22, after doors 34 to 37 and the locked door 32 were used.
+    writer = BitWriter()
+    AFRICA1.world.write(writer, 1, {32, 34, 35, 36, 37})
+    doors = [
+        (writer.value >> bit & 1, writer.value >> bit + 1 & 7) for bit in range(56, 56 + 36, 4)
+    ]
+    assert doors == [(1, 1), (0, 1), (0, 0), (0, 0), (0, 0), (0, 0), (0, 1), (0, 1), (0, 1)]
+
+
+def test_scale_follows_the_size() -> None:
+    geometry = Geometry.of_map((0, 0, 0), (100, 10, 200))
+    assert geometry.widths == (14, 13, 15)
+    assert geometry.quantize((50, 0.001, 100)) == (8191, None, 16383)
+    x, y, z = geometry.quantize((-0.05, 5, 200.04))
+    assert (x, y, z) == (0, 4095, 32765)
+
+
+@pytest.mark.skipif(not (GAME_DIR / "Missions.dta").exists(), reason="game dir not present")
+@pytest.mark.parametrize(
+    ("directory", "widths", "actors", "first_start", "recorded"),
+    [
+        (
+            "africa3_mp",
+            (17, 16, 17),
+            49,
+            44,
+            (
+                (46147, 7976, 68557, 4),
+                (46151, 8142, 70495, 4),
+                (46663, 8881, 73471, 96),
+                (46677, 13733, 70025, 64),
+            ),
+        ),
+        (
+            "africa5_mp",
+            (17, 15, 17),
+            130,
+            109,
+            (
+                (40958, 3857, 49206, 123),
+                (41509, 3849, 71276, 129),
+                (41522, 3849, 60692, 123),
+                (51522, 4246, 71008, 181),
+            ),
+        ),
+        (
+            "arctic1_mp",
+            (16, 16, 16),
+            55,
+            46,
+            (
+                (16180, 16606, 33240, 102),
+                (16793, 14571, 29218, 102),
+                (18924, 16280, 30850, 102),
+                (22109, 16594, 29101, 82),
+            ),
+        ),
+        (
+            "burma1_mp",
+            (16, 16, 15),
+            101,
+            83,
+            (
+                (38404, 23534, 18691, 159),
+                (24215, 20600, 30548, 84),
+                (24448, 20124, 20654, 129),
+                (29919, 18910, 21467, 219),
+            ),
+        ),
+        (
+            "czech3_mp",
+            (15, 15, 16),
+            44,
+            44,
+            (
+                (10548, None, 37518, 97),
+                (6241, 6405, 30742, 193),
+                (6955, 6761, 41610, 52),
+                (7820, 9257, 37720, 101),
+            ),
+        ),
+        (
+            "arctic2_mp",
+            (14, 15, 14),
+            70,
+            69,
+            (
+                (2349, 14301, 8694, 76),
+                (2569, 3934, 8584, 88),
+                (3214, 3918, 9815, 88),
+                (3220, 16524, 7062, 102),
+            ),
+        ),
+        (
+            "normandy_mp",
+            (17, 17, 17),
+            267,
+            199,
+            (
+                (77419, 89148, 76352, 24),
+                (79688, 89145, 71516, 3),
+                (67182, 118434, 76935, 161),
+                (69517, 85695, 73789, 123),
+            ),
+        ),
+    ],
+)
+def test_real_maps_match_recordings(
+    directory: str,
+    widths: tuple[int, int, int],
+    actors: int,
+    first_start: int,
+    recorded: tuple[tuple[int, int | None, int, int], ...],
+) -> None:
+    with GameFiles(GAME_DIR) as files:
+        objects = load_objects(MapModels(files, directory))
+    geometry = Geometry.of_map(objects.low, objects.high)
+    assert geometry.widths == widths
+    assert len(objects.actors) == actors
+    assert len(objects.starts) == 32
+    starts = {
+        (*geometry.quantize(start.position), quantize_angle(start.heading))
+        for start in objects.starts
+    }
+    assert set(recorded) <= starts
+    kinds = [actor.kind for actor in objects.actors]
+    assert 32 + kinds.index(_START) == first_start
+
+
+@pytest.mark.skipif(not (GAME_DIR / "Missions.dta").exists(), reason="game dir not present")
+@pytest.mark.parametrize(
+    ("directory", "bits", "digest"),
+    [
+        ("africa1_mp", 1098, "34f6e6da47ad54a6"),
+        ("africa3_mp", 576, "44dcfa6883d617a2"),
+        ("arctic1_mp", 2730, "718b82d5e4641933"),
+        ("arctic2_mp", 204, "2d7f56146e49587c"),
+        ("burma1_mp", 8278, "9b62e36020704502"),
+        ("czech3_mp", 1477, "17c0e77907037207"),
+        ("normandy_mp", 1793, "14fd6565ad1a30ed"),
+        # Recorded with cars that had settled: their places differ by up to 0.13 m, all other
+        # bits are the same. The digest is that of the places in the files.
+        ("africa5_mp", 4061, "8ef90a3e515119d7"),
+    ],
+)
+def test_state_of_real_maps_matches_recorded_rosters(
+    directory: str, bits: int, digest: str
+) -> None:
+    with GameFiles(GAME_DIR) as files:
+        points = playable(load_objects(MapModels(files, directory)), directory)
+    writer = BitWriter()
+    points.world.write(writer, 0)
+    assert writer.width == bits
+    assert sha256(writer.to_bytes()).hexdigest()[:16] == digest
+
+
+@pytest.mark.skipif(not (GAME_DIR / "Missions.dta").exists(), reason="game dir not present")
+def test_africa1_is_the_same_with_and_without_the_files() -> None:
+    with GameFiles(GAME_DIR) as files:
+        points = playable(load_objects(MapModels(files, "africa1_mp")))
+    assert set(AFRICA1.spawns) < set(points.spawns)
+    assert points.geometry.widths == AFRICA1.geometry.widths
+    assert points.geometry.step == pytest.approx(AFRICA1.geometry.step, rel=1e-6)
+    assert points.world.reset() == AFRICA1.world.reset()

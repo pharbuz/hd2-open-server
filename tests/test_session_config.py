@@ -7,38 +7,14 @@ from dataclasses import replace
 import pytest
 
 from conftest import GAME_DIR
+from hd2server.config.default_map import AFRICA1
 from hd2server.config.maplist import AllowedItems, Item, Map, parse_map_list
 from hd2server.net.gamesession import Record, decode, encode_datagram, parse_records
 from hd2server.net.messages import settings
-from hd2server.net.replay_records import RECORD_ZERO
-from hd2server.net.session_config import SessionSettings, build_settings, captured_settings
+from hd2server.net.session_config import SessionSettings, build_settings
+from replay_records import RECORD_ZERO
 
-# (item_id, item_num, ammo_num) of the captured Africa1 deathmatch map.
-_AMMO_10 = {0, 1, 3, 5, 23}
-_GUNS = [*range(27), 28, 29, 31]
-_GEAR = {53: 1, 54: 5, 56: 1, 57: 1, 60: 5, 61: 5, 62: 5, 63: 5, 70: 2, 97: 1, 99: 1}
-_SINGLE = [114, 119, 124, 139, 140, 141, 143, 157]
-AFRICA1 = Map(
-    name="Africa1",
-    directory="Africa1_mp",
-    allowed_items=AllowedItems(
-        "0.1",
-        (
-            *(Item(i, 1, None if i == 9 else 10 if i in _AMMO_10 else 20) for i in _GUNS),
-            *(Item(i, count, None) for i, count in _GEAR.items()),
-            *(Item(i, 1, 1) for i in _SINGLE),
-            Item(228, 1, None),
-        ),
-    ),
-    allowed_presets=tuple(
-        f"{side} {role}"
-        for role in ("gunner", "sniper", "rifleman", "heavy gunner", "assault gunner")
-        for side in ("Allied", "Axis")
-    ),
-    balanced=None,
-    objectives=(),
-    aircraft_attack=None,
-)
+SEED = 0x16522B62  # Of the captured run of the original server.
 
 
 def _record_zero(map_settings: bytes) -> bytes:
@@ -53,11 +29,7 @@ def _fields(datagram: bytes) -> bytes:
 
 
 def test_africa1_matches_capture() -> None:
-    assert _record_zero(build_settings(AFRICA1)) == RECORD_ZERO
-    assert captured_settings() == build_settings(AFRICA1)
-    assert captured_settings(SessionSettings(round_limit=20)) == build_settings(
-        AFRICA1, SessionSettings(round_limit=20)
-    )
+    assert _record_zero(build_settings(AFRICA1, seed=SEED)) == RECORD_ZERO
 
 
 def test_other_map_and_settings_change_only_their_fields() -> None:
@@ -88,7 +60,7 @@ def test_unrepresentable_map_is_rejected(game_map: Map) -> None:
 @pytest.mark.skipif(not (GAME_DIR / "mpmaplist.txt").exists(), reason="game dir not present")
 def test_real_deathmatch_maps() -> None:
     styles = {style.type: style.maps for style in parse_map_list(GAME_DIR / "mpmaplist.txt").styles}
-    records = {m.name: _record_zero(build_settings(m)) for m in styles["deathmatch"]}
+    records = {m.name: _record_zero(build_settings(m, seed=SEED)) for m in styles["deathmatch"]}
     assert records["Africa1"] == RECORD_ZERO
     assert len(records) == 8
     for name, record in records.items():

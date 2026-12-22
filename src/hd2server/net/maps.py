@@ -1,28 +1,170 @@
-"""Start positions and position scale of the maps recorded from the original server."""
+"""Where players start on a map, the scale of its positions and the things on it."""
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass
+from math import acos, cos, sin, sqrt
+from struct import unpack_from
 
+from hd2server.game_map import Place, damage_reported
+from hd2server.map_objects import Actor, ActorType, MapObjects
+from hd2server.net.bits import BitWriter
 from hd2server.net.messages import Spawn
 from hd2server.net.snapshot import Geometry
+from hd2server.net.world import (
+    FIRST_ENTITY,
+    Animation,
+    Car,
+    CarModel,
+    Door,
+    Gun,
+    Switch,
+    Thing,
+    Weather,
+    World,
+)
+
+# Kinds of things about which the roster says nothing.
+_WITHOUT_STATE = frozenset(
+    {
+        ActorType.BARREL,
+        ActorType.LADDER,
+        ActorType.START,
+        ActorType.BIRDS,
+        ActorType.FISH,
+        ActorType.SPECTATOR,
+    }
+)
+_DOOR_STATE, _DOOR_LOCKED = 4, 32  # Places in the data of a door,
+_OPEN_STATES = (1, 2)  # and the states that mean open.
+_SWITCH_STATE = 0  # The field of a switch that holds its state.
+
+# [CONFIRMED: experiment] Read from the recorded rosters; [UNKNOWN] where the files hold them.
+_CAR_MODELS = {"la_tiger": CarModel(parts=18, fuel=450), "la_opelfaf": CarModel(parts=4, fuel=50)}
+
+
+@dataclass(frozen=True, slots=True)
+class _Scripted:
+    """What the scripts of a map set up. This server does not run them."""
+
+    weather: Weather | None = None
+    sounds: tuple[str, ...] = ()
+
+
+# [CONFIRMED: experiment] From the roster of the original server, in its order.
+_SCRIPTED = {
+    "burma1_mp": _Scripted(
+        Weather(
+            settings=(2, 4),
+            inner_color=(37, 37, 37, 128),
+            outer_color=(41, 48, 44, 0),
+            speed=20.000002,
+            size=(1.2, 0.040000003),
+            space=(25.0, 12.0),
+            count=2000,
+            direction=(sin(0.2), -cos(0.2), 0.0),
+        ),
+        tuple(
+            f"S_dorcon{number}"
+            for number in (
+                *("_16", "_15", "_05", "_14", "_13", "_12", "_11", "_10", "_09", "_08"),
+                *("_07", "_04", "_06", "02", "_03", "_01", "_17"),
+            )
+        ),
+    )
+}
 
 
 @dataclass(frozen=True, slots=True)
 class SpawnPoints:
     geometry: Geometry
     spawns: tuple[Spawn, ...]
+    world: World
 
 
-# [CONFIRMED: experiment] Fitted to 31 rosters of the original server that hold the same
-# position as numbers; the largest error is 4 mm. The start positions are the ones it chose.
-# How it picks one is [UNKNOWN]; this server gives the first free one.
+def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
+    """Prepare a map for the messages. ``ValueError`` when it has things with unknown states."""
+    with damage_reported(directory):
+        geometry = Geometry.of_map(objects.low, objects.high)
+        # A place outside the map, or the same place twice, is of no use.
+        spawns = tuple(
+            dict.fromkeys(
+                Spawn(x, y, z, quantize_angle(start.heading))
+                for start in objects.starts
+                for x, y, z in (geometry.quantize(start.position),)
+                if geometry.holds(x, y, z)
+            )
+        )
+        if not spawns:
+            raise ValueError("the map has no start positions for a deathmatch")
+        first_start = next(
+            entity
+            for entity, actor in enumerate(objects.actors, FIRST_ENTITY)
+            if actor.kind == ActorType.START
+        )
+        scripted = _SCRIPTED.get(directory.lower(), _Scripted())
+        world = World(
+            tuple(_things(objects)),
+            first_start,
+            objects.groups,
+            objects.can_fall,
+            objects.wires,
+            scripted.weather,
+            scripted.sounds,
+        )
+        # Numbers that do not fit the messages show here, not when somebody joins.
+        world.write(BitWriter(), 0)
+        world.reset()
+    return SpawnPoints(geometry, spawns, world)
+
+
+def _things(objects: MapObjects) -> Iterator[Thing]:
+    for entity, actor in enumerate(objects.actors, FIRST_ENTITY):
+        if actor.kind == ActorType.DOOR:
+            (state,) = unpack_from("<I", actor.data, _DOOR_STATE)
+            yield Door(entity, bool(actor.data[_DOOR_LOCKED]), state in _OPEN_STATES)
+        elif actor.kind == ActorType.SWITCH:
+            yield Switch(entity, unpack_from("<I", actor.fields()[_SWITCH_STATE])[0])
+        elif actor.kind == ActorType.CAR:
+            yield _car(entity, actor, objects)
+        elif actor.kind == ActorType.GUN:
+            own = [item for item in objects.items if item.owner == actor.name]
+            yield Gun(entity, own[0].item if own else 0, tuple(item.number for item in own))
+        elif actor.kind == ActorType.ANIMATION:
+            yield Animation(entity)
+        elif actor.kind not in _WITHOUT_STATE:
+            raise ValueError(f"the state of {actor.name} (kind {actor.kind}) is not known")
+
+
+def _car(entity: int, actor: Actor, objects: MapObjects) -> Car:
+    thing = objects.places.get(actor.name)
+    model = _CAR_MODELS.get(thing.model.removesuffix(".i3d")) if thing else None
+    if thing is None or model is None:
+        raise ValueError(f"the state of the car {actor.name} is not known")
+    items = tuple((item.number, item.item) for item in objects.items if item.owner == actor.name)
+    return Car(entity, model, thing.place.position, *_axis_and_angle(thing.place), items)
+
+
+def _axis_and_angle(place: Place) -> tuple[tuple[float, float, float], float]:
+    x, y, z, w = place.rotation
+    length = sqrt(x * x + y * y + z * z)
+    if length == 0:
+        return (0.0, 1.0, 0.0), 0.0
+    # The rotation is stored as its inverse (see stored_quaternion).
+    return (-x / length, -y / length, -z / length), 2 * acos(max(-1.0, min(1.0, w)))
+
+
+def quantize_angle(radians: float) -> int:
+    return int((radians + 3.145) * 255 / 6.29)
+
+
+_MG42_MAGAZINE = 216
+
+# Africa1 is playable without the game's files. [CONFIRMED: experiment] The start positions are
+# those that the original server chose in the recordings, half of the map's 32.
 AFRICA1 = SpawnPoints(
-    Geometry(
-        widths=(16, 15, 16),
-        origin=(-154.084865, -3.195478, -339.293604),
-        step=(0.0061330896, 0.0010146970, 0.0086741177),
-    ),
+    Geometry.of_map((-154.036011, -3.145683, -339.239136), (247.791779, 30.0, 229.104477)),
     (
         Spawn(25596, 3376, 49057, 33),
         Spawn(27529, 3685, 48811, 127),
@@ -40,5 +182,19 @@ AFRICA1 = SpawnPoints(
         Spawn(43054, 161, 24072, 157),
         Spawn(43072, 1980, 39277, 191),
         Spawn(43695, 3516, 47590, 2),
+    ),
+    World(
+        things=(
+            Door(32, locked=True),
+            *(Door(entity) for entity in range(33, 41)),
+            Gun(41, _MG42_MAGAZINE, tuple(range(7))),
+            *(Animation(entity) for entity in (43, 45, 46, 48, 50, 54)),
+            *(
+                Gun(entity, _MG42_MAGAZINE, tuple(range(first, first + 6)))
+                for entity, first in zip(range(81, 86), range(7, 37, 6), strict=True)
+            ),
+        ),
+        first_start=42,
+        groups=53,
     ),
 )

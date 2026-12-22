@@ -1,8 +1,8 @@
 """What the original server knows about the soldiers a player can choose.
 
 [CONFIRMED: experiment, 2026-12-22] Scripted clients asked the original server for every soldier
-number from 0 to 122. Its answers differ only in these 66 bits, and the first ten of them are the
-health: a shot in the leg left each soldier with exactly that number minus the damage. Eight
+number from 0 to 122. Its answers differ only in the health and in eight abilities. The first ten
+bits are the health: a shot in the leg left each soldier with exactly that number minus the damage. The
 abilities follow. Six have the names under which the client shows the same numbers (soldiers 0, 1
 and 13); the client does not show the other two, so their meaning is [UNKNOWN].
 """
@@ -10,6 +10,8 @@ and 13); the client does not show the other two, so their meaning is [UNKNOWN].
 from __future__ import annotations
 
 from typing import NamedTuple
+
+from hd2server.net.bits import BitWriter
 
 _HEALTH_BITS, _ABILITY_BITS = 10, 7
 
@@ -28,7 +30,8 @@ class Soldier(NamedTuple):
     lock_picking: int
 
 
-SOLDIER_BITS = _HEALTH_BITS + _ABILITY_BITS * (len(Soldier._fields) - 1)
+# Three more abilities are the same for every soldier. [UNKNOWN]
+_COMMON_ABILITIES = (50, 80, 0)
 
 # By the soldier's number in the equipment choice.
 _SOLDIERS = (
@@ -105,13 +108,12 @@ def soldier(number: int) -> Soldier:
     return _SOLDIERS[number] if number < len(_SOLDIERS) else _OTHER
 
 
-def record(number: int) -> int:
-    """Return the bits that describe the soldier in the spawn records."""
+def write(writer: BitWriter, number: int) -> None:
+    """Write the soldier's health and abilities as in the spawn records."""
     health, *abilities = soldier(number)
-    bits = health
-    for index, ability in enumerate(abilities):
-        bits |= ability << _HEALTH_BITS + _ABILITY_BITS * index
-    return bits
+    writer.add(health, _HEALTH_BITS)
+    for ability in (*abilities, *_COMMON_ABILITIES):
+        writer.add(ability, _ABILITY_BITS)
 
 
 def health(number: int) -> int:

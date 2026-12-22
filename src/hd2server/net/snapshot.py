@@ -13,8 +13,8 @@ Evidence: docs/reference/session-transport-31568.md, "Player states".
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import isfinite
-from struct import unpack
+from math import floor, isfinite, log2
+from struct import pack, unpack
 
 from hd2server.net.bits import BitReader, BitWriter
 
@@ -29,6 +29,8 @@ _STEP = 2 * _STEP_RANGE / 127
 _VELOCITY = (8, 8, 8)
 _ABSOLUTE_DIRECTION = (10, 10, 10)
 _RELATIVE_DIRECTION = (5, 5, 5)
+_NO_VELOCITY, _NO_DIRECTION = (127, None, 127), (511, None, 511)  # The middle: zero.
+_APPEARED_MODE = 2
 _ITEM_BITS = 9
 _STANCE_BITS = 2  # The lowest bits of the item.
 _ACTION_EVENT, _PLAIN_EVENT, _FLAG_EVENT, _END_OF_EVENTS = range(4)
@@ -41,6 +43,27 @@ _CLIENT_AIMED_ACTIONS = _SERVER_AIMED_ACTIONS | frozenset(range(2, 10))
 
 type Vector = tuple[float, float, float]
 
+# [CONFIRMED: static, experiment] The size of a map gives the scale of its positions.
+_PRECISION: Vector = (0.01, 0.0013, 0.01)  # Metres; steps are at most this large.
+_MARGIN = 0.05  # Metres around the map.
+
+
+def _write_vector(
+    writer: BitWriter, values: tuple[int, int | None, int], widths: tuple[int, int, int]
+) -> None:
+    """Write three numbers; the second one, the height, only if there is one."""
+    x, y, z = values
+    writer.add(x, widths[0])
+    writer.add(int(y is not None), 1)
+    if y is not None:
+        writer.add(y, widths[1])
+    writer.add(z, widths[2])
+
+
+def _single(value: float) -> float:
+    """Round to a 32-bit number, with which the game calculates."""
+    return float(unpack("<f", pack("<f", value))[0])
+
 
 @dataclass(frozen=True, slots=True)
 class Geometry:
@@ -49,6 +72,39 @@ class Geometry:
     widths: tuple[int, int, int]
     origin: Vector
     step: Vector
+
+    @classmethod
+    def of_map(cls, low: Vector, high: Vector) -> Geometry:
+        """Return the scale for a map between two corners."""
+        origin = [_single(value - _MARGIN) for value in low]
+        sizes = [_single(b + _MARGIN - a) for a, b in zip(origin, high, strict=True)]
+        widths = [
+            floor(log2(size / step)) + 1 for size, step in zip(sizes, _PRECISION, strict=True)
+        ]
+        steps = [size / ((1 << width) - 1) for size, width in zip(sizes, widths, strict=True)]
+        return cls(
+            (widths[0], widths[1], widths[2]),
+            (origin[0], origin[1], origin[2]),
+            (steps[0], steps[1], steps[2]),
+        )
+
+    def quantize(self, position: Vector) -> tuple[int, int | None, int]:
+        """Return the numbers for a place on the map; a height of about zero is not sent."""
+        x, y, z = (
+            int((value - origin) / step)
+            for value, origin, step in zip(position, self.origin, self.step, strict=True)
+        )
+        return x, None if abs(position[1]) < _PRECISION[1] else y, z
+
+    def holds(self, x: int, y: int | None, z: int) -> bool:
+        """Tell whether the numbers of a place fit the messages."""
+        return all(
+            0 <= value < 1 << width
+            for value, width in zip((x, y or 0, z), self.widths, strict=True)
+        )
+
+    def write(self, writer: BitWriter, x: int, y: int | None, z: int) -> None:
+        _write_vector(writer, (x, y, z), self.widths)
 
     def position(self, x: int, y: int | None, z: int) -> Vector:
         """Return map coordinates; a height that is not sent is zero."""
@@ -176,6 +232,33 @@ def parse_client_snapshot(body: bytes, slot: int, geometry: Geometry) -> PlayerS
     if reader.left >= 8:
         raise ValueError("trailing bytes after a snapshot")
     return result
+
+
+def empty_snapshot() -> bytes:
+    """Build the server snapshot without objects that keeps the connection alive."""
+    writer = BitWriter()
+    writer.add(0, 1)
+    writer.add(_END_OF_OBJECTS, _OBJECT_BITS)
+    return writer.to_bytes()
+
+
+def appeared(place: tuple[int, int | None, int], geometry: Geometry) -> tuple[int, int]:
+    """Return the state of a player who has just appeared, and its width."""
+    writer = BitWriter()
+    writer.add(1, 1)  # Moved:
+    writer.add(1, 1)  # the position changed,
+    writer.add(0, 1)  # and it is absolute.
+    geometry.write(writer, *place)
+    writer.add(1, 1)
+    _write_vector(writer, _NO_VELOCITY, _VELOCITY)
+    writer.add(1, 1)
+    writer.add(0, 1)
+    _write_vector(writer, _NO_DIRECTION, _ABSOLUTE_DIRECTION)
+    writer.add(_APPEARED_MODE, 2)
+    writer.add(0, 1)  # No events.
+    writer.add(1, 1)
+    writer.add(0, _ITEM_BITS)  # Stands, with nothing in the hands yet.
+    return writer.value, writer.width
 
 
 def encode_snapshot(slot: int, bits: int, width: int) -> bytes:
