@@ -75,14 +75,14 @@ Unblock action for the human: run docs/runbooks/client-interop-test.md with two 
 ```
 
 ```text
-BLOCKER B8/B10 (and the live part of B5) — nobody can operate the game menu from this session
-Needed: a human at the keyboard, or a desktop agent allowed to control the HD2.exe window
-Tried: client started under CrossOver and stayed alive (26 min) with our server on the LAN address;
-  access was granted for CrossOver, but the window belongs to a bare HD2.exe process that the
-  per-application permission cannot name. Our server logged no peer.
-Evidence: this session, 2026-12-22; docs/platforms.md caveats
-Impact: no INTEROP record for CrossOver, Sabre Squadron or a second map
-Unblock action for the human: follow docs/runbooks/client-interop-test.md, steps 2-6
+BLOCKER B8/B10 (and the live part of B5) - no client on this Mac can reach a server
+Needed: a Windows client on the LAN (joined on 2026-12-18), or an original Microsoft DirectPlay in
+  the CrossOver bottle (untested; needs the human's approval)
+Tried: human at the keyboard, HD2.exe 1.12 under CrossOver 26.3.0, our server on 0.0.0.0:31567
+Evidence: 2026-12-22, commit d00840e, reached: lan-list (empty); no peer in the server log; built-in
+  dpnet.dll has no socket imports; docs/platforms.md
+Impact: no join on CrossOver, no Sabre Squadron or second-map run
+Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6, on Windows
 ```
 
 ```text
@@ -113,7 +113,7 @@ Unblock action for the human: record that session on the Windows host
 - HUD round-timer start, two-client play, public listing, populated GameSpy records, ISD1 audio,
   Sabre Squadron specifics, other maps/styles: not verified.
 - CI workflow never executed; Linux and Windows status of the new gates is expected, not verified.
-- Under CrossOver (macOS) the client reaches the main menu but `GRA WIELOOSOBOWA - LAN` does
-  not open the server list (observed 2026-12-21, screenshots in `~/.hermes/cache/images/`),
-  so no real-client join over LAN has been reproduced on this host. Use `--master none`
+- Under CrossOver (macOS) the client cannot find or join any server: its built-in DirectPlay has
+  no network code (`docs/platforms.md`). On 2026-12-21 the LAN list did not open; on 2026-12-22
+  it opened (human at the keyboard) and stayed empty. Use `--master none`
   for loopback or LAN-only runs; the default still announces to `78.47.255.224`.
