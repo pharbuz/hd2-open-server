@@ -111,11 +111,15 @@ JOIN_DPNID_BIT = 46
 SPAWN_DPNID_BIT = 138
 SPAWN_TRANSFORM_BIT = 32
 UPDATE_TRANSFORM_BIT = 12
-TRANSFORM_BITS = 56
+POSITION_BITS = 48
+TRANSFORM_BITS = 56  # Position, then one byte that only the spawn record varies [UNKNOWN].
+SPAWN_LOADOUT_BIT = 170
+SPAWN_TAIL_BITS = 102  # After the equipment. [UNKNOWN]
 
-# Africa1: original spawn (frame 951) and a distinct stationary position observed
-# in the original player's updates (frames 7516 and 19984). [CONFIRMED: experiment].
-SPAWN_TRANSFORMS = (0xFF7D563996D712, 0xFF7866345AC3BE)
+# Africa1: spawns of the original server in captures/doors-original-2026-12-22e.pcap (frame 209)
+# and captures/hd2_v4_loopback.pcapng (frame 951). [CONFIRMED: experiment]. How the original
+# server picks one is [UNKNOWN]; this server gives the first free one.
+SPAWN_TRANSFORMS = (0x437F4234C2C7F8, 0xFF7D563996D712)
 
 JOIN_BODIES = (RECORD_ONE, RECORD_TWO, RECORD_THREE, RECORD_FOUR, RECORD_FIVE, RECORD_SIX)
 JOIN_UPDATE_SEQUENCES = (0, 12, 70, 170, 270, 352)

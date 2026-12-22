@@ -48,6 +48,9 @@ is unchanged (`docs/workflows/hermes.md`).
 - Doors (2026-12-22, macOS/CrossOver): recorded the original server with one client, then found that
   bytes after the last whole word are not masked on the wire. Fixed in `net/gamesession.py`; the
   stored records are re-derived. The human confirmed in the client that doors open (one player).
+- Equipment and spawn (2026-12-22, macOS/CrossOver): the spawn record is built from the player's
+  choice (`net/loadout.py`) and uses the position seen on the original server. The human confirmed
+  shooting and the spawn place in the client; reloading and changing weapons were not reported.
 - Live-game validation (2026-12-21, macOS/CrossOver): client reached the Polish main menu
   (profile `Test`), engine `LS3D V5.59.5` init in `game/Log.txt`, screenshots captured → level
   **game operational**. **Not** `real-client interop`: clicking `GRA WIELOOSOBOWA - LAN` did
@@ -111,7 +114,7 @@ Unblock action for the human: play one round with a second client while the rela
 - Two player slots exist on every map (two known Africa1 spawns); the advertised maximum is 32.
 - Maps other than Africa1: record 0 is generated, but records 1–5 are the Africa1 capture and there
   is no spawn. No real client has loaded such a map from our server.
-- Join records 1–6 are patched from a one-player capture; non-DPNID/spawn bytes are constants.
+- Join records 1–6 are patched from a one-player capture; bytes other than identity, spawn and equipment are constants.
 - HUD round-timer start, two-client play, public listing, populated GameSpy records, ISD1 audio,
   Sabre Squadron specifics, other maps/styles: not verified.
 - CI workflow never executed; Linux and Windows status of the new gates is expected, not verified.

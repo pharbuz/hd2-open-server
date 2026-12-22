@@ -145,6 +145,8 @@ async def _host_and_client(
     *, periodic_interval: float = 5.0
 ) -> AsyncIterator[tuple[gs.GameSessionHost, socket.socket]]:
     host = gs.GameSessionHost("127.0.0.1", 0, retry_interval=0, periodic_interval=periodic_interval)
+    # The first join must reproduce hd2_v4_loopback.pcapng, so its spawn position comes first.
+    host.set_map(replay.RECORD_ZERO, (0xFF7D563996D712, 0x437F4234C2C7F8))
     await host.start()
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
@@ -374,7 +376,9 @@ def test_two_udp_peers_have_distinct_ids_and_spawns_with_exact_first_join() -> N
                 join = gs.parse_records(gs.decode(frames[1]))[-1]
                 update, spawn = gs.parse_records(gs.decode(frames[6]))
                 assert _bits(join.body, 46, 32) == _bits(spawn.body, 138, 32) == 0x118CCFAB
-                assert _bits(update.body, 12, 56) == _bits(spawn.body, 32, 56) == 0xFF7866345AC3BE
+                assert _bits(spawn.body, 32, 56) == 0x437F4234C2C7F8
+                assert _bits(update.body, 12, 48) == 0x7F4234C2C7F8
+                assert _bits(spawn.body, 170 + 21 * 8 + 31, 16) == 43 + 13  # after the first 13
 
     asyncio.run(asyncio.wait_for(exchange(), timeout=5))
 

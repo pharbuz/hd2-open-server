@@ -11,6 +11,7 @@ from struct import Struct
 from time import monotonic
 from typing import cast
 
+from hd2server.net.loadout import Loadout, parse_loadout
 from hd2server.net.replay_records import CAPTURED_DPNID as _CAPTURED_DPNID
 from hd2server.net.replay_records import JOIN_BODIES as _JOIN_BODIES
 from hd2server.net.replay_records import JOIN_DPNID_BIT as _JOIN_DPNID_BIT
@@ -19,11 +20,14 @@ from hd2server.net.replay_records import PERIODIC_CNT as _PERIODIC_CNT
 from hd2server.net.replay_records import PERIODIC_CONST as _PERIODIC_CONST
 from hd2server.net.replay_records import PERIODIC_RECORD_TYPE as _PERIODIC_RECORD_TYPE
 from hd2server.net.replay_records import PERIODIC_TAIL as _PERIODIC_TAIL
+from hd2server.net.replay_records import POSITION_BITS as _POSITION_BITS
 from hd2server.net.replay_records import RECORD_SIX_UPDATE as _RECORD_SIX_UPDATE
 from hd2server.net.replay_records import RECORD_ZERO as _RECORD_ZERO
 from hd2server.net.replay_records import SMALL_UPDATE as _SMALL_UPDATE
 from hd2server.net.replay_records import SPAWN_DPNID_BIT as _SPAWN_DPNID_BIT
+from hd2server.net.replay_records import SPAWN_LOADOUT_BIT as _SPAWN_LOADOUT_BIT
 from hd2server.net.replay_records import SPAWN_SEQUENCE as _SPAWN_SEQUENCE
+from hd2server.net.replay_records import SPAWN_TAIL_BITS as _SPAWN_TAIL_BITS
 from hd2server.net.replay_records import SPAWN_TRANSFORM_BIT as _SPAWN_TRANSFORM_BIT
 from hd2server.net.replay_records import SPAWN_TRANSFORMS as _SPAWN_TRANSFORMS
 from hd2server.net.replay_records import TRANSFORM_BITS as _TRANSFORM_BITS
@@ -68,6 +72,8 @@ _ENTITY_MESSAGE_TYPE = 13
 _ACTION_KIND = 3
 _END_KIND = 24  # Ends the list of parts; alone it reports a finished action.
 _USE_DOOR_ACTION = 27
+# First object number of a player's equipment in the capture that records 1-6 come from.
+_FIRST_ITEM_OBJECT = 43
 _FIRST_WORLD_OBJECT = 32  # Smaller numbers are player slots.
 _DOOR_MOVE_TIME = 0.75  # seconds; 0.71 to 0.78 in the four captured uses
 # Slots on maps without known spawn positions; those peers stop before the spawn record.
@@ -229,16 +235,6 @@ def _replace_bits(body: bytes, offset: int, width: int, value: int) -> bytes:
     )
 
 
-def _selected_preset(body: bytes) -> bytes | None:
-    # The first NUL-terminated preset name starts at bit 69. The rest of the
-    # request is a variable-length loadout, not a byte-aligned team number.
-    if len(body) < 10 or body[:4] != b"\x14\x00\x00\x00":
-        return None
-    shifted = (int.from_bytes(body[8:], "little") >> 5).to_bytes(len(body) - 8, "little")
-    name, separator, _ = shifted[:-1].partition(b"\0")  # Drop the partial last byte.
-    return name if separator and name else None
-
-
 def _used_door(body: bytes) -> int | None:
     """Return the object number if a client record asks to use a door."""
     if len(body) < 7:
@@ -261,7 +257,20 @@ class _Player:
     dpnid: int  # Game-session identity; not inferred from a different UDP port.
     transform: int | None  # None: the map has no known spawn position.
 
-    def join_records(self, sequence: int) -> tuple[Record, Record]:
+    def spawn_body(self, loadout: Loadout, first_object: int) -> bytes:
+        """Put the identity, the position and the chosen equipment into the captured record."""
+        if self.transform is None:
+            raise ValueError("no spawn position is known for this map")
+        body = _replace_bits(_JOIN_BODIES[-1], _SPAWN_DPNID_BIT, 32, self.dpnid)
+        body = _replace_bits(body, _SPAWN_TRANSFORM_BIT, _TRANSFORM_BITS, self.transform)
+        captured = int.from_bytes(body, "little")
+        equipment, width = loadout.encode(first_object)
+        end = _SPAWN_LOADOUT_BIT + width
+        value = captured & ((1 << _SPAWN_LOADOUT_BIT) - 1) | equipment << _SPAWN_LOADOUT_BIT
+        value |= captured >> (8 * len(body) - _SPAWN_TAIL_BITS) << end
+        return value.to_bytes((end + _SPAWN_TAIL_BITS + 7) // 8, "little")
+
+    def join_records(self, sequence: int, spawn_body: bytes = b"") -> tuple[Record, Record]:
         body = _JOIN_BODIES[sequence - 1]
         update = _SMALL_UPDATE
         if sequence == 1:
@@ -269,10 +278,12 @@ class _Player:
         elif sequence == _SPAWN_SEQUENCE:
             if self.transform is None:
                 raise ValueError("no spawn position is known for this map")
-            body = _replace_bits(body, _SPAWN_DPNID_BIT, 32, self.dpnid)
-            body = _replace_bits(body, _SPAWN_TRANSFORM_BIT, _TRANSFORM_BITS, self.transform)
+            body = spawn_body
             update = _replace_bits(
-                _RECORD_SIX_UPDATE, _UPDATE_TRANSFORM_BIT, _TRANSFORM_BITS, self.transform
+                _RECORD_SIX_UPDATE,
+                _UPDATE_TRANSFORM_BIT,
+                _POSITION_BITS,
+                self.transform & ((1 << _POSITION_BITS) - 1),
             )
         return (
             Record(0, 4, _JOIN_UPDATE_SEQUENCES[sequence - 1], update),
@@ -288,7 +299,7 @@ class _Peer:
     last_received: int = -1
     join_sent: int = 0
     player: _Player | None = None
-    preset: bytes | None = None
+    loadout: Loadout | None = None
     spawn_acked: bool = False
     periodic_ticks: int = 0
     in_game_sent: int = 0  # Reliable records sent after the spawn record.
@@ -321,6 +332,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         # Called after a player slot is taken and after silent peers are dropped.
         self.on_peers_changed: Callable[[], None] | None = None
         self._record_zero = _RECORD_ZERO
+        self._next_object = _FIRST_ITEM_OBJECT
         self._spawn_transforms: tuple[int, ...] = _SPAWN_TRANSFORMS
 
     def set_map(self, record_zero: bytes, spawn_transforms: tuple[int, ...]) -> None:
@@ -533,6 +545,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
             if peer is None:
                 if len(self._peers) >= _MAX_PEERS and not self._evict_joining_peer():
                     return
+                if not self._peers:
+                    self._next_object = _FIRST_ITEM_OBJECT
                 transport.sendto(self._record_zero, addr)
                 self._peers[addr] = _Peer(record_zero_sent_at=now, last_seen=now)
                 _LOG.debug("peer connecting", extra={"peer": addr})
@@ -557,9 +571,9 @@ class GameSessionHost(asyncio.DatagramProtocol):
                 if record.sequence == (peer.last_received + 1) & 0xFFFF:
                     peer.last_received = record.sequence
                     if peer.join_sent < _SPAWN_SEQUENCE:
-                        preset = _selected_preset(record.body)
-                        if preset is not None:
-                            peer.preset = preset
+                        loadout = parse_loadout(record.body)
+                        if loadout is not None:
+                            peer.loadout = loadout
                     elif peer.spawn_acked:
                         self._handle_in_game_record(peer, record, addr)
         if has_reliable:
@@ -574,7 +588,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
             return
         if ack != sent or (sent == 0 and peer.last_received < 0):
             return
-        if sent == _SPAWN_SEQUENCE - 1 and (peer.preset is None or not self._spawn_transforms):
+        if sent == _SPAWN_SEQUENCE - 1 and (peer.loadout is None or not self._spawn_transforms):
             return
         if peer.player is None:
             peer.player = self._allocate_player()
@@ -583,6 +597,13 @@ class GameSessionHost(asyncio.DatagramProtocol):
                 self._peers_changed()
         if peer.player is not None:
             peer.join_sent = sent + 1
-            transport.sendto(
-                encode_datagram(peer.last_received, peer.player.join_records(peer.join_sent)), addr
-            )
+            spawn_body = b""
+            if peer.join_sent == _SPAWN_SEQUENCE and peer.loadout is not None:
+                spawn_body = peer.player.spawn_body(peer.loadout, self._next_object)
+                self._next_object += peer.loadout.object_count
+                _LOG.info(
+                    "player equipped",
+                    extra={"peer": addr, "preset": peer.loadout.preset.decode("latin-1")},
+                )
+            player_records = peer.player.join_records(peer.join_sent, spawn_body)
+            transport.sendto(encode_datagram(peer.last_received, player_records), addr)

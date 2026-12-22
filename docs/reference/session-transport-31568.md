@@ -124,13 +124,14 @@ Bit offsets count from zero, least significant bit first.
 | 1 | 185 (DP8), 214, 218, 223 | **[CONFIRMED: experiment]** The u32 at bit 46 is `0x118CCFAA`, the DPNID assigned by DP8 Core `0xC2` in frame 185. Bit 78 starts the NUL-terminated DP8 name `Test`. The remaining roster/configuration data is opaque. |
 | 2 | 232 | **[UNKNOWN]** The seven-byte body has no occurrence of that DPNID at any bit alignment. No player-specific field has been established; preserve it unchanged. |
 | 3–5 | 356, 565, 778 | **[CONFIRMED: experiment]** Within these three 30-byte `14 01` bodies only bytes 5–11 vary; LE32 values at bytes 5 and 9 each advance by 40,000 per roughly five seconds. They also arrive before selection and are not spawn coordinates. Their exact clock semantics are unknown. |
-| Client 2 | 950; `hd2-heartbeat-join.pcapng` 1957 | **[CONFIRMED: experiment]** The NUL-terminated preset begins at bit 69: `John (Smithy) Glesby` in the original (119 bytes), `Douglas Lauer` in the second trace (92 bytes). **[UNKNOWN]** Team enum and remaining loadout fields. The host recognizes the request but does not apply the opaque loadout to the spawn template. |
+| Client 2 | 950; `hd2-heartbeat-join.pcapng` 1957 | **[CONFIRMED: experiment]** The NUL-terminated preset begins at bit 69: `John (Smithy) Glesby` in the original (119 bytes), `Douglas Lauer` in the second trace (92 bytes). **[UNKNOWN]** Team enum and remaining loadout fields. The host copies the choice into the spawn record, see "Equipment". |
 | 6 | 951, 953–954 | **[CONFIRMED: experiment]** Bit 98 starts `Test\0`, bit 138 holds the same u32 DPNID, and bit 170 starts the same preset as client record 2. The 56-bit packed transform at bit 32 is copied at bit 12 of the accompanying tag-0 body; subsequent client and server snapshots carry changing values in the same tag-0 region. **[UNKNOWN]** Exact axis/rotation quantization and other spawn payload fields. |
 
-The host uses the original spawn transform `0xFF7D563996D712` for its first
-Africa1 slot and a distinct stationary position `0xFF7866345AC3BE` sampled from
-frame 7516 (also in 19984) for the second. It rewrites both occurrences of the
-assigned identity and both copies of the transform; the first slot's records
+The host gives its first Africa1 slot the spawn transform `0x437F4234C2C7F8`
+(frame 209 of `doors-original-2026-12-22e.pcap`) and the second one
+`0xFF7D563996D712` (frame 951). How the original server picks one is [UNKNOWN].
+It rewrites both occurrences of the
+assigned identity and both copies of the transform; with the frame 951 position, records
 0–6 match the capture byte-for-byte. The two game-session identities are
 allocated by game UDP endpoint; no safe mapping to the separate DP8 endpoint
 has yet been established. This does not synchronize players' entities with one
@@ -179,6 +180,32 @@ field are not cleared by the game. Action 27 is using a door [CONFIRMED: experim
 * The server handles doors for one player: the reply names entity 0, as in the captures, and goes
   to the requesting client only. Other players and other actions need a two-client capture.
 * Server record `8d8609` (entity 52, kind 19, frame 1027 of the first capture) is [UNKNOWN].
+
+## Equipment (2026-12-22)
+
+Client record 2 (from bit 69) and the spawn record (from bit 170) share this LSB-first part.
+[CONFIRMED: experiment]: the spawn records of both original-server captures (frame 209 of
+`doors-original-2026-12-22e.pcap`, frame 951 of `hd2_v4_loopback.pcapng`) are rebuilt exactly
+from the client's choice, except for their last 102 bits.
+
+| Bits | Field |
+|---|---|
+| 8 x (n + 1) | preset name, NUL |
+| 31 | [UNKNOWN]; the server clears the lowest bit |
+| 5 x 40 | fixed slots: `u16` network object, `u16` item, `u8` count; item `ffff` = empty, count 0 |
+| 8 | number of further entries |
+| 40 each | further entries, same layout |
+| 257 | [UNKNOWN], copied by the server |
+
+* The client sends object `ffff` and stack counts. The server gives each item its own object number
+  (consecutive, from 37 in the first capture and 43 in the second) and splits stacks: the first
+  piece stays in place, the others follow the list, last stack first (order seen in one capture).
+* The byte after the 48-bit position differs between spawns (`43`, `ff`), but is `ff` in both
+  accompanying tag-0 updates [UNKNOWN].
+* The original server sent no reliable reply to the client's shots (type 1, 25 bytes).
+* Replaying another preset's spawn record left the player unable to shoot. With the chosen
+  equipment and the position from the first capture, shooting works (human at the client, 2026-12-22).
+* The original server echoes the player's state in tag-0 updates; this server sends an empty one.
 
 ## Minimal host implementation (historical milestones)
 

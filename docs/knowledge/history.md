@@ -84,6 +84,7 @@ user. Going forward, patched executables must be *working copies* outside the ga
 | Client crash `0xc0000005` after DP8 connect | Missing 1-byte reply in 0xC2 and no record-0 responder on base+1. |
 | "Problemy z połączeniem" after ~60 s in HUD | Needed the `febb` 2-byte heartbeat (~50 ms), not only 37-byte ticks. |
 | Client crash at `0x0060232D` after using a door | The wire XOR covers whole 4-byte words only; the server also masked the 1–3 bytes left over, which changed the object number. A re-encode test cannot find this (the XOR undoes itself); reading the bytes in the client under a debugger did. |
+| Player cannot shoot | The spawn record carried another preset's equipment; build it from the client's choice. |
 | "0 packets captured" | Captured on the wrong interface / started after the startup heartbeat. Start capture first, on the interface that owns the bound IP. |
 | Subagents on the wrong model | Routing config changed mid-session does not apply to that session; verify each child's reported model. |
 | HTTP 429 on the operator model | External rate limit; no fallback path existed. Keep a human-run runbook as fallback. |
