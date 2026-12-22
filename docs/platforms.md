@@ -10,7 +10,7 @@ unit-tested for, not observed. Update only from real runs.
 | `hd2dev doctor` | Expected | Verified 2026-12-21 (all checks OK; warns on the copied Windows `.venv`) | Expected |
 | Runner discovery + execution | Expected (native) | Verified 2026-12-21 (CrossOver 26.3: bottle auto-discovered; `wine --bottle … --no-update --cx-app cmd.exe /c ver` → `Microsoft Windows 10.0.19045`, exit 0) | Expected (`wine` on PATH / `HD2_WINE`) |
 | Original client starts under the runner | Verified 2026-12-18 | Verified 2026-12-21 (CrossOver 26.3, `hd2dev launch client --check-alive 20` → alive; `game/Log.txt`: 1024x768, textures and sound initialized; clean `hd2dev stop`). LAN menu reached by a human 2026-12-22 | Unverified |
-| Original client under runner joins our server | Verified 2026-12-18 (LAN, single client) | Fails 2026-12-22 (LAN list opens but is empty; built-in DirectPlay cannot send packets) | Unverified |
+| Original client under runner joins our server | Verified 2026-12-18 (LAN, single client) | Verified 2026-12-22 (LAN, Africa1, >=110 s in the HUD; needs the original DirectPlay, see caveats) | Unverified |
 | Original dedicated server `HD2DS.exe` | Verified 2026-12-11 (ran, captured) | Fails 2026-12-22: access violation `0xC0000005` at `0x0079D17F` within 5 s (2 of 2 runs, with and without the virtual desktop) | Unverified |
 | CI | GitHub Actions matrix defined; never executed (no remote, push needs approval) | same | same |
 
@@ -55,8 +55,11 @@ Live game runs follow `docs/workflows/live-game-validation.md`.
 - CrossOver 26.3.0 (macOS): the client's LAN list opens but stays empty, and it cannot join any
   server. The game loads CrossOver's built-in `dpnet.dll`, which imports only `WSAStartup` and
   `WSACleanup` from `ws2_32.dll` and so cannot send packets; the client had no UDP socket while
-  searching. `hd2server` answered the same query sent to `255.255.255.255`. An original Microsoft
-  DirectPlay in the bottle might fix this (untested; changes the bottle, needs approval).
+  searching. `hd2server` answered the same query sent to `255.255.255.255`. Fix verified
+  2026-12-22: copy `dpnet.dll`, `dpnhpast.dll`, `dpnhupnp.dll` and `dpnsvr.exe` from
+  `DirectX/DXNT.cab` on the game disc to `drive_c/windows/syswow64` and register the three DLLs
+  with the `regsvr32` there (back up the bottle; needs approval). The June 2010 DirectX package has no DirectPlay.
+  With several network interfaces the LAN list shows the server once per interface.
   Plain Wine on Linux: unverified. CrossOver may update a bottle on launch; `hd2dev` passes
   `--no-update`.
 - CrossOver: the game runs as a bare `HD2.exe` process without a bundle identifier, so desktop

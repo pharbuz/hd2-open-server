@@ -152,6 +152,25 @@ application, and synchronized stock-client gameplay remain unverified. A new
 stock capture with two players and a nonzero round limit is needed before
 emitting any purported round-start packet.
 
+## Player action requests (2026-12-22)
+
+Reliable client record, LSB-first: `u5` 13 (entity message), `u10` entity (0 in both samples),
+then `u5` 3 (action), `u6` action, `s16` object number, `u8` parameter, `u5` 11 (probably the end
+marker). Field widths come from the client's reader at `0x5b1230` [CONFIRMED: static].
+
+| Frames | Body | Decoded | Original server |
+|---|---|---|---|
+| 2749/2750 | `0d80b19100002dc4` | action 27, object 36, parameter 64 | same body 32 ms later; `8d0481` 0.7 s after that |
+| 3065/3066 | `0d80b18500002d04` | action 27, object 33, parameter 64 | same body 24 ms later; `2dc961` 0.7 s after that |
+
+* Action 27 is using a door [HYPOTHESIS]. A real client sent the first body when the player was
+  asked to use a door; doors stay shut when the server only acknowledges the request.
+* Returning the body is not sufficient [CONFIRMED: experiment, one run]: `HD2.exe` crashed at
+  `0x0060232D` (null object). The handler at `0x586ef5` resolves the object number with
+  `0x475d50`, which returned null. It was the client's second join in one process; whether a
+  fresh process behaves differently is untested.
+* The later three-byte records are [UNKNOWN].
+
 ## Minimal host implementation (historical milestones)
 
 1. Bind 31568 before DP8 join completes; accept the game UDP endpoint independently
