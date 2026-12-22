@@ -45,6 +45,9 @@ is unchanged (`docs/workflows/hermes.md`).
   allows. Verification level: unit, capture replay and real game files. No real client joined.
   Independent review: no blockers; its one major finding (unbounded peer table) and four minor
   ones are fixed with regression tests (186 pass).
+- Doors (2026-12-22, macOS/CrossOver): recorded the original server with one client, then found that
+  bytes after the last whole word are not masked on the wire. Fixed in `net/gamesession.py`; the
+  stored records are re-derived. The human confirmed in the client that doors open (one player).
 - Live-game validation (2026-12-21, macOS/CrossOver): client reached the Polish main menu
   (profile `Test`), engine `LS3D V5.59.5` init in `game/Log.txt`, screenshots captured → level
   **game operational**. **Not** `real-client interop`: clicking `GRA WIELOOSOBOWA - LAN` did
@@ -78,7 +81,7 @@ Unblock action for the human: run docs/runbooks/client-interop-test.md with two 
 BLOCKER B8 (and the live part of B5) - needs a human at the game menu
 Done: B10 on macOS, Africa1. INTEROP B10 2026-12-22 macOS/CrossOver 26.3.0 commit=dac8cd7
   reached: hud, connected >=110 s after the spawn (server log + socket counters; no capture)
-  warnings: doors do not open (the server ignores action requests); see session-transport-31568.md
+  doors: see *Done*; `docs/reference/session-transport-31568.md`, "Player action requests"
 Setup: original DirectPlay from the game disc installed in the bottle (docs/platforms.md)
 Remaining: Normandy, then `launch --sabre client`
 Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6
@@ -89,11 +92,11 @@ BLOCKER B2/B4/B6 — new original-server captures needed
 Needed: HD2DS.exe with two clients on Windows, captured from before the server starts
   (GameSpy query on base+3 while both are in the round; round limit above 0)
 Tried: every local capture searched: one client endpoint in the original-server traffic, and only
-  empty GameSpy responses. HD2DS.exe under CrossOver: access violation 0x0079D17F, 2 of 2 runs.
-  Not retried: it started with `domain internet`, which may contact the community master.
-Evidence: game/HD2DS.RPT (local), docs/reverse-engineering.md section 14
+  empty GameSpy responses.
+Available since 2026-12-22: HD2DS.exe runs under CrossOver in LAN mode (docs/platforms.md) and
+  tools/capture_relay.py records it; one client recorded so far, a second one is needed
 Impact: round-start record, populated player records, records 1-6 and spawn positions stay unknown
-Unblock action for the human: record that session on the Windows host
+Unblock action for the human: play one round with a second client while the relay records
 ```
 
 ## Next actions

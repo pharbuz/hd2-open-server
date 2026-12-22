@@ -18,13 +18,17 @@ For a UDP payload of length `N >= 12`:
 ```
 x = 8 * (N - 12) + 5
 key = [x & 0xff, (0xbc - (x >> 8)) ^ 0xff, 0x17, 0xcd]
-decoded[i] = wire[i] XOR key[i % 4]     # for absolute offsets i >= 3
+end = N - (N - 3) % 4                   # end of the last whole word
+decoded[i] = wire[i] XOR key[i % 4]     # for absolute offsets 3 <= i < end
+decoded[i] = wire[i]                    # for i >= end: one to three bytes stay plain
 checksum = sum(LE32(decoded[i:i+4]) for i = 3, 7, 11, ... while i+4 <= N)
 wire[0:3] = LE24(checksum & 0xffffff)
 ```
 
-The XOR is symmetric (encode == decode). The 12-byte form's last wire byte is a
-literal `00`, outside the checksum.
+The XOR is symmetric (encode == decode). The bytes from `end` on are outside both the mask and
+the checksum [CONFIRMED: experiment]: all 28,769 datagrams of the two original-server captures
+decode and re-encode exactly, and a debugger showed the client reading them unmasked. Until
+2026-12-22 this project masked them too, which corrupted the last bytes of generated records.
 
 The separate **11-byte probe/echo form** uses fixed key `fd 42 17 cd` and the same
 checksum rule; decoded offsets 3-10 are `02 00 <probe-id> <LE32 tick> <state-byte>`.
@@ -40,7 +44,7 @@ The responder increments the even probe ID by one and echoes tick and state.
 | 3 | `cc` | class `01` |
 | 4-7 | `05 bc e8 f2` | `00 ff ff 3f` (varies with datagram length) |
 | 8-10 | `fa bc 28` | ACK `-1` (LE24 - 0x400000). ACK 0/1 ack peer reliable records 0/1 |
-| 11 | `00` | literal terminator |
+| 11 | `00` | record count 0 (not masked) |
 
 Later samples: #201 `40 00 ff ...` -> ACK 0; #224 `40 01 ff ...` -> ACK 1.
 
@@ -154,23 +158,27 @@ emitting any purported round-start packet.
 
 ## Player action requests (2026-12-22)
 
-Reliable client record, LSB-first: `u5` 13 (entity message), `u10` entity (0 in both samples),
-then `u5` 3 (action), `u6` action, `s16` object number, `u8` parameter, `u5` 11 (probably the end
-marker). Field widths come from the client's reader at `0x5b1230` [CONFIRMED: static].
+Entity message, LSB-first: `u5` 13, `u10` entity, then parts that each start with a `u5` kind;
+kind 24 ends the list. Part 3 is an action: `u6` action, `s16` object number, `u8` parameter.
+Field widths come from the client's reader at `0x5b1230` [CONFIRMED: static]. Bits after the last
+field are not cleared by the game. Action 27 is using a door [CONFIRMED: experiment].
 
-| Frames | Body | Decoded | Original server |
-|---|---|---|---|
-| 2749/2750 | `0d80b19100002dc4` | action 27, object 36, parameter 64 | same body 32 ms later; `8d0481` 0.7 s after that |
-| 3065/3066 | `0d80b18500002d04` | action 27, object 33, parameter 64 | same body 24 ms later; `2dc961` 0.7 s after that |
+| Capture | Request, and reply with the same body | Finished record |
+|---|---|---|
+| `doors-original-2026-12-22e.pcap` 1499/1500/1529 | `0d80b1910000e009`: entity 0, action 27, object 36, parameter 0 | `8d04cc`: object 36, no parts, 0.73 s later |
+| same, 2856/2857/2886 | `0d80b1850000e009`: object 33 | `2d04cc`: object 33, 0.78 s later |
+| `hd2_v4_loopback.pcapng` 2749/2750/2780 | `0d80b1910000e009` | `8d044c`: object 36 |
+| same, 3065/3066/3097 | `0d80b1850000e009` | `2d04cc`: object 33 |
 
-* Action 27 is using a door [HYPOTHESIS]. A real client sent the first body when the player was
-  asked to use a door; doors stay shut when the server only acknowledges the request.
-* Returning the body is not sufficient [CONFIRMED: experiment, two runs]: `HD2.exe` crashed at
-  `0x0060232D` (null object) right after the reply, on a second join and in a fresh process. The
-  handler at `0x586ef5` resolves the object number with `0x475d50` (table at `0x89b3a0`), which
-  returned null, although the client had just sent that number. Why the entry is missing is
-  [UNKNOWN]; the server therefore only acknowledges these requests.
-* The later three-byte records are [UNKNOWN].
+* The original server returns the request body as its own reliable record and reports the finished
+  movement 0.71 to 0.78 s later. In both captures every in-game reliable server record follows a
+  tag-0 record in the same datagram. The server does the same.
+* Earlier runs crashed the client at `0x0060232D`: the server masked the bytes after the last whole
+  word (see "Wire transform"), so the client read object `0x4024` instead of 36
+  [CONFIRMED: experiment, debugger].
+* The server handles doors for one player: the reply names entity 0, as in the captures, and goes
+  to the requesting client only. Other players and other actions need a two-client capture.
+* Server record `8d8609` (entity 52, kind 19, frame 1027 of the first capture) is [UNKNOWN].
 
 ## Minimal host implementation (historical milestones)
 

@@ -64,7 +64,16 @@ Live game runs follow `docs/workflows/live-game-validation.md`.
   `--no-update`.
 - CrossOver: the game runs as a bare `HD2.exe` process without a bundle identifier, so desktop
   agents that grant access per application cannot be allowed to control its window (2026-12-22).
-- The original dedicated server may start with `domain internet` and register with the community
-  master. Launch it only with the human's approval.
+- The original dedicated server uses `domain internet` after a `port` command and then registers
+  with the community master. Put `-domain local` after `-port`, and launch it only with the
+  human's approval. In LAN mode it always uses ports 31567 and 31568.
+- Original dedicated server under CrossOver [CONFIRMED: experiment, 2026-12-22]: it crashed at
+  `0x0079D17F` because DirectPlay `Host` returned `0x80158185` (`dpnsvr.exe` not available) while
+  DirectPlay was talking UPnP to the router, and it chose an unreachable IPv6 tunnel address. It
+  runs with two values under `HKLM\Software\Wow6432Node\Microsoft\DirectPlay8` in the bottle:
+  `DisableDPNHGatewaySupport` = 1 and `IPAddressFamilySettings\DefaultIPAddressFamily` = 2
+  (DWORDs; changing a bottle needs approval).
+- Recording a session with the original server: `tools/capture_relay.py`. Start the server, then
+  the relay, then the client.
 - A `.venv` copied from another OS is unusable; `hd2dev doctor` warns. Recreate it with
   `uv sync`.

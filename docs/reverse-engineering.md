@@ -313,10 +313,9 @@ spawnonstart 0            teamlives 1              server
 ```
 
 Each line is a console command (`<cmd> [value]`); `server` (last) starts the server.
-`domain local` selects LAN, `domain internet` registers with the GameSpy master. The default is
-**not** reliably `local`: on 2026-12-22 the same kind of command line wrote `domain internet`,
-which is also the value in the shipped Readme. Treat an original-server launch as one that may
-contact the master. This is the authoritative config surface the
+`domain local` selects LAN, `domain internet` registers with the GameSpy master. The `port`
+command sets the domain to `internet`, so `domain local` must come after it [CONFIRMED:
+experiment, 2026-12-22]. Treat an original-server launch as one that may contact the master. This is the authoritative config surface the
 reimplementation must support (see `docs/protocol.md` / M4).
 
 ## 15. Binary patch — GameSpy master redirect [CONFIRMED: experiment]

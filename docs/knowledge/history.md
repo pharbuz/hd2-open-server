@@ -46,7 +46,7 @@ user. Going forward, patched executables must be *working copies* outside the ga
 | `.dta` ISD0, `mpmaplist.txt`, `ServerLauncher.dat`, CLI parsers | `src/hd2server/dta.py`, `config/*`, tests |
 | DP8 Reliable layer + Core 0xC1/0xC2/0xC3, byte-exact vs capture | `net/reliable.py`, `net/core.py`, `tests/test_*_capture.py` |
 | DP8 LAN enumeration responder | `net/host.py`, `tests/test_enum.py` |
-| Game-session transport on base+1 (XOR + 24-bit checksum), records 0–6, 37-byte ticks, `fe76` heartbeat | `net/gamesession.py`, `docs/reference/session-transport-31568.md`, tests |
+| Game-session transport on base+1 (XOR + 24-bit checksum), records 0–6, 37-byte ticks, `febb` heartbeat | `net/gamesession.py`, `docs/reference/session-transport-31568.md`, tests |
 | GameSpy query responder (238-byte captured response) | `net/gamespy.py`, `tests/test_gamespy.py` |
 | QR2 heartbeat + challenge (`gs_encrypt`/`gs_encode`) | `net/gamespy_master.py`, `tests/test_gamespy_master.py` |
 | End-to-end LAN join with an unmodified client to the HUD, stable ≥60–90 s | REPORTED by the desktop-operator subagent with screenshots in `captures/` (git-ignored); not reproducible from the repo alone. |
@@ -82,7 +82,8 @@ user. Going forward, patched executables must be *working copies* outside the ga
 | Client cannot see the server | Multi-homed host answered from a VM adapter; bind the LAN IP with `--host`. |
 | Endless "Łączenie z serwerem…" | Original DP8 server bound IPv6 link-local only; IPv4 client. |
 | Client crash `0xc0000005` after DP8 connect | Missing 1-byte reply in 0xC2 and no record-0 responder on base+1. |
-| "Problemy z połączeniem" after ~60 s in HUD | Needed the `fe76` 2-byte heartbeat (~50 ms), not only 37-byte ticks. |
+| "Problemy z połączeniem" after ~60 s in HUD | Needed the `febb` 2-byte heartbeat (~50 ms), not only 37-byte ticks. |
+| Client crash at `0x0060232D` after using a door | The wire XOR covers whole 4-byte words only; the server also masked the 1–3 bytes left over, which changed the object number. A re-encode test cannot find this (the XOR undoes itself); reading the bytes in the client under a debugger did. |
 | "0 packets captured" | Captured on the wrong interface / started after the startup heartbeat. Start capture first, on the interface that owns the bound IP. |
 | Subagents on the wrong model | Routing config changed mid-session does not apply to that session; verify each child's reported model. |
 | HTTP 429 on the operator model | External rate limit; no fallback path existed. Keep a human-run runbook as fallback. |

@@ -51,21 +51,23 @@ RECORD_ONE = bytes.fromhex(
     "0000b00300b00500b00700b00900b00b00b00d00b04b00b0ffff810e00b01100b01300b0"
     "1500b01700b01900b04d00b0ffff6b00c07600c07e00c08600c08e00c09600c03e01c0fe"
     "ff6f02009b0200bb0200db0200fb02001b03001b0500fbffbf0c006c0d00ec0d006c0e00"
-    "ec0e006c0f00ec1400ecffff3e00b04100b04300b04500b04700b04900b05500b032eaee"
+    "ec0e006c0f00ec1400ecffff3e00b04100b04300b04500b04700b04900b05500b0ffffa7"
 )
 
 # Record 2 (7 B). [UNKNOWN] No occurrence of the DPNID at any bit alignment;
 # no player-specific field established. Preserve unchanged.
-RECORD_TWO = bytes.fromhex("d401000000f9c0")
+RECORD_TWO = bytes.fromhex("d401000000346d")
 
 # Records 3/4/5 (30 B each, type 14 01). [CONFIRMED: experiment] only bytes 5-11
 # vary; the LE32 at bytes 5 and 9 each advance by 40,000 per ~5 s. They arrive
 # before selection and are not spawn coordinates. Exact clock semantics [UNKNOWN].
-RECORD_THREE = bytes.fromhex("140100002024560700c09108000000000000000000000000000000000055")
-RECORD_FOUR = bytes.fromhex("140100002064f20700002e09000000000000000000000000000000000055")
-RECORD_FIVE = bytes.fromhex("1401000020a48e080040ca09000000000000000000000000000000000055")
+RECORD_THREE = bytes.fromhex("140100002024560700c09108000000000000000000000000000000000098")
+RECORD_FOUR = bytes.fromhex("140100002064f20700002e09000000000000000000000000000000000098")
+RECORD_FIVE = bytes.fromhex("1401000020a48e080040ca09000000000000000000000000000000000098")
 
-# Tag-0 update body (2 B) bundled with each join record. [UNKNOWN].
+# Tag-0 update body (2 B) bundled with each join record and sent alone every ~50 ms.
+# [CONFIRMED: experiment] the client treats its absence as a connection problem. Field
+# meaning [UNKNOWN].
 SMALL_UPDATE = bytes.fromhex("febb")
 
 # Record 6 (167 B, the spawn record). [CONFIRMED: experiment] bit 98 starts
@@ -89,12 +91,7 @@ RECORD_SIX_UPDATE = bytes.fromhex("002c716d9963d5f79fbffef39f02f83f")
 PERIODIC_RECORD_TYPE = b"\x14\x01"
 PERIODIC_CNT = b"\x00\x08"  # big-endian 2-byte field, byte-exact from the capture
 PERIODIC_CONST = b"\x00\x42"
-PERIODIC_TAIL = bytes.fromhex("8074")
-
-# --- Fast heartbeat --------------------------------------------------------
-# 2-byte tag-0 update body, sent ~every 50 ms. [CONFIRMED: experiment] the client
-# treats its absence as a connection problem. Field meaning [UNKNOWN].
-HEARTBEAT_BODY = bytes.fromhex("fe76")
+PERIODIC_TAIL = bytes.fromhex("80b9")
 
 # --- DP8 enumeration application data --------------------------------------
 # Opaque 16-byte ApplicationData from the original host's enum response,

@@ -98,8 +98,18 @@ def test_frame_202_distinguishes_record_tags_from_classes() -> None:
     assert gs.extract_ack(decoded) == 0
     assert gs.parse_records(decoded) == (
         gs.Record(tag=0, record_class=4, sequence=0, body=bytes.fromhex("ffcf")),
-        gs.Record(tag=2, record_class=8, sequence=0, body=bytes.fromhex("340100000015b58f")),
+        gs.Record(tag=2, record_class=8, sequence=0, body=bytes.fromhex("3401000000d800cc")),
     )
+
+
+@pytest.mark.parametrize("left_over", range(4))
+def test_bytes_after_the_last_whole_word_are_not_masked(left_over: int) -> None:
+    body = bytes(range(1, 6 + left_over))  # 12 + 6 + 5 bytes end on a word boundary.
+    wire = gs.encode_datagram(0, (gs.Record(2, 8, 1, body),))
+    assert (len(wire) - 3) % 4 == left_over
+    assert wire[len(wire) - left_over :] == body[len(body) - left_over :]
+    assert wire[len(wire) - left_over - 4 : len(wire) - left_over] != body[-left_over - 4 :][:4]
+    assert gs.parse_records(gs.decode(wire))[0].body == body
 
 
 def test_decode_rejects_bad_checksum() -> None:
@@ -232,18 +242,18 @@ def test_encode_datagram_matches_records_four_five_six() -> None:
 
 
 def test_heartbeat_matches_capture() -> None:
-    assert gs.encode_datagram(0, (gs.Record(0, 4, 1, replay.HEARTBEAT_BODY),)) == _FRAME_215
+    assert gs.encode_datagram(0, (gs.Record(0, 4, 1, replay.SMALL_UPDATE),)) == _FRAME_215
 
 
 def test_periodic_record_matches_capture() -> None:
-    record = gs.GameSessionHost._encode_periodic_record(0)
+    record = gs.GameSessionHost._encode_periodic_record(0, 7)
     body = record.body
     assert record.sequence == 7
     # Keep the recurring 37-byte form from frame 1235 as our first standalone tick.
     assert body == bytes.fromhex(
-        "140100000000000000080042729c00002cb000000000000000000000000000000000008074"
+        "140100000000000000080042729c00002cb0000000000000000000000000000000000080b9"
     )
-    next_record = gs.GameSessionHost._encode_periodic_record(1)
+    next_record = gs.GameSessionHost._encode_periodic_record(1, 8)
     assert next_record.sequence == 8
     assert next_record.body[:12] == body[:12]  # header (type/zeros/cnt/const) is stable
     assert (
@@ -421,13 +431,13 @@ def test_late_join_starts_its_own_reliable_tick_sequence() -> None:
     async def exchange() -> None:
         async with _host_and_client(periodic_interval=0.01) as (host, first):
             await _join(first)
-            (first_tick,) = gs.parse_records(gs.decode(await _recv_reliable(first)))
+            _, first_tick = gs.parse_records(gs.decode(await _recv_reliable(first)))
             assert first_tick.sequence == 7
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as second:
                 second.connect(host.address)
                 second.setblocking(False)
                 await _join(second)
-                (second_tick,) = gs.parse_records(gs.decode(await _recv_reliable(second)))
+                _, second_tick = gs.parse_records(gs.decode(await _recv_reliable(second)))
                 assert second_tick.sequence == 7
                 assert len(second_tick.body) == 37
 
@@ -503,5 +513,47 @@ def test_polls_do_not_keep_an_acknowledged_peer_alive(monkeypatch: pytest.Monkey
                 except TimeoutError:
                     continue
             assert reply == _FRAME_190
+
+    asyncio.run(asyncio.wait_for(exchange(), timeout=5))
+
+
+def test_door_records_match_captures() -> None:
+    # captures/doors-original-2026-12-22e.pcap, frames 1499/1529 and 2856/2886. The game does
+    # not clear the four bits after the last field, so they are left out.
+    for request, finished, door in (
+        ("0d80b1910000e009", "8d04cc", 36),
+        ("0d80b1850000e009", "2d04cc", 33),
+    ):
+        assert gs._used_door(bytes.fromhex(request)) == door
+        fields = int.from_bytes(bytes.fromhex(finished), "little") & 0xFFFFF
+        assert int.from_bytes(gs._encode_action_finished(door), "little") == fields
+    for other in ("", "0148f536bc", "0d80b1", "0d80b1910000", "0d80b1010000e009", "ff" * 8):
+        assert gs._used_door(bytes.fromhex(other)) is None
+
+
+def test_door_use_is_confirmed_once_and_finished(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(gs, "_DOOR_MOVE_TIME", 0.1)
+    action = bytes.fromhex("0d80b1910000e009")
+
+    async def exchange() -> None:
+        async with _host_and_client() as (_, client):
+            loop = asyncio.get_running_loop()
+            await _join(client)
+            other = gs.Record(2, 4, 3, bytes.fromhex("01487883ff"))  # not a door, not answered
+            request = gs.Record(2, 8, 4, action)
+            await loop.sock_sendall(client, gs.encode_ack(6))
+            for record in (other, request, request):
+                await loop.sock_sendall(client, gs.encode_datagram(6, (record,)))
+            received = []
+            for _ in range(12):
+                records = gs.parse_records(gs.decode(await loop.sock_recv(client, 2048)))
+                reliable = [r for r in records if r.tag == 2]
+                # Every captured in-game reliable record follows an update record.
+                assert not reliable or [r.tag for r in records] == [0, 2]
+                received += reliable
+            assert received == [
+                gs.Record(2, 8, 7, action),
+                gs.Record(2, 8, 8, bytes.fromhex("8d040c")),
+            ]
 
     asyncio.run(asyncio.wait_for(exchange(), timeout=5))

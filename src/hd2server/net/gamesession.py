@@ -12,7 +12,6 @@ from time import monotonic
 from typing import cast
 
 from hd2server.net.replay_records import CAPTURED_DPNID as _CAPTURED_DPNID
-from hd2server.net.replay_records import HEARTBEAT_BODY as _HEARTBEAT_BODY
 from hd2server.net.replay_records import JOIN_BODIES as _JOIN_BODIES
 from hd2server.net.replay_records import JOIN_DPNID_BIT as _JOIN_DPNID_BIT
 from hd2server.net.replay_records import JOIN_UPDATE_SEQUENCES as _JOIN_UPDATE_SEQUENCES
@@ -37,7 +36,6 @@ _CHECKSUM_MASK = 0xFFFFFF
 # Decoded bytes 4-7 of the 12-byte header (after the class byte). Meaning
 # [UNKNOWN]; confirmed constant across all captured frames.
 _ACK_MAGIC = bytes.fromhex("00ffff3f")
-_ACK_TERMINATOR = 0xCD  # Decoded value of the literal 00 at wire offset 11.
 _RECORD_HEADER_SIZE = 6
 _RECORD_MARKER = 0x40
 _RELIABLE_TAG = 2
@@ -65,6 +63,13 @@ _PERIODIC_INTERVAL = 5.0  # seconds; the client flags a stall after ~60 s
 _HEARTBEAT_INTERVAL = 0.05
 _MIN_ROUND_PLAYERS = 2
 _PEER_IDLE_TIMEOUT = 30.0
+# Using a door (docs/reference/session-transport-31568.md, "Player action requests").
+_ENTITY_MESSAGE_TYPE = 13
+_ACTION_KIND = 3
+_END_KIND = 24  # Ends the list of parts; alone it reports a finished action.
+_USE_DOOR_ACTION = 27
+_FIRST_WORLD_OBJECT = 32  # Smaller numbers are player slots.
+_DOOR_MOVE_TIME = 0.75  # seconds; 0.71 to 0.78 in the four captured uses
 # Slots on maps without known spawn positions; those peers stop before the spawn record.
 _UNSPAWNED_SLOTS = 2
 # Any address can create a peer with one datagram, so the table is bounded.
@@ -85,7 +90,10 @@ def _xor(payload: bytes) -> bytes:
         key = bytes((x & 0xFF, ((0xBC - (x >> 8)) ^ 0xFF) & 0xFF, 0x17, 0xCD))
     else:
         raise DecodeError("game-session datagram is too short")
-    return payload[:3] + bytes(payload[i] ^ key[i % 4] for i in range(3, size))
+    # Only whole four-byte words are masked; the one to three bytes left over stay plain.
+    end = size - (size - 3) % 4
+    masked = bytes(payload[i] ^ key[i % 4] for i in range(3, end))
+    return payload[:3] + masked + payload[end:]
 
 
 def _checksum(decoded: bytes) -> bytes:
@@ -179,29 +187,16 @@ def extract_ack(decoded: bytes) -> int:
 
 
 def encode_ack(ack: int) -> bytes:
-    """Encode an ACK-only datagram, including its literal wire terminator."""
+    """Encode an ACK-only datagram: a header that announces no records."""
     if not -1 <= ack <= _CHECKSUM_MASK - _ACK_BASE:
         raise DecodeError("ACK out of range")
-    # The record-count byte doubles as the 0xCD terminator on ACK-only frames.
-    header = _HEADER.pack(
-        b"\0" * 3,
-        _ACK_RECORD_CLASS,
-        _ACK_MAGIC,
-        (ack + _ACK_BASE).to_bytes(3, "little"),
-        _ACK_TERMINATOR,
-    )
-    return encode(header)
+    return encode_datagram(ack, ())
 
 
 def parse_records(decoded: bytes) -> tuple[Record, ...]:
     """Parse all records in a decoded datagram; an ACK-only frame has none."""
     _check_header(decoded)
     _, _, _, _, count = _HEADER.unpack_from(decoded)
-    if len(decoded) == _HEADER_SIZE:
-        if count != _ACK_TERMINATOR:
-            raise DecodeError("invalid ACK terminator")
-        return ()
-
     records = []
     offset = _HEADER_SIZE
     for _ in range(count):
@@ -244,6 +239,23 @@ def _selected_preset(body: bytes) -> bytes | None:
     return name if separator and name else None
 
 
+def _used_door(body: bytes) -> int | None:
+    """Return the object number if a client record asks to use a door."""
+    if len(body) < 7:
+        return None
+    value = int.from_bytes(body, "little")
+    kind = (value & 0x1F, value >> 15 & 0x1F, value >> 20 & 0x3F)
+    if kind != (_ENTITY_MESSAGE_TYPE, _ACTION_KIND, _USE_DOOR_ACTION):
+        return None
+    door = value >> 26 & 0xFFFF
+    return door if _FIRST_WORLD_OBJECT <= door < 1 << 10 else None
+
+
+def _encode_action_finished(entity: int) -> bytes:
+    value = _ENTITY_MESSAGE_TYPE | entity << 5 | _END_KIND << 15
+    return value.to_bytes(3, "little")
+
+
 @dataclass(frozen=True, slots=True)
 class _Player:
     dpnid: int  # Game-session identity; not inferred from a different UDP port.
@@ -279,6 +291,7 @@ class _Peer:
     preset: bytes | None = None
     spawn_acked: bool = False
     periodic_ticks: int = 0
+    in_game_sent: int = 0  # Reliable records sent after the spawn record.
     next_heartbeat_seq: int = _JOIN_UPDATE_SEQUENCES[-1] + 1
 
 
@@ -401,7 +414,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
             self._round_started_at = now
 
     @staticmethod
-    def _encode_periodic_record(tick: int) -> Record:
+    def _encode_periodic_record(tick: int, sequence: int) -> Record:
         """Build a 37-byte clock update in the peer's own sequence space."""
         x = (_PERIODIC_X0 + tick * _PERIODIC_STEP) & 0xFFFFFFFF
         y = (_PERIODIC_Y0 + tick * _PERIODIC_STEP) & 0xFFFFFFFF
@@ -415,20 +428,55 @@ class GameSessionHost(asyncio.DatagramProtocol):
             + b"\x00" * 15
             + _PERIODIC_TAIL
         )
-        return Record(2, 8, (_SPAWN_SEQUENCE + 1 + tick) & 0xFFFF, body)
+        return Record(2, 8, sequence, body)
+
+    @staticmethod
+    def _next_reliable_sequence(peer: _Peer) -> int:
+        """Reserve the next in-game sequence; clock updates and replies share the space."""
+        peer.in_game_sent += 1
+        return (_SPAWN_SEQUENCE + peer.in_game_sent) & 0xFFFF
+
+    @staticmethod
+    def _next_heartbeat(peer: _Peer) -> Record:
+        sequence = peer.next_heartbeat_seq
+        peer.next_heartbeat_seq = (sequence + 1) & 0xFFFF
+        return Record(0, 4, sequence, _SMALL_UPDATE)
+
+    def _send_in_game(self, peer: _Peer, addr: _Address, record: Record) -> None:
+        """Send a reliable record behind an update record, as every captured in-game one is."""
+        transport = self._transport
+        if transport is not None:
+            records = (self._next_heartbeat(peer), record)
+            transport.sendto(encode_datagram(peer.last_received, records), addr)
+
+    def _send_action_record(self, peer: _Peer, addr: _Address, body: bytes) -> None:
+        if self._peers.get(addr) is peer:
+            record = Record(2, 8, self._next_reliable_sequence(peer), body)
+            self._send_in_game(peer, addr, record)
+
+    def _handle_in_game_record(self, peer: _Peer, record: Record, addr: _Address) -> None:
+        """Confirm the use of a door, then report the end of its movement."""
+        door = _used_door(record.body)
+        if door is None:
+            _LOG.debug("in-game record ignored", extra={"peer": addr, "body": record.body.hex()})
+            return
+        _LOG.info("door used", extra={"peer": addr, "door": door})
+        self._send_action_record(peer, addr, record.body)
+        asyncio.get_running_loop().call_later(
+            _DOOR_MOVE_TIME, self._send_action_record, peer, addr, _encode_action_finished(door)
+        )
 
     async def _periodic_loop(self) -> None:
         """Send clock updates to in-game peers without skipping reliable sequences."""
         while True:
             await asyncio.sleep(self._periodic_interval)
-            transport = self._transport
-            if transport is None:
-                continue
             for addr, peer in self._peers.items():
                 if peer.join_sent == _SPAWN_SEQUENCE:
-                    record = self._encode_periodic_record(peer.periodic_ticks)
+                    record = self._encode_periodic_record(
+                        peer.periodic_ticks, self._next_reliable_sequence(peer)
+                    )
                     peer.periodic_ticks += 1
-                    transport.sendto(encode_datagram(peer.last_received, (record,)), addr)
+                    self._send_in_game(peer, addr, record)
 
     async def _heartbeat_loop(self) -> None:
         """Send a fast tag-0 heartbeat and release slots for silent peers."""
@@ -451,12 +499,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
                 self._peers_changed()
             for addr, peer in self._peers.items():
                 if peer.join_sent == _SPAWN_SEQUENCE:
-                    seq = peer.next_heartbeat_seq
-                    peer.next_heartbeat_seq = (seq + 1) & 0xFFFF
-                    transport.sendto(
-                        encode_datagram(peer.last_received, (Record(0, 4, seq, _HEARTBEAT_BODY),)),
-                        addr,
-                    )
+                    records = (self._next_heartbeat(peer),)
+                    transport.sendto(encode_datagram(peer.last_received, records), addr)
 
     def connection_made(self, transport: asyncio.BaseTransport) -> None:
         self._transport = cast("asyncio.DatagramTransport", transport)
@@ -502,7 +546,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
             return
         if peer is None:
             return
-        if 0 <= ack <= peer.join_sent + peer.periodic_ticks:
+        if 0 <= ack <= peer.join_sent + peer.in_game_sent:
             peer.record_zero_acked = True
 
         # Only contiguous reliable input can advance application state.
@@ -516,12 +560,14 @@ class GameSessionHost(asyncio.DatagramProtocol):
                         preset = _selected_preset(record.body)
                         if preset is not None:
                             peer.preset = preset
+                    elif peer.spawn_acked:
+                        self._handle_in_game_record(peer, record, addr)
         if has_reliable:
             transport.sendto(encode_ack(peer.last_received), addr)
 
         sent = peer.join_sent
         if sent == _SPAWN_SEQUENCE:
-            if not peer.spawn_acked and sent <= ack <= sent + peer.periodic_ticks:
+            if not peer.spawn_acked and sent <= ack <= sent + peer.in_game_sent:
                 peer.spawn_acked = True
                 _LOG.info("player spawned", extra={"peer": addr})
                 self._update_round(now)
