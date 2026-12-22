@@ -156,6 +156,8 @@ def test_client_messages() -> None:
         ),
         ("7400000000000000805978605a5e5dda1b1cc01c", "9400000000000000805978605a5e5dda1b1cc01c"),
         ("7400000040000000a05978605a5e5dda1b1cc01c", "9400000040000000a05978605a5e5dda1b1cc01c"),
+        # To the team: original-chat-team-2026-12-22.log.
+        ("7400000000000000805978607a5e5dda1b1cc01c", "9400000000000000805978607a5e5dda1b1cc01c"),
     ):
         chat = parse(bytes.fromhex(line))
         assert isinstance(chat, messages.Chat)
