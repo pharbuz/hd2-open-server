@@ -19,8 +19,8 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
   master. Blocked on a responding master (78.47.255.224 did not answer, 2026-12-18).
 
 ## M4 — Game-session protocol (PARTIAL)
-- Done: base+1 transport codec, record 0 built from the map list, records 1–6 replayed, repetition of lost records, ticks, `febb` heartbeat; per-peer DPNID/spawn.
-- Open acceptance: two real clients in one round; HUD round timer runs; leave/rejoin.
+- Done: base+1 transport codec, record 0 built from the map list, records 1–6 replayed, repetition of lost records, ticks, `febb` heartbeat; per-peer DPNID/spawn. Two real clients in one round, round timer, chat, leave/rejoin (2026-12-22).
+- Open acceptance: damage, death, score, respawn (B12); round end.
 
 ## M5 — AI-native development workflow (DONE 2026-12-21)
 - Repository-as-memory, role definitions, shared skills, least-privilege agent settings,
@@ -33,16 +33,17 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
 
 | ID | Item | Depends on | Acceptance |
 |---|---|---|---|
-| B1 | Two-client LAN test: round timer, distinct spawns | runbook, 2 clients | INTEROP record reaches `hud-stable-90s` for both clients, timer > 0:00 |
-| B2 | Decode HUD round-start record from a 2-player original-server capture | capture with original HD2DS + 2 clients | spec section `[CONFIRMED: experiment]` + byte-exact test |
+| B1 | ~~Two-client LAN test: round timer, distinct spawns~~ DONE 2026-12-22 | — | INTEROP record in `STATUS.md` |
+| B2 | ~~Decode round start and player messages from the original server~~ DONE 2026-12-22 (scripted clients) | — | `docs/reference/session-transport-31568.md`, "Session messages" |
 | B3 | Confirm the live community master. Address re-confirmed 2026-12-22 (`docs/protocol.md` §3); **open:** challenge received | human runs the server with the master enabled | a challenge received |
 | B4 | GameSpy records. Live `numplayers` DONE 2026-12-22; **open:** populated player/team records | capture of a populated original-server response | byte-exact tests vs captured populated response |
 | B5 | Maps and styles. Record 0 from `mpmaplist.txt` and rotation-when-empty DONE 2026-12-22 (unit); **open:** real client on a second map, spawn positions, other styles, map change with players connected | real client; original-server captures | client loads a second map from our server |
-| B6 | Decode join records. Record 0 DONE 2026-12-22 (byte-exact builder); **open:** records 1–6 | B2 | fields documented; tests build records from fields |
+| B6 | Decode join records. Records 0 and the player part of the roster DONE 2026-12-22; **open:** the state of map objects in the roster | — | fields documented; tests build records from fields |
 | B7 | ~~ISD1 (Sabre Squadron) archive format~~ DONE 2026-12-22 (audio block codec not decoded) | — | reader + real-file test |
 | B8 | Sabre Squadron executables interop | B5 | INTEROP record with `HD2_SabreSquadron.exe` |
 | B9 | ~~Structured logging, graceful shutdown, config validation~~ DONE 2026-12-22 | — | JSON log lines; SIGINT closes sockets; invalid CLI rejected with tests |
 | B10 | Interop under CrossOver (macOS) and Wine (Linux) | `hd2dev` | INTEROP record per platform; `docs/platforms.md` updated |
+| B12 | Damage, death, score and respawn: decode hits and their answers | original server in LAN mode, two clients (`tools/game_input.py`) | byte-exact tests; a real client dies, the score counts, it respawns |
 | B11 | ~~Normalize line endings~~ DONE 2026-12-21 (`.gitattributes`, `* text=auto`) | — | no CRLF-only diffs across Windows/macOS |
 
 ## Cross-cutting risks

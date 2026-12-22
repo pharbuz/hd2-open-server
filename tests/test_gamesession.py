@@ -500,6 +500,39 @@ def test_reliable_events_reach_the_other_player(body: str, event: str) -> None:
     _run(exchange)
 
 
+def test_events_of_one_player_are_limited(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(gs, "_EVENT_RATE", 0)
+    monkeypatch.setattr(gs, "_EVENT_BURST", 3)
+    shot = bytes.fromhex("01483883ff")
+
+    async def exchange() -> None:
+        async with _hosting() as host:
+            anna = _Client(host, "Anna", 1001)
+            await anna.join()
+            bert = _Client(host, "Bert", 1002)
+            await bert.join()
+            await bert.settle()
+            await anna.settle()
+            bert.snapshots.clear()
+            other = (int.from_bytes(shot, "little") | 1 << 1).to_bytes(len(shot), "little")
+            for bad in (other, shot[:2], shot + bytes(gs._MAX_STATE)):
+                anna.sent += 1
+                record = gs.Record(2, 4, anna.sent, bad)
+                await anna.send(gs.encode_datagram(anna.received, (record,), 0))
+            await bert.until(lambda: host._peers[0].last_received == anna.sent)
+            assert host._peers[0].event_allowance.left == 1  # The oversized one did not count.
+            host._peers[0].event_allowance.left = 3
+            first = anna.sent + 1
+            many = tuple(gs.Record(2, 4, first + i, shot) for i in range(50))
+            anna.sent += len(many)
+            await anna.send(gs.encode_datagram(anna.received, many, 0))
+            await bert.until(lambda: host._peers[0].last_received == anna.sent)
+            await bert.until(lambda: bert.snapshots.count(replay.SMALL_UPDATE) >= 5)
+            assert len(bert.snapshots) - bert.snapshots.count(replay.SMALL_UPDATE) == 3
+
+    _run(exchange)
+
+
 @pytest.mark.parametrize("unknown", ["roster", "spawn"])
 def test_movement_waits_until_the_player_is_announced(unknown: str) -> None:
     async def exchange() -> None:
@@ -568,6 +601,12 @@ def test_later_roster_has_the_players_present_positions() -> None:
             start = host._peers[0].position
             await anna.act(_at(0, 30000, 4000, 40000))
             while host._peers[0].position == start:
+                await asyncio.sleep(0.005)
+            # A reliable state can be a late repetition: it must not move the player back.
+            anna.sent += 1
+            late = gs.Record(2, 4, anna.sent, _at(0, 100, 100, 100))
+            await anna.send(gs.encode_datagram(anna.received, (late,), 0))
+            while host._peers[0].last_received != anna.sent:
                 await asyncio.sleep(0.005)
             bert = _Client(host, "Bert", 1002)
             await bert.load()
@@ -893,6 +932,8 @@ def test_door_records_match_captures() -> None:
 
 def test_chat_reaches_everybody_at_a_limited_rate(monkeypatch: pytest.MonkeyPatch) -> None:
     line = bytes.fromhex("7400000000000000805978605a5e5dda1b1cc01c")
+    monkeypatch.setattr(gs, "_MESSAGE_RATE", 0)
+    monkeypatch.setattr(gs, "_MESSAGE_BURST", 2)
 
     async def exchange() -> None:
         async with _hosting() as host:
@@ -901,14 +942,12 @@ def test_chat_reaches_everybody_at_a_limited_rate(monkeypatch: pytest.MonkeyPatc
             bert = _Client(host, "Bert", 1002)
             await bert.load()
             await bert.say(line)  # In the name of player 0.
-            await bert.say(_for_slot(line, 1))
-            await bert.say(_for_slot(line, 1))  # Too soon.
-            for client in (anna, bert):
-                assert _bits(await client.wait_for(4), 37, 32) == 1
-            monkeypatch.setattr(gs, "_MESSAGE_INTERVAL", 0)
+            for _ in range(3):  # The third one is too much.
+                await bert.say(_for_slot(line, 1))
             await anna.say(line)
             for client in (anna, bert):
-                assert _bits(await client.wait_for(4, 2), 37, 32) == 0
+                for count, slot in ((1, 1), (2, 1), (3, 0)):
+                    assert _bits(await client.wait_for(4, count), 37, 32) == slot
 
     _run(exchange)
 

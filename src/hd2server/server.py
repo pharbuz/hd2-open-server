@@ -208,6 +208,7 @@ async def _run(
         host.admit = session.admit
         host.release = session.release
         session.on_dropped = host.drop
+        host.capacity = session.capacity
         await host.start()
         await session.start()
         ip, port = host.address[:2]
@@ -228,7 +229,7 @@ async def _run(
                 played = False
                 rotation.advance(session)
                 info.mapname = rotation.map_name
-                info.maxplayers = session.capacity
+                info.maxplayers = host.capacity = session.capacity
 
         session.on_peers_changed = peers_changed
         master = GameSpyMaster(

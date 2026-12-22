@@ -41,10 +41,12 @@ Live game runs follow `docs/workflows/live-game-validation.md`.
 ## Known platform caveats
 
 - Windows: GUI programs started from a non-interactive (Session 0) shell exit immediately.
-- Windows: desktop agents that move the pointer with absolute coordinates cannot use the game's menus:
-  the game reads relative motion, so its pointer jumps to a corner. Esc works. `-join <ip>` and
-  `-join <ip>:<port>` still opened the main menu and sent nothing to the server (2026-12-22), so a
-  human has to join from the LAN list.
+- Windows: the game reads relative mouse movement and scan codes, so tools that set an absolute
+  pointer position cannot use its menus. `tools/game_input.py` can (run it without arguments for
+  help). `-join <ip>` and `-join <ip>:<port>` only opened the main menu (2026-12-22): join from the
+  LAN list.
+- Windows: a second copy of the game exits at once until the first one's mutex is closed:
+  `tools/game_input.py PID second-copy`. This changes no game file.
 - Windows: `hd2dev` looks for the game directly in `game/`. If the copy is one folder deeper, set
   `HD2_GAME_DIR` or `game_dir` in `.hd2dev.toml`.
 - Windows: the original `HD2DS.exe` bound DirectPlay on IPv6 link-local only on the test host;

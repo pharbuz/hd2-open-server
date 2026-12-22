@@ -226,17 +226,18 @@ if sys.platform == "win32":
             _user32.AttachThreadInput(me, thread, False)
             time.sleep(0.4)
 
-        def _send(self, event: _Input) -> None:
-            if self._owner(_user32.GetForegroundWindow()) != self._pid:
+        def _send(self, event: _Input, release: bool = False) -> None:
+            # A release always goes out: the button or key would stay down in another window.
+            if not release and self._owner(_user32.GetForegroundWindow()) != self._pid:
                 raise SystemExit("the game window is not in front: stopped")
             _user32.SendInput(1, ctypes.byref(event), ctypes.sizeof(_Input))
 
-        def _mouse(self, flags: int, dx: int = 0, dy: int = 0) -> None:
-            self._send(_Input(0, _Either(mouse=_Mouse(dx, dy, 0, flags, 0, 0))))
+        def _mouse(self, flags: int, dx: int = 0, dy: int = 0, release: bool = False) -> None:
+            self._send(_Input(0, _Either(mouse=_Mouse(dx, dy, 0, flags, 0, 0))), release)
 
         def _key(self, code: int, up: bool) -> None:
             flags = 0x08 | (0x01 if code & _EXTENDED else 0) | (0x02 if up else 0)
-            self._send(_Input(1, _Either(keyboard=_Keyboard(0, code & 0xFF, flags, 0, 0))))
+            self._send(_Input(1, _Either(keyboard=_Keyboard(0, code & 0xFF, flags, 0, 0))), up)
 
         def move(self, dx: int, dy: int, step: int = 8) -> None:
             # Small steps stay below the threshold of the pointer acceleration.
@@ -253,8 +254,10 @@ if sys.platform == "win32":
 
         def click(self, seconds: float, down: int = 0x02) -> None:
             self._mouse(down)
-            time.sleep(seconds)
-            self._mouse(down << 1)
+            try:
+                time.sleep(seconds)
+            finally:
+                self._mouse(down << 1, release=True)
             time.sleep(0.15)
 
         def press(self, code: int, action: Callable[[], None]) -> None:

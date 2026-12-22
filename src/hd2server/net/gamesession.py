@@ -64,7 +64,10 @@ _MESSAGE_END = 19
 _MAX_OBJECTS = 511  # End marker of the u9 object numbers in player states.
 # Limits for input, local policy: the recorded clients stay below 146 and 27 bytes.
 _MAX_DATAGRAM = 1500
-_MESSAGE_INTERVAL = 0.1  # Seconds between doors and chat lines of one player.
+# Local policy, per player and second: doors and chat lines, and states with an event. Unused
+# allowance adds up to one burst, because a repeated datagram brings several records at once.
+_MESSAGE_RATE, _MESSAGE_BURST = 10, 5
+_EVENT_RATE, _EVENT_BURST = 40, 40
 _MAX_STATE = 128
 # First free object number after the items of the recorded world (replay_records.ROSTER).
 _FIRST_ITEM_OBJECT = 37
@@ -291,6 +294,28 @@ class _Unacked:
 
 
 @dataclass(slots=True)
+class _Allowance:
+    """Limit how often one player can make the server write to all the others."""
+
+    rate: float
+    burst: float
+    left: float = field(init=False)
+    checked_at: float = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.left, self.checked_at = self.burst, monotonic()
+
+    def take(self) -> bool:
+        now = monotonic()
+        self.left = min(self.burst, self.left + (now - self.checked_at) * self.rate)
+        self.checked_at = now
+        if self.left < 1:
+            return False
+        self.left -= 1
+        return True
+
+
+@dataclass(slots=True)
 class _Peer:
     """One player, from the DirectPlay connection until it ends."""
 
@@ -312,7 +337,12 @@ class _Peer:
     first_object: int = 0
     position: Vector = (0.0, 0.0, 0.0)
     next_update_seq: int = 0
-    last_message_at: float = -1.0  # Of the last one that went to everybody.
+    message_allowance: _Allowance = field(
+        default_factory=lambda: _Allowance(_MESSAGE_RATE, _MESSAGE_BURST)
+    )
+    event_allowance: _Allowance = field(
+        default_factory=lambda: _Allowance(_EVENT_RATE, _EVENT_BURST)
+    )
     last_state: int | None = None  # Sequence of the newest state from the client.
     unacked: deque[_Unacked] = field(default_factory=deque)
     # The reliable record that announces each player in the game to this peer, by slot.
@@ -651,19 +681,10 @@ class GameSessionHost(asyncio.DatagramProtocol):
 
     # --- Receiving ---------------------------------------------------------
 
-    def _may_broadcast(self, peer: _Peer) -> bool:
-        """Keep one player from filling the reliable queues of the others."""
-        now = monotonic()
-        if now - peer.last_message_at < _MESSAGE_INTERVAL:
-            _LOG.debug("message ignored: too many", extra={"slot": peer.number})
-            return False
-        peer.last_message_at = now
-        return True
-
     def _handle_reliable(self, peer: _Peer, body: bytes) -> None:
         message = messages.parse_client_message(body)
         if isinstance(message, messages.Chat):
-            if peer.loaded and message.slot == peer.number and self._may_broadcast(peer):
+            if peer.loaded and message.slot == peer.number and peer.message_allowance.take():
                 self._broadcast(messages.chat(message))
             return
         if peer.in_game:
@@ -686,7 +707,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         if door is None:
             _LOG.debug("in-game record ignored", extra={"slot": peer.number, "body": body.hex()})
             return
-        if not self._may_broadcast(peer):
+        if not peer.message_allowance.take():
             return
         _LOG.info("door used", extra={"slot": peer.number, "door": door})
         self._broadcast(body)
@@ -694,7 +715,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
             _DOOR_MOVE_TIME, self._broadcast, _encode_action_finished(door)
         )
 
-    def _relay_state(self, peer: _Peer, body: bytes) -> None:
+    def _relay_state(self, peer: _Peer, body: bytes, *, newest: bool = True) -> None:
         """Pass what a player does on to everybody who knows that player."""
         if self._spawn_points is None:
             return
@@ -705,7 +726,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
             return
         if state is None:
             return
-        if state.position is not None:
+        if state.position is not None and newest:
             peer.position = state.position
         snapshot = encode_snapshot(peer.number, state.bits, state.width)
         for other in self._loaded_peers():
@@ -792,7 +813,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
         for record in accepted:
             if record.record_class != _STATE_CLASS:
                 self._handle_reliable(peer, record.body)
-            elif peer.in_game and len(record.body) <= _MAX_STATE:
+            elif peer.in_game and len(record.body) <= _MAX_STATE and peer.event_allowance.take():
                 # Shots, reloading and changing weapons. The original server also passes them
                 # on in ordinary unreliable snapshots.
-                self._relay_state(peer, record.body)
+                # A repeated one can be older than the last ordinary state.
+                self._relay_state(peer, record.body, newest=False)

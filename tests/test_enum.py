@@ -9,6 +9,7 @@ from uuid import UUID
 
 import pytest
 
+from hd2server.net import host as host_module
 from hd2server.net.host import DP8Host
 from hd2server.net.reliable import CFrame, ExOpCode, ReliableConnection
 
@@ -91,3 +92,23 @@ async def _filter_queries() -> None:
                 await asyncio.wait_for(loop.sock_recv(browser, 4096), timeout=0.1)
     finally:
         host.close()
+
+
+def test_lan_list_shows_players_and_capacity() -> None:
+    # The original server with -maxclients 9 and 8, and with 1 to 17 of 32 players
+    # (original-eighteen-clients-2026-12-22.log and its console output).
+    for players, capacity, numbers in (
+        (0, 9, "60 02 78"),
+        (0, 8, "20 02 78"),
+        (0, 15, "e0 03 78"),
+        (0, 16, "e0 03 78"),  # Not the original's "20 04 78": the client cannot join that.
+        (3, 16, "20 34 78"),
+        (1, 32, "20 18 78"),
+        (15, 32, "20 f8 78"),
+        (16, 32, "20 08 79"),
+        (17, 32, "20 18 79"),
+    ):
+        data = host_module._listing(players, capacity)
+        assert data[:10].hex() == "0499c9a58d85c5003004"
+        assert data[10:13].hex(" ") == numbers
+        assert data[13:].hex() == "da1300"

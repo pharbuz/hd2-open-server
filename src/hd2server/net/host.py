@@ -64,7 +64,8 @@ _APPLICATION_DESC_SIZE = 0x50  # [MC-DPLHP] ApplicationDesc structure size
 _CLIENT_IDLE_TIMEOUT = 30.0
 _MISSED_KEEPALIVES = 4
 _MAX_PLAYERS = 0  # matches the capture (0 = unspecified)
-# Opaque 16-byte ApplicationData from the original host (see replay_records).
+# Bit fields of the ApplicationData: the numbers in the client's LAN list.
+_LISTED_CAPACITY_BIT, _LISTED_PLAYERS_BIT, _LISTED_MAX = 86, 92, 63
 
 
 @dataclass(slots=True)
@@ -73,6 +74,18 @@ class _Client:
     player_id: int  # Assigned by the host.
     last_seen: float
     connect_info: bytes = b""  # The Core reply, repeated if the client asks again.
+
+
+def _listing(players: int, capacity: int) -> bytes:
+    """Return the application data of an enumeration answer."""
+    if (players, capacity) == (0, 16):
+        # The client shows exactly this pair as "0 / 33" and refuses to join, also with the
+        # original server.
+        capacity = 15
+    value = int.from_bytes(_ENUM_APPLICATION_DATA, "little")
+    for bit, number in ((_LISTED_CAPACITY_BIT, capacity), (_LISTED_PLAYERS_BIT, players)):
+        value = value & ~(_LISTED_MAX << bit) | min(number, _LISTED_MAX) << bit
+    return value.to_bytes(len(_ENUM_APPLICATION_DATA), "little")
 
 
 class DP8Host(asyncio.DatagramProtocol):
@@ -99,6 +112,7 @@ class DP8Host(asyncio.DatagramProtocol):
         # connection number, or None when it is full; and learns that a client is gone.
         self.admit: Callable[[str, int, str], int | None] = lambda name, dpnid, ip: 0
         self.release: Callable[[int], None] = lambda dpnid: None
+        self.capacity = 32  # Shown in the client's LAN list.
 
     async def start(self) -> None:
         """Bind the UDP listener on the running event loop."""
@@ -159,9 +173,7 @@ class DP8Host(asyncio.DatagramProtocol):
         name = (self._session_name + "\0").encode("utf-16le")
         # [MC-DPLHP] §2.2.2: offsets start after the lead, command, and enum token.
         name_offset = _ENUM_RESPONSE_HEADER.size - 4
-        current_players = 1 + sum(
-            client.connection.state == "established" for client in self._clients.values()
-        )
+        players = sum(c.connection.state == "established" for c in self._clients.values())
         header = _ENUM_RESPONSE_HEADER.pack(
             _ENUM_RESPONSE,
             data[2:4],  # Echo the query token unchanged.
@@ -170,7 +182,7 @@ class DP8Host(asyncio.DatagramProtocol):
             _APPLICATION_DESC_SIZE,
             DPNSESSION_CLIENT_SERVER,
             _MAX_PLAYERS,
-            current_players,
+            1 + players,  # The host counts itself.
             name_offset,
             len(name),
             0,  # PasswordOffset
@@ -182,7 +194,7 @@ class DP8Host(asyncio.DatagramProtocol):
             self._instance_guid,
             _APPLICATION_GUID,
         )
-        self._send(header + name + _ENUM_APPLICATION_DATA, addr)
+        self._send(header + name + _listing(players, self.capacity), addr)
 
     def _handle_command(self, data: bytes, addr: _Address) -> None:
         client = self._clients.get(addr)
@@ -335,7 +347,7 @@ class DP8Host(asyncio.DatagramProtocol):
         """Answer a client that leaves; it waits for this before it returns to its menu."""
         connection = client.connection
         control = ControlFlag.END_STREAM
-        if connection.state == "established" and seq == connection.next_receive:
+        if connection.state != "closing" and seq == connection.next_receive:
             connection.next_receive = (seq + 1) & 0xFF
             connection.state = "closing"
             self.release(client.player_id)

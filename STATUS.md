@@ -61,6 +61,23 @@ is unchanged (`docs/workflows/hermes.md`).
   **game operational**. **Not** `real-client interop`: clicking `GRA WIELOOSOBOWA - LAN` did
   not open the server list, so `testgame` was never seen/joined. See *Known limitations*.
 
+- Several players, B1 and B2 (2026-12-22, Windows): messages decoded from the original server with up
+  to eighteen scripted clients (byte-exact tests), then played with two real clients on one
+  computer. Two independent review rounds; the findings are fixed with tests, except the two gaps
+  named in `docs/protocol.md` §2b and the limitations below.
+
+```text
+INTEROP B1 2026-12-22 windows/native (two copies of HD2.exe on one computer), --round-limit 20
+session 2 commit=dbe91af: human at the clients; both hud-stable-90s (> 6 min), movement and shots
+  visible; reported missing: damage, timer in the bar at the bottom (deathmatch has none), chat
+sessions 3-4 commit=4097b64..6222e94: operated by the agent through tools/game_input.py;
+  both hud-stable-90s (103 s, both still connected), chat both ways, the same remaining time on both
+  scoreboards (15:53 falling to 14:28), leaving seen at once by the other player, rejoin, shooting
+session 5, the commit that adds this record: LAN list 0 / 15, then 1 / 16; joined and spawned;
+  chat line of 99 characters
+warnings: none; captures: captures/own-server-two-real-clients*-2026-12-22.log (local)
+```
+
 ```text
 INTEROP loss-handling 2026-12-22 windows/native commit=f7051b3 (server run through a scratch
   wrapper that discarded the first copy of every reliable record 1 and later)
@@ -72,11 +89,7 @@ warnings: none reported; capture: none
 
 ## In progress
 
-- **B2** — decode what the original server sends when a second player joins, spawns, moves and
-  the round starts — acceptance: capture with two clients, spec section `[CONFIRMED: experiment]`,
-  byte-exact test.
-- **B1** — relay players to each other, round start and distinct spawns — acceptance: two real
-  clients reach `hud-stable-90s`, timer > 0:00.
+Nothing.
 
 ## Blockers
 
@@ -91,14 +104,6 @@ Unblock action for the human: run the server with its default --master and look 
 ```
 
 ```text
-BLOCKER B1 — two-client verification needs two real clients
-Needed: two HD2 clients (two machines, or two instances) on the LAN + a tester or desktop agent
-Tried: desktop-operator run failed with HTTP 429 (2026-12-18)
-Impact: round timer / multi-player claims remain unit-verified only
-Unblock action for the human: run docs/runbooks/client-interop-test.md with two clients
-```
-
-```text
 BLOCKER B8 (and the live part of B5) - needs a human at the game menu
 Done: B10 on macOS, Africa1. INTEROP B10 2026-12-22 macOS/CrossOver 26.3.0 commit=dac8cd7
   reached: hud, connected >=110 s after the spawn (server log + socket counters; no capture)
@@ -108,32 +113,25 @@ Remaining: Normandy, then `launch --sabre client`
 Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6
 ```
 
-```text
-BLOCKER B2/B4/B6 — new original-server captures needed
-Needed: HD2DS.exe with two clients on Windows, captured from before the server starts
-  (GameSpy query on base+3 while both are in the round; round limit above 0)
-Tried: every local capture searched: one client endpoint in the original-server traffic, and only
-  empty GameSpy responses.
-Available since 2026-12-22: HD2DS.exe runs under CrossOver in LAN mode (docs/platforms.md) and
-  tools/capture_relay.py records it; one client recorded so far, a second one is needed
-Impact: round-start record, populated player records, records 1-6 and spawn positions stay unknown
-Unblock action for the human: play one round with a second client while the relay records
-```
-
 ## Next actions
 
-1. Human: run `docs/runbooks/client-interop-test.md` (Africa1, then `--map Normandy`): closes the
-   live part of B5 and B10; repeat with `launch --sabre client` for B8, with two clients for B1.
-2. Human: record a two-client session with the original server (B2, B4, B6).
-3. Human: check the CI result on the `origin` remote (not checked from the agent session).
+1. **B12** — damage, death, score and respawn. The original server runs in LAN mode on Windows and
+   agents can operate two clients (`docs/runbooks/client-interop-test.md`), so no human is needed.
+2. B4 — record the original server's GameSpy answer with players in the round.
+3. Human: run `docs/runbooks/client-interop-test.md` with `--map Normandy` (B5) and with
+   `launch --sabre client` (B8); check the CI result on the `origin` remote.
 
 ## Known limitations (honest scope)
 
-- Two player slots exist on every map (two known Africa1 spawns); the advertised maximum is 32.
+- No damage, deaths, score or respawn (B12), and no end of the round when the time is up.
+- Africa1 has room for 16 players, other maps for two, who cannot spawn.
+- A full server gives no answer; one address can hold all slots with handshakes for 30 s.
+- The ping on the scoreboard is always 0. More than two real clients were not tested.
 - Maps other than Africa1: record 0 is generated, but records 1–5 are the Africa1 capture and there
   is no spawn. No real client has loaded such a map from our server.
-- Join records 1–6 are patched from a one-player capture; bytes other than identity, spawn and equipment are constants.
-- HUD round-timer start, two-client play, public listing, populated GameSpy records, ISD1 audio,
+- The roster always describes the map objects of a fresh Africa1 (for example its doors), also to a
+  player who joins later.
+- Public listing, populated GameSpy records, ISD1 audio,
   Sabre Squadron specifics, other maps/styles: not verified.
 - CI results are unknown. The gates pass on macOS and Windows; Linux is expected, not verified.
 - The repeat timing (0.25 s, doubling to 2 s) is local policy; the original server's is not measured.

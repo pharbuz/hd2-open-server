@@ -27,7 +27,7 @@ _IN_GAME, _NOT_SPAWNED = 1, 2
 _NO_SLOT = 0xFFFFFFFF
 _CHAT_FROM_CLIENT, _CHAT = 3, 4
 _CHAT_HEADER_BITS = 33  # Between the slot and the text; copied by the server. [UNKNOWN]
-_MAX_CHAT = 200  # Local policy.
+_MAX_CHAT = 99  # The longest line that the original client sends.
 _SCORE_BITS = 46  # Zero for a player without score; the fields are [UNKNOWN].
 _CLOCK_END = 33  # Ends the clock's list of slots.
 _CLOCK_TAIL_BITS = 128  # Zero in all recordings. [UNKNOWN]
@@ -219,6 +219,8 @@ def _read_chat(reader: BitReader) -> Chat | None:
     slot, header = reader.take(32), reader.take(_CHAT_HEADER_BITS)
     text = bytearray()
     while char := reader.take(8):
+        if char < 0x20:  # Cannot be typed.
+            return None
         text.append(char)
     # The original server drops an empty line, too.
     if not 0 < len(text) <= _MAX_CHAT or reader.take(5) != _END_OF_MESSAGES or reader.left >= 8:

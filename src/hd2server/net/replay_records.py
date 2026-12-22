@@ -81,7 +81,6 @@ SPAWN_STATE_POSITION_BIT = 3
 SPAWN_TAIL_BITS = 102
 
 # --- DP8 enumeration application data --------------------------------------
-# Opaque 16-byte ApplicationData from the original host's enum response,
-# identical over IPv4 and IPv6 (captures/hd2_lan_loopback.pcapng). DirectPlay uses
-# the UDP reply's source endpoint for joining, not this blob. [UNKNOWN].
+# The original host's 16 bytes with 32 slots and no players. `net/host.py` fills in both numbers;
+# the rest is constant over all recordings. [UNKNOWN].
 ENUM_APPLICATION_DATA = bytes.fromhex("0499c9a58d85c5003004200878da1300")

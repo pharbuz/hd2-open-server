@@ -164,6 +164,11 @@ def test_client_messages() -> None:
         for size in range(len(line) // 2):
             assert parse(bytes.fromhex(line)[:size]) is None
         assert parse(bytes.fromhex(line) + b"\0") is None
+    control = 20 | 3 << 5 | 0x0A << 102 | 19 << 118
+    assert parse(control.to_bytes(16, "little")) is None
+    for size in (99, 100):
+        long = 20 | 3 << 5 | int.from_bytes(b"a" * size, "little") << 102 | 19 << 110 + 8 * size
+        assert (parse(long.to_bytes(15 + size, "little")) is not None) == (size == 99)
     empty = 20 | 3 << 5 | 19 << 110
     assert parse(empty.to_bytes(15, "little")) is None
     for other in ("", "14", "3401", "b40000000000", "b4000000000000006000000060ce", "ff" * 9):

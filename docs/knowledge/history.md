@@ -57,8 +57,7 @@ user. Going forward, patched executables must be *working copies* outside the ga
   start, two simultaneous real clients, public master listing, GameSpy player/team records,
   ISD1 archives, Sabre Squadron-specific behaviour, map rotation / game styles other than
   Africa1 deathmatch.
-- **Multi-player dynamic state** — implemented and unit-tested; **never run with two real
-  clients** (the operator run failed with HTTP 429).
+- ~~Multi-player dynamic state~~ — run with two real clients on 2026-12-22 (`STATUS.md`).
 - **QR2 public registration** — heartbeat leaves the host (1 packet, 246 B, captured on the
   right interface); the master `78.47.255.224:27900` **never answered**. Whether that address is
   still the community master is UNKNOWN; re-check the community instructions
@@ -73,6 +72,12 @@ user. Going forward, patched executables must be *working copies* outside the ga
 - Capturing the original server/client pair first, then reproducing record by record.
 - Delegating desktop/GUI operation to a vision-capable operator with exact, short steps
   (press ESC to skip intro/splash; LS3D menus have no UI Automation, click by coordinates).
+- Driving the game on Windows with relative mouse moves and scan codes (`tools/game_input.py`,
+  2026-12-22): agents can join, play and take screenshots alone. It found two faults that no unit
+  test showed: a player who left stayed visible for 30 s, and "0 of 16" cannot be joined.
+- Scripted clients against the original server in LAN mode, for what a single game cannot show. Stop
+  real games first: the original matches players by connection number only and mixes them up. A
+  malformed enumeration query made the original server exit.
 
 ## 6. Recurring problems and their fixes (do not rediscover)
 

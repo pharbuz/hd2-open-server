@@ -13,11 +13,15 @@ Early development. Implemented and covered by tests:
 - GameSpy query responder and QR2 heartbeat/challenge to a community master.
 - Parsers for `.dta` (ISD0, ISD1) archives, `mpmaplist.txt` and `ServerLauncher.dat`.
 - Session setup generated from `mpmaplist.txt`, map rotation, JSON logs, clean shutdown.
+- Several players: teams, spawn places, movement, shots, weapon changes, doors, chat, joining and
+  leaving during a round.
 
-Verified with a real client: one Windows client joined over LAN and stayed in game.
-Not yet verified or implemented: multiple simultaneous clients, round timer, public
-server-list visibility, spawning on maps other than Africa1, other game styles, Sabre
-Squadron specifics.
+Verified with real clients: two Windows clients on one LAN played Africa1 deathmatch together,
+saw each other move and shoot, chatted, and left and rejoined. Up to 16 players fit on Africa1;
+more than two were only tested with scripted clients.
+Not implemented yet: **damage, deaths, score and respawn**, and the end of a round. Not verified:
+public server-list visibility. Not possible yet: spawning on maps other than Africa1, other game
+styles, Sabre Squadron specifics.
 Details: [`STATUS.md`](STATUS.md) and [`PLAN.md`](PLAN.md).
 
 ## Platforms
@@ -49,6 +53,8 @@ To offer other deathmatch maps, point the server at the map list of your own gam
 ```bash
 uv run python -m hd2server.server --map-list game/mpmaplist.txt --map Africa1 --map Normandy
 ```
+
+`--round-limit MINUTES` sets the round time that the scoreboard counts down (0 = none).
 
 The rotation advances when the last player has left. Clients can only spawn on Africa1 so far;
 the start positions of the other maps are not known.

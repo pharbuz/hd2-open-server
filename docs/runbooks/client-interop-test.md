@@ -29,6 +29,20 @@ must be running, and what to do if it will not start, is defined by
 5. Observe ≥ 90 s in the HUD. Note any "Problemy z połączeniem" / connection warnings.
 6. Stop: `uv run python -m hd2dev stop client`, stop the server (Ctrl+C), stop tshark.
 
+## Two clients on one Windows computer
+
+1. Start the server with `--round-limit 20` and the LAN address, then the first client (step 3).
+2. `uv run python tools/game_input.py PID second-copy`, then start `HD2.exe` again in the game folder.
+3. Operate each window with `tools/game_input.py PID ...`, by hand or as an agent. Positions in the
+   1024x768 menus: LAN `740,491`; refresh `180,151`; first server `250,239`; join `720,660`; list of
+   ready-made equipment `457,209`, its scroll arrow `410,421`; accept `640,649`. In the game: Esc,
+   leave `512,561`, yes `400,451`. Take a screenshot (`shot:FILE`) before choosing equipment: the
+   list does not always scroll equally far, and an empty preset cannot be accepted.
+4. Keys (default set): arrows, left button = fire, Enter = reload, S = scoreboard with the remaining
+   time, T = say to all, Y = say to the team, M = map, right button = use.
+5. Check: both on the scoreboard, time counting down, chat both ways, movement and shots visible;
+   leave with one: the other sees it at once; join again.
+
 ## Record (append to STATUS.md under the task)
 
 ```text

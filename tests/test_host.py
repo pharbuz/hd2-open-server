@@ -160,6 +160,30 @@ def test_leaving_client_gets_the_original_answer() -> None:
     asyncio.run(exchange())
 
 
+@pytest.mark.parametrize("state", ["connected", "awaiting_ack", "established"])
+def test_leaving_at_any_time_releases_the_player_once(state: str) -> None:
+    host = DP8Host()
+    released: list[int] = []
+    sent: list[bytes] = []
+    host.release = released.append
+    host._send = lambda data, addr: sent.append(data)  # type: ignore[method-assign]
+    addr = ("127.0.0.1", 2302)
+    connection = ReliableConnection(5, state=state, next_receive=255, next_send=255)
+    host._clients[addr] = host_module._Client(connection, 77, monotonic())
+    host._handle_data(bytes.fromhex("3f08ffff"), addr)
+    assert [data[:4].hex() for data in sent] == ["80060100", "3f08ff00"]
+    assert sent[0][4:6].hex() == "ff00"
+    if state == "connected":  # The last answer is lost, and the client goes silent.
+        host._clients[addr].last_seen -= 1000
+        host._drop_silent_clients()
+    elif state == "awaiting_ack":  # It starts again.
+        host._forget(addr)
+    else:
+        host._handle_command(bytes.fromhex("800601000000000000000000"), addr)
+    assert not host._clients
+    assert released == [77]
+
+
 def test_silent_clients_are_dropped(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(host_module, "_CLIENT_IDLE_TIMEOUT", 0.3)
 

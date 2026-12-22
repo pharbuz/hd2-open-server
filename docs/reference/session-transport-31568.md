@@ -112,7 +112,7 @@ observed on the wire.
 
 | Offset | Field |
 |---|---|
-| 0–13 | [UNKNOWN] constant; 4–7 = `62 2b 52 16`, the rest zero |
+| 0–13 | zero, except 4–7: a `u32` that differs in every run of the original server and grows with the time of its start, probably a random seed [HYPOTHESIS]; this server always sends the captured `62 2b 52 16` |
 | 14–63 | 25 × 16-bit settings: maxclients, pointlimit, roundlimit, roundcount, warmup, respawntime, allowrespawn, friendlyfire, autoteambalance, 3rdpersonview, spawnprotection, inversedamage, fallingdmg, [UNKNOWN] = 1, [UNKNOWN] = 1, allowvehicles, autorestart, coopdifficulty, cooplives (signed), allowcrosshair, spawnonstart, teamlives, maxfreq, maxping, maxinactivity |
 | 64– | map name, NUL; map directory, NUL |
 | | `ff ff ff ff 00 ff ff` [UNKNOWN] |
@@ -155,7 +155,9 @@ repeat a real client's messages. Recordings (local, git-ignored), as decoded tex
 | `original-nine-clients-2026-12-22.log` | nine clients: numbers, teams, spawn positions |
 | `original-real-shots-2026-12-22.log` | reliable states of a real client, repeated by a scripted one |
 | `original-chat*-2026-12-22.log` | chat lines of a real client, repeated by three scripted ones |
-| `own-server-two-real-clients-2026-12-22.log` | two real clients on this server |
+| `original-leave-2026-12-22.log` | a client leaves; also the DirectPlay frames |
+| `original-eighteen-clients-2026-12-22.log` | eighteen clients: the count in the LAN list |
+| `own-server-two-real-clients*-2026-12-22.log` | two real clients on this server, five sessions |
 
 The byte-exact tests are `tests/test_messages.py`, `test_snapshot.py` and `test_gamesession.py`.
 
@@ -167,7 +169,7 @@ rest of the last byte is garbage. Type 20 is followed by a `u32` subtype:
 | 0 | server | record 0, see above |
 | 0 | client | spawn request: `u32` slot, then the equipment (bit 69) |
 | 2 | server | player left: `u32` DPNID |
-| 3 | client | chat: `u32` slot, 33 bits [UNKNOWN], text, NUL |
+| 3 | client | chat: `u32` slot, 33 bits [UNKNOWN], text (at most 99 characters), NUL |
 | 4 | server | the same fields as 3, sent to everybody, the sender included |
 | 5 | client | team choice: `u32` slot, `u32` team, 2 = automatic |
 | 7 | server | round restart |
@@ -185,7 +187,19 @@ started"; the clock tells them the round's time. Automatic teams: the smaller te
 **Clock (8).** Per player in the game `u6` slot and 46 zero bits; `u6` 33; `u32` round time and `u32`
 map time in ms; 128 zero bits. Sent about every 5.05 s. The map time is ahead by 10,100 ms with
 `warmup 10`. The round time stops at the round limit (`roundlimit` 1: 60,000 ms). This is what drives
-the timer in the client; there is no separate message that starts it.
+the timer in the client; there is no separate message that starts it. The client shows
+`roundlimit` minutes minus the round time, in deathmatch only on the scoreboard ("Pozostały czas",
+key S) and on the equipment screen [CONFIRMED: experiment].
+
+**Chat (3, 4).** The original server returned each line to all three clients, the sender included,
+whatever their team, and for both values of the first unknown bit, which the game sets with "say to
+team" and shows as `<TEAM>` in deathmatch. It ignored an empty line and a truncated message. It
+believes the slot in the message; this server requires the sender's own. How the client treats `%`
+in a line is [UNKNOWN].
+
+**Server probes, not implemented.** The original server also sends its own probes with even numbers
+to every client about every 2 s, and the client answers with the next number. The ping in the
+client's scoreboard may come from them [HYPOTHESIS]; on this server it stays 0.
 
 **Roster (21).** `u1` 1, `u8` count, then per player in the order of joining: `u32` DPNID, name, NUL,
 `u32` slot (`ffffffff` if not in the game), 46 score bits (zero). A player in the game adds three

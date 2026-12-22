@@ -89,6 +89,20 @@ frame, which the client acknowledges, and tells the other players (session messa
 50 ms later. Without the answer the client repeats its frame and waits on a black screen.
 This server does the same; it repeats the answer with RETRY when the client repeats its frame.
 
+Known gap: a lost KeepAlive of the server is not sent again, although it has a sequence number. If
+the client insists on the order of frames it would then also miss the answer above and wait for its
+own timeout [HYPOTHESIS].
+
+**LAN list** [CONFIRMED: experiment]: the 16 bytes of ApplicationData in the enumeration answer are
+bit fields. Bits 86-91 are the number of slots, 92-97 the number of players, bit 98 is set if there
+is a password; the rest did not change. Checked with 8, 9, 16 and 32 slots and 1 to 17 players on
+the original server, and in the list of a real client. The client shows exactly "0 of 16" as "0 / 33"
+and refuses to join, with the original server too, so an empty server for 16 announces 15.
+
+**Refusal** (not implemented): twice the original server on `-port 32000` answered a connect with
+Core message `0xC5` and the HRESULT `0x80158260`; the reason is [UNKNOWN]. This server gives no reply
+when it is full.
+
 A repeated connect-info request gets the same reply again, with the same sequence and the RETRY bit
 (unit-tested; not observed with an original client).
 
