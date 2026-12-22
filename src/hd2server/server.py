@@ -34,7 +34,7 @@ _LOG = logging.getLogger("hd2server.server")  # Not __name__: this runs as __mai
 
 
 class MapRotation:
-    """The configured maps, advanced whenever the server becomes empty."""
+    """The configured maps, advanced when the server becomes empty after a game."""
 
     def __init__(self, maps: Sequence[Map] = ()) -> None:
         # Build every record up front so a bad entry fails at startup.
@@ -194,9 +194,14 @@ async def _run(
         ip, port = host.address[:2]
         info = ServerInfo(hostname=session_name, host_port=port, mapname=rotation.map_name)
 
+        played = False
+
         def peers_changed() -> None:
+            nonlocal played
             info.numplayers = session.player_count
-            if session.peer_count == 0:
+            played = played or info.numplayers > 0
+            if played and session.peer_count == 0:
+                played = False
                 rotation.advance(session)
                 info.mapname = rotation.map_name
 

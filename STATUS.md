@@ -1,6 +1,6 @@
 # STATUS.md — current state
 
-Updated: 2026-12-21
+Updated: 2026-12-22
 
 ## Operating model
 
@@ -25,6 +25,10 @@ is unchanged (`docs/workflows/hermes.md`).
 | WF-4  | platform-engineer | DONE   | `tools/check.py` (Black, Ruff, mypy, pytest, workflow validation, `uv lock --check`); CI matrix (not executed: no remote). |
 | WF-5  | coordinator       | DONE   | Repository cleanup; game installation moved to `game/` (818 files, manifest-verified); unpatched executables consolidated in `backups/original-exes/`; cross-platform `.gitignore`. |
 | WF-6  | platform-engineer | DONE   | Live game validation policy (`docs/workflows/live-game-validation.md`). macOS/CrossOver: client launched via `hd2dev`, alive ≥ 20 s, engine init in `game/Log.txt` (1024x768 virtual desktop), stopped cleanly. Not visually confirmed. |
+| B7    | coordinator | DONE | ISD1 reader; all blocks of the four archives' sampled files decode to their exact size. Compressed audio is reported as unsupported. |
+| B9    | coordinator | DONE | JSON logs, SIGINT/SIGTERM shutdown, option validation, `--master none`; tested through a real subprocess. |
+| B4–B6 | coordinator | PARTIAL | Record 0 builder (byte-exact for Africa1), rotation when empty, live player count. Remaining parts need captures or a client, see Blockers. |
+| B3    | coordinator | PARTIAL | Address re-confirmed from the community page; the challenge test is the human's to run. |
 
 ## Done (cumulative)
 
@@ -37,6 +41,10 @@ is unchanged (`docs/workflows/hermes.md`).
 - Wire-codec review + refactor (2026-12-21): verbatim capture bytes moved to
   `net/replay_records.py` with provenance + confidence labels; struct-based envelope/record
   codec and `DecodeError`; named DP8 enum constants; byte-exact golden tests unchanged (137 pass).
+- Backlog pass (2026-12-22, macOS): B7 and B9 complete; B3–B6 advanced as far as local evidence
+  allows. Verification level: unit, capture replay and real game files. No real client joined.
+  Independent review: no blockers; its one major finding (unbounded peer table) and four minor
+  ones are fixed with regression tests (186 pass).
 - Live-game validation (2026-12-21, macOS/CrossOver): client reached the Polish main menu
   (profile `Test`), engine `LS3D V5.59.5` init in `game/Log.txt`, screenshots captured → level
   **game operational**. **Not** `real-client interop`: clicking `GRA WIELOOSOBOWA - LAN` did
@@ -53,8 +61,9 @@ BLOCKER M3 — community master does not answer QR2
 Needed: a confirmed, responding master address (or community confirmation of 78.47.255.224)
 Tried: heartbeat captured leaving the host (246 B, 2026-12-18); no reply in 130 s captures
 Evidence: captures/qr2_clean.pcapng (local), docs/knowledge/history.md §4
+  2026-12-22: https://www.rprclan.com/hd2/play-online still lists this address
 Impact: public listing unverifiable; LAN play unaffected
-Unblock action for the human: confirm the current master from the community instructions
+Unblock action for the human: run the server with its default --master and look for a challenge
 ```
 
 ```text
@@ -65,21 +74,46 @@ Impact: round timer / multi-player claims remain unit-verified only
 Unblock action for the human: run docs/runbooks/client-interop-test.md with two clients
 ```
 
+```text
+BLOCKER B8/B10 (and the live part of B5) — nobody can operate the game menu from this session
+Needed: a human at the keyboard, or a desktop agent allowed to control the HD2.exe window
+Tried: client started under CrossOver and stayed alive (26 min) with our server on the LAN address;
+  access was granted for CrossOver, but the window belongs to a bare HD2.exe process that the
+  per-application permission cannot name. Our server logged no peer.
+Evidence: this session, 2026-12-22; docs/platforms.md caveats
+Impact: no INTEROP record for CrossOver, Sabre Squadron or a second map
+Unblock action for the human: follow docs/runbooks/client-interop-test.md, steps 2-6
+```
+
+```text
+BLOCKER B2/B4/B6 — new original-server captures needed
+Needed: HD2DS.exe with two clients on Windows, captured from before the server starts
+  (GameSpy query on base+3 while both are in the round; round limit above 0)
+Tried: every local capture searched: one client endpoint in the original-server traffic, and only
+  empty GameSpy responses. HD2DS.exe under CrossOver: access violation 0x0079D17F, 2 of 2 runs.
+  Not retried: it started with `domain internet`, which may contact the community master.
+Evidence: game/HD2DS.RPT (local), docs/reverse-engineering.md section 14
+Impact: round-start record, populated player records, records 1-6 and spawn positions stay unknown
+Unblock action for the human: record that session on the Windows host
+```
+
 ## Next actions
 
-1. B10: run the interop runbook on macOS (client now starts under CrossOver; next: reach the
-   menu, join our server over LAN). Needs a human or a desktop-capable agent for in-game input.
-2. B1/B2 when two clients are available; B9 (server logging/shutdown) can start any time.
+1. Human: run `docs/runbooks/client-interop-test.md` (Africa1, then `--map Normandy`): closes the
+   live part of B5 and B10; repeat with `launch --sabre client` for B8, with two clients for B1.
+2. Human: record a two-client session with the original server (B2, B4, B6).
 3. Optional: create a git remote so CI runs (requires the human's approval to push).
 
 ## Known limitations (honest scope)
 
+- Two player slots exist on every map (two known Africa1 spawns); the advertised maximum is 32.
+- Maps other than Africa1: record 0 is generated, but records 1–5 are the Africa1 capture and there
+  is no spawn. No real client has loaded such a map from our server.
 - Join records 1–6 are patched from a one-player capture; non-DPNID/spawn bytes are constants.
-- HUD round-timer start, two-client play, public listing, populated GameSpy records, ISD1,
+- HUD round-timer start, two-client play, public listing, populated GameSpy records, ISD1 audio,
   Sabre Squadron specifics, other maps/styles: not verified.
 - CI workflow never executed; Linux and Windows status of the new gates is expected, not verified.
 - Under CrossOver (macOS) the client reaches the main menu but `GRA WIELOOSOBOWA - LAN` does
   not open the server list (observed 2026-12-21, screenshots in `~/.hermes/cache/images/`),
-  so no real-client join over LAN has been reproduced on this host. The server also attempts a
-  GameSpy heartbeat to `78.47.255.224` even when bound to loopback (reports "Can't assign
-  requested address"); a loopback master override is needed for loopback-only runs.
+  so no real-client join over LAN has been reproduced on this host. Use `--master none`
+  for loopback or LAN-only runs; the default still announces to `78.47.255.224`.

@@ -460,3 +460,48 @@ def test_map_without_spawn_positions_stops_before_spawn_record() -> None:
             assert host.player_count == 1
 
     asyncio.run(asyncio.wait_for(exchange(), timeout=5))
+
+
+def test_peer_table_is_bounded_and_keeps_players(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(gs, "_MAX_PEERS", 3)
+
+    async def exchange() -> None:
+        async with _host_and_client() as (host, client):
+            loop = asyncio.get_running_loop()
+            await loop.sock_sendall(client, _FRAME_55)
+            await loop.sock_recv(client, 1024)
+            await loop.sock_sendall(client, _FRAME_202)
+            await loop.sock_recv(client, 1024)
+            assert host.player_count == 1
+            for _ in range(5):
+                with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as stranger:
+                    stranger.connect(host.address)
+                    stranger.setblocking(False)
+                    await loop.sock_sendall(stranger, _FRAME_55)
+                    assert await loop.sock_recv(stranger, 1024) == _FRAME_190
+                assert host.peer_count <= 3
+            assert host.player_count == 1
+
+    asyncio.run(asyncio.wait_for(exchange(), timeout=5))
+
+
+def test_polls_do_not_keep_an_acknowledged_peer_alive(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(gs, "_PEER_IDLE_TIMEOUT", 0.3)
+
+    async def exchange() -> None:
+        async with _host_and_client() as (host, client):
+            loop = asyncio.get_running_loop()
+            await loop.sock_sendall(client, _FRAME_55)
+            await loop.sock_recv(client, 1024)
+            await loop.sock_sendall(client, _FRAME_201)
+            reply = None
+            while reply is None:  # The restarted client polls until it is served again.
+                await loop.sock_sendall(client, _FRAME_55)
+                try:
+                    async with asyncio.timeout(0.05):
+                        reply = await loop.sock_recv(client, 1024)
+                except TimeoutError:
+                    continue
+            assert reply == _FRAME_190
+
+    asyncio.run(asyncio.wait_for(exchange(), timeout=5))

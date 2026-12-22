@@ -66,8 +66,33 @@ records use a separate advancing sequence. Do not rely on class byte `08` to det
 reliability (six tag-2 records carry `04`).
 
 Skipping five low-order bits of frame 190's body and reading LSB-first exposes
-`Africa1`, `Africa1_mp`, and the Allied/Axis role names (HYPOTHESIS: initial
-map/session configuration).
+`Africa1`, `Africa1_mp`, and the Allied/Axis role names; the layout is in
+"Record 0 layout" below.
+
+## Record 0 layout (2026-12-22)
+
+The 483-byte body is five leading bits (`0x14 & 0x1f`) followed by byte-sized fields, read
+LSB-first. Offsets below are bytes after those five bits. Evidence: aligning frame 190 with the
+original server's configuration dump (`XDServer_*.txt`) and `mpmaplist.txt` of the same
+installation. `net/session_config.py` rebuilds the captured datagram byte-for-byte from the
+`mpmaplist.txt` entry. [CONFIRMED: experiment] for Africa1 deathmatch; no other map has been
+observed on the wire.
+
+| Offset | Field |
+|---|---|
+| 0–13 | [UNKNOWN] constant; 4–7 = `62 2b 52 16`, the rest zero |
+| 14–63 | 25 × 16-bit settings: maxclients, pointlimit, roundlimit, roundcount, warmup, respawntime, allowrespawn, friendlyfire, autoteambalance, 3rdpersonview, spawnprotection, inversedamage, fallingdmg, [UNKNOWN] = 1, [UNKNOWN] = 1, allowvehicles, autorestart, coopdifficulty, cooplives (signed), allowcrosshair, spawnonstart, teamlives, maxfreq, maxping, maxinactivity |
+| 64– | map name, NUL; map directory, NUL |
+| | `ff ff ff ff 00 ff ff` [UNKNOWN] |
+| | preset list as in `ALLOWEDPRESETS` (quoted, space separated), NUL |
+| | `00` [UNKNOWN]; `u8` item count |
+| | per item: `u16 item_id`, `u8 item_num`, `u8 ammo_num` (`ff` = attribute absent) |
+| | `01`, `Test` NUL (the client's profile name in the capture), 3 bytes [UNKNOWN] |
+
+Settings with distinctive values (32, 20, 3, 10, 5, 5, 100, 3, -1, 50, 300) are
+[CONFIRMED: experiment]. The 0/1 flags between them are placed by the order of the dump only
+[HYPOTHESIS]; the server keeps their captured values. No game-style field has been identified,
+so only deathmatch maps are offered.
 
 ## Ordered flow (CONFIRMED)
 

@@ -11,7 +11,7 @@ unit-tested for, not observed. Update only from real runs.
 | Runner discovery + execution | Expected (native) | Verified 2026-12-21 (CrossOver 26.3: bottle auto-discovered; `wine --bottle … --no-update --cx-app cmd.exe /c ver` → `Microsoft Windows 10.0.19045`, exit 0) | Expected (`wine` on PATH / `HD2_WINE`) |
 | Original client starts under the runner | Verified 2026-12-18 | Verified 2026-12-21 (CrossOver 26.3, `hd2dev launch client --check-alive 20` → alive; `game/Log.txt`: 1024x768, textures and sound initialized; clean `hd2dev stop`). Not visually confirmed; menu not reached by automation | Unverified |
 | Original client under runner joins our server | Verified 2026-12-18 (LAN, single client) | Unverified | Unverified |
-| Original dedicated server `HD2DS.exe` | Verified 2026-12-11 (ran, captured) | Unverified | Unverified |
+| Original dedicated server `HD2DS.exe` | Verified 2026-12-11 (ran, captured) | Fails 2026-12-22: access violation `0xC0000005` at `0x0079D17F` within 5 s (2 of 2 runs, with and without the virtual desktop) | Unverified |
 | CI | GitHub Actions matrix defined; never executed (no remote, push needs approval) | same | same |
 
 ## Configuration (all optional; discovery fills gaps)
@@ -54,5 +54,9 @@ Live game runs follow `docs/workflows/live-game-validation.md`.
   after the launch.
 - macOS/Linux: whether DirectPlay 8 inside CrossOver/Wine interoperates with `hd2server` is
   unverified. CrossOver may update a bottle on launch; `hd2dev` passes `--no-update`.
+- CrossOver: the game runs as a bare `HD2.exe` process without a bundle identifier, so desktop
+  agents that grant access per application cannot be allowed to control its window (2026-12-22).
+- The original dedicated server may start with `domain internet` and register with the community
+  master. Launch it only with the human's approval.
 - A `.venv` copied from another OS is unusable; `hd2dev doctor` warns. Recreate it with
   `uv sync`.

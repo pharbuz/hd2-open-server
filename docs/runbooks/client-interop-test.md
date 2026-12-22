@@ -17,7 +17,11 @@ must be running, and what to do if it will not start, is defined by
 1. Start a capture on the interface that owns the server IP **before** starting the server
    (otherwise the startup heartbeat is missed):
    `tshark -i <iface> -f "udp portrange 31567-31570" -w captures/<task>-<date>.pcapng`
-2. Start the server: `uv run python -m hd2server.server --host <lan-ip> --port 31567 --name testgame`
+2. Start the server: `uv run python -m hd2server.server --host <lan-ip> --port 31567 --name testgame --master none`
+   (`--master none` keeps it off the public list). To test another map add
+   `--map-list game/mpmaplist.txt --map Normandy`; the client should load the map and reach team
+   selection, but it cannot spawn there yet. stderr has one JSON line per event
+   (`player joined`, `player spawned`, `player timed out`).
 3. Start the client: `uv run python -m hd2dev launch client --check-alive 20`
    (macOS/Linux via CrossOver/Wine; Windows natively). Skip the multi-part intro as described
    in `docs/workflows/live-game-validation.md` (pre-flight step 5).

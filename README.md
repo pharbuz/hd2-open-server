@@ -11,11 +11,13 @@ Early development. Implemented and covered by tests:
 - DirectPlay 8 host: LAN enumeration, reliable-layer handshake, connect-info exchange.
 - HD2 game-session transport: record codec, join sequence, periodic ticks and heartbeat.
 - GameSpy query responder and QR2 heartbeat/challenge to a community master.
-- Parsers for `.dta` (ISD0) archives, `mpmaplist.txt` and `ServerLauncher.dat`.
+- Parsers for `.dta` (ISD0, ISD1) archives, `mpmaplist.txt` and `ServerLauncher.dat`.
+- Session setup generated from `mpmaplist.txt`, map rotation, JSON logs, clean shutdown.
 
 Verified with a real client: one Windows client joined over LAN and stayed in game.
 Not yet verified or implemented: multiple simultaneous clients, round timer, public
-server-list visibility, other maps and game styles, Sabre Squadron specifics.
+server-list visibility, spawning on maps other than Africa1, other game styles, Sabre
+Squadron specifics.
 Details: [`STATUS.md`](STATUS.md) and [`PLAN.md`](PLAN.md).
 
 ## Platforms
@@ -39,6 +41,17 @@ uv run python -m hd2server.server --port 31567 --name testgame
 
 The server uses UDP `port` (DirectPlay 8), `port + 1` (game session) and `port + 3`
 (GameSpy). On hosts with several network interfaces, bind the LAN address with `--host`.
+It announces itself to a community master server; use `--master none` to stay unlisted.
+Events are logged to stderr as JSON lines. Ctrl+C or SIGTERM stops the server cleanly.
+
+To offer other deathmatch maps, point the server at the map list of your own game copy:
+
+```bash
+uv run python -m hd2server.server --map-list game/mpmaplist.txt --map Africa1 --map Normandy
+```
+
+The rotation advances when the last player has left. Clients can only spawn on Africa1 so far;
+the start positions of the other maps are not known.
 
 ## Development
 

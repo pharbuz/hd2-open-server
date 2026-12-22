@@ -90,6 +90,10 @@ retry/keepalive timers.
   Master query port UDP 27900. [CONFIRMED: community]
 - Live community masterlist replacement: RpR Clan hosts `78.47.255.224`, reached by
   redirecting the three gamespy domains in the Windows hosts file. [CONFIRMED: community]
+  Re-checked 2026-12-22: <https://www.rprclan.com/hd2/play-online> still lists that address for
+  `hd2.master`, `hd2.available` and `hd2.ms14`. An undated guide
+  (<https://autoconfig.hidden-and-dangerous.net/articles/fixing-hidden-and-dangerous-2-multiplayer>)
+  uses Qtracker, `65.112.87.186`, UDP 27900 instead. Whether either answers QR2 is [UNKNOWN].
 - Challenge/response handshake confirmed by the string
   "No challenge value was received from the master server."
 
@@ -141,7 +145,8 @@ axis 0
 
 Reimplemented byte-for-byte in `src/hd2server/net/gamespy.py` (verified by a
 byte-equality test against the captured response). The per-player/per-team populated
-encodings are not yet captured.
+encodings are not yet captured. `hd2server` reports the live player count in `numplayers` and
+keeps the player section empty.
 
 Game name: the response has no `gamename` field; the query port is base port + 3
 (server binds base+1..base+3).

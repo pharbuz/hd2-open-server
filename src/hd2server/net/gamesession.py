@@ -67,6 +67,8 @@ _MIN_ROUND_PLAYERS = 2
 _PEER_IDLE_TIMEOUT = 30.0
 # Slots on maps without known spawn positions; those peers stop before the spawn record.
 _UNSPAWNED_SLOTS = 2
+# Any address can create a peer with one datagram, so the table is bounded.
+_MAX_PEERS = 64
 _LOG = logging.getLogger(__name__)
 
 
@@ -303,7 +305,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         self._round_started_at: float | None = None
         self._periodic_task: asyncio.Task[None] | None = None
         self._heartbeat_task: asyncio.Task[None] | None = None
-        # Called after a player slot is taken and after a silent peer is dropped.
+        # Called after a player slot is taken and after silent peers are dropped.
         self.on_peers_changed: Callable[[], None] | None = None
         self._record_zero = _RECORD_ZERO
         self._spawn_transforms: tuple[int, ...] = _SPAWN_TRANSFORMS
@@ -328,6 +330,14 @@ class GameSessionHost(asyncio.DatagramProtocol):
     def player_count(self) -> int:
         """Number of peers that hold a player slot."""
         return sum(peer.player is not None for peer in self._peers.values())
+
+    def _evict_joining_peer(self) -> bool:
+        """Drop the longest-silent peer without a player slot to make room for a new one."""
+        joining = [addr for addr, peer in self._peers.items() if peer.player is None]
+        if not joining:
+            return False
+        del self._peers[min(joining, key=lambda addr: self._peers[addr].last_seen)]
+        return True
 
     def _peers_changed(self) -> None:
         if self.on_peers_changed is not None:
@@ -428,13 +438,19 @@ class GameSessionHost(asyncio.DatagramProtocol):
             if transport is None:
                 continue
             now = monotonic()
-            for addr, peer in list(self._peers.items()):
-                if now - peer.last_seen >= _PEER_IDLE_TIMEOUT:
-                    del self._peers[addr]
-                    self._update_round(now)
-                    _LOG.info("peer timed out", extra={"peer": addr})
-                    self._peers_changed()
-                elif peer.join_sent == _SPAWN_SEQUENCE:
+            expired = [
+                addr
+                for addr, peer in self._peers.items()
+                if now - peer.last_seen >= _PEER_IDLE_TIMEOUT
+            ]
+            if expired:
+                for addr in expired:
+                    if self._peers.pop(addr).player is not None:
+                        _LOG.info("player timed out", extra={"peer": addr})
+                self._update_round(now)
+                self._peers_changed()
+            for addr, peer in self._peers.items():
+                if peer.join_sent == _SPAWN_SEQUENCE:
                     seq = peer.next_heartbeat_seq
                     peer.next_heartbeat_seq = (seq + 1) & 0xFFFF
                     transport.sendto(
@@ -465,13 +481,17 @@ class GameSessionHost(asyncio.DatagramProtocol):
 
         peer = self._peers.get(addr)
         now = monotonic()
-        if peer is not None:
+        # An acknowledged peer has no reason to poll again: this is a restarted client on the
+        # same address, and its polls must not keep the stale session alive.
+        if peer is not None and (records or ack != -1 or not peer.record_zero_acked):
             peer.last_seen = now
         if not records and ack == -1:
             if peer is None:
+                if len(self._peers) >= _MAX_PEERS and not self._evict_joining_peer():
+                    return
                 transport.sendto(self._record_zero, addr)
                 self._peers[addr] = _Peer(record_zero_sent_at=now, last_seen=now)
-                _LOG.info("peer connecting", extra={"peer": addr})
+                _LOG.debug("peer connecting", extra={"peer": addr})
             elif (
                 not peer.record_zero_acked
                 and now - peer.record_zero_sent_at >= self._retry_interval

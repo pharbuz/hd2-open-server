@@ -23,7 +23,7 @@ from __future__ import annotations
 # Full wire datagram, frame 190 of captures/hd2_v4_loopback.pcapng. Reliable
 # record 0, tag 2, class 8, sequence 0, 483-byte body. Skipping five low-order
 # bits and reading LSB-first exposes "Africa1", "Africa1_mp" and the Allied/Axis
-# role names → [HYPOTHESIS] initial map/session configuration. Otherwise [UNKNOWN].
+# role names: the session settings and map rules, see net/session_config.py.
 RECORD_ZERO = bytes.fromhex(
     "153b36cc4dade8f2b2ad28ccc3551fcd4d1203cd4d5257a1089815cd4d5217cd4d5697cf4d5277cd"
     "0d53b7cd6d5217cd4d5217cded5297c16d5237cd6d5237cd4d5277cdadad28cd4d5237cd0d5417cd"

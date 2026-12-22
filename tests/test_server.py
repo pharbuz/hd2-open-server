@@ -18,6 +18,7 @@ from hd2server.net import gamesession as gs
 from hd2server.net.gamespy import QUERY_PACKET
 from hd2server.net.host import DP8Host
 from hd2server.net.replay_records import RECORD_ZERO
+from hd2server.net.session_config import build_record_zero
 from hd2server.server import MapRotation, _load_maps, _parse_args, _run
 
 MAP_LIST = """<MAP_LIST>
@@ -107,14 +108,14 @@ def test_player_count_and_rotation(
     map_list: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level("INFO", logger="hd2server")
-    monkeypatch.setattr(gs, "_PEER_IDLE_TIMEOUT", 0.4)
 
     async def exercise() -> None:
         loop = asyncio.get_running_loop()
         port = _free_port()
         host = DP8Host("127.0.0.1", port)
         session = gs.GameSessionHost("127.0.0.1", port + 1)
-        rotation = MapRotation(_load_maps(map_list, ["Africa1", "Normandy"]))
+        maps = _load_maps(map_list, ["Africa1", "Normandy"])
+        rotation = MapRotation(maps)
         task = asyncio.create_task(
             _run(host, session, "Rotation", rotation=rotation, master_address=None)
         )
@@ -136,8 +137,17 @@ def test_player_count_and_rotation(
                 reply = await ask(QUERY_PACKET, 3, browser)
                 assert b"mapname\0Africa1\0numplayers\x000\0" in reply
 
-                first = await ask(gs.encode_ack(-1), 1)
-                assert gs.parse_records(gs.decode(first))[0].sequence == 0
+                async def expire_peers() -> None:
+                    with monkeypatch.context() as patch:
+                        patch.setattr(gs, "_PEER_IDLE_TIMEOUT", 0.0)
+                        await _until(lambda: session.peer_count == 0)
+
+                # A peer that never joins does not rotate the map.
+                assert await ask(gs.encode_ack(-1), 1) == build_record_zero(maps[0])
+                await expire_peers()
+                assert rotation.map_name == "Africa1"
+
+                assert await ask(gs.encode_ack(-1), 1) == build_record_zero(maps[0])
                 hello = gs.encode_datagram(0, (gs.Record(2, 8, 0, bytes(8)),))
                 await ask(hello, 1)
                 await _until(lambda: session.player_count == 1)
@@ -147,10 +157,15 @@ def test_player_count_and_rotation(
                 assert b"numplayers\x001\0" in reply
 
                 # The silent peer times out, the server empties and moves to the next map.
-                await _until(lambda: session.peer_count == 0)
+                await expire_peers()
                 assert rotation.map_name == "Normandy"
                 reply = await ask(QUERY_PACKET, 3, browser)
                 assert b"mapname\0Normandy\0numplayers\x000\0" in reply
+                with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as newcomer:
+                    newcomer.bind(("127.0.0.1", 0))
+                    newcomer.setblocking(False)
+                    reply = await ask(gs.encode_ack(-1), 1, newcomer)
+                    assert reply == build_record_zero(maps[1])
         finally:
             task.cancel()
             with suppress(asyncio.CancelledError):
