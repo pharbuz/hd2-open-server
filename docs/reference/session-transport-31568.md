@@ -165,10 +165,11 @@ marker). Field widths come from the client's reader at `0x5b1230` [CONFIRMED: st
 
 * Action 27 is using a door [HYPOTHESIS]. A real client sent the first body when the player was
   asked to use a door; doors stay shut when the server only acknowledges the request.
-* Returning the body is not sufficient [CONFIRMED: experiment, one run]: `HD2.exe` crashed at
-  `0x0060232D` (null object). The handler at `0x586ef5` resolves the object number with
-  `0x475d50`, which returned null. It was the client's second join in one process; whether a
-  fresh process behaves differently is untested.
+* Returning the body is not sufficient [CONFIRMED: experiment, two runs]: `HD2.exe` crashed at
+  `0x0060232D` (null object) right after the reply, on a second join and in a fresh process. The
+  handler at `0x586ef5` resolves the object number with `0x475d50` (table at `0x89b3a0`), which
+  returned null, although the client had just sent that number. Why the entry is missing is
+  [UNKNOWN]; the server therefore only acknowledges these requests.
 * The later three-byte records are [UNKNOWN].
 
 ## Minimal host implementation (historical milestones)
