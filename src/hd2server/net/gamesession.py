@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections import deque
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import isfinite
 from struct import Struct
 from time import monotonic
@@ -76,6 +77,12 @@ _USE_DOOR_ACTION = 27
 _FIRST_ITEM_OBJECT = 43
 _FIRST_WORLD_OBJECT = 32  # Smaller numbers are player slots.
 _DOOR_MOVE_TIME = 0.75  # seconds; 0.71 to 0.78 in the four captured uses
+# The original server repeats an unacknowledged reliable record behind a fresh update record
+# (frames 214, 218 and 223). The timing here is local policy; the delay doubles up to the maximum.
+_RESEND_DELAY = 0.25
+_MAX_RESEND_DELAY = 2.0
+# A peer that stays active but acknowledges nothing cannot recover and must not grow the queue.
+_MAX_UNACKED = 256
 # Slots on maps without known spawn positions; those peers stop before the spawn record.
 _UNSPAWNED_SLOTS = 2
 # Any address can create a peer with one datagram, so the table is bounded.
@@ -270,7 +277,8 @@ class _Player:
         value |= captured >> (8 * len(body) - _SPAWN_TAIL_BITS) << end
         return value.to_bytes((end + _SPAWN_TAIL_BITS + 7) // 8, "little")
 
-    def join_records(self, sequence: int, spawn_body: bytes = b"") -> tuple[Record, Record]:
+    def join_bodies(self, sequence: int, spawn_body: bytes = b"") -> tuple[bytes, bytes]:
+        """Return the update body and the reliable body of a join step."""
         body = _JOIN_BODIES[sequence - 1]
         update = _SMALL_UPDATE
         if sequence == 1:
@@ -285,10 +293,18 @@ class _Player:
                 _POSITION_BITS,
                 self.transform & ((1 << _POSITION_BITS) - 1),
             )
-        return (
-            Record(0, 4, _JOIN_UPDATE_SEQUENCES[sequence - 1], update),
-            Record(2, 8, sequence, body),
-        )
+        return update, body
+
+
+@dataclass(slots=True)
+class _Unacked:
+    """A reliable record kept until the peer acknowledges it."""
+
+    number: int  # Not wrapped to 16 bits, like the acknowledgement on the wire.
+    record: Record
+    update: bytes
+    sent_at: float
+    delay: float
 
 
 @dataclass(slots=True)
@@ -303,7 +319,8 @@ class _Peer:
     spawn_acked: bool = False
     periodic_ticks: int = 0
     in_game_sent: int = 0  # Reliable records sent after the spawn record.
-    next_heartbeat_seq: int = _JOIN_UPDATE_SEQUENCES[-1] + 1
+    next_update_seq: int = 0
+    unacked: deque[_Unacked] = field(default_factory=deque)
 
 
 class GameSessionHost(asyncio.DatagramProtocol):
@@ -426,11 +443,11 @@ class GameSessionHost(asyncio.DatagramProtocol):
             self._round_started_at = now
 
     @staticmethod
-    def _encode_periodic_record(tick: int, sequence: int) -> Record:
-        """Build a 37-byte clock update in the peer's own sequence space."""
+    def _encode_periodic_body(tick: int) -> bytes:
+        """Build a 37-byte clock update."""
         x = (_PERIODIC_X0 + tick * _PERIODIC_STEP) & 0xFFFFFFFF
         y = (_PERIODIC_Y0 + tick * _PERIODIC_STEP) & 0xFFFFFFFF
-        body = (
+        return (
             _PERIODIC_RECORD_TYPE
             + b"\x00" * 6
             + _PERIODIC_CNT
@@ -440,31 +457,44 @@ class GameSessionHost(asyncio.DatagramProtocol):
             + b"\x00" * 15
             + _PERIODIC_TAIL
         )
-        return Record(2, 8, sequence, body)
 
     @staticmethod
-    def _next_reliable_sequence(peer: _Peer) -> int:
-        """Reserve the next in-game sequence; clock updates and replies share the space."""
-        peer.in_game_sent += 1
-        return (_SPAWN_SEQUENCE + peer.in_game_sent) & 0xFFFF
+    def _next_update(peer: _Peer, body: bytes = _SMALL_UPDATE) -> Record:
+        sequence = peer.next_update_seq
+        peer.next_update_seq = (sequence + 1) & 0xFFFF
+        return Record(0, 4, sequence, body)
 
-    @staticmethod
-    def _next_heartbeat(peer: _Peer) -> Record:
-        sequence = peer.next_heartbeat_seq
-        peer.next_heartbeat_seq = (sequence + 1) & 0xFFFF
-        return Record(0, 4, sequence, _SMALL_UPDATE)
+    def _send_reliable(
+        self, peer: _Peer, addr: _Address, number: int, body: bytes, update: bytes = _SMALL_UPDATE
+    ) -> None:
+        """Send a reliable record and keep it for repetition until it is acknowledged."""
+        record = Record(_RELIABLE_TAG, 8, number & 0xFFFF, body)
+        item = _Unacked(number, record, update, monotonic(), _RESEND_DELAY)
+        peer.unacked.append(item)
+        self._transmit(peer, addr, item)
 
-    def _send_in_game(self, peer: _Peer, addr: _Address, record: Record) -> None:
-        """Send a reliable record behind an update record, as every captured in-game one is."""
-        transport = self._transport
-        if transport is not None:
-            records = (self._next_heartbeat(peer), record)
-            transport.sendto(encode_datagram(peer.last_received, records), addr)
+    def _transmit(self, peer: _Peer, addr: _Address, item: _Unacked) -> None:
+        """Send a reliable record behind an update record, as every captured one is."""
+        if self._transport is not None:
+            records = (self._next_update(peer, item.update), item.record)
+            self._transport.sendto(encode_datagram(peer.last_received, records), addr)
 
-    def _send_action_record(self, peer: _Peer, addr: _Address, body: bytes) -> None:
+    def _resend_oldest(self, peer: _Peer, addr: _Address, now: float) -> None:
+        """Repeat the first missing record; the peer accepts later ones only after it."""
+        if not peer.unacked:
+            return
+        item = peer.unacked[0]
+        if now - item.sent_at >= item.delay:
+            item.sent_at = now
+            item.delay = min(2 * item.delay, _MAX_RESEND_DELAY)
+            self._transmit(peer, addr, item)
+            _LOG.debug("record repeated", extra={"peer": addr, "sequence": item.number})
+
+    def _send_in_game(self, peer: _Peer, addr: _Address, body: bytes) -> None:
+        """Send the next in-game record; clock updates and replies share the sequence space."""
         if self._peers.get(addr) is peer:
-            record = Record(2, 8, self._next_reliable_sequence(peer), body)
-            self._send_in_game(peer, addr, record)
+            peer.in_game_sent += 1
+            self._send_reliable(peer, addr, _SPAWN_SEQUENCE + peer.in_game_sent, body)
 
     def _handle_in_game_record(self, peer: _Peer, record: Record, addr: _Address) -> None:
         """Confirm the use of a door, then report the end of its movement."""
@@ -473,9 +503,9 @@ class GameSessionHost(asyncio.DatagramProtocol):
             _LOG.debug("in-game record ignored", extra={"peer": addr, "body": record.body.hex()})
             return
         _LOG.info("door used", extra={"peer": addr, "door": door})
-        self._send_action_record(peer, addr, record.body)
+        self._send_in_game(peer, addr, record.body)
         asyncio.get_running_loop().call_later(
-            _DOOR_MOVE_TIME, self._send_action_record, peer, addr, _encode_action_finished(door)
+            _DOOR_MOVE_TIME, self._send_in_game, peer, addr, _encode_action_finished(door)
         )
 
     async def _periodic_loop(self) -> None:
@@ -484,14 +514,12 @@ class GameSessionHost(asyncio.DatagramProtocol):
             await asyncio.sleep(self._periodic_interval)
             for addr, peer in self._peers.items():
                 if peer.join_sent == _SPAWN_SEQUENCE:
-                    record = self._encode_periodic_record(
-                        peer.periodic_ticks, self._next_reliable_sequence(peer)
-                    )
+                    body = self._encode_periodic_body(peer.periodic_ticks)
                     peer.periodic_ticks += 1
-                    self._send_in_game(peer, addr, record)
+                    self._send_in_game(peer, addr, body)
 
     async def _heartbeat_loop(self) -> None:
-        """Send a fast tag-0 heartbeat and release slots for silent peers."""
+        """Send a fast tag-0 heartbeat, repeat lost records and release slots of lost peers."""
         while True:
             await asyncio.sleep(_HEARTBEAT_INTERVAL)
             transport = self._transport
@@ -501,7 +529,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
             expired = [
                 addr
                 for addr, peer in self._peers.items()
-                if now - peer.last_seen >= _PEER_IDLE_TIMEOUT
+                if now - peer.last_seen >= _PEER_IDLE_TIMEOUT or len(peer.unacked) > _MAX_UNACKED
             ]
             if expired:
                 for addr in expired:
@@ -511,8 +539,9 @@ class GameSessionHost(asyncio.DatagramProtocol):
                 self._peers_changed()
             for addr, peer in self._peers.items():
                 if peer.join_sent == _SPAWN_SEQUENCE:
-                    records = (self._next_heartbeat(peer),)
+                    records = (self._next_update(peer),)
                     transport.sendto(encode_datagram(peer.last_received, records), addr)
+                self._resend_oldest(peer, addr, now)
 
     def connection_made(self, transport: asyncio.BaseTransport) -> None:
         self._transport = cast("asyncio.DatagramTransport", transport)
@@ -562,6 +591,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
             return
         if 0 <= ack <= peer.join_sent + peer.in_game_sent:
             peer.record_zero_acked = True
+            while peer.unacked and peer.unacked[0].number <= ack:
+                peer.unacked.popleft()
 
         # Only contiguous reliable input can advance application state.
         has_reliable = False
@@ -605,5 +636,9 @@ class GameSessionHost(asyncio.DatagramProtocol):
                     "player equipped",
                     extra={"peer": addr, "preset": peer.loadout.preset.decode("latin-1")},
                 )
-            player_records = peer.player.join_records(peer.join_sent, spawn_body)
-            transport.sendto(encode_datagram(peer.last_received, player_records), addr)
+            update, body = peer.player.join_bodies(peer.join_sent, spawn_body)
+            # The captured numbering, unless repeated records already went past it.
+            peer.next_update_seq = max(
+                peer.next_update_seq, _JOIN_UPDATE_SEQUENCES[peer.join_sent - 1]
+            )
+            self._send_reliable(peer, addr, peer.join_sent, body, update)
