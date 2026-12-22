@@ -120,6 +120,9 @@ def test_player_count_and_rotation(
             _run(host, session, "Rotation", rotation=rotation, master_address=None)
         )
         try:
+            # Before any other bind: Windows hands out consecutive ports, so a client socket
+            # opened earlier would take the server's port + 1.
+            await _until(lambda: "listening" in caplog.messages)
             with (
                 socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client,
                 socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as browser,
@@ -133,7 +136,6 @@ def test_player_count_and_rotation(
                     async with asyncio.timeout(3):
                         return await loop.sock_recv(sock, 2048)
 
-                await _until(lambda: "listening" in caplog.messages)
                 reply = await ask(QUERY_PACKET, 3, browser)
                 assert b"mapname\0Africa1\0numplayers\x000\0" in reply
 

@@ -16,6 +16,7 @@ import argparse
 import json
 import logging
 import shlex
+import subprocess
 import sys
 from collections.abc import Sequence
 
@@ -126,7 +127,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0 if stopped else 1
         spec = _launch_spec(ns, settings, program_args)
         if ns.command == "command":
-            print(shlex.join(spec.argv))
+            windows = sys.platform == "win32"
+            print(subprocess.list2cmdline(spec.argv) if windows else shlex.join(spec.argv))
             return 0
         proc = start(spec, settings.log_dir, ns.program)
         log.info(

@@ -209,20 +209,19 @@ def marked_pids(marker: str, started: float, ps_output: str, now: float) -> list
 def is_running(pid: int) -> bool:
     """Whether ``pid`` exists (never signals or terminates it)."""
     if sys.platform == "win32":
+        # Compared as bytes: localized output is in the OEM code page, not UTF-8.
         out = subprocess.run(
-            ["tasklist", "/FI", f"PID eq {pid}", "/NH"],
-            capture_output=True,
-            text=True,
-            check=False,
+            ["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, check=False
         ).stdout
-        return str(pid) in out.split()
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
+        return str(pid).encode("ascii") in out.split()
+    else:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
         return True
-    return True
 
 
 def log_tail(log_dir: Path, name: str, lines: int = 20) -> list[str]:

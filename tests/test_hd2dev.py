@@ -151,12 +151,13 @@ def test_build_launch_per_runner(tmp_path: Path) -> None:
     assert native.argv == (str(exe), *args) and native.cwd == game
 
     cx = build_launch(Runner(RunnerKind.CROSSOVER, Path("/cx/wine"), "Bottle X"), exe, args)
-    assert cx.argv[:4] == ("/cx/wine", "--bottle", "Bottle X", "--no-update")
+    assert cx.argv[:4] == (str(Path("/cx/wine")), "--bottle", "Bottle X", "--no-update")
     assert cx.argv[4:7] == ("--workdir", str(game), str(exe))
     assert cx.argv[-4:] == args
 
     wine = build_launch(Runner(RunnerKind.WINE, Path("/w"), wine_prefix=Path("/p")), exe, args)
-    assert wine.argv == ("/w", str(exe), *args) and wine.env == {"WINEPREFIX": "/p"}
+    assert wine.argv == (str(Path("/w")), str(exe), *args)
+    assert wine.env == {"WINEPREFIX": str(Path("/p"))}
 
 
 def test_executable_for_sabre_and_missing(tmp_path: Path) -> None:
@@ -230,7 +231,10 @@ def test_start_and_stop_own_process(tmp_path: Path) -> None:
         start(spec, tmp_path / "logs", "probe")
     assert stop(tmp_path / "logs", "probe") is True
     assert stop(tmp_path / "logs", "probe") is False  # nothing recorded any more
-    if sys.platform != "win32":
+    if sys.platform == "win32":
+        proc.wait(timeout=5)
+        assert not is_running(pid)
+    else:
         import os
 
         deadline = time.monotonic() + 5
