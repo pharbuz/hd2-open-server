@@ -1,6 +1,6 @@
 # Protocol specification (confirmed)
 
-Status: pre-implementation. This file holds only CONFIRMED protocol facts with evidence.
+Status: implemented except where noted. This file holds only CONFIRMED protocol facts with evidence.
 Hypotheses live in `docs/reverse-engineering.md` until verified.
 
 ## 1. Transport
@@ -79,8 +79,11 @@ payload (variable)
 **Handshake** (unsigned): connector sends CONNECT → listener replies CONNECTED
 (POLL set) → connector replies CONNECTED (POLL clear) → established.
 
-**Not yet implemented**: SACK, CONNECTED_SIGNED/signing, coalesced payloads,
-retry/keepalive timers.
+`net/host.py` sends KeepAlives and acknowledges with SACK frames. A client that is silent for 30 s
+(or four KeepAlive intervals, if longer) is dropped; the limit is local policy.
+
+**Not yet implemented**: selective retransmission from SACK masks, the retry timer (a lost
+connect-info reply is not repeated), CONNECTED_SIGNED/signing, coalesced payloads.
 
 ## 3. Server discovery (GameSpy)
 

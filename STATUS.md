@@ -22,7 +22,7 @@ is unchanged (`docs/workflows/hermes.md`).
 | WF-1  | coordinator       | DONE   | Historical session transcript analyzed; knowledge consolidated in `docs/knowledge/history.md`. |
 | WF-2  | platform-engineer | DONE   | Hermes v1.0.7: `AGENTS.md` loaded (prompt-size shows the context section); `hermes skills trust` applied (backup `~/.hermes/config.yaml.bak-20261221T165657Z`); `hd2-*` skills listed as `project`. |
 | WF-3  | platform-engineer | DONE   | `hd2dev` harness; macOS: `doctor` OK, CrossOver bottle auto-discovered, `cmd.exe /c ver` ran in the bottle via the same argv form (exit 0). Game not launched. |
-| WF-4  | platform-engineer | DONE   | `tools/check.py` (Black, Ruff, mypy, pytest, workflow validation, `uv lock --check`); CI matrix (not executed: no remote). |
+| WF-4  | platform-engineer | DONE   | `tools/check.py` (Black, Ruff, mypy, pytest, workflow validation, `uv lock --check`); CI matrix (result not checked). |
 | WF-5  | coordinator       | DONE   | Repository cleanup; game installation moved to `game/` (818 files, manifest-verified); unpatched executables consolidated in `backups/original-exes/`; cross-platform `.gitignore`. |
 | WF-6  | platform-engineer | DONE   | Live game validation policy (`docs/workflows/live-game-validation.md`). macOS/CrossOver: client launched via `hd2dev`, alive ≥ 20 s, engine init in `game/Log.txt` (1024x768 virtual desktop), stopped cleanly. Not visually confirmed. |
 | B7    | coordinator | DONE | ISD1 reader; all blocks of the four archives' sampled files decode to their exact size. Compressed audio is reported as unsupported. |
@@ -51,10 +51,22 @@ is unchanged (`docs/workflows/hermes.md`).
 - Equipment and spawn (2026-12-22, macOS/CrossOver): the spawn record is built from the player's
   choice (`net/loadout.py`) and uses the position seen on the original server. The human confirmed
   shooting and the spawn place in the client; reloading and changing weapons were not reported.
+- Loss handling and Windows gates (2026-12-22, Windows): all gates pass natively again; unacknowledged
+  game-session records are repeated; DirectPlay clients that vanish are dropped. Unit-tested, and
+  observed with a real client, see the record below. Self-reviewed; no independent review was run.
 - Live-game validation (2026-12-21, macOS/CrossOver): client reached the Polish main menu
   (profile `Test`), engine `LS3D V5.59.5` init in `game/Log.txt`, screenshots captured → level
   **game operational**. **Not** `real-client interop`: clicking `GRA WIELOOSOBOWA - LAN` did
   not open the server list, so `testgame` was never seen/joined. See *Known limitations*.
+
+```text
+INTEROP loss-handling 2026-12-22 windows/native commit=f7051b3 (server run through a scratch
+  wrapper that discarded the first copy of every reliable record 1 and later)
+reached: hud, spawned 14:17:25 UTC, client stopped 14:18:46; doors 36, 33, 34 used; the human at
+  the client reported that it worked
+after killing the client: DirectPlay entry dropped after 28.6 s, player slot after 30 s (server log)
+warnings: none reported; capture: none
+```
 
 ## In progress
 
@@ -107,7 +119,10 @@ Unblock action for the human: play one round with a second client while the rela
 1. Human: run `docs/runbooks/client-interop-test.md` (Africa1, then `--map Normandy`): closes the
    live part of B5 and B10; repeat with `launch --sabre client` for B8, with two clients for B1.
 2. Human: record a two-client session with the original server (B2, B4, B6).
-3. Optional: create a git remote so CI runs (requires the human's approval to push).
+3. Repeat a lost DirectPlay connect-info reply: `net/host.py` ignores the client's repeated request
+   while it waits for the acknowledgement, so that join stalls (seen with a scripted client,
+   2026-12-22).
+4. Human: check the CI result on the `origin` remote (not checked from the agent session).
 
 ## Known limitations (honest scope)
 
@@ -117,7 +132,8 @@ Unblock action for the human: play one round with a second client while the rela
 - Join records 1–6 are patched from a one-player capture; bytes other than identity, spawn and equipment are constants.
 - HUD round-timer start, two-client play, public listing, populated GameSpy records, ISD1 audio,
   Sabre Squadron specifics, other maps/styles: not verified.
-- CI workflow never executed; Linux and Windows status of the new gates is expected, not verified.
+- CI results are unknown. The gates pass on macOS and Windows; Linux is expected, not verified.
+- The repeat timing (0.25 s, doubling to 2 s) is local policy; the original server's is not measured.
 - Under CrossOver (macOS) the client needs the original DirectPlay in the bottle; the built-in one
   has no network code (`docs/platforms.md`). On 2026-12-21 the LAN list did not open; on 2026-12-22
   it opened (human at the keyboard) and stayed empty. Use `--master none`

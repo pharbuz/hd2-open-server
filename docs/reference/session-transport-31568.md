@@ -69,6 +69,16 @@ byte `40`, then `length/tag >> 2` body bytes. Tag 2 records are ACK-tracked; tag
 records use a separate advancing sequence. Do not rely on class byte `08` to detect
 reliability (six tag-2 records carry `04`).
 
+### Repetition of lost records
+
+The original server repeats an unacknowledged reliable record unchanged behind a tag-0 record whose
+sequence advances on every send (record 1 in frames 214, 218 and 223) [CONFIRMED: experiment].
+`net/gamesession.py` does the same for the oldest unacknowledged record of each peer. Its timing,
+0.25 s doubling to 2 s, is local policy; the original timing is [UNKNOWN]. An original client on
+Windows joined, spawned and used doors although the first copy of every record from 1 on was
+discarded [CONFIRMED: experiment, 2026-12-22]. A peer with more than 256 unacknowledged records is
+dropped.
+
 Skipping five low-order bits of frame 190's body and reading LSB-first exposes
 `Africa1`, `Africa1_mp`, and the Allied/Axis role names; the layout is in
 "Record 0 layout" below.

@@ -19,7 +19,7 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
   master. Blocked on a responding master (78.47.255.224 did not answer, 2026-12-18).
 
 ## M4 — Game-session protocol (PARTIAL)
-- Done: base+1 transport codec, record 0 built from the map list, records 1–6 replayed, ticks, `febb` heartbeat; per-peer DPNID/spawn.
+- Done: base+1 transport codec, record 0 built from the map list, records 1–6 replayed, repetition of lost records, ticks, `febb` heartbeat; per-peer DPNID/spawn.
 - Open acceptance: two real clients in one round; HUD round timer runs; leave/rejoin.
 
 ## M5 — AI-native development workflow (DONE 2026-12-21)
