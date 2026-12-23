@@ -17,6 +17,7 @@ from hd2server.session.snapshot import Form, Geometry, Vector, VehicleState
 from hd2server.session.world import Car, Gun, World
 
 _DRIVER = 0  # The driver's seat.
+_NOTHING = 0xFFFF  # The target that the game names when a player gets out.
 _POSE_INTERVAL = 1.0  # Seconds; the original server repeats where a car is about that often.
 
 
@@ -55,8 +56,8 @@ class Vehicles:
         if report.action == messages.GET_OUT:
             if peer.seat is None:
                 return
-            if report.target and report.target not in self._seats_of():
-                report = replace(report, target=peer.seat[0])
+            known = report.target in (0, _NOTHING, peer.seat[0])
+            report = replace(report, target=report.target if known else peer.seat[0], seat=0)
             peer.seat = None
         else:
             seat = report.target, report.seat
@@ -66,7 +67,7 @@ class Vehicles:
                 # A taken seat gets no answer.
                 if any(other.seat == seat for other in self._peers.values()):
                     return
-                peer.seat = seat
+                peer.seat, peer.laying = seat, None
                 self._carry(peer)
             elif peer.seat is None or peer.seat[0] != report.target:
                 return
@@ -99,9 +100,17 @@ class Vehicles:
         entity, seat = peer.seat
         car = self._cars.get(entity)
         if car is None:
-            return Form(entity, seat, frozenset(self._guns[entity].magazines))
-        numbers = frozenset(number for number, _ in car.items)
-        return Form(entity, seat, numbers, car.model.top_speed, car.model.wheels, seat == _DRIVER)
+            magazines = frozenset(self._guns[entity].magazines)
+            return Form(entity, seat, magazines, barrels=frozenset({seat}))
+        return Form(
+            entity,
+            seat,
+            frozenset(number for number, _ in car.items),
+            car.model.top_speed,
+            car.model.wheels,
+            seat == _DRIVER,
+            car.model.barrels,
+        )
 
     def follow(self, state: VehicleState) -> None:
         """Remember where the driver has taken the car, and take everybody along."""

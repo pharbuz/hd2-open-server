@@ -18,6 +18,7 @@ import pytest
 import replay_records as replay
 from client_messages import fall_report
 from hd2server.bits import BitWriter
+from hd2server.gamefiles.cars import CarModel
 from hd2server.gamefiles.default_map import AFRICA1 as AFRICA1_ENTRY
 from hd2server.gamefiles.game_map import GameMap, Place, _Triangle
 from hd2server.gamefiles.items import Item, Kind
@@ -30,7 +31,7 @@ from hd2server.session.loadout import IN_HANDS, ON_HEAD, ON_SHOULDER
 from hd2server.session.maps import AFRICA1
 from hd2server.session.settings import build_settings
 from hd2server.session.snapshot import Shot, empty_snapshot, encode_snapshot
-from hd2server.session.world import Ground, Gun, Lying, Weather, World
+from hd2server.session.world import Car, Ground, Gun, Lying, Weather, World
 
 # UDP payloads from tshark -r captures/hd2_v4_loopback.pcapng.
 _FRAME_55 = bytes.fromhex("40fffecc05bce8f2fabc2800")
@@ -2505,9 +2506,9 @@ def test_gun_on_the_map_and_shells(monkeypatch: pytest.MonkeyPatch) -> None:
                 await anna.say(messages.rode(0, report))
                 await bert.until(lambda: messages.rode(0, report) in bert.reliable)
 
-            shot = gs.VehicleState(
-                41, 0, 0b1100001, 9, shots=(Shot((1.0, 0.0, 0.0), (x - 2, y + 0.5, z)),)
-            )
+            # Two shots in one state count once.
+            shots = (Shot((1.0, 0.0, 0.0), (x - 2, y + 0.5, z)),) * 2
+            shot = gs.VehicleState(41, 0, 0b1100001, 9, shots=shots)
             await ride(messages.GET_IN, 41)
             assert gunner.position == (x - 3, y, z)
             host._relay_vehicle(gunner, shot, newest=True)
@@ -2531,5 +2532,42 @@ def test_gun_on_the_map_and_shells(monkeypatch: pytest.MonkeyPatch) -> None:
             things = len(fight.things.lying)
             assert fight.things.drop_at_death(gunner) is None
             assert (gunner.seat, len(fight.things.lying)) == (None, things)
+
+    _run(exchange)
+
+
+def test_driver_on_the_wire() -> None:
+    async def exchange() -> None:
+        async with _hosting() as host:
+            anna, bert = await _duel(host)
+            driver = host._peers[0]
+            model = CarModel(4, 50.0, 25.6, ((0, (0.0, 1.0, 0.0)),))
+            car = Car(130, model, (0.0, 0.0, 0.0), (0.0, -1.0, 0.0), 0.0)
+            host._vehicles.set_world(World((car,), 200))
+            ride = messages.Riding(messages.GET_IN, 130, 0)
+            await anna.say(messages.rode(0, ride))
+            await bert.until(lambda: messages.fuel(130, 50.0) in bert.reliable)
+            assert driver.position == (0.0, 1.0, 0.0)
+            # A state with the way in the messages' own numbers, forward as far as it goes.
+            writer = BitWriter()
+            for value, width in (
+                *((1, 1), (130, 9), (1, 1), (1, 1), (1, 1)),
+                *((511, 9), (0, 1), (255, 9), (0, 1), (0, 1), (1, 2), (0, 1), (0, 1), (511, 9)),
+            ):
+                writer.add(value, width)
+            host._relay_state(driver, writer.to_bytes())
+            assert driver.position == pytest.approx((1.28, 1.0, 0.0), abs=0.01)
+            for _ in range(500):
+                host._relay_state(driver, writer.to_bytes())
+            # What is dropped off the map lies at its edge; it must not lock anybody out.
+            thing = driver.held
+            assert thing is not None
+            await anna.say(_drop(0, thing))
+            await bert.until(lambda: len(host._fight.things.lying) == 1)
+            host._send_roster(host._peers[1])
+            # Another round: everybody is on foot and the car is back.
+            host._restart_map(0.0)
+            assert driver.seat is None
+            assert host._vehicles.now(World((car,), 200)) == World((car,), 200)
 
     _run(exchange)

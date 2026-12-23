@@ -502,6 +502,8 @@ are [UNKNOWN].
   ammunition, the smaller number belongs to seat 1 and the other to seat 2; only the Tiger has two.
 * *Death* in a car: the hit without a dropped weapon. Here the seat is free afterwards.
 * An exploding tank on Africa5 also made the original call a start position 4.7 m away (entity 120) destroyed. [UNKNOWN] what that does; left out.
+* The game itself names 0xFFFF when a player gets out, and reports the shots of the gun in reliable states (HD2.exe on this server, 2026-12-23).
+* [UNKNOWN] whether a seated player can drop something or fall on the original; here both work. Mines cannot be laid from a seat.
 * [UNKNOWN] and left out: damage to cars and what destroys them, the heavy mine, reloading as the server sees it.
 
 **The stab from behind** that kills at once (kind 11) is dead code in both programs: the only caller

@@ -79,7 +79,7 @@ class Fight:
             )
 
     def begin_laying(self, peer: Peer) -> None:
-        if peer.held_item in explosions.MINES and peer.laying is None:
+        if peer.held_item in explosions.MINES and peer.laying is None and peer.seat is None:
             peer.laying = peer.held
             self._broadcast(messages.laying_mine(peer.number))
             asyncio.get_running_loop().call_later(

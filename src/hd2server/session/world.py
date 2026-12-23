@@ -219,7 +219,7 @@ class Ground:
             writer.add(_DROPPED_THING, 6)
             for value in (thing.number, thing.item, thing.object):
                 writer.add(value, 16)
-            self.geometry.write(writer, *self.geometry.quantize(thing.position))
+            self.geometry.write(writer, *self.geometry.nearest(thing.position))
             writer.add(thing.yaw, 8)
             writer.add(int(thing.pitch is not None), 1)
             if thing.pitch is not None:

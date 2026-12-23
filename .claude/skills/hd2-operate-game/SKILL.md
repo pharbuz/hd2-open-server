@@ -49,7 +49,11 @@ General desktop tools do not work: the game reads relative mouse movement and sc
 | `key:t`, `key:y`, then `text:WORDS key:enter` | say to all; to the team |
 | `key:m` | map |
 
-In the inventory the first bag slots are at `77,38` and `77,55`; `drag:-60,0` takes the item into the hands.
+In the inventory the pointer goes 2.5 times as far as `at:` and `drag:` say: divide the pixels of the picture by 2.5. The first bag slots
+are at `77,38` and `77,55`; `drag:-60,0` takes the item into the hands. `at:18,40 drag:29,50` drops what is in the hands.
+
+Using a car, a gun or a thing on the ground (`rclick` with its name under the cross) opens a menu: choose with the digit keys, such
+as `key:1` for the driver or "take". In a car `rclick` opens it again: leave, or another seat.
 
 ## Second player
 
@@ -80,6 +84,7 @@ At most 25 lessons (checked by the gates): merge or drop the least useful one in
 
 ## Lessons
 
+- 2026-12-23 windows: to reach a car or gun quickly, start the server from a scratch script that replaces the start positions of the map — used for B15.
 - 2026-12-22 windows: `-join <ip>` only opens the main menu; join from the LAN list — tried with and without the port.
 - 2026-12-22 windows: a server announced with 0 of 16 places cannot be joined — seen in the LAN list.
 - 2026-12-22 windows: real games and scripted clients on the *original* server get mixed up; stop real games first — seen in recordings.

@@ -113,6 +113,15 @@ class Geometry:
             for value, width in zip((x, y or 0, z), self.widths, strict=True)
         )
 
+    def nearest(self, position: Vector) -> tuple[int, int | None, int]:
+        """Return the numbers of a place, or of the nearest one on the map if it is outside.
+
+        Players and cars get there step by step, because nothing limits what clients report.
+        """
+        x, y, z = self.quantize(position)
+        a, b, c = ((1 << width) - 1 for width in self.widths)
+        return max(0, min(a, x)), None if y is None else max(0, min(b, y)), max(0, min(c, z))
+
     def write(self, writer: BitWriter, x: int, y: int | None, z: int) -> None:
         _write_vector(writer, (x, y, z), self.widths)
 
@@ -161,6 +170,7 @@ class Form(NamedTuple):
     top_speed: float = 0.0  # The steps of a car's position follow it; a gun does not move.
     wheels: int = 0
     is_driver: bool = False  # Nobody else moves the car.
+    barrels: frozenset[int] = frozenset()  # The seats with a gun.
 
 
 @dataclass(frozen=True, slots=True)
@@ -295,7 +305,7 @@ def _copy_gun_events(state: _Copier, geometry: Geometry, form: Form) -> None:
     while (kind := state.copy(3)) != _END_OF_GUN_EVENTS:
         if kind == _GUN_SHOT:
             # [CONFIRMED: experiment] The number of the gun is that of its seat.
-            if (state.copy(3), state.copy(2)) != (form.seat, 0):
+            if state.copy(3) != form.seat or form.seat not in form.barrels or state.copy(2):
                 raise ValueError("somebody else's gun")
             # The server leaves out where the shot goes.
             aim = _Copier(state.reader)
@@ -303,11 +313,11 @@ def _copy_gun_events(state: _Copier, geometry: Geometry, form: Form) -> None:
             if not all(map(isfinite, (x, y, z))):
                 raise ValueError("a shot has no valid direction")
             state.shots.append(Shot((x, y, z), geometry.position(*aim.vector(geometry.widths))))
-        elif kind == _GUN_STOPS:
-            state.copy(3)
-        elif kind == _GUN_VALUE:
-            state.copy(3)
-            state.copy(10)
+        elif kind in (_GUN_STOPS, _GUN_VALUE):
+            if state.copy(3) not in form.barrels:
+                raise ValueError("no such gun")
+            if kind == _GUN_VALUE:
+                state.copy(10)
         elif kind == _GUN_MAGAZINE:
             if state.copy(16) not in form.magazines | {_NO_MAGAZINE}:
                 raise ValueError("not a magazine of this gun")
@@ -402,7 +412,7 @@ def car_at_rest(
     ]
     writer = BitWriter()
     writer.add(0b011, 3)  # It moved, to an absolute position.
-    geometry.write(writer, *geometry.quantize(position))
+    geometry.write(writer, *geometry.nearest(position))
     writer.add(1, 1)
     _write_vector(writer, _NO_VELOCITY, _CAR_VELOCITY)
     writer.add(0b01, 2)

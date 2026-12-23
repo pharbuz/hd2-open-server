@@ -107,6 +107,16 @@ def test_who_sits_where() -> None:
         messages.rode(0, messages.Riding(messages.GET_OUT, 0, 0)),
         messages.rode(1, messages.Riding(messages.GET_OUT, 41, 0)),
     ]
+    anna.laying = 7
+    vehicles.act(anna, _get_in(41, 0))
+    assert anna.laying is None  # The mine stays in the hands.
+    # Others learn neither another car nor a number that means nothing.
+    vehicles.act(anna, messages.Riding(messages.GET_OUT, 130, 255))
+    assert sent[-1] == messages.rode(0, messages.Riding(messages.GET_OUT, 41, 0))
+    vehicles.act(anna, _get_in(41, 0))
+    vehicles.act(anna, messages.Riding(messages.GET_OUT, 0xFFFF, 0))  # What the game sends.
+    assert anna.seat is None
+    assert sent[-1] == messages.rode(0, messages.Riding(messages.GET_OUT, 0xFFFF, 0))
 
 
 def _state(
@@ -201,8 +211,6 @@ def test_shots_belong_to_the_seat() -> None:
         (130, 2, 2, 209),
         (147, 1, 1, 211),
         (147, 2, 2, 213),
-        (130, 1, 1, None),  # No gun there.
-        (147, 0, 0, None),
     ):
         vehicles.act(peers[0], _get_in(entity, seat))
         form = vehicles.form(peers[0])
@@ -216,6 +224,41 @@ def test_shots_belong_to_the_seat() -> None:
         assert fields == [0, 1, 0, barrel, 0, 4]
         with pytest.raises(ValueError, match="somebody else's gun"):
             parse_client_snapshot(_state(entity, shot=barrel + 1), 0, _GEOMETRY, form)
+    for entity, seat in ((130, 1), (147, 0)):  # No gun there.
+        vehicles.act(peers[0], _get_in(entity, seat))
+        form = vehicles.form(peers[0])
+        with pytest.raises(ValueError, match="somebody else's gun"):
+            parse_client_snapshot(_state(entity, shot=seat), 0, _GEOMETRY, form)
+
+
+def _gun_events(*fields: tuple[int, int]) -> bytes:
+    writer = BitWriter()
+    for value, width in ((1, 1), (41, 9), (0, 1), (1, 1), *fields, (4, 3), (511, 9)):
+        writer.add(value, width)
+    return writer.to_bytes()
+
+
+def test_events_of_guns() -> None:
+    gun = Form(41, 0, frozenset(), barrels=frozenset({0}))
+    stop, value = ((1, 3), (0, 3)), ((2, 3), (0, 3), (99, 10))
+    state = parse_client_snapshot(_gun_events(*stop, *value), 0, _GEOMETRY, gun)[1]
+    assert state is not None
+    assert state.shots == ()
+    for body, message in (
+        (_gun_events((1, 3), (7, 3)), "no such gun"),
+        (_gun_events((2, 3), (7, 3), (99, 10)), "no such gun"),
+        (_gun_events((5, 3)), "unknown event"),
+    ):
+        with pytest.raises(ValueError, match=message):
+            parse_client_snapshot(body, 0, _GEOMETRY, gun)
+    writer = BitWriter()
+    writer.add(0, 8)
+    writer.add(int.from_bytes(pack("<3f", 1, 0, 0), "little"), 96)
+    _GEOMETRY.write(writer, *_GEOMETRY.quantize((0.0, 5.0, 0.0)))
+    shot = (writer.value, writer.width)
+    state = parse_client_snapshot(_gun_events(shot, shot), 0, _GEOMETRY, gun)[1]
+    assert state is not None
+    assert len(state.shots) == 2
 
 
 def test_broken_states_are_refused() -> None:
@@ -290,3 +333,19 @@ def test_seats_are_read_from_the_model() -> None:
         node("SEAT03", 6, (0, 0, 0)),  # Its own parent.
     )
     assert read_seats(nodes) == ((1, (1, 1, 0)), (2, (0, 2, 5)), (3, (0, 0, 0)))
+
+
+def test_car_that_was_driven_off_the_map_is_shown_at_its_edge() -> None:
+    peers = _peers(1)
+    vehicles, _ = _vehicles(peers)
+    vehicles.act(peers[0], _get_in(130, 0))
+    body = _state(130, step=(511, 255))
+    state = parse_client_snapshot(body, 0, _GEOMETRY, vehicles.form(peers[0]))[1]
+    assert state is not None
+    for _ in range(1000):
+        vehicles.follow(state)
+    del peers[0]  # The driver leaves the game.
+    (pose,) = vehicles.poses(10.0, _GEOMETRY)
+    reader = BitReader(pose)
+    reader.take(13)
+    assert reader.take(_GEOMETRY.widths[0]) == (1 << _GEOMETRY.widths[0]) - 1

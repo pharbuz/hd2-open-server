@@ -141,9 +141,25 @@ not tried there: cars, doors, a second player
 warnings: none; capture: scratch only, not kept
 ```
 
+- Cars, mounted guns, dropped and taken things, the rest of B15, and `session/fight.py`, B19 (2026-12-23, Windows):
+  `session/vehicles.py`, `session/things.py`, `gamefiles/items.py`. Seats, barrels and item numbers come from the game files, rules from
+  scripted clients on the original server; the same scripts gave the same answers, machine gun losses and fall of a
+  tank on both servers. Shells take half their power from people, measured with eight players. One independent review (B18, B19, B15): three major and four
+  minor findings, fixed with tests. Rules: `docs/reference/session-transport-31568.md`, "Dropped things" and "Vehicles and mounted guns".
+
+```text
+INTEROP B15 2026-12-23 windows/native (one copy of HD2.exe), the commit that adds this record; start position moved next to
+  the car or gun by a test script; operated by the agent. First run (own driving) before the fixes of the review
+reached: Africa5: got into the truck by the game's own menu, drove 18 m and back, changed to its Flak 38, fired, got out;
+  saw a scripted client drive the truck with the driver at the wheel, and the gun that another one dropped, which vanished later;
+  dropped the own gun and took it up again. Africa1: got behind the MG 42, fired, killed a scripted client ("Zabiles Aaxy.")
+not tried: two real players in one car, the Tiger, dying in a car, helmets, taking up somebody else's thing
+warnings: none; every message was understood by `hd2dev decode`; capture: scratch only, not kept
+```
+
 - States of cars and mounted guns, B18 (2026-12-23, Windows): `gamefiles/cars.py` reads wheels, fuel and top speed from the game
   copy instead of two typed-in models; `hd2dev decode` reads the states, fuel and seats. Verified by unit tests, recordings
-  and the original server with scripted clients; no real client, no independent review yet.
+  and the original server with scripted clients.
 - Knives, falls and items taken into the hands, part of B15 (2026-12-22, Windows; one independent review: two major and
   five minor findings, fixed with tests), after a search of the whole game
   folder for rules of the server: `docs/reference/session-transport-31568.md`. Records are byte-exact against recordings of the
@@ -259,13 +275,10 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6, `
 
 ## Next actions
 
-0. B19 and B20 (`PLAN.md`): the two splits that the structure review asks for, before more of B15.
-1. The rest of **B15** (vehicles, dropped items). The formats and rules are known since 2026-12-23
-   (`docs/reference/message-fields.md`, "Driving" and "Dropped things"); nothing of it is in the server yet, and the heavy mine is open. The original server runs in LAN mode on
-   Windows and agents can operate two clients (`docs/runbooks/client-interop-test.md`).
+1. B20 (`PLAN.md`): split `tests/session/test_gamesession.py`.
 2. B4 — record the original server's GameSpy answer with players in the round.
 3. B8 — `docs/runbooks/client-interop-test.md` with `launch --sabre client`: on Windows the `game-operator` can do it.
-   Human: check the CI result on the `origin` remote.
+   Find out why the CI on the `origin` remote failed on Linux and macOS.
 
 ## Known limitations (honest scope)
 
@@ -273,14 +286,18 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6, `
   the static shape of the map is known. The body is approximated by cylinders; a crouching or lying player's
   head counts as trunk. Rate of fire and ammunition are not checked. A client tells itself how hard it fell.
   Items that a player moves to the back or the head are not shown to others (nor by the original).
-- Laid explosives (items 66-68) do nothing, as on the original; heavy mines are never set off, for nobody can drive. Tanks and
-  barrels explode only with `--game-dir`. Dropped weapons and lost helmets are not shown, not even to players who join later (B15). A grenade ends about where the clients see it, not exactly, and
+- Laid explosives (items 66-68) do nothing, as on the original; heavy mines are never set off: on the original neither soldiers nor the cars of scripted
+  clients did it, so what does is unknown. Cars cannot be damaged; whether they can on the original is unknown. Tanks and
+  barrels explode only with `--game-dir`. A grenade ends about where the clients see it, not exactly, and
   without `--game-dir` there is no ground, so grenades do no damage on contact and those with a fuse go off far below.
 - A client that is still loading when the map changes is dropped once it reports the old map (the original leaves it waiting).
 - When the last player leaves within seconds after a map change, reading the next map can stop all answers for 1-3 s.
 - The script calls of Normandy (lighthouse, weather that stays off) are not sent.
 - Without `--game-dir` Africa1 has room for 16 players and the other maps cannot be played.
-- Only Burma1 and Africa5 were tried with a real client besides Africa1. Cars stand there but driving is not implemented.
+- Only Burma1 and Africa5 were tried with a real client besides Africa1.
+- After a map change a client that still loads the next map can get the states of its cars; the effect is not known.
+- Cars, mounted guns and taking things need `--game-dir`. A car without a driver stands still at once; the original lets it roll. The tank
+  stays full. The rate of fire of mounted guns is not checked. Things do not go into a backpack, whose limits are unknown.
 - A full server gives no answer; one address can hold all slots with handshakes for 30 s.
 - The ping on the scoreboard is always 0. More than two real clients were not tested.
 - A map that is refused (or any other than Africa1 without `--game-dir`) can be chosen with `--map`; clients then get the
@@ -289,7 +306,7 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6, `
 - Doors: every use opens; how later players see a door that somebody closed is not known.
 - Public listing, populated GameSpy records, ISD1 audio,
   Sabre Squadron specifics, other maps/styles: not verified.
-- CI results are unknown. The gates pass on macOS and Windows; Linux is expected, not verified.
+- The CI on GitHub failed on Linux and macOS when it was last looked at; the cause is not known. The gates pass on Windows.
 - The repeat timing (0.25 s, doubling to 2 s) is local policy; the original server's is not measured.
 - Under CrossOver (macOS) the client needs the original DirectPlay in the bottle; the built-in one
   has no network code (`docs/platforms.md`). On 2026-12-21 the LAN list did not open; on 2026-12-22

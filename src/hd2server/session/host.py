@@ -701,7 +701,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         for other in self._loaded_peers():
             if other is not peer:
                 self._send(other, (self._next_update(other, snapshot),))
-        for shot in state.shots:
+        for shot in state.shots[:1]:  # As for the player's own gun.
             # Reliable states have counted against the allowance already.
             if not newest or peer.event_allowance.take():
                 self._fight.fire(peer, shot, self._vehicles.ammunition(state))
