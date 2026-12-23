@@ -204,6 +204,12 @@ warnings: none reported; capture: none
   announced as Sergeant with 25 points and as Corporal with 12, also on the scoreboard. Numbers and points were set by a test
   script, not reached by playing. Capture: captures/live-numbers-and-ranks-2026-12-23.log (local only).
 
+- Clean-up (2026-12-23, Windows): `net/gamesession.py` is split into the packets (`net/datagram.py`), the player (`net/peer.py`) and
+  the host; long methods of both hosts are divided; code that nothing used is gone (parsers of `ServerLauncher.dat` and of the original's command
+  line, a second GameSpy responder, constants), and the writer of test archives moved to `tests/`. Behaviour is the same: with the
+  same recorded input, clock and random numbers, the server before and after sent identical datagrams for recordings with
+  shots, knives, grenades, mines, falls, explosions and rounds. Not run with a real client.
+
 ## In progress
 
 Nothing.

@@ -9,7 +9,7 @@ import pytest
 from conftest import GAME_DIR
 from hd2server.config.default_map import AFRICA1
 from hd2server.config.maplist import AllowedItems, Item, Map, parse_map_list
-from hd2server.net.gamesession import Record, decode, encode_datagram, parse_records
+from hd2server.net.datagram import Record, decode, encode_datagram, parse_records
 from hd2server.net.messages import settings
 from hd2server.net.session_config import SessionSettings, build_settings
 from replay_records import RECORD_ZERO

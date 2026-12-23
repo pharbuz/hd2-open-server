@@ -10,7 +10,7 @@ from math import cos, pi, sin
 
 import pytest
 
-import replay_records as replay
+from client_messages import fall_report
 from hd2server.config.default_map import AFRICA1 as DEFAULT_MAP
 from hd2server.net import messages
 from hd2server.net.bits import BitWriter
@@ -397,10 +397,10 @@ def test_what_is_in_the_hands_after_handling() -> None:
 
 
 def test_reported_falls() -> None:
-    assert messages.parse_reports(replay.fall_report(1, 40, 8), 1) == (messages.Fall(40, 8),)
-    assert messages.parse_reports(replay.fall_report(1, 40), 2) == ()  # Somebody else.
-    assert messages.parse_reports(replay.fall_report(1, 40, kind=1), 1) == ()  # Not a fall.
-    assert messages.parse_reports(replay.fall_report(1, 40, by=2), 1) == ()
+    assert messages.parse_reports(fall_report(1, 40, 8), 1) == (messages.Fall(40, 8),)
+    assert messages.parse_reports(fall_report(1, 40), 2) == ()  # Somebody else.
+    assert messages.parse_reports(fall_report(1, 40, kind=1), 1) == ()  # Not a fall.
+    assert messages.parse_reports(fall_report(1, 40, by=2), 1) == ()
 
 
 def test_records_of_falls_and_stabs_match_captures() -> None:
@@ -416,7 +416,7 @@ def test_records_of_falls_and_stabs_match_captures() -> None:
 
 def test_a_record_may_hold_several_reports() -> None:
     move = messages.Handling(44, None, 1, 3, 0, None)
-    records = [messages.handled(3, move), messages.laying_mine(3), replay.fall_report(3, 40, 8)]
+    records = [messages.handled(3, move), messages.laying_mine(3), fall_report(3, 40, 8)]
     value, width = 0, 0
     for record in records:  # Without the end of all but the last one.
         bits = int.from_bytes(record, "little")

@@ -27,18 +27,6 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-_INT_ATTRS = (
-    "item_id",
-    "item_num",
-    "ammo_num",
-    "allied",
-    "axis",
-    "value",
-    "allied_text",
-    "axis_text",
-    "vip_uniform_id",
-)
-
 
 @dataclass(frozen=True)
 class Item:

@@ -12,8 +12,7 @@ import replay_records as replay
 from hd2dev import decode
 from hd2dev.__main__ import main
 from hd2server.config.default_map import AFRICA1
-from hd2server.net import gamesession as gs
-from hd2server.net import messages
+from hd2server.net import datagram, messages
 from hd2server.net.maps import AFRICA1 as AFRICA1_POINTS
 from hd2server.net.session_config import build_settings
 from hd2server.net.snapshot import empty_snapshot
@@ -116,14 +115,16 @@ def test_unknown_map_needs_the_game() -> None:
 
 
 def _wires() -> Iterator[bytes]:
-    settings = gs.Record(2, 8, 0, messages.settings(build_settings(AFRICA1), [(b"Anna", 2, 0)] * 9))
-    whole = gs.encode_datagram(-1, (settings,))
-    yield from gs.split_datagram(gs.decode(whole), 3)
-    joined = gs.Record(2, 8, 1, messages.player_joined(b"Bert"))
-    yield gs.encode_datagram(0, (gs.Record(0, 4, 0, empty_snapshot()), joined))
-    yield gs.encode_datagram(0, (joined,))  # Repeated.
-    yield gs.encode_ack(1)
-    yield gs.encode_probe(gs.Probe(2, 99, 0))
+    settings = datagram.Record(
+        2, 8, 0, messages.settings(build_settings(AFRICA1), [(b"Anna", 2, 0)] * 9)
+    )
+    whole = datagram.encode_datagram(-1, (settings,))
+    yield from datagram.split_datagram(datagram.decode(whole), 3)
+    joined = datagram.Record(2, 8, 1, messages.player_joined(b"Bert"))
+    yield datagram.encode_datagram(0, (datagram.Record(0, 4, 0, empty_snapshot()), joined))
+    yield datagram.encode_datagram(0, (joined,))  # Repeated.
+    yield datagram.encode_ack(1)
+    yield datagram.encode_probe(datagram.Probe(2, 99, 0))
     yield b"not a packet"
 
 
@@ -189,28 +190,28 @@ def test_cooperative_clock_is_not_guessed() -> None:
 
 
 def test_new_connection_from_the_same_port() -> None:
-    joined = gs.Record(2, 8, 1, messages.player_joined(b"Bert"))
+    joined = datagram.Record(2, 8, 1, messages.player_joined(b"Bert"))
     wires = []
     for seed in (1, 1, 2):
-        zero = gs.Record(2, 8, 0, messages.settings(build_settings(AFRICA1, seed=seed), []))
-        wires += [gs.encode_datagram(-1, (zero,)), gs.encode_datagram(0, (joined,))]
+        zero = datagram.Record(2, 8, 0, messages.settings(build_settings(AFRICA1, seed=seed), []))
+        wires += [datagram.encode_datagram(-1, (zero,)), datagram.encode_datagram(0, (joined,))]
     lines = decode.decode(decode.Datagram(0, "5000", False, wire) for wire in wires)
     assert [line.name for line in lines] == ["settings", "player joined"] * 2
 
 
 def test_stray_fragments_are_waited_for() -> None:
-    whole = gs.encode_datagram(-1, (gs.Record(2, 8, 0, bytes(1200)),))
-    parts = gs.split_datagram(gs.decode(whole), 3)
-    stray = bytearray(gs.decode(parts[0]))
+    whole = datagram.encode_datagram(-1, (datagram.Record(2, 8, 0, bytes(1200)),))
+    parts = datagram.split_datagram(datagram.decode(whole), 3)
+    stray = bytearray(datagram.decode(parts[0]))
     stray[3] = 0x87
     way = decode._Way()
-    for wire in (parts[0], gs.encode(bytes(stray)), parts[2]):
+    for wire in (parts[0], datagram.encode(bytes(stray)), parts[2]):
         assert decode._whole(wire, way) is None
-    assert decode._whole(parts[1], way) == bytes(3) + gs.decode(whole)[3:]
+    assert decode._whole(parts[1], way) == bytes(3) + datagram.decode(whole)[3:]
 
 
 def test_recording_that_was_cut_off(tmp_path: Path) -> None:
-    wires = [gs.encode_ack(0)] * 2
+    wires = [datagram.encode_ack(0)] * 2
     path = tmp_path / "a.pcapng"
     path.write_bytes(_pcapng(wires)[:-9])
     assert len(list(decode.read(path))) == 1

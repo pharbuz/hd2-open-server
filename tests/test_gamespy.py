@@ -2,11 +2,8 @@
 
 from __future__ import annotations
 
-import socket
-
 from hd2server.net.gamespy import (
     QUERY_PACKET,
-    GameSpyResponder,
     ServerInfo,
     build_response,
 )
@@ -47,24 +44,3 @@ def test_matches_original_server_byte_for_byte() -> None:
 
 def test_non_query_ignored() -> None:
     assert build_response(b"not a query", ServerInfo()) is None
-
-
-def test_responder_roundtrip() -> None:
-    info = ServerInfo(hostname="HD2 Test", mapname="Normandy", host_port=11007)
-    responder = GameSpyResponder(info, query_port=0)  # ephemeral port
-    port = responder._sock.getsockname()[1]
-
-    client = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    client.settimeout(2)
-    client.sendto(QUERY_PACKET, ("127.0.0.1", port))
-
-    result = responder.serve_once()
-    assert result is not None
-    request, response = result
-    assert request == QUERY_PACKET
-
-    data, _ = client.recvfrom(4096)
-    assert data.startswith(b"\x00CORYhostname\x00HD2 Test\x00")
-
-    client.close()
-    responder.close()

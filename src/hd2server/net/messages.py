@@ -18,7 +18,7 @@ from hd2server.net.bits import BitReader, BitWriter
 from hd2server.net.loadout import Loadout
 from hd2server.net.session_config import MAP_PART
 from hd2server.net.snapshot import Geometry, Vector
-from hd2server.net.world import World
+from hd2server.net.world import FIRST_ENTITY, World
 
 AXIS, ALLIES, AUTO_TEAM = range(3)
 # Places of the equipment. The original server moved a gun that was to go anywhere to the shoulder.
@@ -43,7 +43,8 @@ _HIT_PART, _RANK_PART, _VOICE_PART, _END_OF_PARTS = 1, 16, 19, 24
 _PLAYER_APPEARS_PART = 0  # u2, of a message to a start position.
 _FALL, _BULLET, _EXPLOSION, _KNIFE = range(4)  # Kinds of hits.
 _ACTION_PART, _ITEM_MOVED, _ITEMS_SWAPPED, _DAMAGE_REPORT = 3, 7, 8, 17  # From clients.
-_LAY_MINE = 17  # Number of an action.
+_LAY_MINE, _USE_DOOR_ACTION = 17, 27  # Numbers of actions.
+_DOOR_REQUEST_SIZE = 8  # See session-transport-31568.md, "Player action requests".
 _ITEM_ON_MAP, _NEW_ITEM = 12, 1  # A message, and what it is about; 0 is an item already there.
 _FINE_HALF_TURN = 127.5  # Of an angle in 8 bits.
 # Lines of the soldier's voice: "injury" and "short death" in the program's list. The original
@@ -508,6 +509,27 @@ def mine_gone(number: int) -> bytes:
     writer.add(number, 10)
     writer.add(0, 2)
     return _finish(writer)
+
+
+def used_door(body: bytes, slot: int) -> int | None:
+    """Return the object number if the player in this slot asks to use a door."""
+    if len(body) != _DOOR_REQUEST_SIZE:
+        return None
+    value = int.from_bytes(body, "little")
+    kind = (value & 0x1F, value >> 5 & 0x3FF, value >> 15 & 0x1F, value >> 20 & 0x3F)
+    if kind != (_ENTITY_MESSAGE, slot, _ACTION_PART, _USE_DOOR_ACTION):
+        return None
+    # The parameter was 0 in every recorded request; after it come the ends of list and message.
+    if value >> 42 != _END_OF_PARTS << 8 | _END_OF_MESSAGES << 13:
+        return None
+    door = value >> 26 & 0xFFFF
+    return door if FIRST_ENTITY <= door < 1 << 10 else None
+
+
+def action_finished(entity: int) -> bytes:
+    """Tell that a door has stopped moving: a list of parts with nothing but its end."""
+    value = _ENTITY_MESSAGE | entity << 5 | _END_OF_PARTS << 15
+    return value.to_bytes(3, "little")
 
 
 def parse_reports(body: bytes, slot: int) -> tuple[Report, ...]:

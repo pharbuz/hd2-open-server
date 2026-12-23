@@ -16,7 +16,7 @@ from struct import unpack, unpack_from
 
 from hd2server.game_map import GameFiles, MapModels
 from hd2server.map_objects import ActorType, load_objects
-from hd2server.net import gamesession
+from hd2server.net import datagram as codec
 from hd2server.net.bits import BitReader
 from hd2server.net.maps import AFRICA1, SpawnPoints, playable
 from hd2server.net.snapshot import Geometry
@@ -815,7 +815,7 @@ def describe(
 
 def _whole(wire: bytes, way: _Way) -> bytes | None:
     """Undo the mask and put the pieces of a split datagram together."""
-    decoded = gamesession.decode(wire)
+    decoded = codec.decode(wire)
     if not decoded[3] & 0x80:
         return decoded
     packet = int.from_bytes(decoded[4:8], "little")
@@ -848,14 +848,14 @@ def decode(datagrams: Iterator[Datagram], game_dir: Path | None = None) -> Itera
             if decoded is None:
                 continue
             if decoded[3] == 2:
-                probe = gamesession.decode_probe(datagram.wire)
+                probe = codec.decode_probe(datagram.wire)
                 yield line(
                     "probe", f"number={probe.probe_id} tick={probe.tick} state={probe.state}"
                 )
                 continue
-            ack = gamesession.extract_ack(decoded)
-            records = gamesession.parse_records(decoded)
-        except gamesession.DecodeError as error:
+            ack = codec.extract_ack(decoded)
+            records = codec.parse_records(decoded)
+        except codec.DecodeError as error:
             yield line("datagram", f"?? {error}: {datagram.wire.hex()}", understood=False)
             continue
         if not records:

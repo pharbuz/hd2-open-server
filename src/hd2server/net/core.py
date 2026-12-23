@@ -29,7 +29,6 @@ from dataclasses import dataclass, field
 DN_MSG_INTERNAL_PLAYER_CONNECT_INFO = 0x000000C1
 DN_MSG_INTERNAL_SEND_CONNECT_INFO = 0x000000C2
 DN_MSG_INTERNAL_ACK_CONNECT_INFO = 0x000000C3  # 4-byte packet type only, no payload
-DN_MSG_INTERNAL_INSTRUCT_CONNECT = 0x000000C6  # peer-to-peer mode only (not HD2)
 
 # The ACK is a bare dwPacketType with no further data (§2.2.1.8).
 ACK_CONNECT_INFO = struct.pack("<I", DN_MSG_INTERNAL_ACK_CONNECT_INFO)
@@ -39,13 +38,10 @@ DP_OBJECT_TYPE_CLIENT = 0x00000002  # connecting application is a client
 DN_OBJECT_TYPE_PEER = 0x00000004  # connecting application is a peer
 
 # --- dwDNETVersion values (§2.2.1.1) -------------------------------------------
-DNET_VERSION_DIRECTX8 = 0x00000001
 DNET_VERSION_DIRECTX81 = 0x00000002
-DNET_VERSION_DIRECTX82 = 0x00000006
 
 # Session flags for DN_SEND_CONNECT_INFO (§2.2.1.4).
 DPNSESSION_CLIENT_SERVER = 0x00000001
-DPNSESSION_MIGRATE_HOST = 0x00000002
 
 # Fixed header of the connect-info message: 12 dwords (dwFlags..dwURLSize) followed by
 # two 16-byte GUIDs (guidInstance, guidApplication), all after dwPacketType.

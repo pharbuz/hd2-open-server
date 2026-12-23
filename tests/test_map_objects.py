@@ -14,10 +14,11 @@ from struct import pack
 
 import pytest
 
+from archives import write_archive
 from conftest import GAME_DIR
 from hd2server.config.default_map import AFRICA1 as DEFAULT_MAP
 from hd2server.config.maplist import parse_map_list
-from hd2server.dta import ISD0_KEYS, write_archive
+from hd2server.dta import ISD0_KEYS
 from hd2server.game_map import GameFiles, MapModels
 from hd2server.map_objects import Actor, MapItem, MapObjects, Start, load_objects, read_items
 from hd2server.net import messages

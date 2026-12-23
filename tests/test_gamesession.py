@@ -16,11 +16,13 @@ from typing import Any
 import pytest
 
 import replay_records as replay
+from client_messages import fall_report
 from hd2server.config.default_map import AFRICA1 as AFRICA1_ENTRY
 from hd2server.game_map import GameMap, Place, _Triangle
 from hd2server.map_bombs import ANIMATION, BARREL, MapBomb, Part
+from hd2server.net import datagram, messages
 from hd2server.net import gamesession as gs
-from hd2server.net import messages
+from hd2server.net import peer as peer_module
 from hd2server.net.bits import BitWriter
 from hd2server.net.maps import AFRICA1
 from hd2server.net.session_config import build_settings
@@ -89,89 +91,89 @@ _FRAGMENTS = (
 
 
 def test_frame_190_record_and_round_trip() -> None:
-    decoded = gs.decode(_FRAME_190)
+    decoded = datagram.decode(_FRAME_190)
     assert len(decoded) == 501
-    assert gs.extract_ack(decoded) == -1
+    assert datagram.extract_ack(decoded) == -1
     assert decoded[11:18] == bytes.fromhex("018e0708000040")
-    (record,) = gs.parse_records(decoded)
+    (record,) = datagram.parse_records(decoded)
     assert (record.tag, len(record.body), record.record_class, record.sequence) == (2, 483, 8, 0)
     assert record.body[:12] == bytes.fromhex("14000000406c45ca02000000")
-    assert gs.encode_record(record) == decoded[12:]
-    assert gs.encode(decoded) == _FRAME_190
+    assert datagram.encode_record(record) == decoded[12:]
+    assert datagram.encode(decoded) == _FRAME_190
 
 
 @pytest.mark.parametrize(
     ("wire", "ack"), [(_FRAME_55, -1), (_FRAME_201, 0)], ids=["initial", "zero"]
 )
 def test_ack_only_matches_capture(wire: bytes, ack: int) -> None:
-    decoded = gs.decode(wire)
-    assert gs.extract_ack(decoded) == ack
-    assert gs.parse_records(decoded) == ()
-    assert gs.encode_ack(ack) == wire
+    decoded = datagram.decode(wire)
+    assert datagram.extract_ack(decoded) == ack
+    assert datagram.parse_records(decoded) == ()
+    assert datagram.encode_ack(ack) == wire
 
 
 def test_frame_202_distinguishes_record_tags_from_classes() -> None:
-    decoded = gs.decode(_FRAME_202)
-    assert gs.extract_ack(decoded) == 0
-    assert gs.parse_records(decoded) == (
-        gs.Record(tag=0, record_class=4, sequence=0, body=bytes.fromhex("ffcf")),
-        gs.Record(tag=2, record_class=8, sequence=0, body=bytes.fromhex("3401000000d800cc")),
+    decoded = datagram.decode(_FRAME_202)
+    assert datagram.extract_ack(decoded) == 0
+    assert datagram.parse_records(decoded) == (
+        datagram.Record(tag=0, record_class=4, sequence=0, body=bytes.fromhex("ffcf")),
+        datagram.Record(tag=2, record_class=8, sequence=0, body=bytes.fromhex("3401000000d800cc")),
     )
 
 
 @pytest.mark.parametrize("left_over", range(4))
 def test_bytes_after_the_last_whole_word_are_not_masked(left_over: int) -> None:
     body = bytes(range(1, 6 + left_over))  # 12 + 6 + 5 bytes end on a word boundary.
-    wire = gs.encode_datagram(0, (gs.Record(2, 8, 1, body),))
+    wire = datagram.encode_datagram(0, (datagram.Record(2, 8, 1, body),))
     assert (len(wire) - 3) % 4 == left_over
     assert wire[len(wire) - left_over :] == body[len(body) - left_over :]
     assert wire[len(wire) - left_over - 4 : len(wire) - left_over] != body[-left_over - 4 :][:4]
-    assert gs.parse_records(gs.decode(wire))[0].body == body
+    assert datagram.parse_records(datagram.decode(wire))[0].body == body
 
 
 def test_decode_rejects_bad_checksum() -> None:
     with pytest.raises(ValueError, match="checksum"):
-        gs.decode(bytes([_FRAME_190[0] ^ 1]) + _FRAME_190[1:])
+        datagram.decode(bytes([_FRAME_190[0] ^ 1]) + _FRAME_190[1:])
 
 
 def test_parse_records_rejects_truncated_body() -> None:
     with pytest.raises(ValueError, match="body"):
-        gs.parse_records(gs.decode(_FRAME_190)[:-1])
+        datagram.parse_records(datagram.decode(_FRAME_190)[:-1])
 
 
 def test_decode_error_is_value_error() -> None:
     # The transport catches ValueError; DecodeError must stay a subclass of it.
-    assert issubclass(gs.DecodeError, ValueError)
+    assert issubclass(datagram.DecodeError, ValueError)
 
 
 def test_header_rejects_bad_class_or_magic() -> None:
-    decoded = gs.decode(_FRAME_55)
-    with pytest.raises(gs.DecodeError, match="header"):
-        gs.extract_ack(decoded[:3] + b"\x02" + decoded[4:])
-    with pytest.raises(gs.DecodeError, match="header"):
-        gs.extract_ack(decoded[:5] + b"\xfe" + decoded[6:])
+    decoded = datagram.decode(_FRAME_55)
+    with pytest.raises(datagram.DecodeError, match="header"):
+        datagram.extract_ack(decoded[:3] + b"\x02" + decoded[4:])
+    with pytest.raises(datagram.DecodeError, match="header"):
+        datagram.extract_ack(decoded[:5] + b"\xfe" + decoded[6:])
 
 
 def test_connection_number_matches_capture() -> None:
     # captures/original-nine-clients-2026-12-22.log: client "Bert" has connection number 1.
     poll = bytes.fromhex("4000ffcc04bce8f2fabc2800")
-    assert gs.encode_ack(-1, 1) == poll
-    assert gs.extract_connection(gs.decode(poll)) == 1
-    probe = gs.decode_probe(bytes.fromhex("a20103cffc41396dfd4257"))
+    assert datagram.encode_ack(-1, 1) == poll
+    assert datagram.extract_connection(datagram.decode(poll)) == 1
+    probe = datagram.decode_probe(bytes.fromhex("a20103cffc41396dfd4257"))
     assert probe.connection == 1
-    assert gs.encode_probe(probe) == bytes.fromhex("a20103cffc41396dfd4257")
+    assert datagram.encode_probe(probe) == bytes.fromhex("a20103cffc41396dfd4257")
 
 
 def _rejoin(packets: tuple[bytes, ...]) -> bytes:
     """Undo split_datagram, like the original client."""
     if len(packets) == 1:
         return packets[0]
-    parts = [gs.decode(packet) for packet in packets]
+    parts = [datagram.decode(packet) for packet in packets]
     assert [part[3] for part in parts] == [0x80 | index for index in range(len(parts))]
     numbers = [int.from_bytes(part[4:8], "little") for part in parts]
     assert {number & 0x7FFFFFFF for number in numbers} == {numbers[0]}
     assert [number >> 31 for number in numbers] == [0] * (len(parts) - 1) + [1]
-    return gs.encode(bytes(3) + b"".join(part[8:] for part in parts))
+    return datagram.encode(bytes(3) + b"".join(part[8:] for part in parts))
 
 
 def test_fragments_match_capture() -> None:
@@ -179,9 +181,9 @@ def test_fragments_match_capture() -> None:
     captured = tuple(bytes.fromhex(wire) for wire in _FRAGMENTS)
     assert [len(wire) for wire in captured] == [508, 11]
     whole = _rejoin(captured)
-    assert gs.extract_connection(gs.decode(whole)) == 1
-    assert gs.split_datagram(gs.decode(whole), 1) == captured
-    (record,) = gs.parse_records(gs.decode(whole))
+    assert datagram.extract_connection(datagram.decode(whole)) == 1
+    assert datagram.split_datagram(datagram.decode(whole), 1) == captured
+    (record,) = datagram.parse_records(datagram.decode(whole))
     # The settings differ from RECORD_ZERO only in the run's own bytes; the list has two names.
     fields = (int.from_bytes(record.body, "little") >> 5).to_bytes(len(record.body), "little")
     settings = fields[: len(_SETTINGS)]
@@ -190,35 +192,39 @@ def test_fragments_match_capture() -> None:
 
 @pytest.mark.parametrize("size", [470, 482, 483, 982, 983, 1500])
 def test_fragments_carry_at_most_500_bytes(size: int) -> None:
-    wire = gs.encode_datagram(3, (gs.Record(2, 8, 1, (bytes(range(250)) * 6)[:size]),), 7)
-    packets = gs.split_datagram(gs.decode(wire), 5)
+    wire = datagram.encode_datagram(
+        3, (datagram.Record(2, 8, 1, (bytes(range(250)) * 6)[:size]),), 7
+    )
+    packets = datagram.split_datagram(datagram.decode(wire), 5)
     assert len(packets) == (len(wire) - 3 + 499) // 500
     assert _rejoin(packets) == wire
 
 
 def test_decode_probe_rejects_wrong_size() -> None:
-    with pytest.raises(gs.DecodeError, match="probe size"):
-        gs.decode_probe(b"\x00" * 10)
+    with pytest.raises(datagram.DecodeError, match="probe size"):
+        datagram.decode_probe(b"\x00" * 10)
 
 
 def test_captured_datagrams_match() -> None:
-    update = gs.Record(0, 4, 170, replay.SMALL_UPDATE)
+    update = datagram.Record(0, 4, 170, replay.SMALL_UPDATE)
     clock = bytes.fromhex("140100002064f20700002e09000000000000000000000000000000000098")
-    assert gs.encode_datagram(1, (update, gs.Record(2, 8, 4, clock))) == _FRAME_565
+    assert datagram.encode_datagram(1, (update, datagram.Record(2, 8, 4, clock))) == _FRAME_565
     spawn = (
-        gs.Record(0, 4, 352, replay.RECORD_SIX_UPDATE),
-        gs.Record(2, 8, 6, replay.RECORD_SIX),
+        datagram.Record(0, 4, 352, replay.RECORD_SIX_UPDATE),
+        datagram.Record(2, 8, 6, replay.RECORD_SIX),
     )
-    assert gs.encode_datagram(2, spawn) == _FRAME_951
-    assert gs.encode_datagram(0, (gs.Record(0, 4, 1, replay.SMALL_UPDATE),)) == _FRAME_215
+    assert datagram.encode_datagram(2, spawn) == _FRAME_951
+    assert (
+        datagram.encode_datagram(0, (datagram.Record(0, 4, 1, replay.SMALL_UPDATE),)) == _FRAME_215
+    )
 
 
 # --- The host with scripted clients -----------------------------------------
 
 _DPNID = 0x118CCFAA
-_LOADED, _TEAM = 9, 5
+_TEAM = 5
 _IDLE = 0b00000110010100001  # The 17 state bits of a player who stands still.
-_CHOICE = gs.parse_records(gs.decode(_FRAME_950))[-1].body
+_CHOICE = datagram.parse_records(datagram.decode(_FRAME_950))[-1].body
 
 
 def _bits(body: bytes, offset: int, width: int) -> int:
@@ -259,33 +265,33 @@ class _Client:
         await asyncio.get_running_loop().sock_sendall(self.sock, wire)
 
     async def ack(self) -> None:
-        await self.send(gs.encode_ack(self.received, self.number))
+        await self.send(datagram.encode_ack(self.received, self.number))
 
     async def say(self, body: bytes) -> None:
         self.sent += 1
-        record = gs.Record(2, 8, self.sent, body, self.other_round)
-        await self.send(gs.encode_datagram(self.received, (record,), self.number))
+        record = datagram.Record(2, 8, self.sent, body, self.other_round)
+        await self.send(datagram.encode_datagram(self.received, (record,), self.number))
 
     async def act(self, body: bytes) -> None:
-        record = gs.Record(0, 4, self.acting, body, self.other_round)
+        record = datagram.Record(0, 4, self.acting, body, self.other_round)
         self.acting += 1
-        await self.send(gs.encode_datagram(self.received, (record,), self.number))
+        await self.send(datagram.encode_datagram(self.received, (record,), self.number))
 
     async def packet(self) -> bytes:
         """Return the next whole datagram."""
         parts = [await asyncio.get_running_loop().sock_recv(self.sock, 2048)]
-        while len(parts[0]) != 11 and gs.decode(parts[0])[3] & 0x80:
-            if gs.decode(parts[-1])[7] & 0x80:
+        while len(parts[0]) != 11 and datagram.decode(parts[0])[3] & 0x80:
+            if datagram.decode(parts[-1])[7] & 0x80:
                 return _rejoin(tuple(parts))
             parts.append(await asyncio.get_running_loop().sock_recv(self.sock, 2048))
         return parts[0]
 
     async def read(self) -> None:
         """Read one datagram and acknowledge what it brings."""
-        decoded = gs.decode(await self.packet())
-        assert gs.extract_connection(decoded) == self.number
+        decoded = datagram.decode(await self.packet())
+        assert datagram.extract_connection(decoded) == self.number
         fresh = False
-        for record in gs.parse_records(decoded):
+        for record in datagram.parse_records(decoded):
             if record.tag == 0:
                 self.updates.append(record.sequence)
                 self.snapshots.append(record.body)
@@ -373,7 +379,7 @@ def test_probe_echo_matches_capture() -> None:
             await client.send(_FRAME_228)
             assert await client.packet() == _FRAME_230
             # The number of nobody is not answered, nor is one from another address.
-            await client.send(gs.encode_probe(gs.Probe(4, 1, 0x40, connection=9)))
+            await client.send(datagram.encode_probe(datagram.Probe(4, 1, 0x40, connection=9)))
             host._peers[client.number].ip = "192.0.2.1"
             await client.send(_FRAME_228)
             await client.ack()
@@ -521,7 +527,9 @@ def test_reliable_events_reach_the_other_player(body: str, event: str) -> None:
             await anna.settle()
             bert.snapshots.clear()
             anna.sent += 1
-            wire = gs.encode_datagram(anna.received, (gs.Record(2, 4, anna.sent, raw),), 0)
+            wire = datagram.encode_datagram(
+                anna.received, (datagram.Record(2, 4, anna.sent, raw),), 0
+            )
             await anna.send(wire)
             await anna.send(wire)  # A repetition is not a second shot.
             await bert.until(lambda: len(bert.snapshots) >= 5)
@@ -534,8 +542,8 @@ def test_reliable_events_reach_the_other_player(body: str, event: str) -> None:
 
 
 def test_events_of_one_player_are_limited(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(gs, "_EVENT_RATE", 0)
-    monkeypatch.setattr(gs, "_EVENT_BURST", 3)
+    monkeypatch.setattr(peer_module, "_EVENT_RATE", 0)
+    monkeypatch.setattr(peer_module, "_EVENT_BURST", 3)
     shot = bytes.fromhex("01483883ff")
 
     async def exchange() -> None:
@@ -550,15 +558,15 @@ def test_events_of_one_player_are_limited(monkeypatch: pytest.MonkeyPatch) -> No
             other = (int.from_bytes(shot, "little") | 1 << 1).to_bytes(len(shot), "little")
             for bad in (other, shot[:2], shot + bytes(gs._MAX_STATE)):
                 anna.sent += 1
-                record = gs.Record(2, 4, anna.sent, bad)
-                await anna.send(gs.encode_datagram(anna.received, (record,), 0))
+                record = datagram.Record(2, 4, anna.sent, bad)
+                await anna.send(datagram.encode_datagram(anna.received, (record,), 0))
             await bert.until(lambda: host._peers[0].last_received == anna.sent)
             assert host._peers[0].event_allowance.left == 1  # The oversized one did not count.
             host._peers[0].event_allowance.left = 3
             first = anna.sent + 1
-            many = tuple(gs.Record(2, 4, first + i, shot) for i in range(50))
+            many = tuple(datagram.Record(2, 4, first + i, shot) for i in range(50))
             anna.sent += len(many)
-            await anna.send(gs.encode_datagram(anna.received, many, 0))
+            await anna.send(datagram.encode_datagram(anna.received, many, 0))
             await bert.until(lambda: host._peers[0].last_received == anna.sent)
             await bert.until(lambda: bert.snapshots.count(empty_snapshot()) >= 5)
             assert len(bert.snapshots) - bert.snapshots.count(empty_snapshot()) == 3
@@ -623,11 +631,11 @@ def test_late_and_repeated_states_are_not_passed_on() -> None:
                 await bert.until(lambda seen=seen: len(bert.snapshots) >= seen + 4)  # type: ignore[misc]
                 assert bert.snapshots.count(encode_snapshot(0, _IDLE, 17)) == expected
             # Only one state per datagram, and none that is unreasonably long.
-            state = gs.Record(0, 4, 0x10003, _idle(0))
-            many = tuple(gs.Record(0, 4, 0x10003 + n, state.body) for n in range(50))
-            await anna.send(gs.encode_datagram(anna.received, many))
-            long = gs.Record(0, 4, 0x10060, bytes(200))
-            await anna.send(gs.encode_datagram(anna.received, (long,)))
+            state = datagram.Record(0, 4, 0x10003, _idle(0))
+            many = tuple(datagram.Record(0, 4, 0x10003 + n, state.body) for n in range(50))
+            await anna.send(datagram.encode_datagram(anna.received, many))
+            long = datagram.Record(0, 4, 0x10060, bytes(200))
+            await anna.send(datagram.encode_datagram(anna.received, (long,)))
             seen = len(bert.snapshots)
             await bert.until(lambda: len(bert.snapshots) >= seen + 4)
             assert bert.snapshots.count(encode_snapshot(0, _IDLE, 17)) == 5
@@ -646,8 +654,8 @@ def test_later_roster_has_the_players_present_positions() -> None:
                 await asyncio.sleep(0.005)
             # A reliable state can be a late repetition: it must not move the player back.
             anna.sent += 1
-            late = gs.Record(2, 4, anna.sent, _at(0, 100, 100, 100))
-            await anna.send(gs.encode_datagram(anna.received, (late,), 0))
+            late = datagram.Record(2, 4, anna.sent, _at(0, 100, 100, 100))
+            await anna.send(datagram.encode_datagram(anna.received, (late,), 0))
             while host._peers[0].last_received != anna.sent:
                 await asyncio.sleep(0.005)
             bert = _Client(host, "Bert", 1002)
@@ -724,8 +732,8 @@ def test_record_numbers_have_no_end(border: int) -> None:
             for number in (border - 1, border, border + 1):
                 host._send_reliable(peer, b"x")
                 assert peer.unacked[-1].record.sequence == number
-                record = gs.Record(2, 8, number, bytes.fromhex("01487883ff"))
-                await anna.send(gs.encode_datagram(number, (record,)))
+                record = datagram.Record(2, 8, number, bytes.fromhex("01487883ff"))
+                await anna.send(datagram.encode_datagram(number, (record,)))
                 while peer.unacked:
                     await asyncio.sleep(0.005)
                 assert peer.last_received == number
@@ -767,7 +775,7 @@ def test_oversized_input_cannot_stop_the_host(monkeypatch: pytest.MonkeyPatch) -
             await bert.settle()
             assert bert.spawns() == []
             waiting, sent = len(host._peers[0].unacked), host._peers[0].last_sent
-            with pytest.raises(gs.DecodeError):
+            with pytest.raises(datagram.DecodeError):
                 host._send_reliable(host._peers[0], bytes(20000))
             assert (len(host._peers[0].unacked), host._peers[0].last_sent) == (waiting, sent)
             # Whatever else fails, the other players are still served.
@@ -831,12 +839,17 @@ def test_strangers_cannot_open_or_take_over_a_session() -> None:
             await client.settle()
             peer = host._peers[client.number]
             address = peer.address
-            wire = gs.encode_ack(client.received, client.number)
+            wire = datagram.encode_ack(client.received, client.number)
             host.datagram_received(wire, ("192.0.2.7", 4000))
             assert peer.address == address
-            host.datagram_received(gs.encode_ack(-1, 5), ("127.0.0.1", 4000))
+            host.datagram_received(datagram.encode_ack(-1, 5), ("127.0.0.1", 4000))
             assert host.peer_count == 1
-            for junk in (b"", b"\x80" * 8, gs.encode(bytes(3) + b"\x80" + bytes(8)), bytes(600)):
+            for junk in (
+                b"",
+                b"\x80" * 8,
+                datagram.encode(bytes(3) + b"\x80" + bytes(8)),
+                bytes(600),
+            ):
                 host.datagram_received(junk, ("127.0.0.1", 4000))
 
     _run(exchange)
@@ -968,10 +981,10 @@ def test_door_records_match_captures() -> None:
         ("0d80b1910000e009", "8d04cc", 36),
         ("0d80b1850000e009", "2d04cc", 33),
     ):
-        assert gs._used_door(bytes.fromhex(request), 0) == door
-        assert gs._used_door(bytes.fromhex(request), 1) is None  # Somebody else's door.
+        assert messages.used_door(bytes.fromhex(request), 0) == door
+        assert messages.used_door(bytes.fromhex(request), 1) is None  # Somebody else's door.
         fields = int.from_bytes(bytes.fromhex(finished), "little") & 0xFFFFF
-        assert int.from_bytes(gs._encode_action_finished(door), "little") == fields
+        assert int.from_bytes(messages.action_finished(door), "little") == fields
     for other in (
         "",
         "0148f536bc",
@@ -981,13 +994,13 @@ def test_door_records_match_captures() -> None:
         "0d80b1910000e00900",
         "ff" * 8,
     ):
-        assert gs._used_door(bytes.fromhex(other), 0) is None
+        assert messages.used_door(bytes.fromhex(other), 0) is None
 
 
 def test_chat_reaches_everybody_at_a_limited_rate(monkeypatch: pytest.MonkeyPatch) -> None:
     line = bytes.fromhex("7400000000000000805978605a5e5dda1b1cc01c")
-    monkeypatch.setattr(gs, "_MESSAGE_RATE", 0)
-    monkeypatch.setattr(gs, "_MESSAGE_BURST", 2)
+    monkeypatch.setattr(peer_module, "_MESSAGE_RATE", 0)
+    monkeypatch.setattr(peer_module, "_MESSAGE_BURST", 2)
 
     async def exchange() -> None:
         async with _hosting() as host:
@@ -1070,7 +1083,7 @@ def test_lost_records_are_repeated_in_order(monkeypatch: pytest.MonkeyPatch) -> 
             async def sequences(count: int) -> list[int]:
                 found: list[int] = []
                 while len(found) < count:
-                    records = gs.parse_records(gs.decode(await client.packet()))
+                    records = datagram.parse_records(datagram.decode(await client.packet()))
                     # Every captured reliable record follows an update record.
                     assert records[0].tag == 0
                     found += [record.sequence for record in records if record.tag == 2]
@@ -1079,10 +1092,10 @@ def test_lost_records_are_repeated_in_order(monkeypatch: pytest.MonkeyPatch) -> 
             while await sequences(1) != [first + 1]:  # Both first copies are lost.
                 pass
             assert await sequences(2) == [first, first]
-            await client.send(gs.encode_ack(first))
+            await client.send(datagram.encode_ack(first))
             while await sequences(1) != [first + 1]:
                 pass
-            await client.send(gs.encode_ack(first + 1))
+            await client.send(datagram.encode_ack(first + 1))
             while peer.unacked:
                 await asyncio.sleep(0.01)
 
@@ -1091,8 +1104,8 @@ def test_lost_records_are_repeated_in_order(monkeypatch: pytest.MonkeyPatch) -> 
 
 def test_repetition_backs_off() -> None:
     host = gs.GameSessionHost()
-    peer = gs._Peer(0, 1, b"a", "127.0.0.1", 0.0)
-    item = gs._Unacked(1, gs.Record(2, 8, 1, b"x"), b"", 0.0, gs._RESEND_DELAY)
+    peer = peer_module.Peer(0, 1, b"a", "127.0.0.1", 0.0)
+    item = peer_module.Unacked(1, datagram.Record(2, 8, 1, b"x"), b"", 0.0, gs._RESEND_DELAY)
     peer.unacked.append(item)
     sent = []
     for tick in range(1, 201):  # Ten seconds of the 50 ms loop.
@@ -1127,8 +1140,8 @@ def _aim(client: _Client, target: messages.Vector, height: float = 1.25) -> byte
 
 async def _shoot(client: _Client, body: bytes) -> None:
     client.sent += 1
-    record = gs.Record(2, 4, client.sent, body, client.other_round)
-    await client.send(gs.encode_datagram(client.received, (record,), client.number))
+    record = datagram.Record(2, 4, client.sent, body, client.other_round)
+    await client.send(datagram.encode_datagram(client.received, (record,), client.number))
     await client.settle()
 
 
@@ -1535,8 +1548,8 @@ def test_player_who_loads_the_map_before_is_dropped() -> None:
             host.set_map(next_map, AFRICA1)
             await anna.wait_for(6)
             loaded = _for_slot(bytes.fromhex("3401000000d800cc"), slow.number)
-            records = tuple(gs.Record(2, 8, number, loaded) for number in (0, 1))
-            await slow.send(gs.encode_datagram(slow.received, records, slow.number))
+            records = tuple(datagram.Record(2, 8, number, loaded) for number in (0, 1))
+            await slow.send(datagram.encode_datagram(slow.received, records, slow.number))
             await anna.wait_for(2)
             assert dropped == [1002]
             await quick.load()
@@ -1647,20 +1660,24 @@ def test_record_header_has_a_23_bit_number_and_the_round() -> None:
         (0x10000, False, "000041"),  # After about an hour of play.
         (0x3FFFFF, True, "ffffff"),
     ):
-        record = gs.Record(2, 8, number, b"x", other_round)
-        assert gs.encode_record(record)[3:6].hex() == raw
-        assert gs.parse_records(gs.decode(gs.encode_datagram(1, (record,)))) == (record,)
-    with pytest.raises(gs.DecodeError, match="sequence"):
-        gs.encode_record(gs.Record(2, 8, -1, b"x"))
+        record = datagram.Record(2, 8, number, b"x", other_round)
+        assert datagram.encode_record(record)[3:6].hex() == raw
+        assert datagram.parse_records(datagram.decode(datagram.encode_datagram(1, (record,)))) == (
+            record,
+        )
+    with pytest.raises(datagram.DecodeError, match="sequence"):
+        datagram.encode_record(datagram.Record(2, 8, -1, b"x"))
 
 
 def test_numbers_go_on_from_zero_after_23_bits() -> None:
-    assert gs.encode_record(gs.Record(2, 8, 0x400000, b"x"))[3:6] == bytes(3)
+    assert datagram.encode_record(datagram.Record(2, 8, 0x400000, b"x"))[3:6] == bytes(3)
     for number in (0, 0x3FFFFF, 0x400000, 0x7FFFFF, 0x800000, 0x1234567):
-        decoded = gs.decode(gs.encode_datagram(number - 1, (gs.Record(2, 8, number, b"x"),)))
+        decoded = datagram.decode(
+            datagram.encode_datagram(number - 1, (datagram.Record(2, 8, number, b"x"),))
+        )
         for last in (number - 1, number, number + 70):
-            assert gs.unwrap(gs.parse_records(decoded)[0].sequence, last) == number
-            assert gs.unwrap(gs.extract_ack(decoded), last) == number - 1
+            assert datagram.unwrap(datagram.parse_records(decoded)[0].sequence, last) == number
+            assert datagram.unwrap(datagram.extract_ack(decoded), last) == number - 1
 
 
 def test_empty_server_forgets_the_round() -> None:
@@ -1865,7 +1882,7 @@ def test_falls_hurt_but_do_not_count(monkeypatch: pytest.MonkeyPatch) -> None:
             victim = host._peers[1]
 
             async def fall(damage: int, part: int = 0) -> None:
-                await bert.say(replay.fall_report(1, damage, part))
+                await bert.say(fall_report(1, damage, part))
                 await bert.settle()
 
             await fall(100)

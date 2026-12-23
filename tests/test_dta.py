@@ -1,4 +1,4 @@
-"""Tests for the ``.dta`` (ISD0) archive reader/writer."""
+"""Tests for the ``.dta`` (ISD0) archive reader."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from archives import write_archive
 from conftest import GAME_DIR
 from hd2server.dta import (
     BLOCK_SIZE,
@@ -17,7 +18,6 @@ from hd2server.dta import (
     DtaUnsupportedError,
     crypt,
     decompress_block,
-    write_archive,
 )
 
 type Block = tuple[int, bytes]  # block type, plain (still compressed) data

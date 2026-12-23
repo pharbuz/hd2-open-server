@@ -11,8 +11,9 @@ from struct import pack
 
 import pytest
 
+from archives import write_archive
 from conftest import GAME_DIR
-from hd2server.dta import ISD0_KEYS, write_archive
+from hd2server.dta import ISD0_KEYS
 from hd2server.game_map import (
     GameFiles,
     GameMap,

@@ -19,6 +19,7 @@ from hd2server import server
 from hd2server.config.maplist import Map
 from hd2server.game_map import GameMap
 from hd2server.map_objects import MapObjects
+from hd2server.net import datagram
 from hd2server.net import gamesession as gs
 from hd2server.net.gamespy import QUERY_PACKET
 from hd2server.net.host import DP8Host
@@ -259,18 +260,18 @@ def test_player_count_and_rotation(
 
                 def record_zero(index: int, number: int = 0) -> bytes:
                     body = settings(build_settings(maps[index], seed=7), [(b"Test", 2, 0)])
-                    return gs.encode_datagram(-1, (gs.Record(2, 8, 0, body),), number)
+                    return datagram.encode_datagram(-1, (datagram.Record(2, 8, 0, body),), number)
 
                 # A peer that never joins does not rotate the map.
                 assert host.admit("Test", 2, "127.0.0.1") == 0
-                assert await ask(gs.encode_ack(-1), 1) == record_zero(0)
+                assert await ask(datagram.encode_ack(-1), 1) == record_zero(0)
                 await expire_peers()
                 assert rotation.map_name == "Africa1"
 
                 assert host.admit("Test", 3, "127.0.0.1") == 1
-                assert await ask(gs.encode_ack(-1, 1), 1) == record_zero(0, 1)
-                loaded = gs.Record(2, 8, 0, bytes.fromhex("3401000020d800cc"))
-                await ask(gs.encode_datagram(0, (loaded,), 1), 1)
+                assert await ask(datagram.encode_ack(-1, 1), 1) == record_zero(0, 1)
+                loaded = datagram.Record(2, 8, 0, bytes.fromhex("3401000020d800cc"))
+                await ask(datagram.encode_datagram(0, (loaded,), 1), 1)
                 await _until(lambda: session.player_count == 1)
                 reply = await ask(QUERY_PACKET, 3, browser)
                 assert b"numplayers\x001\0maxplayers\x0016\0" in reply
@@ -284,7 +285,7 @@ def test_player_count_and_rotation(
                 with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as newcomer:
                     newcomer.bind(("127.0.0.1", 0))
                     newcomer.setblocking(False)
-                    assert await ask(gs.encode_ack(-1, 2), 1, newcomer) == record_zero(1, 2)
+                    assert await ask(datagram.encode_ack(-1, 2), 1, newcomer) == record_zero(1, 2)
         finally:
             task.cancel()
             with suppress(asyncio.CancelledError):

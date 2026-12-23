@@ -39,7 +39,6 @@ empty-server form byte-for-byte and revisit once a populated capture is availabl
 
 from __future__ import annotations
 
-import socket
 from dataclasses import dataclass
 
 QUERY_PACKET = bytes((0xFE, 0xFD, 0x00, 0x43, 0x4F, 0x52, 0x59, 0xFF, 0xFF, 0xFF))
@@ -102,27 +101,3 @@ def build_response(request: bytes, info: ServerInfo) -> bytes | None:
     if request[7:] != QUERY_PACKET[7:]:
         return None
     return _encode_response(info, request[3:7])
-
-
-class GameSpyResponder:
-    """UDP responder for the GameSpy query port (game session port + 2)."""
-
-    def __init__(self, info: ServerInfo, query_port: int) -> None:
-        self._info = info
-        self._sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self._sock.bind(("0.0.0.0", query_port))
-        self._sock.settimeout(0.5)
-
-    def serve_once(self) -> tuple[bytes, bytes] | None:
-        """Block up to 0.5 s for one query; return ``(request, response)`` or ``None``."""
-        try:
-            request, addr = self._sock.recvfrom(2048)
-        except OSError:
-            return None
-        response = build_response(request, self._info)
-        if response is not None:
-            self._sock.sendto(response, addr)
-        return request, response if response is not None else b""
-
-    def close(self) -> None:
-        self._sock.close()

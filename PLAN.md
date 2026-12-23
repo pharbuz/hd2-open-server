@@ -7,7 +7,8 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
 - uv + Python 3.15, Black/Ruff/mypy/pytest, core docs.
 
 ## M1 — Config & file-format parsers (DONE)
-- `.dta` ISD0 reader, `mpmaplist.txt`, `ServerLauncher.dat`, server CLI parser.
+- `.dta` ISD0 reader, `mpmaplist.txt`. (Parsers for `ServerLauncher.dat` and the original's command line were removed
+  on 2026-12-23: nothing used them.)
 
 ## M2 — DirectPlay 8 network layer (DONE, single-client verified)
 - Reliable frames, handshake, KeepAlive, SACK; Core 0xC1/0xC2/0xC3; LAN enumeration; host.

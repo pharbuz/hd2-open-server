@@ -25,6 +25,7 @@ from hd2server.net.core import (
     SendConnectInfo,
     decode_packet_type,
 )
+from hd2server.net.datagram import Address
 from hd2server.net.reliable import (
     CFRAME,
     PROTOCOL_VERSION,
@@ -36,8 +37,6 @@ from hd2server.net.reliable import (
     ReliableConnection,
     SackFrame,
 )
-
-type _Address = tuple[str, int] | tuple[str, int, int, int]
 
 _LOG = logging.getLogger(__name__)
 
@@ -125,7 +124,7 @@ class DP8Host(asyncio.DatagramProtocol):
         self._session_name = session_name
         self._instance_guid = uuid4().bytes_le
         self._keepalive_interval = keepalive_interval
-        self._clients: dict[_Address, _Client] = {}
+        self._clients: dict[Address, _Client] = {}
         self._transport: asyncio.DatagramTransport | None = None
         self._keepalive_timer: asyncio.TimerHandle | None = None
         # The game session: admits a named client (name, DPNID, IP address) and returns its
@@ -144,13 +143,13 @@ class DP8Host(asyncio.DatagramProtocol):
         self._schedule_keepalive()
 
     @property
-    def address(self) -> _Address:
+    def address(self) -> Address:
         """The bound socket address, including the actual port if configured with 0."""
         if self._transport is None:
             raise RuntimeError("DP8Host is not listening")
-        return cast("_Address", self._transport.get_extra_info("sockname"))
+        return cast("Address", self._transport.get_extra_info("sockname"))
 
-    def is_established(self, address: _Address) -> bool:
+    def is_established(self, address: Address) -> bool:
         """Return whether the client at this UDP address completed the Core handshake."""
         client = self._clients.get(address)
         return client is not None and client.connection.state == "established"
@@ -168,7 +167,7 @@ class DP8Host(asyncio.DatagramProtocol):
     def connection_made(self, transport: asyncio.BaseTransport) -> None:
         self._transport = cast("asyncio.DatagramTransport", transport)
 
-    def datagram_received(self, data: bytes, addr: _Address) -> None:
+    def datagram_received(self, data: bytes, addr: Address) -> None:
         if not data or self._transport is None:
             return
         try:
@@ -182,7 +181,7 @@ class DP8Host(asyncio.DatagramProtocol):
             # Some codecs signal truncation with struct.error rather than ValueError.
             return
 
-    def _handle_enum_query(self, data: bytes, addr: _Address) -> None:
+    def _handle_enum_query(self, data: bytes, addr: Address) -> None:
         if len(data) < 5:
             return
         if data[4] == _ENUM_QUERY_WITH_GUID:
@@ -218,7 +217,7 @@ class DP8Host(asyncio.DatagramProtocol):
         )
         self._send(header + name + listing, addr)
 
-    def _handle_command(self, data: bytes, addr: _Address) -> None:
+    def _handle_command(self, data: bytes, addr: Address) -> None:
         client = self._clients.get(addr)
         if len(data) >= 2 and data[1] == ExOpCode.SACK:
             sack = SackFrame.decode(data)
@@ -236,35 +235,7 @@ class DP8Host(asyncio.DatagramProtocol):
                 return
             if not frame.session_id:
                 return
-            if client is None or client.connection.session_id != frame.session_id:
-                self._forget(addr)
-                # dwSessID is client-selected and MUST be echoed (MS-DPL8R §2.2.1.1).
-                # Generate a separate host ID for this connection's Core player entry.
-                connection = ReliableConnection(session_id=frame.session_id)
-                player_ids = {client.player_id for client in self._clients.values()}
-                while (player_id := randbits(32)) in player_ids or player_id <= _SERVER_ID:
-                    pass
-                self._clients[addr] = _Client(connection, player_id, monotonic())
-            else:
-                connection = client.connection
-                client.last_seen = monotonic()
-
-            timestamp = self._timestamp()
-            if connection.state == "idle":
-                reply = connection.handle(data, timestamp)
-                if reply is not None:
-                    self._send(reply, addr)
-            elif connection.state == "connected":
-                self._send(
-                    CFrame(
-                        opcode=ExOpCode.CONNECTED,
-                        msg_id=connection.msg_id,
-                        response_id=frame.msg_id,
-                        session_id=connection.session_id,
-                        timestamp=timestamp,
-                    ).encode(),
-                    addr,
-                )
+            self._connect(data, frame, addr)
         elif client is not None and frame.session_id == client.connection.session_id:
             connection = client.connection
             client.last_seen = monotonic()
@@ -280,11 +251,44 @@ class DP8Host(asyncio.DatagramProtocol):
                 # The original peer expects the initial seq=0 KeepAlive before Core data.
                 self._send_keepalive(addr, connection)
 
-    def _handle_data(self, data: bytes, addr: _Address) -> None:
+    def _connect(self, data: bytes, frame: CFrame, addr: Address) -> None:
+        """Open a connection, or repeat the answer to a client that asks again."""
+        client = self._clients.get(addr)
+        if client is None or client.connection.session_id != frame.session_id:
+            self._forget(addr)
+            # dwSessID is client-selected and MUST be echoed (MS-DPL8R §2.2.1.1).
+            # Generate a separate host ID for this connection's Core player entry.
+            connection = ReliableConnection(session_id=frame.session_id)
+            player_ids = {client.player_id for client in self._clients.values()}
+            while (player_id := randbits(32)) in player_ids or player_id <= _SERVER_ID:
+                pass
+            self._clients[addr] = _Client(connection, player_id, monotonic())
+        else:
+            connection = client.connection
+            client.last_seen = monotonic()
+
+        timestamp = self._timestamp()
+        if connection.state == "idle":
+            reply = connection.handle(data, timestamp)
+            if reply is not None:
+                self._send(reply, addr)
+        elif connection.state == "connected":
+            self._send(
+                CFrame(
+                    opcode=ExOpCode.CONNECTED,
+                    msg_id=connection.msg_id,
+                    response_id=frame.msg_id,
+                    session_id=connection.session_id,
+                    timestamp=timestamp,
+                ).encode(),
+                addr,
+            )
+
+    def _handle_data(self, data: bytes, addr: Address) -> None:
         client = self._clients.get(addr)
         if client is None:
             return
-        connection, player_id = client.connection, client.player_id
+        connection = client.connection
         frame = DataFrame.decode(data)
         if frame.session_id is not None:
             if frame.session_id != connection.session_id:
@@ -305,39 +309,7 @@ class DP8Host(asyncio.DatagramProtocol):
             return
         packet_type = decode_packet_type(frame.payload)
         if packet_type == DN_MSG_INTERNAL_PLAYER_CONNECT_INFO and connection.state == "connected":
-            info = ConnectInfo.decode(frame.payload)
-            number = self.admit(info.name, player_id, addr[0])
-            if number is None:
-                self._forget(addr)
-                return
-            response = SendConnectInfo(
-                current_players=2,
-                guid_instance=self._instance_guid,
-                guid_application=_APPLICATION_GUID,
-                session_name=self._session_name,
-                dpnid=player_id,
-                version=3,
-                # The client puts this connection number into every game-session datagram.
-                reply=bytes((number,)),
-                entries=(
-                    NameTableEntry(
-                        dpnid=_SERVER_ID, flags=0x402, version=2, dnet_version=info.dnet_version
-                    ),
-                    NameTableEntry(
-                        dpnid=player_id,
-                        flags=0x200,
-                        version=3,
-                        dnet_version=info.dnet_version,
-                        name=info.name,
-                    ),
-                ),
-            ).encode()
-            connection.next_receive = (frame.seq + 1) & 0xFF
-            # A client can proceed directly to Core without exchanging seq=0 KeepAlives.
-            connection.next_send = 1
-            client.connect_info = response
-            self._send_data(addr, connection, _CORE_COMMAND, payload=response)
-            connection.state = "awaiting_ack"
+            self._answer_connect_info(addr, client, frame)
         elif (
             packet_type == DN_MSG_INTERNAL_PLAYER_CONNECT_INFO
             and connection.state == "awaiting_ack"
@@ -365,7 +337,44 @@ class DP8Host(asyncio.DatagramProtocol):
             connection.state = "established"
             self._send_ack(addr, connection)
 
-    def _end_stream(self, addr: _Address, client: _Client, seq: int) -> None:
+    def _answer_connect_info(self, addr: Address, client: _Client, frame: DataFrame) -> None:
+        """Let the player into the game session and tell the client its number."""
+        connection, player_id = client.connection, client.player_id
+        info = ConnectInfo.decode(frame.payload)
+        number = self.admit(info.name, player_id, addr[0])
+        if number is None:
+            self._forget(addr)
+            return
+        response = SendConnectInfo(
+            current_players=2,
+            guid_instance=self._instance_guid,
+            guid_application=_APPLICATION_GUID,
+            session_name=self._session_name,
+            dpnid=player_id,
+            version=3,
+            # The client puts this connection number into every game-session datagram.
+            reply=bytes((number,)),
+            entries=(
+                NameTableEntry(
+                    dpnid=_SERVER_ID, flags=0x402, version=2, dnet_version=info.dnet_version
+                ),
+                NameTableEntry(
+                    dpnid=player_id,
+                    flags=0x200,
+                    version=3,
+                    dnet_version=info.dnet_version,
+                    name=info.name,
+                ),
+            ),
+        ).encode()
+        connection.next_receive = (frame.seq + 1) & 0xFF
+        # A client can proceed directly to Core without exchanging seq=0 KeepAlives.
+        connection.next_send = 1
+        client.connect_info = response
+        self._send_data(addr, connection, _CORE_COMMAND, payload=response)
+        connection.state = "awaiting_ack"
+
+    def _end_stream(self, addr: Address, client: _Client, seq: int) -> None:
         """Answer a client that leaves; it waits for this before it returns to its menu."""
         connection = client.connection
         control = ControlFlag.END_STREAM
@@ -382,7 +391,7 @@ class DP8Host(asyncio.DatagramProtocol):
         self._send_ack(addr, connection)
         self._send_data(addr, connection, _KEEPALIVE_COMMAND, control=control)
 
-    def _send_ack(self, addr: _Address, connection: ReliableConnection) -> None:
+    def _send_ack(self, addr: Address, connection: ReliableConnection) -> None:
         self._send(
             SackFrame(
                 opcode=ExOpCode.SACK,
@@ -399,13 +408,13 @@ class DP8Host(asyncio.DatagramProtocol):
     def _timestamp() -> int:
         return (monotonic_ns() // 1_000_000) & 0xFFFFFFFF
 
-    def _send(self, data: bytes, addr: _Address) -> None:
+    def _send(self, data: bytes, addr: Address) -> None:
         if self._transport is not None:
             self._transport.sendto(data, addr)
 
     def _send_data(
         self,
-        addr: _Address,
+        addr: Address,
         connection: ReliableConnection,
         command: int,
         *,
@@ -426,7 +435,7 @@ class DP8Host(asyncio.DatagramProtocol):
         )
         connection.next_send = (connection.next_send + 1) & 0xFF
 
-    def _send_keepalive(self, addr: _Address, connection: ReliableConnection) -> None:
+    def _send_keepalive(self, addr: Address, connection: ReliableConnection) -> None:
         self._send_data(
             addr,
             connection,
@@ -446,7 +455,7 @@ class DP8Host(asyncio.DatagramProtocol):
             if client.player_id == player_id:
                 self._forget(addr)
 
-    def _forget(self, addr: _Address) -> None:
+    def _forget(self, addr: Address) -> None:
         client = self._clients.pop(addr, None)
         if client is not None and client.connection.state != "closing":
             self.release(client.player_id)

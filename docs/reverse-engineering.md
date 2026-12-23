@@ -208,7 +208,7 @@ Layout:
   `extra2` is the flags field; all sampled files (about 210 in five archives) have 0x20: the
   data are blocks of 32 KiB, each a `u32` (low 16 bits = stored size) and the obfuscated type byte and
   block, with the types of §10.1 [CONFIRMED: experiment, 2026-12-22]. Until then this section
-  wrongly said that the data are raw. `write_archive` writes raw data without the flag.
+  wrongly said that the data are raw. The tests write such raw data without the flag.
 
 Obfuscation (symmetric XOR): 8-byte chunks → `[dword0 ^ key2, dword1 ^ key1]`;
 trailing bytes XOR with `key2` then `key1` little-endian bytes. Equivalent to the
@@ -318,7 +318,7 @@ these numbers was found on the web.
 Style names span sources: mpmaplist.txt uses `deathmatch|hd2multiplayer|teamplay`;
 the Readme and ServerLauncher use `deathmatch|occupation|objectives|cooperative`;
 `BALANCED` also appears near style names in HD2DS.exe strings (role unconfirmed).
-Implemented in `src/hd2server/cli.py`.
+The server has options of its own (`src/hd2server/server.py`).
 
 ## 12. `mpmaplist.txt` schema [CONFIRMED: shipped file]
 
@@ -335,7 +335,7 @@ UTF-16LE, CRLF. `;` = comment. Each line `<id> "<text>"` with printf-style
 `%i`/`%s` placeholders. Ids 1001–1094 (localization) + 2000–2147 (codec labels).
 Notable: 1064 "Port '%i' is not free…", 1093 "Coop mode is not supported by
 original server", 1094 "Map '%s' is not supported… for current game style".
-Implemented in `src/hd2server/config/launcher.py`.
+The server does not need this file.
 
 ## 14. Dedicated-server configuration surface [CONFIRMED: experiment]
 

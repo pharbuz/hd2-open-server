@@ -43,10 +43,10 @@ user. Going forward, patched executables must be *working copies* outside the ga
 
 | Area | Evidence |
 |---|---|
-| `.dta` ISD0, `mpmaplist.txt`, `ServerLauncher.dat`, CLI parsers | `src/hd2server/dta.py`, `config/*`, tests |
+| `.dta` ISD0, `mpmaplist.txt`, `ServerLauncher.dat`, CLI parsers | `src/hd2server/dta.py`, `config/maplist.py`, tests (the last two parsers were removed on 2026-12-23, unused) |
 | DP8 Reliable layer + Core 0xC1/0xC2/0xC3, byte-exact vs capture | `net/reliable.py`, `net/core.py`, `tests/test_*_capture.py` |
 | DP8 LAN enumeration responder | `net/host.py`, `tests/test_enum.py` |
-| Game-session transport on base+1 (XOR + 24-bit checksum), records 0–6, 37-byte ticks, `febb` heartbeat | `net/gamesession.py`, `docs/reference/session-transport-31568.md`, tests |
+| Game-session transport on base+1 (XOR + 24-bit checksum), records 0–6, 37-byte ticks, `febb` heartbeat | `net/datagram.py`, `net/gamesession.py`, `docs/reference/session-transport-31568.md`, tests |
 | GameSpy query responder (238-byte captured response) | `net/gamespy.py`, `tests/test_gamespy.py` |
 | QR2 heartbeat + challenge (`gs_encrypt`/`gs_encode`) | `net/gamespy_master.py`, `tests/test_gamespy_master.py` |
 | End-to-end LAN join with an unmodified client to the HUD, stable ≥60–90 s | REPORTED by the desktop-operator subagent with screenshots in `captures/` (git-ignored); not reproducible from the repo alone. |
@@ -100,7 +100,7 @@ user. Going forward, patched executables must be *working copies* outside the ga
 | Work left uncommitted across compactions | Commit after every green task; update `STATUS.md` before ending. |
 | Git identity missing | Local repo identity `HD2 fan dev` (kept by user decision, 2026-12-21). |
 | Client exits at start under CrossOver on a Retina Mac (`Useful BackBuffer format not found`) | Run inside a 1024x768 Wine virtual desktop (`hd2dev` default for CrossOver; 2026-12-21). |
-| Raw capture bytes scattered across codec modules | Keep verbatim captures in a dedicated data module (`net/replay_records.py`) with capture+frame provenance and `[UNKNOWN]`/`[HYPOTHESIS]` labels; codec logic stays separate from replay data (2026-12-21). |
+| Raw capture bytes scattered across codec modules | Keep verbatim captures in a dedicated data module (now `tests/replay_records.py`) with capture+frame provenance and `[UNKNOWN]`/`[HYPOTHESIS]` labels; codec logic stays separate from replay data (2026-12-21). |
 
 ## 7. Repository facts noted on 2026-12-21
 

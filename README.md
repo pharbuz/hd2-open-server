@@ -11,7 +11,7 @@ Early development. Implemented and covered by tests:
 - DirectPlay 8 host: LAN enumeration, reliable-layer handshake, connect-info exchange.
 - HD2 game-session transport: record codec, join sequence, periodic ticks and heartbeat.
 - GameSpy query responder and QR2 heartbeat/challenge to a community master.
-- Parsers for `.dta` (ISD0, ISD1) archives, `mpmaplist.txt` and `ServerLauncher.dat`.
+- Parsers for `.dta` (ISD0, ISD1) archives and `mpmaplist.txt`.
 - Session setup generated from `mpmaplist.txt`, map rotation, JSON logs, clean shutdown.
 - Several players: teams, spawn places, movement, shots, weapon changes, doors, chat, joining and
   leaving during a round.
