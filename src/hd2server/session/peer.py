@@ -8,7 +8,7 @@ from time import monotonic
 
 from hd2server.session import combat, explosions, messages, soldiers
 from hd2server.session.datagram import Record, unwrap
-from hd2server.session.loadout import Loadout
+from hd2server.session.loadout import FIXED_PLACES, IN_HANDS, ON_HEAD, ON_SHOULDER, Loadout
 from hd2server.session.snapshot import PlayerState, Vector
 from hd2server.udp import Address
 
@@ -75,8 +75,8 @@ class Peer:
     loadout: Loadout | None = None
     first_object: int = 0
     items: dict[int, int] = field(default_factory=dict)  # Item number of each object.
-    held: int | None = None  # The object in the hands.
-    shouldered: int | None = None
+    worn: dict[int, int] = field(default_factory=dict)  # Objects in the fixed places.
+    seat: tuple[int, int] | None = None  # The car, and the place in it.
     quick_throws: int = 0  # Grenades from the bags; which ones is not known.
     flying: int = 0  # Thrown grenades that did not go off yet.
     laying: int | None = None  # The mine that the player is laying.
@@ -84,7 +84,6 @@ class Peer:
     position: Vector = (0.0, 0.0, 0.0)
     stance: int = 0
     health: int = 0  # A dead player has none.
-    has_helmet: bool = False
     awaits_round: bool = False  # Has no life in this warm-up because the round began again.
     protected_until: float = 0.0
     score: messages.Score = field(default_factory=messages.Score)
@@ -107,7 +106,7 @@ class Peer:
             # The client asks for a new life when the round starts.
             self.health, self.awaits_round = 0, True
             self.loadout, self.first_object = self.loadout.emptied(), 0
-            self.items, self.held, self.shouldered = {}, None, None
+            self.items, self.worn, self.seat = {}, {}, None
             self.quick_throws, self.laying = 0, None
         if new_map:
             # The client chooses its team and equipment as if it had just joined.
@@ -137,16 +136,16 @@ class Peer:
             return None
         # The original server does not show the players of the last round as dead.
         health = soldiers.health(self.loadout.soldier) if self.awaits_round else self.health
+        thrown = self.bagged_grenades()[-self.quick_throws or len(self.items) :]
         return messages.Soldier(
             self.number,
             self.position,
             self.loadout,
             self.first_object,
             health,
-            self.held,
-            self.shouldered,
-            frozenset(self.loadout.objects(self.first_object).keys() - self.items.keys())
-            | frozenset(self.bagged_grenades()[-self.quick_throws or len(self.items) :]),
+            {number: item for number, item in self.items.items() if number not in thrown},
+            dict(self.worn),
+            self.seat,
         )
 
     def bagged_grenades(self) -> list[int]:
@@ -158,15 +157,29 @@ class Peer:
         ]
 
     @property
+    def held(self) -> int | None:
+        """The object in the hands."""
+        return self.worn.get(IN_HANDS)
+
+    @property
+    def shouldered(self) -> int | None:
+        return self.worn.get(ON_SHOULDER)
+
+    @property
+    def has_helmet(self) -> bool:
+        return self.items.get(self.worn.get(ON_HEAD, -1)) in combat.HELMETS
+
+    @property
     def held_item(self) -> int | None:
         """Return the item number of what is in the hands."""
         return None if self.held is None else self.items[self.held]
 
     def use_up(self, number: int) -> None:
-        """Take a thrown grenade or a laid mine out of the equipment."""
+        """Take a thrown grenade, a laid mine or something dropped out of the equipment."""
         del self.items[number]
-        self.held = None if self.held == number else self.held
-        self.shouldered = None if self.shouldered == number else self.shouldered
+        self.worn = {place: own for place, own in self.worn.items() if own != number}
+        if number == self.laying:
+            self.laying = None
 
     def begin_life(
         self, spawn: messages.Spawn, place: Vector, loadout: Loadout, first_object: int
@@ -176,11 +189,9 @@ class Peer:
         self.yaw, self.stance = 0.0, 0
         self.loadout, self.first_object = loadout, first_object
         self.items = loadout.objects(first_object)
-        self.held = loadout.first_held(first_object)
-        self.shouldered = loadout.first_shouldered(first_object)
-        self.quick_throws, self.laying = 0, None
+        self.worn = loadout.worn(first_object)
+        self.quick_throws, self.laying, self.seat = 0, None, None
         self.health = soldiers.health(loadout.soldier)
-        self.has_helmet = loadout.head_gear in combat.HELMETS
         self.awaits_round = False
 
     def follow(self, state: PlayerState) -> None:
@@ -196,13 +207,15 @@ class Peer:
             self.yaw = state.yaw
 
     def move_item(self, move: messages.Handling) -> None:
-        """Remember what is in the hands and on the shoulder after a move."""
-        self.held = move.after(messages.IN_HANDS, self.held)
+        """Remember what is in the fixed places after a move."""
+        for place in FIXED_PLACES:
+            there = move.after(place, self.worn.get(place))
+            if there is None or (place != move.end and there == move.item):
+                self.worn.pop(place, None)
+            else:
+                self.worn[place] = there
         if self.held != self.laying:
             self.laying = None
-        self.shouldered = move.after(messages.ON_SHOULDER, self.shouldered)
-        if self.loadout is not None and move.item == self.first_object:
-            self.has_helmet &= self.items[move.item] != self.loadout.head_gear
 
     def lose_health(self, lost: int) -> None:
         self.health = max(0, self.health - lost)

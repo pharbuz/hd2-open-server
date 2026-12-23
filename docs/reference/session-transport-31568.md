@@ -359,7 +359,7 @@ entity message about the victim. Field widths come from the client's readers `0x
 | Part | Fields |
 |---|---|
 | 1 hit | `u10` health left (0 = dead), `u4` kind (0 fall, 1 bullet, 3 knife), `u4` part of the body, `s16` attacker's slot, `u1` 1, place `7, flag + 7, 7`, yaw `u5`, flag + pitch `u5`, `u8` 1; falls and knives have `u1` 0 instead of the place |
-| 10 item dropped | `s16` object, yaw `u8`, flag + pitch `u8`, `u4` force, flag + `u16` running number. The weapon at death (before part 1) or a hit helmet (after it); not sent by this server |
+| 10 item dropped | `s16` object, yaw `u8`, flag + pitch `u8`, `u4` force, flag + `u16` running number. The weapon at death (before part 1) or a hit helmet (after it) |
 | 19 sound | `u8` 117 with 187 of 235 wounds, 115 with 15 of 29 deaths; `u1` 0 |
 
 * The place is in metres from the victim's feet, `floor((v + 2) * 63.5) & 127`, on the ray 0.55 m
@@ -470,6 +470,20 @@ Message of type 12:
 Examples: `2c000002008c00b4f5623402f9fefe4e` is mine 0 of player 1 on level ground;
 `0c006803282780bf9f3300200020100060cec113` is its end together with the death of player 3. Local policy: 64 mines at once; a
 leaving owner's mines go; who joins later gets the messages of all mines (what the original does then is [UNKNOWN]).
+
+**Dropped things** [CONFIRMED: static and experiment, scripted clients on both servers 2026-12-23; `session/things.py`]. Messages:
+`message-fields.md`, "Dropped things". A thing leaves the hand 1.2 m above the feet, 0.12 m ahead and 0.21 m aside in every stance; the
+clients work out its flight. The server repeats a player's wish with the force n as `trunc((v - 1) * 15 / 4)`, v = 1 + 4 n / 15 in
+32-bit numbers (4 becomes 3), and leaves out a level pitch. At death the weapon in the hands flies with
+`2 * normalize(ahead + up) + random * 0.2 * k`, k = random * 2 for each axis; every hit on the head tears the helmet off with
+`2 * direction of the shot + up`. After 30 to 40 s it vanishes: type 12, `u2` 0, `u10` number, `u3` 0. Things stay when their owner leaves.
+
+*Taking.* The server does not ask how far away the thing is, and says nothing when it refuses. All that is carried plus the thing may
+weigh as many kilograms as the soldier's strength. Head gear goes on an empty head, what is worn on the back on an empty back,
+knives, mines, grenades and guns into empty hands, long guns else on an empty shoulder; the rest into the holsters: size 0 or 1, together
+at most 12, where size 0 counts 1 and others twice their size. Weight, size and kind are in the item table
+(`docs/reverse-engineering.md` §10.2), so without `--game-dir` nobody can take anything. The backpack is not implemented: its limits
+are [UNKNOWN].
 
 **The stab from behind** that kills at once (kind 11) is dead code in both programs: the only caller
 (`HD2.exe 0x451230`, `HD2DS.exe 0x46bd30`) never asks for it [CONFIRMED: static]. There is nothing to implement.

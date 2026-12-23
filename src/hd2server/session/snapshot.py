@@ -63,7 +63,7 @@ def _write_vector(
     writer.add(z, widths[2])
 
 
-def _single(value: float) -> float:
+def single(value: float) -> float:
     """Round to a 32-bit number, with which the game calculates."""
     return float(unpack("<f", pack("<f", value))[0])
 
@@ -79,8 +79,8 @@ class Geometry:
     @classmethod
     def of_map(cls, low: Vector, high: Vector) -> Geometry:
         """Return the scale for a map between two corners."""
-        origin = [_single(value - _MARGIN) for value in low]
-        sizes = [_single(b + _MARGIN - a) for a, b in zip(origin, high, strict=True)]
+        origin = [single(value - _MARGIN) for value in low]
+        sizes = [single(b + _MARGIN - a) for a, b in zip(origin, high, strict=True)]
         widths = [
             floor(log2(size / step)) + 1 for size, step in zip(sizes, _PRECISION, strict=True)
         ]

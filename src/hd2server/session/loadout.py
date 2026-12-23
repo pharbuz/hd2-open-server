@@ -18,7 +18,7 @@ Evidence: docs/reference/session-transport-31568.md, "Equipment".
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from hd2server.bits import BitReader, BitWriter
@@ -35,7 +35,9 @@ _MAX_PRESET = 64  # Local policy; the longest name seen has 20 characters.
 _MAX_ITEMS = 64  # Bounds the reply; the captured choices expand to 13 items.
 _COPIED_BITS = 8 * 32
 _END_OF_MESSAGES = 19
-_HEAD, _UNIFORM, _SHOULDER, _HANDS = 0, 1, 3, 4  # Indices of fixed slots.
+_HEAD, _UNIFORM = 0, 1  # Indices of fixed slots.
+ON_HEAD, IN_BAGS, ON_SHOULDER, IN_HANDS, IN_UNIFORM, ON_BACK = range(6)  # Numbers of places.
+FIXED_PLACES = (ON_HEAD, IN_UNIFORM, ON_BACK, ON_SHOULDER, IN_HANDS)
 # [CONFIRMED: experiment] By the item table, whose field at 0x90 is 0 for these; the original
 # server agreed for 114, 119, 139, 143 and 157.
 _ALLIED_UNIFORMS = frozenset({*range(114, 117), *range(118, 126), *range(167, 170)})
@@ -66,13 +68,10 @@ class Loadout:
         """Whether the soldier wears an Allied uniform; one without any does not."""
         return self.slots[_UNIFORM] in _ALLIED_UNIFORMS
 
-    def first_held(self, first_object: int) -> int | None:
-        """Return the object that is in the hands at the start."""
-        return self._numbered(first_object)[0][_HANDS]
-
-    def first_shouldered(self, first_object: int) -> int | None:
-        """Return the object that hangs on the shoulder at the start."""
-        return self._numbered(first_object)[0][_SHOULDER]
+    def worn(self, first_object: int) -> dict[int, int]:
+        """Return the objects in the fixed places at the start, by the number of the place."""
+        slots = self._numbered(first_object)[0]
+        return {p: n for p, n in zip(FIXED_PLACES, slots, strict=True) if n is not None}
 
     def emptied(self) -> Loadout:
         """Return the same soldier without equipment."""
@@ -138,43 +137,25 @@ class Loadout:
         return writer.value, writer.width
 
     def encode_present(
-        self,
-        first_object: int,
-        health: int,
-        held: int | None,
-        shouldered: int | None = None,
-        used: Collection[int] = (),
+        self, first_object: int, health: int, items: Mapping[int, int], worn: Mapping[int, int]
     ) -> tuple[int, int]:
         """Return the roster bits for a player who is already in the game, and their number.
 
-        ``held`` and ``shouldered`` are the objects in the hands and on the shoulder now, ``used``
-        those that are gone. A dead player has no health and has dropped what was in the hands.
+        ``items`` are the objects that the player has now, with their item numbers, and ``worn``
+        those in the fixed places. A dead player has no health and has dropped what was in the
+        hands.
         """
-        slots, numbers = self._numbered(first_object)
-        items = list(self.slots)
-        placed = {_SHOULDER: shouldered, _HANDS: held}
-        elsewhere = {*placed.values(), *used}
-        pieces = [
-            number | item << 16
-            for own, (item, _) in zip(numbers, self.stacks, strict=True)
-            for number in own
-            if number not in elsewhere
-        ]
-        for index, number in enumerate(slots):
-            if number is None:
-                continue
-            if index in placed and number not in elsewhere:
-                pieces.append(number | items[index] << 16)
-            if index in placed or number in elsewhere:
-                slots[index], items[index] = None, _NONE
+        slots = [worn.get(place) for place in FIXED_PLACES]
+        numbers = [_NONE if number is None else items[number] for number in slots]
+        # What was in a fixed place at the start and is not any more comes behind the rest.
+        moved = self.worn(first_object).values()
+        bags = [number for number in items if number not in worn.values()]
+        bags.sort(key=lambda number: number in moved)
         if not health:
-            placed[_HANDS] = None
-        for index, number in placed.items():
-            if number is not None:
-                slots[index], items[index] = number, self.objects(first_object)[number]
+            slots[-1], numbers[-1] = None, _NONE
         writer = BitWriter()
         self._write_soldier(writer, b"", health)
-        self._write(writer, items, slots, pieces)
+        self._write(writer, numbers, slots, [n | items[n] << 16 for n in bags])
         writer.add(0, 8)  # An empty backpack.
         writer.add(0, _COPIED_BITS)
         return writer.value, writer.width

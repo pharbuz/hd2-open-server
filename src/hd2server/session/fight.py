@@ -13,9 +13,9 @@ from hd2server.session import combat, explosions, messages
 from hd2server.session.maps import AFRICA1, SpawnPoints
 from hd2server.session.peer import Peer
 from hd2server.session.snapshot import Shot, Throw, Vector
+from hd2server.session.things import Things
 from hd2server.session.world import FIRST_ENTITY
 
-_MINE_NUMBERS = 1 << 10
 # Local policy. Every mine is one record for whoever joins, and those may not pile up.
 _MAX_MINES = 64
 _MAX_FLYING = 8  # Grenades of one player.
@@ -43,15 +43,14 @@ class Fight:
         self.restarts = 0  # How often everything on the map was put back.
         self.used: set[int] = set()  # Opened doors and destroyed tanks, by entity.
         self.targets: list[explosions.Target] = []
-        self.mines: list[tuple[explosions.Mine, Peer]] = []  # With their owners.
-        self._next_mine = 0
         self.random = Random()
+        self.things = Things(broadcast, self.random)
 
     def clear(self) -> None:
         """Restore the map; what was timed for flying grenades and mines does nothing."""
         self.restarts += 1
         self.used.clear()
-        self.mines.clear()
+        self.things.clear(0 if self.points is None else self.points.world.wires)
         bombs = () if self.points is None else self.points.bombs
         self.targets = [explosions.Target(bomb) for bomb in bombs]
 
@@ -60,8 +59,8 @@ class Fight:
 
         Local policy: the next player with this number must not own these.
         """
-        for entry in [entry for entry in self.mines if entry[1] is peer]:
-            self.mines.remove(entry)
+        for entry in [entry for entry in self.things.mines if entry[1] is peer]:
+            self.things.mines.remove(entry)
             self._broadcast(messages.mine_gone(entry[0].number))
 
     def fall(self, peer: Peer, fall: messages.Fall) -> None:
@@ -72,7 +71,9 @@ class Fight:
         if lost:
             peer.lose_health(lost)
             # The original server does not count such a death.
-            self._broadcast(messages.fallen(peer.number, peer.health, fall.part))
+            self._broadcast(
+                messages.fallen(peer.number, peer.health, fall.part, self._lost_weapon(peer))
+            )
 
     def begin_laying(self, peer: Peer) -> None:
         if peer.held_item in explosions.MINES and peer.laying is None:
@@ -112,12 +113,16 @@ class Fight:
             self._hit_by_shot(shooter, victim, shot, hit, weapon.damage(hit.distance) - absorbed)
         # That anything in the way stops a knife is local policy.
         elif blow is not None and hit.reached <= combat.STAB_REACH and not absorbed:
-            if hit.part.number == combat.HEAD:
-                victim.has_helmet = False
-            lost = combat.truncated(blow * hit.part.factor)
-            victim.lose_health(lost)
+            victim.lose_health(combat.truncated(blow * hit.part.factor))
             self._broadcast(
-                messages.stabbed(victim.number, victim.health, hit.part.number, shooter.number)
+                messages.stabbed(
+                    victim.number,
+                    victim.health,
+                    hit.part.number,
+                    shooter.number,
+                    self._lost_weapon(victim),
+                    self._lost_helmet(victim, hit, shot.direction),
+                )
             )
             self.count_death(shooter, victim)
 
@@ -131,7 +136,6 @@ class Fight:
             and victim.has_helmet
             and self.random.random() < combat.HELMET_CHANCE
         ):
-            victim.has_helmet = False
             lost = combat.through_helmet(damage)
         else:
             lost = combat.truncated(damage * hit.part.factor)
@@ -146,9 +150,22 @@ class Fight:
                 shooter.number,
                 hit.offset,
                 shot.direction,
+                self._lost_weapon(victim),
+                self._lost_helmet(victim, hit, shot.direction),
             )
         )
         self.count_death(shooter, victim)
+
+    def _lost_weapon(self, victim: Peer) -> messages.Dropped | None:
+        return None if victim.health else self.things.drop_at_death(victim)
+
+    def _lost_helmet(
+        self, victim: Peer, hit: combat.Hit, direction: Vector
+    ) -> messages.Dropped | None:
+        """[CONFIRMED: experiment] Every hit on the head tears the helmet off."""
+        if hit.part.number != combat.HEAD:
+            return None
+        return self.things.drop_helmet(victim, direction)
 
     # --- Explosions --------------------------------------------------------
 
@@ -274,7 +291,11 @@ class Fight:
             ):
                 continue
             victim.lose_health(lost)
-            self._broadcast(messages.blown_up(victim.number, victim.health, by.number))
+            self._broadcast(
+                messages.blown_up(
+                    victim.number, victim.health, by.number, self._lost_weapon(victim)
+                )
+            )
             self.count_death(by, victim)
 
     def _damage_targets(self, hits: list[tuple[explosions.Target, float]], by: Peer) -> None:
@@ -313,24 +334,23 @@ class Fight:
         peer.laying = None
         position, normal = explosions.mine_place(self.walls, peer.position, peer.yaw)
         geometry = self.points.geometry
-        if not geometry.holds(*geometry.quantize(position)) or len(self.mines) >= _MAX_MINES:
+        if not geometry.holds(*geometry.quantize(position)) or len(self.things.mines) >= _MAX_MINES:
             return
         mine = explosions.Mine(
-            self._next_mine,
+            self.things.new_number(),
             peer.number,
             peer.items[number],
             position,
             normal,
             monotonic() + explosions.MINE_ARMED_AFTER,
         )
-        self._next_mine = (self._next_mine + 1) % _MINE_NUMBERS
         peer.use_up(number)
-        self.mines.append((mine, peer))
+        self.things.mines.append((mine, peer))
         self._broadcast(self.mine_body(mine))
 
     def step_on_mine(self, peer: Peer) -> None:
         now = monotonic()
-        for entry in self.mines:
+        for entry in self.things.mines:
             mine, owner = entry
             if (
                 mine.item == explosions.PLAYER_MINE
@@ -338,7 +358,7 @@ class Fight:
                 and now >= mine.armed_at
                 and mine.is_touched(peer.position)
             ):
-                self.mines.remove(entry)
+                self.things.mines.remove(entry)
                 self._broadcast(messages.mine_gone(mine.number))
                 self._explode(mine.blast, explosions.MINE, owner)
                 return

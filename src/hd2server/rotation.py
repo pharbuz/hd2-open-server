@@ -10,6 +10,7 @@ from random import randrange
 
 from hd2server.gamefiles.default_map import AFRICA1 as DEFAULT_MAP
 from hd2server.gamefiles.game_map import GameFiles, GameMap, MapModels, load_map
+from hd2server.gamefiles.items import ITEM_TABLE, Item, read_items
 from hd2server.gamefiles.map_objects import load_objects
 from hd2server.gamefiles.maplist import Map
 from hd2server.session.host import GameSessionHost
@@ -46,6 +47,17 @@ def _read_map(game_dir: Path | None, game_map: Map) -> tuple[SpawnPoints | None,
     return points, walls
 
 
+def _read_items(game_dir: Path | None) -> dict[int, Item]:
+    """Return what the items are like; without the files nobody can take anything up."""
+    if game_dir is not None:
+        try:
+            with GameFiles(game_dir) as files:
+                return read_items(files.read(ITEM_TABLE))
+        except (OSError, ValueError) as error:
+            _LOG.warning("items not read: nothing can be taken up", extra={"error": str(error)})
+    return {}
+
+
 class MapRotation:
     """The configured maps. The next one comes after some rounds or when the server is empty."""
 
@@ -70,6 +82,7 @@ class MapRotation:
             (game_map, build_settings(game_map, settings, seed))
             for game_map in maps or (DEFAULT_MAP,)
         ]
+        self._items: dict[int, Item] | None = None
         self._index = 0
         self._read: dict[int, tuple[SpawnPoints | None, GameMap | None]] = {}
         self._next: asyncio.Future[int] | None = None
@@ -109,6 +122,9 @@ class MapRotation:
         """Select the present map for the game session."""
         game_map, settings = self._entries[self._index]
         points, walls = self._files(self._index)
+        if self._items is None:
+            self._items = _read_items(self._game_dir)
+            session.set_items(self._items)
         session.set_map(
             settings, points, self._round_limit, self._point_limit, walls, self._round_count
         )

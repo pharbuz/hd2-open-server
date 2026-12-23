@@ -8,22 +8,27 @@ docs/reference/session-transport-31568.md, "Session messages".
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from math import asin, atan2, pi
 from struct import pack
 
 from hd2server.bits import BitReader, BitWriter
 from hd2server.session import soldiers
-from hd2server.session.loadout import Loadout
+from hd2server.session.loadout import (
+    IN_BAGS,
+    IN_HANDS,
+    ON_SHOULDER,
+    Loadout,
+)
 from hd2server.session.settings import MAP_PART
 from hd2server.session.snapshot import Geometry, Vector
-from hd2server.session.world import FIRST_ENTITY, World
+from hd2server.session.world import FIRST_ENTITY, Ground, World
 
 AXIS, ALLIES, AUTO_TEAM = range(3)
 # Places of the equipment. The original server moved a gun that was to go anywhere to the shoulder.
 # IN_BAGS are the holsters; the backpack, 6, is a place of its own that no player has used yet.
-IN_BAGS, ON_SHOULDER, IN_HANDS, ANYWHERE = 1, 2, 3, 7
+ANYWHERE = 7
 _ENTITY_MESSAGE, _SESSION_MESSAGE = 13, 20
 _END_OF_MESSAGES = 19
 _SETTINGS, _PLAYER_LEFT, _CLOCK, _PLAYER_JOINED, _ROUND_STARTED = 0, 2, 8, 9, 11
@@ -43,6 +48,7 @@ _HIT_PART, _RANK_PART, _VOICE_PART, _END_OF_PARTS = 1, 16, 19, 24
 _PLAYER_APPEARS_PART = 0  # u2, of a message to a start position.
 _FALL, _BULLET, _EXPLOSION, _KNIFE = range(4)  # Kinds of hits.
 _ACTION_PART, _ITEM_MOVED, _ITEMS_SWAPPED, _DAMAGE_REPORT = 3, 7, 8, 17  # From clients.
+_TAKEN_PART, _DROPPED_PART = 9, 10
 _LAY_MINE, _USE_DOOR_ACTION = 17, 27  # Numbers of actions.
 _DOOR_REQUEST_SIZE = 8  # See session-transport-31568.md, "Player action requests".
 _ITEM_ON_MAP, _NEW_ITEM = 12, 1  # A message, and what it is about; 0 is an item already there.
@@ -76,9 +82,9 @@ class Soldier:
     loadout: Loadout
     first_object: int
     health: int
-    held: int | None  # The object in the hands.
-    shouldered: int | None = None
-    used: frozenset[int] = frozenset()  # Objects that are gone, such as thrown grenades.
+    items: Mapping[int, int]  # Item number of each object that the player has.
+    worn: Mapping[int, int]  # The objects in the fixed places of the equipment.
+    seat: tuple[int, int] | None = None  # The entity of a car or gun, and the place in it.
 
 
 @dataclass(slots=True)
@@ -165,7 +171,35 @@ class LayingMine:
     """The client's report that its player begins to lay the mine in the hands."""
 
 
-type Report = Fall | Handling | LayingMine
+@dataclass(frozen=True, slots=True)
+class Dropping:
+    """The client's wish to drop something; angles in 8 bits."""
+
+    object: int
+    yaw: int
+    pitch: int | None
+    force: int  # 0 to 15.
+
+
+@dataclass(frozen=True, slots=True)
+class Taking:
+    """The client's wish to take a thing from the ground. The server chooses the place."""
+
+    number: int
+
+
+@dataclass(frozen=True, slots=True)
+class Dropped:
+    """Something that leaves a player and lies on the map from now on."""
+
+    object: int
+    yaw: int
+    pitch: int | None
+    force: int
+    number: int  # Among the things on the map.
+
+
+type Report = Fall | Handling | LayingMine | Dropping | Taking
 
 
 def _message(subtype: int) -> BitWriter:
@@ -302,6 +336,7 @@ def roster(
     players: Sequence[tuple[int, bytes, Score, Soldier | None]],
     world: World,
     used: Collection[int] = (),
+    ground: Ground | None = None,
 ) -> bytes:
     """Build the answer to a loaded map: all players (DPNID, name, ...) and the world."""
     writer = _message(_ROSTER)
@@ -319,12 +354,12 @@ def roster(
                 *soldier.loadout.encode_present(
                     soldier.first_object,
                     soldier.health,
-                    soldier.held,
-                    soldier.shouldered,
-                    soldier.used,
+                    soldier.items,
+                    soldier.worn,
                 )
             )
-    world.write(writer, sum(soldier is not None for *_, soldier in players), used)
+    seats = [soldier.seat for *_, soldier in players if soldier is not None]
+    world.write(writer, seats, used, ground)
     return writer.to_bytes()
 
 
@@ -378,10 +413,14 @@ def _add_soldier(writer: BitWriter, loadout: Loadout, first_object: int) -> None
     soldiers.write(writer, loadout.soldier)
 
 
-def _hit(slot: int, health: int, kind: int, part: int, by: int) -> BitWriter:
+def _hit(
+    slot: int, health: int, kind: int, part: int, by: int, weapon: Dropped | None
+) -> BitWriter:
     writer = BitWriter()
     writer.add(_ENTITY_MESSAGE, 5)
     writer.add(slot, 10)
+    if weapon is not None:
+        _add_dropped(writer, weapon)
     writer.add(_HIT_PART, 5)
     writer.add(health, 10)
     writer.add(kind, 4)
@@ -390,7 +429,21 @@ def _hit(slot: int, health: int, kind: int, part: int, by: int) -> BitWriter:
     return writer
 
 
-def _finish_hit(writer: BitWriter, voice: int | None) -> bytes:
+def _add_dropped(writer: BitWriter, what: Dropped) -> None:
+    writer.add(_DROPPED_PART, 5)
+    writer.add(what.object, 16)
+    writer.add(what.yaw, 8)
+    writer.add(int(what.pitch is not None), 1)
+    if what.pitch is not None:
+        writer.add(what.pitch, 8)
+    writer.add(what.force, 4)
+    writer.add(1, 1)
+    writer.add(what.number, 16)
+
+
+def _finish_hit(writer: BitWriter, voice: int | None, helmet: Dropped | None = None) -> bytes:
+    if helmet is not None:
+        _add_dropped(writer, helmet)
     if voice is not None:
         writer.add(_VOICE_PART, 5)
         writer.add(voice, 8)
@@ -400,14 +453,20 @@ def _finish_hit(writer: BitWriter, voice: int | None) -> bytes:
 
 
 def hurt(
-    slot: int, health: int, part: int, shooter: int, offset: Vector, direction: Vector
+    slot: int,
+    health: int,
+    part: int,
+    shooter: int,
+    offset: Vector,
+    direction: Vector,
+    weapon: Dropped | None = None,
+    helmet: Dropped | None = None,
 ) -> bytes:
     """Build the record of a shot: the health that is left (0: dead), the place and who shot.
 
-    The original server also makes a dead player drop the weapon and a hit helmet fall off. That
-    needs objects in the world that this server does not have.
+    ``weapon`` is what a dead player loses, ``helmet`` what a shot at the head tears off.
     """
-    writer = _hit(slot, health, _BULLET, part, shooter)
+    writer = _hit(slot, health, _BULLET, part, shooter, weapon)
     writer.add(1, 1)
     x, y, z = (int((metres + 2) * _OFFSET_SCALE) % (1 << _OFFSET_BITS) for metres in offset)
     writer.add(x, _OFFSET_BITS)
@@ -421,26 +480,33 @@ def hurt(
     if abs(pitch) >= _SMALL_ANGLE:
         writer.add(_angle(pitch), _ANGLE_BITS)
     writer.add(1, 8)  # The length of the direction.
-    return _finish_hit(writer, _INJURY_VOICE if health else _DEATH_VOICE)
+    return _finish_hit(writer, _INJURY_VOICE if health else _DEATH_VOICE, helmet)
 
 
-def stabbed(slot: int, health: int, part: int, by: int) -> bytes:
+def stabbed(
+    slot: int,
+    health: int,
+    part: int,
+    by: int,
+    weapon: Dropped | None = None,
+    helmet: Dropped | None = None,
+) -> bytes:
     """Build the record of a knife's blow; it does not tell the place."""
-    writer = _hit(slot, health, _KNIFE, part, by)
+    writer = _hit(slot, health, _KNIFE, part, by, weapon)
     writer.add(0, 1)
-    return _finish_hit(writer, _INJURY_VOICE if health else _DEATH_VOICE)
+    return _finish_hit(writer, _INJURY_VOICE if health else _DEATH_VOICE, helmet)
 
 
-def fallen(slot: int, health: int, part: int) -> bytes:
+def fallen(slot: int, health: int, part: int, weapon: Dropped | None = None) -> bytes:
     """Build the record of a fall; the original server gives no sound for a deadly one."""
-    writer = _hit(slot, health, _FALL, part, slot)
+    writer = _hit(slot, health, _FALL, part, slot, weapon)
     writer.add(0, 1)
     return _finish_hit(writer, _INJURY_VOICE if health else None)
 
 
-def blown_up(slot: int, health: int, by: int) -> bytes:
+def blown_up(slot: int, health: int, by: int, weapon: Dropped | None = None) -> bytes:
     """Build the record of an explosion's damage."""
-    writer = _hit(slot, health, _EXPLOSION, 0, by)
+    writer = _hit(slot, health, _EXPLOSION, 0, by, weapon)
     writer.add(0, 1)
     return _finish_hit(writer, _INJURY_VOICE if health else _DEATH_VOICE)
 
@@ -511,6 +577,41 @@ def mine_gone(number: int) -> bytes:
     return _finish(writer)
 
 
+def thing_gone(number: int) -> bytes:
+    """Build the record of a dropped thing that vanishes; one bit longer than for a mine."""
+    writer = BitWriter()
+    writer.add(_ITEM_ON_MAP, 5)
+    writer.add(0, 2)
+    writer.add(number, 10)
+    writer.add(0, 3)
+    return _finish(writer)
+
+
+def dropped(slot: int, what: Dropped) -> bytes:
+    """Build the record of something that a player drops."""
+    writer = BitWriter()
+    writer.add(_ENTITY_MESSAGE, 5)
+    writer.add(slot, 10)
+    _add_dropped(writer, what)
+    writer.add(_END_OF_PARTS, 5)
+    return _finish(writer)
+
+
+def taken(slot: int, number: int, place: int) -> bytes:
+    """Build the record of a player who takes a thing from the ground."""
+    writer = BitWriter()
+    for value, width in (
+        (_ENTITY_MESSAGE, 5),
+        (slot, 10),
+        (_TAKEN_PART, 5),
+        (number, 16),
+        (place, 3),
+        (_END_OF_PARTS, 5),
+    ):
+        writer.add(value, width)
+    return _finish(writer)
+
+
 def used_door(body: bytes, slot: int) -> int | None:
     """Return the object number if the player in this slot asks to use a door."""
     if len(body) != _DOOR_REQUEST_SIZE:
@@ -569,6 +670,16 @@ def _read_part(reader: BitReader, part: int, slot: int) -> Report | None:
         index = reader.take(4) if part == _ITEM_MOVED else 0
         owner = reader.take(10) if reader.take(1) else None
         return Handling(item, other, start, end, index, owner)
+    if part == _DROPPED_PART:
+        item, yaw = reader.take(16), reader.take(8)
+        pitch = reader.take(8) if reader.take(1) else None
+        force = reader.take(4)
+        # A client does not know the number of the thing.
+        return None if reader.take(1) else Dropping(item, yaw, pitch, force)
+    if part == _TAKEN_PART:
+        number = reader.take(16)
+        reader.take(3)  # The place that the client would like.
+        return Taking(number)
     if part == _ACTION_PART and (reader.take(6), reader.take(24)) == (_LAY_MINE, 0):
         return LayingMine()
     return None

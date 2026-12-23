@@ -1,0 +1,51 @@
+"""The table of items: made up here, and the one of the local game copy."""
+
+from __future__ import annotations
+
+from struct import pack, pack_into
+
+import pytest
+
+from conftest import GAME_DIR
+from hd2server.gamefiles.game_map import GameFiles
+from hd2server.gamefiles.items import ITEM_TABLE, Item, Kind, read_items
+from hd2server.session import combat, explosions
+
+
+def _entry(weight: float, size: int, kind: int) -> bytes:
+    record = bytearray(508)
+    pack_into("<I", record, 0, 1)
+    pack_into("<fI", record, 4 + 0x6C, weight, size)
+    pack_into("<I", record, 4 + 0x84, kind)
+    return bytes(record)
+
+
+def test_unused_numbers_are_left_out() -> None:
+    data = _entry(1.5, 2, 4) + pack("<I", 0) + _entry(0.5, 0, 1)
+    assert read_items(data) == {0: Item(1.5, 2, Kind.WEAPON), 2: Item(0.5, 0, Kind.KNIFE)}
+    assert read_items(data + b"\xcd" * 6) == read_items(data)
+    assert read_items(b"") == {}
+    for broken in (data[:-1], data[:510], b"\1\0"):
+        with pytest.raises(ValueError, match="invalid table"):
+            read_items(broken)
+
+
+def test_volume_grows_with_the_size() -> None:
+    assert [Item(1.0, size, 0).volume for size in range(3)] == [1, 2, 4]
+
+
+@pytest.mark.skipif(not (GAME_DIR / "Patch.dta").exists(), reason="game dir not present")
+def test_items_of_the_game() -> None:
+    with GameFiles(GAME_DIR) as files:
+        items = read_items(files.read(ITEM_TABLE))
+    assert items[29] == Item(pytest.approx(10.13), 2, Kind.WEAPON)
+    assert items[69] == Item(2.0, 2, Kind.HEAD_GEAR)
+    kinds = {
+        Kind.WEAPON: combat.WEAPONS,
+        Kind.KNIFE: combat.KNIVES,
+        Kind.GRENADE: explosions.GRENADES,
+        Kind.MINE: explosions.MINES,
+        Kind.HEAD_GEAR: combat.HELMETS,
+    }
+    for kind, numbers in kinds.items():
+        assert {n: items[n].kind for n in numbers if n in items and items[n].kind != kind} == {}

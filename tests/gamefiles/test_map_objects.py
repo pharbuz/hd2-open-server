@@ -304,7 +304,7 @@ def test_state_after_a_start_matches_recording() -> None:
 def test_used_doors_stand_open_for_new_players() -> None:
     # The original server on 2026-12-22, after doors 34 to 37 and the locked door 32 were used.
     writer = BitWriter()
-    AFRICA1.world.write(writer, 1, {32, 34, 35, 36, 37})
+    AFRICA1.world.write(writer, (None,), {32, 34, 35, 36, 37})
     doors = [
         (writer.value >> bit & 1, writer.value >> bit + 1 & 7) for bit in range(56, 56 + 36, 4)
     ]
@@ -467,7 +467,7 @@ def test_state_of_real_maps_matches_recorded_rosters(
     with GameFiles(GAME_DIR) as files:
         points = playable(load_objects(MapModels(files, directory)), directory)
     writer = BitWriter()
-    points.world.write(writer, 0)
+    points.world.write(writer, ())
     assert writer.width == bits
     assert sha256(writer.to_bytes()).hexdigest()[:16] == digest
 

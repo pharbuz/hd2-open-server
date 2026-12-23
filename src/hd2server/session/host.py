@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import replace
 from enum import Enum, auto
 from math import isfinite
@@ -13,6 +13,7 @@ from time import monotonic
 from typing import cast
 
 from hd2server.gamefiles.game_map import GameMap
+from hd2server.gamefiles.items import Item
 from hd2server.session import combat, messages
 from hd2server.session.datagram import (
     LAST_FRAGMENT,
@@ -35,7 +36,7 @@ from hd2server.session.datagram import (
     split_datagram,
 )
 from hd2server.session.fight import Fight
-from hd2server.session.loadout import Loadout, parse_loadout
+from hd2server.session.loadout import ON_SHOULDER, Loadout, parse_loadout
 from hd2server.session.maps import AFRICA1, SpawnPoints
 from hd2server.session.peer import Peer, Unacked
 from hd2server.session.snapshot import (
@@ -44,6 +45,7 @@ from hd2server.session.snapshot import (
     encode_snapshot,
     parse_client_snapshot,
 )
+from hd2server.session.world import Ground
 from hd2server.udp import Address
 
 _PERIODIC_INTERVAL = 5.05  # seconds between clock updates, as recorded
@@ -126,6 +128,10 @@ class GameSessionHost(asyncio.DatagramProtocol):
         # Called after the last round on the map, until it selects the next map.
         self.on_map_over: Callable[[], None] | None = None
         self._random = Random()  # Start positions.
+
+    def set_items(self, table: Mapping[int, Item]) -> None:
+        """Tell what items weigh and where they fit. Without it nobody can take anything."""
+        self._fight.things.table = table
 
     def set_map(
         self,
@@ -460,11 +466,13 @@ class GameSessionHost(asyncio.DatagramProtocol):
         points = self._spawn_points or AFRICA1  # Without a known map nobody can play anyway.
         world = points.world
         peer.loaded = True
-        self._send_reliable(peer, messages.roster(players, world, self._fight.used))
+        things = self._fight.things
+        ground = Ground(things.next_number, tuple(things.lying.values()), points.geometry)
+        self._send_reliable(peer, messages.roster(players, world, self._fight.used, ground))
         for other in self._peers.values():
             if other.in_game:
                 peer.announced[other.number] = peer.last_sent
-        for mine, _ in self._fight.mines:
+        for mine, _ in self._fight.things.mines:
             self._send_reliable(peer, self._fight.mine_body(mine))
         _LOG.info("player joined", extra={"peer": peer.address, "slot": peer.number})
         if self._round_started_at is None:
@@ -491,6 +499,11 @@ class GameSessionHost(asyncio.DatagramProtocol):
             for peer in self._peers.values()
             if peer.loadout is not None and peer.loadout.object_count
         ]
+        # What lies on the ground or was taken by others can be from a life that is over.
+        elsewhere = {thing.object for thing in self._fight.things.lying.values()}
+        for peer in self._peers.values():
+            elsewhere |= peer.items.keys()
+        used += [(number, number + 1) for number in elsewhere]
         for first in (self._next_object, self._first_object, *(end for _, end in sorted(used))):
             end = first + count
             if end <= _MAX_OBJECTS and all(end <= a or b <= first for a, b in used):
@@ -588,6 +601,10 @@ class GameSessionHost(asyncio.DatagramProtocol):
             self._fight.fall(peer, report)
         elif isinstance(report, messages.LayingMine):
             self._fight.begin_laying(peer)
+        elif isinstance(report, messages.Dropping):
+            self._fight.things.drop(peer, report)
+        elif isinstance(report, messages.Taking):
+            self._fight.things.take(peer, report.number)
         elif report.item in peer.items and (report.other is None or report.other in peer.items):
             self._move_item(peer, report)
 
@@ -599,9 +616,9 @@ class GameSessionHost(asyncio.DatagramProtocol):
         moved = {peer.items[n] for n in (move.item, move.other) if n is not None}
         fits_shoulder = moved <= combat.WEAPONS.keys() - combat.PISTOLS
         if move.end == messages.ANYWHERE and fits_shoulder:
-            move = replace(move, end=messages.ON_SHOULDER)
+            move = replace(move, end=ON_SHOULDER)
         peer.move_item(move)
-        uses_shoulder = messages.ON_SHOULDER in (move.start, move.end)
+        uses_shoulder = ON_SHOULDER in (move.start, move.end)
         if move.is_known and (fits_shoulder or not uses_shoulder):
             self._broadcast(messages.handled(peer.number, move))
         else:

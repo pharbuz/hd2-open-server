@@ -114,7 +114,7 @@ def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
             scripted.sounds,
         )
         # Numbers that do not fit the messages show here, not when somebody joins.
-        world.write(BitWriter(), 0)
+        world.write(BitWriter(), ())
         world.reset()
     return SpawnPoints(geometry, spawns, world, objects.bombs, objects.doors)
 

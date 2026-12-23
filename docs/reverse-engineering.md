@@ -264,13 +264,15 @@ Maps_U.dta (ISD0)  0xF26520FA 0xB038D1A1
 ### 10.2 Names of the items: `TABLES\items.sav` [CONFIRMED: shipped file, 2026-12-22]
 
 The item numbers of the network messages are the places in this table (253 items in `Patch.dta`, 495 with
-Sabre Squadron). A `u32` 0 is an unused number; 1 is followed by 504 bytes:
+Sabre Squadron). A `u32` 0 is an unused number; 1 is followed by 504 bytes; bytes 0xCD fill the end. Read by `gamefiles/items.py`:
 
 | Offset | Field |
 |---|---|
 | 0 | `u32` 0 ammunition, 1 weapon, 2 equipment and clothing |
 | 4 | name of the model |
 | 0x54 | name shown to players (28 bytes) |
+| 0x6C, 0x70 | `f32` weight in kilograms, `u32` size 0 to 2 [CONFIRMED: static] |
+| 0x84 | `u32` kind: 1 knife, 2 mine, 3 grenade, 4 firearm, 6 uniform, 7 medical kit, 8 worn on the back, 9 head gear, 0 others |
 | 0x94 | `f32` power |
 | 0xBC, 0xC0 | `f32` reach in metres and loss per metre beyond it |
 | 0x9C, 0xB8 | ms between two uses; muzzle speed [CONFIRMED: static] |

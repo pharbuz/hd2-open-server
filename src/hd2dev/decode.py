@@ -245,8 +245,9 @@ def _temporary(f: _Fields) -> None:
         if kind == 35:
             f.flag("cut")
         elif kind in (2, 11):
-            f.signed("owner", 16)
-            f.signed("item", 16)
+            # A mine names its owner, a dropped thing is an object.
+            f.signed("owner" if kind == 2 else "item", 16)
+            f.signed("item" if kind == 2 else "object", 16)
             f.position("position")
             f.direction("normal")
         else:

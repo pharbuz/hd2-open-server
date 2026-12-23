@@ -157,7 +157,9 @@ def test_roster_with_a_player_in_the_game_matches_recording() -> None:
     raw = _ROSTER_BERT
     spawn = next(s for s in AFRICA1.spawns if s.x == _bits(_SPAWN_ANNA, 33, 16))
     position = AFRICA1.geometry.position(spawn.x, spawn.y, spawn.z)
-    anna = messages.Soldier(0, position, _loadout(), 37, 585, _loadout().first_held(37))
+    anna = messages.Soldier(
+        0, position, _loadout(), 37, 585, _loadout().objects(37), _loadout().worn(37)
+    )
     built = messages.roster(
         [
             (_bits(raw, 46, 32), b"Anna", messages.Score(), anna),
@@ -342,15 +344,15 @@ def test_roster_with_wounded_and_dead_players_matches_recording() -> None:
         (b"Bert", 50, 404, messages.Score()),
         (b"Carl", 63, 0, messages.Score(deaths=1)),
     ):
-        held = _loadout().first_held(first)
+        items, worn = _loadout().objects(first), _loadout().worn(first)
         soldier = messages.Soldier(
-            (first - 37) // 13, (0.0, 0.0, 0.0), _loadout(), first, health, held
+            (first - 37) // 13, (0.0, 0.0, 0.0), _loadout(), first, health, items, worn
         )
         built = messages.roster([(_bits(raw, bit, 32), name, score, soldier)], AFRICA1.world)
         # Compared up to the position and after the direction, to the end of the equipment.
         before = 32 + 40 + 32 + 46
         assert _bits(built, 46, before) == _bits(raw, bit, before)
-        size = _loadout().encode_present(first, health, held)[1]
+        size = _loadout().encode_present(first, health, items, worn)[1]
         start = before + 192
         assert _bits(built, 46 + start, size) == _bits(raw, bit + start, size)
         bit += start + size
@@ -489,3 +491,46 @@ def test_total_of_the_clock_has_no_rank() -> None:
     total = 37 + 2 * 52 + 6 + 64
     assert (_bits(body, total, 11), _bits(body, total + 41, 5)) == (20, 0)
     assert _bits(body, 37 + 6 + 41, 5) == 1
+
+
+# What the original server sent on 2026-12-23 about things that players drop. The last byte of a
+# client's message ends with bits of an older one.
+@pytest.mark.parametrize(
+    ("raw", "slot", "report"),
+    [
+        ("0d007502f0f78fe009", 0, messages.Dropping(39, 127, 127, 4)),
+        ("0d00750200f0efe109", 0, messages.Dropping(39, 0, 127, 15)),
+        ("2d00450300f40fe009", 1, messages.Dropping(52, 64, 127, 0)),
+    ],
+)
+def test_wish_to_drop_something_is_read(raw: str, slot: int, report: messages.Dropping) -> None:
+    assert messages.parse_reports(bytes.fromhex(raw), slot) == (report,)
+    assert messages.parse_reports(bytes.fromhex(raw), slot + 1) == ()
+    assert messages.parse_reports(bytes.fromhex(raw)[:4], slot) == ()
+
+
+@pytest.mark.parametrize(
+    ("raw", "slot", "what"),
+    [
+        ("0d007502f0670200e0d9", 0, messages.Dropped(39, 127, None, 3, 0)),
+        ("0d007502e0ef0700e009", 0, messages.Dropped(39, 254, None, 15, 1)),
+        ("2d00450300040a00e009", 1, messages.Dropped(52, 64, None, 0, 2)),
+        ("2d008503f0671e00e009", 1, messages.Dropped(56, 127, None, 3, 7)),
+    ],
+)
+def test_dropped_thing_matches_recording(raw: str, slot: int, what: messages.Dropped) -> None:
+    built = messages.dropped(slot, what)
+    assert _bits(built, 0, 76) == _bits(bytes.fromhex(raw), 0, 76)
+
+
+def test_vanished_thing_matches_recording() -> None:
+    assert messages.thing_gone(2).hex() == "0c013001"
+    assert messages.thing_gone(5).hex() == "8c023001"
+
+
+def test_death_with_a_gun_in_the_hands_matches_recording() -> None:
+    raw = bytes.fromhex("2d00450360989322000400000200cc397842")
+    weapon = messages.Dropped(52, 134, 156, 4, 8)
+    built = messages.fallen(1, 0, 0, weapon)
+    # The original let the voice be heard this time, which comes after the hit.
+    assert _bits(built, 0, 114) == _bits(raw, 0, 114)

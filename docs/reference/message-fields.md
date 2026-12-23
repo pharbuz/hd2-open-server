@@ -195,7 +195,7 @@ driver the server moves the car. In the roster `in_vehicle` 1 is followed by `u1
 **Dropped things** [CONFIRMED: static, experiment]. Drop: part 10 `u16` object, `u8` yaw, `u1` and `u8` pitch, `u4` force n (1 + 4 n / 15 m/s),
 `u1` has number, `u16` number; a client sends no number. The numbers are shared with the mines. Take: part 9 `u16` number, `u3` place; the server chooses
 the place and does not check the distance. A thing vanishes after 30 to 40 s (`random * 10 s + 30 s`). At death the weapon in the hands falls, and
-a helmet that is hit off. In the roster such a thing has kind 11, then its item *before* its object. This server does none of it yet.
+a helmet that is hit off. In the roster such a thing has kind 11, then its item *before* its object. Rules: `session-transport-31568.md`, "Dropped things".
 
 ## What is not understood
 

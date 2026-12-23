@@ -7,7 +7,13 @@ from dataclasses import replace
 import pytest
 
 from hd2server.bits import BitReader
-from hd2server.session.loadout import Loadout, parse_loadout
+from hd2server.session.loadout import (
+    IN_HANDS,
+    IN_UNIFORM,
+    ON_HEAD,
+    Loadout,
+    parse_loadout,
+)
 from hd2server.session.maps import AFRICA1
 from hd2server.session.messages import spawned
 
@@ -80,14 +86,16 @@ def test_objects_have_the_numbers_of_the_recorded_client() -> None:
         choice, slots=(NONE, 114, NONE, NONE, NONE), stacks=((56, 1), (62, 3), (60, 2), (70, 1))
     )
     assert bag.objects(43) == {43: 114, 44: 56, 45: 62, 46: 60, 47: 70, 48: 60, 49: 62, 50: 62}
-    assert bag.first_held(43) is None
-    assert choice.first_held(37) == 39
+    assert bag.worn(43) == {IN_UNIFORM: 43}
+    assert choice.worn(37) == {ON_HEAD: 37, IN_UNIFORM: 38, IN_HANDS: 39}
     assert choice.objects(37)[39] == 28
 
 
-def _present(choice: Loadout, health: int, held: int | None) -> tuple[list[int], dict[int, int]]:
+def _present(
+    choice: Loadout, health: int, worn: dict[int, int]
+) -> tuple[list[int], dict[int, int]]:
     """Read back the fixed slots and the pieces of a roster entry."""
-    value, width = choice.encode_present(37, health, held)
+    value, width = choice.encode_present(37, health, choice.objects(37), worn)
     reader = BitReader(value.to_bytes((width + 7) // 8, "little"), 8 + 31)
     slots = [reader.take(40) & 0xFFFFFFFF for _ in range(5)]
     pieces = [reader.take(40) for _ in range(reader.take(8))]
@@ -99,17 +107,20 @@ def test_roster_shows_what_is_in_the_hands_now() -> None:
     assert choice is not None
     empty = NONE << 16 | NONE
     all_items = choice.objects(37)
-    slots, pieces = _present(choice, 585, 39)
+    worn = {ON_HEAD: 37, IN_UNIFORM: 38}
+    slots, pieces = _present(choice, 585, worn | {IN_HANDS: 39})
     assert slots[4] == 39 | 28 << 16
     assert pieces == {n: item for n, item in all_items.items() if n > 39}
-    slots, pieces = _present(choice, 585, 41)  # A grenade; the gun is in the bags.
+    slots, pieces = _present(
+        choice, 585, worn | {IN_HANDS: 41}
+    )  # A grenade; the gun is in the bags.
     assert slots[4] == 41 | 60 << 16
     assert pieces == {n: item for n, item in all_items.items() if n > 38 and n != 41}
-    slots, pieces = _present(choice, 585, None)
+    slots, pieces = _present(choice, 585, worn)
     assert slots[4] == empty
     assert 39 in pieces
-    slots, pieces = _present(choice, 585, 37)  # Whatever a client claims: the helmet.
+    slots, pieces = _present(choice, 585, {IN_HANDS: 37})  # Whatever a client claims: the helmet.
     assert (slots[0], slots[4]) == (empty, 37 | 69 << 16)
-    slots, pieces = _present(choice, 0, 41)  # The dead have dropped it.
+    slots, pieces = _present(choice, 0, worn | {IN_HANDS: 41})  # The dead have dropped it.
     assert slots[4] == empty
     assert 41 not in pieces
