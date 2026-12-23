@@ -16,6 +16,7 @@ from itertools import product
 from math import atan2
 from struct import Struct, unpack, unpack_from
 
+from hd2server.gamefiles.armour import read_armour
 from hd2server.gamefiles.cars import CarModel, read_car, read_seats
 from hd2server.gamefiles.game_map import (
     CHUNK_HEADER,
@@ -176,9 +177,10 @@ def _cars(
 ) -> Iterator[tuple[str, CarModel]]:
     for actor in actors:
         if actor.kind == ActorType.CAR and actor.name in places:
-            model = models.model(places[actor.name].model.removesuffix(".i3d"))
+            name = places[actor.name].model.removesuffix(".i3d")
+            model = models.model(name)
             if model is not None:
-                yield actor.name, read_car(actor.data, model.nodes)
+                yield actor.name, read_car(actor.data, model.nodes, read_armour(models, name))
 
 
 def _gunners(

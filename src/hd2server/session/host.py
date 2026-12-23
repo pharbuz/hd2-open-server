@@ -122,8 +122,10 @@ class GameSessionHost(asyncio.DatagramProtocol):
         self.on_dropped: Callable[[int], None] | None = None
         self._map_settings = b""
         self._spawn_points: SpawnPoints | None = None
-        self._fight = Fight(self._peers, self._broadcast, lambda: self._phase is _Phase.PLAYING)
         self._vehicles = Vehicles(self._peers, self._broadcast)
+        self._fight = Fight(
+            self._peers, self._broadcast, self._vehicles, lambda: self._phase is _Phase.PLAYING
+        )
         self._round_limit = 0
         self._point_limit = 0
         self._round_count = 0
@@ -285,6 +287,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
             self._transport = None
         self._peers.clear()
         self._fight.clear()
+        self._vehicles.clear()
         self._round_started_at = None
         self._phase = _Phase.PLAYING
 
@@ -695,8 +698,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
 
     def _relay_vehicle(self, peer: Peer, state: VehicleState, *, newest: bool) -> None:
         """Pass on what a driver or gunner does; everybody knows the things of the map."""
-        if newest:
-            self._vehicles.follow(state)
+        moved = self._vehicles.follow(state) if newest else None
         snapshot = encode_snapshot(state.entity, state.bits, state.width)
         for other in self._loaded_peers():
             if other is not peer:
@@ -705,6 +707,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
             # Reliable states have counted against the allowance already.
             if not newest or peer.event_allowance.take():
                 self._fight.fire(peer, shot, self._vehicles.ammunition(state))
+        if moved is not None:
+            self._fight.drive_over_mine(peer, *moved)
 
     def _find_peer(self, number: int, addr: Address) -> Peer | None:
         """Return the player with this connection number.

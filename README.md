@@ -20,7 +20,7 @@ Early development. Implemented and covered by tests:
 - Grenades and mines (with `--game-dir`), and the gun that a player hangs on the shoulder.
 - Walls and other things that weaken or stop bullets, read from your own copy of the game (`--game-dir`).
 - All eight deathmatch maps with their own start positions, doors, guns, cars and weather, read from your copy of the game.
-- Driving cars and firing mounted guns (with `--game-dir`); weapons that players drop, lose and take up.
+- Driving cars and firing mounted guns, cars that can be shot and blown up, also by heavy mines (with `--game-dir`); weapons that players drop, lose and take up.
 - Rounds that end by time or points and begin again after a warm-up; the next map after some rounds.
 
 Verified with real clients: two Windows clients on one LAN played Africa1 deathmatch together,

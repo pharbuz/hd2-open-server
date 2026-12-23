@@ -143,6 +143,7 @@ class Node:
     is_glow: bool = False  # A lamp's glow, which has no vertices.
     properties: str = ""  # Settings that the makers of the map wrote as text.
     box: tuple[Vector, Vector] | None = None  # The corners of a node that is only a box.
+    faces: Sequence[tuple[int, int, int]] = ()  # Numbers of vertices, only if they were asked for.
 
 
 def stored_quaternion(w: float, x: float, y: float, z: float) -> Quaternion:
@@ -153,7 +154,8 @@ def stored_quaternion(w: float, x: float, y: float, z: float) -> Quaternion:
 class Model:
     """The nodes of a ``.4ds`` model, version 41, with the vertices of their finest meshes."""
 
-    def __init__(self, data: bytes) -> None:
+    def __init__(self, data: bytes, *, with_faces: bool = False) -> None:
+        self._with_faces = with_faces
         reader = _Reader(data)
         if data[:4] != b"4DS\0" or unpack_from("<H", data, 4)[0] != 41:
             raise ValueError("not a version 41 4DS model")
@@ -187,25 +189,29 @@ class Model:
         name = reader.text()
         properties = reader.text()
         vertices: Sequence[Vector] = ()
+        faces: Sequence[tuple[int, int, int]] = ()
         box = None
         if visual == _GLOW:
             for _ in range(reader.number("B")):
                 reader.skip(10)
         elif visual is not None:
-            vertices = self._visual(reader, visual)
+            vertices, faces = self._visual(reader, visual)
         elif kind == _DUMMY:
             a, b, c, _, d, e, f, _ = reader.values("8f")
             box = (a, b, c), (d, e, f)
         else:
             self._skip_other(reader, kind)
         place = Place((x, y, z), stored_quaternion(qw, qx, qy, qz), (sx, sy, sz))
-        return Node(name, parent, place, vertices, visual == _GLOW, properties, box)
+        return Node(name, parent, place, vertices, visual == _GLOW, properties, box, faces)
 
-    def _visual(self, reader: _Reader, visual: int) -> Sequence[Vector]:
+    def _visual(
+        self, reader: _Reader, visual: int
+    ) -> tuple[Sequence[Vector], Sequence[tuple[int, int, int]]]:
         vertices: Sequence[Vector] = ()
+        corners: Sequence[tuple[int, int, int]] = ()
         levels = 0
         if visual <= 5:
-            vertices, levels = self._mesh(reader)
+            vertices, corners, levels = self._mesh(reader)
         if visual in (2, 3):  # Bones.
             bones = reader.number("B")
             reader.skip(32 + bones + 96 * bones)
@@ -229,12 +235,16 @@ class Model:
             reader.skip(16 * points + 6 * faces)
         elif visual > 9:
             raise ValueError(f"unknown visual node {visual}")
-        return vertices
+        return vertices, corners
 
-    def _mesh(self, reader: _Reader) -> tuple[Sequence[Vector], int]:
+    def _mesh(
+        self, reader: _Reader
+    ) -> tuple[Sequence[Vector], Sequence[tuple[int, int, int]], int]:
         if instance := reader.number("H"):  # The same mesh as an earlier node.
-            return self.nodes[instance - 1].vertices, 0
+            node = self.nodes[instance - 1]
+            return node.vertices, node.faces, 0
         finest: Sequence[Vector] = ()
+        faces: list[tuple[int, int, int]] = []
         levels = reader.number("B")
         for level in range(levels):
             reader.skip(4)
@@ -243,8 +253,13 @@ class Model:
                 finest = [unpack_from("<3f", reader.data, reader.at + 32 * n) for n in range(count)]
             reader.skip((32 + 4 * extra) * count)
             for _ in range(reader.number("B")):
-                reader.skip(6 * reader.number("H") + 2)
-        return finest, levels
+                corners = reader.number("H")
+                if level == 0 and self._with_faces:
+                    faces += [
+                        unpack_from("<3H", reader.data, reader.at + 6 * n) for n in range(corners)
+                    ]
+                reader.skip(6 * corners + 2)
+        return finest, faces, levels
 
     @staticmethod
     def _skip_other(reader: _Reader, kind: int) -> None:
@@ -490,6 +505,15 @@ def _against(direction: Vector, normal: Vector) -> Vector:
     return (normal[0] / size, normal[1] / size, normal[2] / size)
 
 
+def crossing(corners: tuple[Vector, Vector, Vector], origin: Vector, direction: Vector) -> float:
+    """Return the distance at which a ray meets a triangle from any side; ``inf``: never."""
+    corner = corners[0]
+    edge1, edge2 = _minus(corners[1], corner), _minus(corners[2], corner)
+    triangle = _Triangle(corner, edge1, edge2, corner, two_sided=True, cost=0.0, solid=0)
+    distance = _enters_triangle(triangle, origin, direction, inf)
+    return inf if distance is None else distance
+
+
 def _enters_triangle(
     it: _Triangle, origin: Vector, direction: Vector, length: float
 ) -> float | None:
@@ -584,6 +608,13 @@ class MapModels:
                 self._models[name] = None
         return self._models[name]
 
+    def with_faces(self, name: str) -> Model | None:
+        """Return a model with the triangles of its meshes, which are not kept."""
+        try:
+            return Model(self.files.read(f"models\\{name}.4ds"), with_faces=True)
+        except FileNotFoundError:
+            return None
+
 
 def load_map(models: MapModels) -> GameMap:
     """Read the collision model of a map."""
@@ -667,13 +698,13 @@ def _read_box(
     game_map.add(_Box(inverse, low, high, costs[material]), corners)
 
 
-_MATERIAL_SIZE, _MATERIAL_COST = 256, 44
+MATERIAL_SIZE, _MATERIAL_COST = 256, 44
 
 
 def read_costs(data: bytes) -> tuple[float, ...]:
     """Return the power that each material of ``hdmaterials.def`` takes, by its number."""
     costs = (
         unpack_from("<i", data, at + _MATERIAL_COST)[0]
-        for at in range(0, len(data) - _MATERIAL_SIZE + 1, _MATERIAL_SIZE)
+        for at in range(0, len(data) - MATERIAL_SIZE + 1, MATERIAL_SIZE)
     )
     return tuple(inf if cost < 0 else float(cost) for cost in costs)

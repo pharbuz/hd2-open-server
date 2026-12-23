@@ -289,8 +289,11 @@ Explosions (`docs/reference/session-transport-31568.md`, "Explosions") [CONFIRME
   the one at 0xC4 (5). It bounces as a rigid body (HD2.exe `0x4cc520` to `0x4cf440`). Fuse 0 means on contact, which
   ignores the thrower for the first 200 ms.
 * An explosion takes `power * |1 - d2 / R|` with the squared distance `d2` and `R = max(radius, largest d2)`. An
-  earlier reading missed the square, so the measured victims did not seem to fit. Mines: `0x5fe440` to `0x5ff0f0`; their
+  earlier reading missed the square, so the measured victims did not seem to fit. Mines: their
   power and radius are at 0x94 and 0xAC. Confirmed with a debugger on the running server (`0x727640`, `0x726960`, `0x727044`).
+
+Cars in HD2DS.exe [CONFIRMED: static, experiment]: takes a hit `0x4c9b40`, plates `0x4d1540`, people inside `0x4d1370`, destruction
+`0x4ca180`, blast of the wreck `0x4ca9a0`, reading the hidden model `0x4d00c0`, the ray of a wheel `0x501b20`.
 
 Power, reach and loss of all 29 weapons in `session/combat.py` are equal to the table (`tests/session/test_combat.py`);
 they had been read from the memory of the running server before. Sabre Squadron differs for 23

@@ -22,7 +22,7 @@ from hd2server.session.snapshot import (
     parse_client_snapshot,
 )
 from hd2server.session.vehicles import Vehicles
-from hd2server.session.world import Car, Gun, World
+from hd2server.session.world import Car, Gun, World, car_fuel
 
 _TRUCK_SEATS = (
     (0, (-0.3684545, 1.0234299, 1.0647419)),
@@ -71,8 +71,8 @@ def test_messages_match_the_recordings() -> None:
     ):
         assert messages.parse_reports(bytes.fromhex(raw), slot) == (report,)
         assert messages.rode(slot, report).hex() == raw
-    assert messages.fuel(130, 50.0).hex() == "4d107d1498"
-    assert messages.fuel(147, 450.0).hex() == "6d1255b898"
+    assert car_fuel(130, 50.0).hex() == "4d107d1498"
+    assert car_fuel(147, 450.0).hex() == "6d1255b898"
 
 
 def test_who_sits_where() -> None:
@@ -84,7 +84,7 @@ def test_who_sits_where() -> None:
     vehicles.act(anna, messages.Riding(messages.GET_OUT, 130, 0))
     assert (sent, anna.seat) == ([], None)
     vehicles.act(anna, _get_in(130, 0))
-    assert sent == [messages.rode(0, _get_in(130, 0)), messages.fuel(130, 50.0)]
+    assert sent == [messages.rode(0, _get_in(130, 0)), car_fuel(130, 50.0)]
     # As in the original server's roster, within its steps.
     assert anna.position == pytest.approx((69.1565, 0.454581, -84.6728), abs=0.006)
     sent.clear()

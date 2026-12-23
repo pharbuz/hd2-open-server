@@ -458,8 +458,8 @@ not certain (once the last one in the order of objects); this server only counts
 **Mines** [CONFIRMED: static and experiment, `original-mines-2026-12-22.log` and `b`; shown and set off by a real client].
 The client asks with part 3, action 17 (`0d8011010000e009` for slot 0); the original passes it on and 2 s later puts the
 mine 0.8 m ahead and 0.18 m aside on the ground. After 2 more seconds it goes off (power 2500, radius 5, 0.33 m above the
-ground) under every living player who *moves* within 0.65 m, except its owner. The heavy mine 71 ignores players. Only vehicles
-set it off, and this server does not let anybody drive, so here it never explodes.
+ground) under every living player who *moves* within 0.65 m, except its owner. The heavy mine 71 ignores players: see
+"Damage to cars".
 Message of type 12:
 
 | Record | Fields after `u5` 12 |
@@ -504,7 +504,38 @@ are [UNKNOWN].
 * An exploding tank on Africa5 also made the original call a start position 4.7 m away (entity 120) destroyed. [UNKNOWN] what that does; left out.
 * The game itself names 0xFFFF when a player gets out, and reports the shots of the gun in reliable states (HD2.exe on this server, 2026-12-23).
 * [UNKNOWN] whether a seated player can drop something or fall on the original; here both work. Mines cannot be laid from a seat.
-* [UNKNOWN] and left out: damage to cars and what destroys them, the heavy mine, reloading as the server sees it.
+* [UNKNOWN] and left out: reloading as the server sees it.
+
+**Damage to cars** [CONFIRMED: static, experiment with scripted clients and a debugger on the original server, 2026-12-23;
+`gamefiles/armour.py`, `session/wrecks.py`]. Only Africa5 and Normandy3 have cars.
+
+* *Files.* `models\dm<car's model>.4ds` holds shapes nobody sees. `D_ZONE<n>` with `HP<health>,matid<material>` is a plate;
+  `EXPL_D<n>` with `EXPL<seconds>` is fuel or ammunition; `SEAT<nn>` is who sits there. `u32` at 0x28 of a material in
+  `hdmaterials.def` is the threshold of a plate: 100 to 300 on the truck, up to 3500 on tanks, 0 for glass. The program's
+  numbers of plates and charges count from the end of the file.
+* *Plates.* A hit takes `damage - threshold` from the plate, cut to whole numbers, and nothing if that is not positive. A
+  bullet hits the first plate or taken seat in its line, an explosion the plate whose node has the nearest origin (the last in the
+  file if several are equally near), on whatever side. A plate that falls below 0 stays at 0 and lets `damage - threshold` through.
+* *What comes through.* An explosion or shell then destroys the car at once. A bullet hurts everybody whose seat is in the line
+  (trunk, factor 1), and only if it also meets fuel or ammunition the car is lost: at once for `EXPL0`, else after that many seconds of fire.
+  17 rifle shots at the truck gave the same health of all 18 plates in the test and on the original.
+* *Explosions* find a car if one of its `BODYCOLB<nn>` nodes is within the radius, the height ignored, and need a clear line
+  from the car's origin. The damage follows the squared distance to the box around the whole car. Who sits in it is not hurt by them.
+* *Shells.* The plate takes the full power, and what explodes there afterwards has a tenth of it (Flak 38: 1400 and 140). A shell that
+  hits something else explodes with half the power, for cars and people.
+* *The end.* Everybody inside dies (kind of hit 5, the kill counts), each of the first six wheels flies off with a chance of 1/2,
+  and players whose head is within 5 m of a place 0.5 m above the car's origin, with a clear line, lose `1000 * (1 - 0.2 * distance)`.
+  Nobody gets into a wreck. In the roster it has condition 0, the flag, a bit for each lost wheel and no fuel. A new round repairs it.
+* *Heavy mine 71* (power 25000, radius 8, from `items.sav`, 0.2 m above the mine). Only wheels set it off, not those of its owner. The
+  original looks on a line from the hub down to 0.2 m below the wheel for a ball of 0.4 m around a place 0.2 m above the mine. It
+  destroyed the truck 0.02 and 0.2 m beside the wheel's middle.
+* *Messages*: `message-fields.md`, "Damage to cars".
+* Different here: the original tests the wheels in steps of its physics and misses some mines (one of two at 0.02 m, both at
+  0.32 and 0.35 m), here none within 0.4 m is missed. Turned turrets are ignored: plates and the box stay as in the file, so a grenade took 654
+  instead of 739 from the truck 1.6 m away. Parked cars stand where the file puts them; the original lets them settle (the truck
+  13 cm higher). Grenades without a fuse go off at a plate they fly into [HYPOTHESIS: as at anything else]; others fly through.
+* [UNKNOWN] and left out: the messages about broken glass, pieces and tyres (parts 0, 1 and 3) follow the visible model, so shots leave no such trace
+  for others; whether a wreck hurts who sits in another car (here not); shots at a gunner who sits in the open (here his seat's box, trunk only).
 
 **The stab from behind** that kills at once (kind 11) is dead code in both programs: the only caller
 (`HD2.exe 0x451230`, `HD2DS.exe 0x46bd30`) never asks for it [CONFIRMED: static]. There is nothing to implement.

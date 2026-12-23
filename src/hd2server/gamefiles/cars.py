@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import tau
 from struct import unpack_from
 
+from hd2server.gamefiles.armour import Armour
 from hd2server.gamefiles.game_map import Node, Vector
 
 _VERSION, _HEADER, _PACKED = 3, 8, b"COMP"
@@ -30,9 +31,10 @@ class CarModel:
     top_speed: float  # Metres per second; the steps of its position in the messages follow it.
     seats: tuple[tuple[int, Vector], ...] = ()  # Numbers and places, in the car's coordinates.
     barrels: frozenset[int] = frozenset()  # Seats with a gun.
+    armour: Armour | None = field(default=None, compare=False)  # Without it nothing hurts the car.
 
 
-def read_car(data: bytes, nodes: Sequence[Node]) -> CarModel:
+def read_car(data: bytes, nodes: Sequence[Node], armour: Armour | None = None) -> CarModel:
     """Read a car from its data in ``actors.bin`` and the nodes of its model."""
     definition = unpack(data)
     rpm = _real(definition, _MAXIMUM_RPM)
@@ -53,6 +55,7 @@ def read_car(data: bytes, nodes: Sequence[Node]) -> CarModel:
         around * rpm / 60 / ratio,
         read_seats(nodes),
         frozenset(int(found[1]) for node in nodes if (found := _BARREL.match(node.name))),
+        armour,
     )
 
 

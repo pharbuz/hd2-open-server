@@ -7,14 +7,14 @@ different here: only the driver moves a car, and without one it stays where it i
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import replace
 from math import cos, pi, sin
 
 from hd2server.session import messages, snapshot
 from hd2server.session.peer import Peer
 from hd2server.session.snapshot import Form, Geometry, Vector, VehicleState
-from hd2server.session.world import Car, Gun, World
+from hd2server.session.world import Car, Gun, World, car_fuel
 
 _DRIVER = 0  # The driver's seat.
 _NOTHING = 0xFFFF  # The target that the game names when a player gets out.
@@ -30,7 +30,7 @@ class Vehicles:
         self._world: World | None = None
         self._guns: dict[int, Gun] = {}
         self._cars: dict[int, Car] = {}  # As they stand now.
-        self._moved: set[int] = set()  # Cars that anybody drove on this map.
+        self._moved: set[int] = set()  # Cars that anybody drove or destroyed on this map.
         self._next_poses_at = 0.0
 
     def set_world(self, world: World | None) -> None:
@@ -49,6 +49,21 @@ class Vehicles:
         """Return the map with the cars where they are, for a player who joins."""
         return replace(world, things=tuple(self._cars.get(t.entity, t) for t in world.things))
 
+    @property
+    def cars(self) -> Collection[Car]:
+        return self._cars.values()
+
+    def car(self, entity: int) -> Car | None:
+        return self._cars.get(entity)
+
+    def wreck(self, entity: int, wheels: Iterable[int]) -> None:
+        """Remember that a car is destroyed and which wheels it lost."""
+        self._cars[entity] = replace(
+            self._cars[entity], is_wrecked=True, wheels_lost=frozenset(wheels)
+        )
+        # A real client once showed the car turned in the round after; the cause is [UNKNOWN].
+        self._moved.add(entity)
+
     # --- Seats -------------------------------------------------------------
 
     def act(self, peer: Peer, report: messages.Riding) -> None:
@@ -64,7 +79,10 @@ class Vehicles:
             if report.seat not in self._seats_of().get(report.target, {}):
                 return
             if report.action == messages.GET_IN:
-                # A taken seat gets no answer.
+                # A taken seat gets no answer, and neither does a wreck [CONFIRMED: experiment].
+                car = self._cars.get(report.target)
+                if car is not None and car.is_wrecked:
+                    return
                 if any(other.seat == seat for other in self._peers.values()):
                     return
                 peer.seat, peer.laying = seat, None
@@ -74,7 +92,7 @@ class Vehicles:
         self._broadcast(messages.rode(peer.number, report))
         car = self._cars.get(report.target)
         if car is not None and report.action == messages.GET_IN:
-            self._broadcast(messages.fuel(car.entity, car.model.fuel))
+            self._broadcast(car_fuel(car.entity, car.model.fuel))
 
     def _seats_of(self) -> dict[int, dict[int, Vector]]:
         """Return the places of the seats, for a car in its own coordinates."""
@@ -112,11 +130,14 @@ class Vehicles:
             car.model.barrels,
         )
 
-    def follow(self, state: VehicleState) -> None:
-        """Remember where the driver has taken the car, and take everybody along."""
+    def follow(self, state: VehicleState) -> tuple[Car, Car] | None:
+        """Remember where the driver has taken the car, and take everybody along.
+
+        Return the car before and after that. The state of a gunner moves nothing.
+        """
         car = self._cars.get(state.entity)
-        if car is None:
-            return
+        if car is None or state.seat != _DRIVER:
+            return None
         x, y, z = state.position or car.position
         if state.step is not None:
             x, y, z = (a + b for a, b in zip((x, y, z), state.step, strict=True))
@@ -124,9 +145,11 @@ class Vehicles:
         if state.turn is not None:
             around, steep, angle = state.turn
             axis = cos(steep) * cos(around), sin(steep), cos(steep) * sin(around)
-        self._cars[car.entity] = replace(car, position=(x, y, z), axis=axis, angle=angle)
+        after = replace(car, position=(x, y, z), axis=axis, angle=angle)
+        self._cars[car.entity] = after
         self._moved.add(car.entity)
         self.carry_all()
+        return car, after
 
     def carry_all(self) -> None:
         """Keep everybody who sits in something in the seat."""

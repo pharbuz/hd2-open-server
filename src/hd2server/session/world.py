@@ -7,7 +7,7 @@ after a round fills the guns again. Layout: docs/reference/map-objects.md.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field
 from enum import IntEnum
 from math import cos, sin
@@ -15,7 +15,7 @@ from struct import pack, unpack
 
 from hd2server.bits import BitWriter
 from hd2server.gamefiles.cars import CarModel
-from hd2server.gamefiles.game_map import rotate
+from hd2server.gamefiles.game_map import Place
 from hd2server.session.snapshot import Geometry, Vector
 
 FIRST_ENTITY = 32  # Smaller numbers are the players' slots.
@@ -30,7 +30,9 @@ _NO_GROUPS = -32  # The end of the list of groups, less one for each group on th
 _CLOSED, _OPEN = 1, 0
 _GUN_READY = 1
 _ITEMS_PART = 0
-_CAR_ITEMS_PART = 7
+# Parts of a message to a car. Not sent: 0 glass, 1 pieces and 3 tyres that shots hit.
+_CAR_WHEEL_OFF, _CAR_WRECKED, _CAR_BURNS, _CAR_ITEMS_PART, _CAR_FUEL = 2, 4, 5, 7, 10
+_WHEEL_HEALTH = 100  # With less the wheel would also tell how it flies away.
 
 
 class _Function(IntEnum):
@@ -109,28 +111,68 @@ class Car:
     axis: tuple[float, float, float]
     angle: float  # Radians, around the axis.
     items: tuple[tuple[int, int], ...] = ()  # Object and item numbers of its magazines.
+    is_wrecked: bool = False
+    wheels_lost: frozenset[int] = frozenset()
+
+    @property
+    def place(self) -> Place:
+        """The step from the car's coordinates to the map's."""
+        turn = -self.angle / 2  # The files store the inverse of a rotation.
+        x, y, z = (part * sin(turn) for part in self.axis)
+        return Place(self.position, (x, y, z, cos(turn)), (1.0, 1.0, 1.0))
 
     def locate(self, place: Vector) -> Vector:
         """Return where a place in the car is on the map."""
-        turn = -self.angle / 2  # The files store the inverse of a rotation.
-        x, y, z = (part * sin(turn) for part in self.axis)
-        a, b, c = rotate((x, y, z, cos(turn)), place)
-        return a + self.position[0], b + self.position[1], c + self.position[2]
+        return self.place.apply(place)
 
     def write(self, writer: BitWriter, used: Collection[int]) -> None:
         for value in (*self.position, *self.axis, self.angle):
             _write_float(writer, value)
         self.write_items(writer)
-        _write_float(writer, _WHOLE)
-        writer.add(0, 1)  # Not destroyed.
-        writer.add(0, self.model.wheels)  # Nothing is broken off.
-        writer.add(int(self.model.fuel * _FUEL_SCALE), 16)
+        # [CONFIRMED: experiment] A wreck has no condition and no fuel.
+        _write_float(writer, 0.0 if self.is_wrecked else _WHOLE)
+        writer.add(int(self.is_wrecked), 1)
+        writer.add(sum(1 << wheel for wheel in self.wheels_lost), self.model.wheels)
+        writer.add(0 if self.is_wrecked else int(self.model.fuel * _FUEL_SCALE), 16)
 
     def write_items(self, writer: BitWriter) -> None:
         for number, item in self.items:
             writer.add(number, 16)
             writer.add(item, 8)
         writer.add(_END_OF_ITEMS, 16)
+
+
+def car_fuel(entity: int, litres: float) -> bytes:
+    """Build the record of what is in the tank, which follows when somebody gets in."""
+    writer = BitWriter()
+    _add_car_part(writer, entity, _CAR_FUEL)
+    writer.add(int(litres * _FUEL_SCALE), 16)
+    return _finish(writer)
+
+
+def _add_car_part(writer: BitWriter, entity: int, part: int) -> None:
+    writer.add(_ENTITY_MESSAGE, 5)
+    writer.add(entity, 10)
+    writer.add(part, 4)
+
+
+def car_burns(entity: int, charge: int) -> bytes:
+    """Build the record of a car whose fuel or ammunition burns, ``charge`` counted from 0."""
+    writer = BitWriter()
+    _add_car_part(writer, entity, _CAR_BURNS)
+    writer.add(charge, 4)
+    return _finish(writer)
+
+
+def car_wrecked(entity: int, wheels: Iterable[int]) -> bytes:
+    """Build the record of a car that is destroyed, with the wheels that fly off."""
+    writer = BitWriter()
+    _add_car_part(writer, entity, _CAR_WRECKED)
+    for wheel in wheels:
+        _add_car_part(writer, entity, _CAR_WHEEL_OFF)
+        writer.add(wheel, 8)
+        writer.add(_WHEEL_HEALTH, 10)
+    return _finish(writer)
 
 
 @dataclass(frozen=True, slots=True)

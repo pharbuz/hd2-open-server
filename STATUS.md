@@ -141,6 +141,24 @@ not tried there: cars, doors, a second player
 warnings: none; capture: scratch only, not kept
 ```
 
+- Damage to cars and the heavy mine, the end of B15 (2026-12-23, Windows): `gamefiles/armour.py`, `session/wrecks.py`. Plates, fuel and
+  seats come from the hidden models of the game copy, rules from the program and from scripted clients on the original server; the tests hold
+  its bytes and replay its 22 recorded hits. One independent review: three major and five minor findings; fixed, except the place of
+  a hit through a plate, which wraps about every 2 m (looks only, not compared with the original). Rules: `docs/reference/session-transport-31568.md`, "Damage to cars".
+
+```text
+INTEROP B15-damage 2026-12-23 windows/native (one copy of HD2.exe and one scripted client), Africa5, the commit that adds this record;
+  start positions moved next to the truck, mines and grenades placed by a test script; operated by the agent
+reached: untouched truck, explosion, burnt wreck; no way into the wreck; drove over a heavy mine: wrecked, "Aaxy zabil Test", respawn,
+  walking and firing after that; joined late and saw the wreck; Bren at the door: plate 2200 -> 0 on the server
+new round: the truck is whole again. In one of three rounds it stood turned by 90 degrees; since the server also repeats the place of
+  destroyed cars it stood right in three of three (good evidence, no proof; the cause is not known)
+seen, not explained: wheels that the server reports as gone still show on the wreck (near side; the message has the bytes of the original);
+  windows look cracked after some new rounds
+not tried: a real client's own shells at a car, a tank, dying of a burning car, two real players in one car
+warnings: "part of the map was not found" (Africa5, 172 triangles); capture: scratch only, not kept
+```
+
 - Cars, mounted guns, dropped and taken things, the rest of B15, and `session/fight.py`, B19 (2026-12-23, Windows):
   `session/vehicles.py`, `session/things.py`, `gamefiles/items.py`. Seats, barrels and item numbers come from the game files, rules from
   scripted clients on the original server; the same scripts gave the same answers, machine gun losses and fall of a
@@ -286,8 +304,7 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6, `
   the static shape of the map is known. The body is approximated by cylinders; a crouching or lying player's
   head counts as trunk. Rate of fire and ammunition are not checked. A client tells itself how hard it fell.
   Items that a player moves to the back or the head are not shown to others (nor by the original).
-- Laid explosives (items 66-68) do nothing, as on the original; heavy mines are never set off: on the original neither soldiers nor the cars of scripted
-  clients did it, so what does is unknown. Cars cannot be damaged; whether they can on the original is unknown. Tanks and
+- Laid explosives (items 66-68) do nothing, as on the original; Tanks and
   barrels explode only with `--game-dir`. A grenade ends about where the clients see it, not exactly, and
   without `--game-dir` there is no ground, so grenades do no damage on contact and those with a fuse go off far below.
 - A client that is still loading when the map changes is dropped once it reports the old map (the original leaves it waiting).
@@ -296,6 +313,9 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6, `
 - Without `--game-dir` Africa1 has room for 16 players and the other maps cannot be played.
 - Only Burma1 and Africa5 were tried with a real client besides Africa1.
 - After a map change a client that still loads the next map can get the states of its cars; the effect is not known.
+- Damage to cars: glass, pieces and tyres that shots hit are not shown to others, turned turrets are ignored, and a parked truck
+  stands 13 cm lower than on the original, so shots just above its side pass. All differences: "Damage to cars" in the
+  transport document.
 - Cars, mounted guns and taking things need `--game-dir`. A car without a driver stands still at once; the original lets it roll. The tank
   stays full. The rate of fire of mounted guns is not checked. Things do not go into a backpack, whose limits are unknown.
 - A full server gives no answer; one address can hold all slots with handshakes for 30 s.

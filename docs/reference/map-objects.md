@@ -19,7 +19,7 @@ the map; the original server ignores a client with another number.
 
 | Kind | Thing | Data that is used | In the roster |
 |---|---|---|---|
-| 4 | car | — | 3 `f32` position, 4 `f32` axis and angle, magazines like a gun, `f32` 100, `u1` 0, `u1` 0 per part, `u16` fuel x 65535 / 5000 |
+| 4 | car | — | 3 `f32` position, 4 `f32` axis and angle, magazines like a gun, `f32` condition (100, a wreck 0), `u1` destroyed, `u1` lost per wheel, `u16` fuel x 65535 / 5000 (a wreck 0) |
 | 6 | door | `u32` at 4: 0 or 3 closed, 1 or 2 open; `u8` at 32: locked | `u1` locked, `u3` 1 closed, 0 open |
 | 10 | start | sub-chunks 1: kind (1 multiplayer), 2: team (0 any, 1, 2) | — |
 | 13 | switch | sub-chunk 0: state | `u8` state |
