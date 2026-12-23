@@ -8,30 +8,36 @@ import struct
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import replace
-from math import hypot, inf
+from math import hypot, inf, pi
 from random import Random
 from struct import pack
 from typing import Any
 
 import pytest
+from test_snapshot import looking
 
 import replay_records as replay
 from client_messages import fall_report
 from hd2server.bits import BitWriter
+from hd2server.gamefiles.armour import Armour, Plate, Shape, Wheel
+from hd2server.gamefiles.bodywork import Bodywork, Branch
 from hd2server.gamefiles.cars import CarModel
 from hd2server.gamefiles.default_map import AFRICA1 as AFRICA1_ENTRY
 from hd2server.gamefiles.game_map import GameMap, Place, _Triangle
 from hd2server.gamefiles.items import Item, Kind
 from hd2server.gamefiles.map_bombs import ANIMATION, BARREL, MapBomb, Part
+from hd2server.gamefiles.turrets import Step
 from hd2server.session import datagram, fight, messages
 from hd2server.session import host as gs
 from hd2server.session import peer as peer_module
 from hd2server.session import things as things_module
+from hd2server.session.explosions import Mine
 from hd2server.session.loadout import IN_HANDS, ON_HEAD, ON_SHOULDER
 from hd2server.session.maps import AFRICA1
+from hd2server.session.peer import Peer
 from hd2server.session.settings import build_settings
-from hd2server.session.snapshot import Shot, empty_snapshot, encode_snapshot
-from hd2server.session.world import Car, Ground, Gun, Lying, Weather, World
+from hd2server.session.snapshot import Shot, VehicleState, empty_snapshot, encode_snapshot
+from hd2server.session.world import Car, Ground, Gun, Lying, Weather, World, car_fuel
 
 # UDP payloads from tshark -r captures/hd2_v4_loopback.pcapng.
 _FRAME_55 = bytes.fromhex("40fffecc05bce8f2fabc2800")
@@ -772,7 +778,7 @@ def test_oversized_input_cannot_stop_the_host(monkeypatch: pytest.MonkeyPatch) -
             await bert.load()
             await bert.choose()
             value = int.from_bytes(_for_slot(_CHOICE, 1), "little")
-            for extra in (100, 16000):
+            for extra in (100, 8000):  # macOS sends at most 9216 bytes.
                 name = int.from_bytes(b"A" * extra, "little")
                 body = value & (1 << 69) - 1 | name << 69 | value >> 69 << 69 + 8 * extra
                 await bert.say(body.to_bytes(len(_CHOICE) + extra, "little"))
@@ -2276,7 +2282,7 @@ def test_mine_kills_whoever_steps_on_it_but_not_its_owner(monkeypatch: pytest.Mo
             await anna.until(lambda: bool(host._fight.things.mines))
             (mine, _), *_ = host._fight.things.mines
             assert owner.held is None
-            assert messages.laying_mine(0) in anna.reliable
+            await anna.until(lambda: messages.laying_mine(0) in anna.reliable)
             late = _Client(host, "Carl", 1003)
             await late.load()
             await late.until(lambda: host._fight.mine_body(mine) in late.reliable)
@@ -2484,6 +2490,27 @@ def test_numbers_of_things_skip_those_in_use(monkeypatch: pytest.MonkeyPatch) ->
     assert things.new_number() == 4
 
 
+def test_gun_turns_before_its_gunner_looks_elsewhere(monkeypatch: pytest.MonkeyPatch) -> None:
+    looks: list[float] = []
+
+    def remember(_: object, peer: Peer) -> None:
+        looks.append(peer.yaw)
+
+    monkeypatch.setattr("hd2server.session.vehicles.Vehicles.before_look", remember)
+
+    async def exchange() -> None:
+        async with _hosting() as host:
+            await _duel(host)
+            gunner = host._peers[0]
+            before = gunner.yaw
+            looks.clear()
+            host._relay_state(gunner, looking(767, 767))
+            assert looks == [before] and gunner.yaw != before
+            assert gunner.pitch == pytest.approx(pi / 2, abs=0.01)
+
+    _run(exchange)
+
+
 def test_gun_on_the_map_and_shells(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(gs, "_SPAWN_PROTECTION", 0)
 
@@ -2536,6 +2563,41 @@ def test_gun_on_the_map_and_shells(monkeypatch: pytest.MonkeyPatch) -> None:
     _run(exchange)
 
 
+def test_only_the_driver_sets_off_a_heavy_mine() -> None:
+    """The states of a gunner in the same car do not count against the driver's own mine."""
+
+    async def exchange() -> None:
+        async with _hosting() as host:
+            await _duel(host)
+            driver, other = host._peers[0], host._peers[1]
+            size = ((-1.0, 0.0, -1.0), (1.0, 2.0, 1.0))
+            place = Place((0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0), (1.0, 1.0, 1.0))
+            triangle = Shape((((-1.0, 5.0, -1.0), (1.0, 5.0, -1.0), (0.0, 5.0, 1.0)),))
+            armour = Armour(
+                *((Plate(triangle, (0.0, 5.0, 0.0), 1, 0),), (), {}),
+                Bodywork((), (), (Branch(0, Step(place), size, None),), size),
+                *({}, ((0.0, 1.0, 0.0),)),
+                (Wheel((0.0, 0.5, 0.0), 0.5),),
+            )
+            seats = ((0, (0.0, 1.0, 0.0)), (1, (0.0, 1.0, 0.0)))
+            model = CarModel(4, 50.0, 25.6, seats, armour=armour)
+            car = Car(130, model, (0.0, 0.0, 0.0), (0.0, -1.0, 0.0), 0.0)
+            host._vehicles.set_world(World((car,), 200))
+            driver.seat, other.seat = (130, 0), (130, 1)
+            mine = Mine(5, 0, 71, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), 0.0)
+            for owner, seat, goes_off in ((driver, 1, False), (driver, 0, False), (other, 0, True)):
+                host._fight.things.mines[:] = [(mine, owner)]
+                sender = driver if seat == 0 else other
+                state = VehicleState(130, seat, 0, 1)
+                host._relay_vehicle(sender, state, newest=True)
+                assert host._vehicles.cars and bool(host._fight.things.mines) is not goes_off
+            assert driver.health == other.health == 0
+            host.close()
+            assert not any(car.is_wrecked for car in host._vehicles.cars)
+
+    _run(exchange)
+
+
 def test_driver_on_the_wire() -> None:
     async def exchange() -> None:
         async with _hosting() as host:
@@ -2546,7 +2608,7 @@ def test_driver_on_the_wire() -> None:
             host._vehicles.set_world(World((car,), 200))
             ride = messages.Riding(messages.GET_IN, 130, 0)
             await anna.say(messages.rode(0, ride))
-            await bert.until(lambda: messages.fuel(130, 50.0) in bert.reliable)
+            await bert.until(lambda: car_fuel(130, 50.0) in bert.reliable)
             assert driver.position == (0.0, 1.0, 0.0)
             # A state with the way in the messages' own numbers, forward as far as it goes.
             writer = BitWriter()

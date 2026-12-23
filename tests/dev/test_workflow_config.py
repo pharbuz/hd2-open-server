@@ -89,5 +89,5 @@ def test_validator_limits_what_the_operator_adds(tmp_path: Path) -> None:
 def test_validator_requires_deny_rules(tmp_path: Path) -> None:
     root = _copy_config(tmp_path)
     settings = root / ".claude" / "settings.json"
-    settings.write_text(settings.read_text().replace('"Bash(git push:*)",', ""))
-    assert any("git push" in e for e in validate(root))
+    settings.write_text(settings.read_text().replace('"Bash(git clean:*)",', ""))
+    assert any("git clean" in e for e in validate(root))

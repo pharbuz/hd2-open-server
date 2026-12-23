@@ -84,8 +84,13 @@ At most 25 lessons (checked by the gates): merge or drop the least useful one in
 
 ## Lessons
 
+- 2026-12-23 windows: in the menus `click:.15` is safer than `click`, which twice failed to open the equipment list — screenshots.
+- 2026-12-23 windows: `move:424,0` turns about 1 rad to the right; running is about 3.7 m/s, backwards 1.15 m/s — positions on the server.
 - 2026-12-23 windows: to reach a car or gun quickly, start the server from a scratch script that replaces the start positions of the map — used for B15.
 - 2026-12-22 windows: `-join <ip>` only opens the main menu; join from the LAN list — tried with and without the port.
 - 2026-12-22 windows: a server announced with 0 of 16 places cannot be joined — seen in the LAN list.
 - 2026-12-22 windows: real games and scripted clients on the *original* server get mixed up; stop real games first — seen in recordings.
 - 2026-12-23 windows: closing the server before the client left froze the client; it had to be stopped and started again — screenshot.
+- 2026-12-23 windows: with no mouse attached (`GetSystemMetrics(19)` is 0) the menu's pointer does not move; check before the start — screenshots.
+- 2026-12-23 windows: after the choice of the side the first click on the equipment list was lost every time; click, look, click again — screenshots.
+- 2026-12-23 windows: the seat menu of a car opens only from close by with the cross on the hull; in a Tiger `move:3200,0` turns about 2 rad and the turret needs seconds to follow — screenshots and server state.

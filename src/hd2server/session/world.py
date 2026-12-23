@@ -7,15 +7,15 @@ after a round fills the guns again. Layout: docs/reference/map-objects.md.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field
 from enum import IntEnum
-from math import cos, sin
+from math import asin, atan2, cos, pi, sin
 from struct import pack, unpack
 
 from hd2server.bits import BitWriter
 from hd2server.gamefiles.cars import CarModel
-from hd2server.gamefiles.game_map import rotate
+from hd2server.gamefiles.game_map import Place
 from hd2server.session.snapshot import Geometry, Vector
 
 FIRST_ENTITY = 32  # Smaller numbers are the players' slots.
@@ -30,7 +30,11 @@ _NO_GROUPS = -32  # The end of the list of groups, less one for each group on th
 _CLOSED, _OPEN = 1, 0
 _GUN_READY = 1
 _ITEMS_PART = 0
-_CAR_ITEMS_PART = 7
+# Parts of a message to a car.
+_CAR_GLASS, _CAR_PIECE, _CAR_WHEEL_OFF, _CAR_TYRE, _CAR_WRECKED, _CAR_BURNS = range(6)
+_CAR_ITEMS_PART, _CAR_FUEL = 7, 10
+_FINE_HALF_TURN, _LEVEL = 127.5, 127  # Of an angle in 8 bits; a level pitch is not sent.
+_WHEEL_HEALTH = 100  # With less the wheel would also tell how it flies away.
 
 
 class _Function(IntEnum):
@@ -109,28 +113,107 @@ class Car:
     axis: tuple[float, float, float]
     angle: float  # Radians, around the axis.
     items: tuple[tuple[int, int], ...] = ()  # Object and item numbers of its magazines.
+    is_wrecked: bool = False
+    wheels_lost: frozenset[int] = frozenset()
+
+    @property
+    def place(self) -> Place:
+        """The step from the car's coordinates to the map's."""
+        turn = -self.angle / 2  # The files store the inverse of a rotation.
+        x, y, z = (part * sin(turn) for part in self.axis)
+        return Place(self.position, (x, y, z, cos(turn)), (1.0, 1.0, 1.0))
 
     def locate(self, place: Vector) -> Vector:
         """Return where a place in the car is on the map."""
-        turn = -self.angle / 2  # The files store the inverse of a rotation.
-        x, y, z = (part * sin(turn) for part in self.axis)
-        a, b, c = rotate((x, y, z, cos(turn)), place)
-        return a + self.position[0], b + self.position[1], c + self.position[2]
+        return self.place.apply(place)
 
     def write(self, writer: BitWriter, used: Collection[int]) -> None:
         for value in (*self.position, *self.axis, self.angle):
             _write_float(writer, value)
         self.write_items(writer)
-        _write_float(writer, _WHOLE)
-        writer.add(0, 1)  # Not destroyed.
-        writer.add(0, self.model.wheels)  # Nothing is broken off.
-        writer.add(int(self.model.fuel * _FUEL_SCALE), 16)
+        # [CONFIRMED: experiment] A wreck has no condition and no fuel.
+        _write_float(writer, 0.0 if self.is_wrecked else _WHOLE)
+        writer.add(int(self.is_wrecked), 1)
+        writer.add(sum(1 << wheel for wheel in self.wheels_lost), self.model.wheels)
+        writer.add(0 if self.is_wrecked else int(self.model.fuel * _FUEL_SCALE), 16)
 
     def write_items(self, writer: BitWriter) -> None:
         for number, item in self.items:
             writer.add(number, 16)
             writer.add(item, 8)
         writer.add(_END_OF_ITEMS, 16)
+
+
+def car_fuel(entity: int, litres: float) -> bytes:
+    """Build the record of what is in the tank, which follows when somebody gets in."""
+    writer = BitWriter()
+    _add_car_part(writer, entity, _CAR_FUEL)
+    writer.add(int(litres * _FUEL_SCALE), 16)
+    return _finish(writer)
+
+
+def _add_car_part(writer: BitWriter, entity: int, part: int) -> None:
+    writer.add(_ENTITY_MESSAGE, 5)
+    writer.add(entity, 10)
+    writer.add(part, 4)
+
+
+def car_glass(entity: int, number: int, health: int, direction: Vector) -> bytes:
+    """Build the record of a window that a shot hit."""
+    writer = BitWriter()
+    _add_car_part(writer, entity, _CAR_GLASS)
+    writer.add(number, 10)
+    writer.add(health, 10)
+    x, y, z = direction
+    yaw, pitch = _fine_angle(atan2(z, x)), _fine_angle(asin(max(-1.0, min(1.0, y))))
+    writer.add(yaw, 8)
+    writer.add(int(pitch != _LEVEL), 1)
+    if pitch != _LEVEL:
+        writer.add(pitch, 8)
+    return _finish(writer)
+
+
+def _fine_angle(radians: float) -> int:
+    return int((radians / pi + 1) * _FINE_HALF_TURN)
+
+
+def car_piece(entity: int, number: int, health: int, push: Vector, geometry: Geometry) -> bytes:
+    """Build the record of a part that a shot hit; without health it flies off."""
+    writer = BitWriter()
+    _add_car_part(writer, entity, _CAR_PIECE)
+    writer.add(number, 10)
+    writer.add(health, 10)
+    if not health:
+        for vector in ((0.0, 0.0, 0.0), push):  # Where from, always this.
+            geometry.write(writer, *geometry.wrap(vector))
+    return _finish(writer)
+
+
+def car_tyre(entity: int, wheel: int) -> bytes:
+    """Build the record of a tyre that a shot hit."""
+    writer = BitWriter()
+    _add_car_part(writer, entity, _CAR_TYRE)
+    writer.add(wheel, 8)
+    return _finish(writer)
+
+
+def car_burns(entity: int, charge: int) -> bytes:
+    """Build the record of a car whose fuel or ammunition burns, ``charge`` counted from 0."""
+    writer = BitWriter()
+    _add_car_part(writer, entity, _CAR_BURNS)
+    writer.add(charge, 4)
+    return _finish(writer)
+
+
+def car_wrecked(entity: int, wheels: Iterable[int]) -> bytes:
+    """Build the record of a car that is destroyed, with the wheels that fly off."""
+    writer = BitWriter()
+    _add_car_part(writer, entity, _CAR_WRECKED)
+    for wheel in wheels:
+        _add_car_part(writer, entity, _CAR_WHEEL_OFF)
+        writer.add(wheel, 8)
+        writer.add(_WHEEL_HEALTH, 10)
+    return _finish(writer)
 
 
 @dataclass(frozen=True, slots=True)

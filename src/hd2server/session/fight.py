@@ -1,10 +1,14 @@
-"""Fighting: what shots, blows, falls, grenades and mines do to the players and the map."""
+"""Fighting: what shots, blows, falls, grenades and mines do to the players and the map.
+
+What they do to cars is in ``wrecks``.
+"""
 
 from __future__ import annotations
 
 import asyncio
 import logging
 from collections.abc import Callable
+from math import inf
 from random import Random
 from time import monotonic
 
@@ -12,9 +16,11 @@ from hd2server.gamefiles.game_map import GameMap
 from hd2server.session import combat, explosions, messages
 from hd2server.session.maps import AFRICA1, SpawnPoints
 from hd2server.session.peer import Peer
-from hd2server.session.snapshot import Shot, Throw, Vector
+from hd2server.session.snapshot import Geometry, Shot, Throw, Vector
 from hd2server.session.things import Things
-from hd2server.session.world import FIRST_ENTITY
+from hd2server.session.vehicles import Vehicles
+from hd2server.session.world import FIRST_ENTITY, Car
+from hd2server.session.wrecks import Wrecks, runs_over
 
 # Local policy. Every mine is one record for whoever joins, and those may not pile up.
 _MAX_MINES = 64
@@ -36,10 +42,11 @@ class Fight:
         self,
         peers: dict[int, Peer],
         broadcast: Callable[[bytes], None],
+        vehicles: Vehicles,
         counts: Callable[[], bool],
     ) -> None:
         self.peers = peers  # The host's own, by connection number.
-        self._broadcast = broadcast
+        self.broadcast = broadcast
         self._counts = counts  # Whether a death changes the score now.
         self.points: SpawnPoints | None = None
         self.walls: GameMap | None = None
@@ -48,6 +55,7 @@ class Fight:
         self.targets: list[explosions.Target] = []
         self.random = Random()
         self.things = Things(broadcast, self.random)
+        self.wrecks = Wrecks(self, vehicles)
 
     def clear(self) -> None:
         """Restore the map; what was timed for flying grenades and mines does nothing."""
@@ -56,6 +64,7 @@ class Fight:
         self.things.clear(0 if self.points is None else self.points.world.wires)
         bombs = () if self.points is None else self.points.bombs
         self.targets = [explosions.Target(bomb) for bomb in bombs]
+        self.wrecks.clear()
 
     def forget(self, peer: Peer) -> None:
         """Take away the mines of a player who left.
@@ -64,7 +73,7 @@ class Fight:
         """
         for entry in [entry for entry in self.things.mines if entry[1] is peer]:
             self.things.mines.remove(entry)
-            self._broadcast(messages.mine_gone(entry[0].number))
+            self.broadcast(messages.mine_gone(entry[0].number))
 
     def fall(self, peer: Peer, fall: messages.Fall) -> None:
         factor = combat.PART_FACTORS.get(fall.part)
@@ -74,14 +83,14 @@ class Fight:
         if lost:
             peer.lose_health(lost)
             # The original server does not count such a death.
-            self._broadcast(
+            self.broadcast(
                 messages.fallen(peer.number, peer.health, fall.part, self._lost_weapon(peer))
             )
 
     def begin_laying(self, peer: Peer) -> None:
         if peer.held_item in explosions.MINES and peer.laying is None and peer.seat is None:
             peer.laying = peer.held
-            self._broadcast(messages.laying_mine(peer.number))
+            self.broadcast(messages.laying_mine(peer.number))
             asyncio.get_running_loop().call_later(
                 explosions.MINE_LAID_AFTER, self._lay_mine, peer, peer.held, self.restarts
             )
@@ -109,17 +118,16 @@ class Fight:
 
     def _hit_by_shell(self, gunner: Peer, shot: Shot, shell: explosions.Explosive) -> None:
         """Let a shell go off at the first thing in its way, without the time that it flies."""
-        reached = [
-            hit.reached
-            for other in self.peers.values()
-            if other is not gunner
-            and other.health
-            and (hit := combat.trace(shot, other.position, other.stance)) is not None
-        ]
+        reached = [hit.reached for hit, _ in self._traced(shot, gunner)]
+        met = self.wrecks.meet(shot, gunner)
         if self.walls is not None:
             surface = self.walls.first_surface(shot.muzzle, shot.direction, _SHELL_REACH)
             if surface is not None:
                 reached.append(surface.distance)
+        if met is not None and met.distance < min(reached, default=_SHELL_REACH):
+            reached = [met.distance]
+            self.wrecks.mark(shot, shell.power, is_bullet=False, car=met.car)
+            shell = self.wrecks.hit_by_shell(met, shell, gunner)
         if reached:
             # Just before what it hits, which would hide everything otherwise.
             way = min(reached) - _BEFORE_SURFACE
@@ -129,13 +137,32 @@ class Fight:
     def _strike(
         self, shooter: Peer, shot: Shot, weapon: combat.Weapon | None, blow: float | None
     ) -> None:
-        hits = [
-            (hit, other)
-            for other in self.peers.values()
-            if other is not shooter
-            and other.health
-            and (hit := combat.trace(shot, other.position, other.stance)) is not None
-        ]
+        hits = self._traced(shot, shooter)
+        met = self.wrecks.meet(shot, shooter)
+        if met is not None and all(met.distance < hit.reached for hit, _ in hits):
+            if weapon is not None:
+                damage = self._left_at(met.distance, shot, weapon)
+                self.wrecks.mark(shot, damage, is_bullet=True, car=met.car)
+                self.wrecks.hit_by_bullet(met, shot, damage, shooter)
+            return  # That a car stops a knife is local policy.
+        self._strike_player(shooter, shot, hits, weapon, blow)
+        if weapon is not None:
+            # [CONFIRMED: experiment] A bullet that meets no plate flies on, and what it met of the
+            # car is told after whom it hit.
+            reach = min((hit.reached for hit, _ in hits), default=inf)
+            seen = self.wrecks.see(shot, shooter)
+            if seen is not None and seen[1].distance < reach:
+                damage = self._left_at(seen[1].distance, shot, weapon)
+                self.wrecks.mark(shot, damage, is_bullet=True, car=seen[0], seen=seen[1])
+
+    def _strike_player(
+        self,
+        shooter: Peer,
+        shot: Shot,
+        hits: list[tuple[combat.Hit, Peer]],
+        weapon: combat.Weapon | None,
+        blow: float | None,
+    ) -> None:
         if not hits:
             return
         hit, victim = min(hits, key=lambda found: found[0].reached)
@@ -151,7 +178,7 @@ class Fight:
         # That anything in the way stops a knife is local policy.
         elif blow is not None and hit.reached <= combat.STAB_REACH and not absorbed:
             victim.lose_health(combat.truncated(blow * hit.part.factor))
-            self._broadcast(
+            self.broadcast(
                 messages.stabbed(
                     victim.number,
                     victim.health,
@@ -162,6 +189,56 @@ class Fight:
                 )
             )
             self.count_death(shooter, victim)
+
+    def _traced(self, shot: Shot, shooter: Peer) -> list[tuple[combat.Hit, Peer]]:
+        """Return everybody in the line of a shot, but not who sits behind the plates of a car."""
+        return [
+            (hit, other)
+            for other in self.peers.values()
+            if other is not shooter
+            and other.health
+            and not self.wrecks.is_shielded(other)
+            and (hit := combat.trace(shot, other.position, other.stance)) is not None
+        ]
+
+    def _left_at(self, distance: float, shot: Shot, weapon: combat.Weapon) -> float:
+        """Return the power of a bullet at some distance, less what the walls took."""
+        absorbed = (
+            0.0
+            if self.walls is None
+            else self.walls.power_lost(shot.muzzle, shot.direction, distance)
+        )
+        return weapon.damage(distance) - absorbed
+
+    def hurt_inside(
+        self, victim: Peer, damage: float, place: Vector, direction: Vector, by: Peer
+    ) -> None:
+        """Let a bullet that came through a car hurt who sits there; it always hits the trunk."""
+        lost = combat.truncated(damage)
+        if lost <= 0 or monotonic() < victim.protected_until:
+            return
+        x, y, z = (a - b for a, b in zip(place, victim.position, strict=True))
+        victim.lose_health(lost)
+        self.broadcast(
+            messages.hurt(
+                victim.number,
+                victim.health,
+                combat.TRUNK,
+                by.number,
+                (x, y, z),
+                direction,
+                self._lost_weapon(victim),
+            )
+        )
+        self.count_death(by, victim)
+
+    def kill_in_wreck(self, victim: Peer, by: Peer | None) -> None:
+        """Let somebody die in a car that is destroyed."""
+        victim.lose_health(victim.health)
+        self._lost_weapon(victim)  # Nothing in a car, but the seat is free again.
+        cause = victim if by is None else by
+        self.broadcast(messages.killed_in_wreck(victim.number, cause.number))
+        self.count_death(by, victim)
 
     def _hit_by_shot(
         self, shooter: Peer, victim: Peer, shot: Shot, hit: combat.Hit, damage: float
@@ -179,7 +256,7 @@ class Fight:
         if not lost:
             return
         victim.lose_health(lost)
-        self._broadcast(
+        self.broadcast(
             messages.hurt(
                 victim.number,
                 victim.health,
@@ -268,10 +345,14 @@ class Fight:
             hit.reached
             for other in self.peers.values()
             if other.health
+            and not self.wrecks.is_shielded(other)
             and (other is not thrower or grenade.age >= explosions.LEAVES_THROWER_AFTER)
             and (hit := combat.trace(start, other.position, other.stance)) is not None
             and hit.reached <= length
         ]
+        met = self.wrecks.meet(start)
+        if met is not None and met.distance <= length:
+            reached.append(met.distance)
         if reached:
             grenade.go(direction, min(reached))
         return bool(reached)
@@ -284,8 +365,11 @@ class Fight:
         near = [
             (peer, explosions.distance_squared(place, peer.position, peer.yaw, peer.held_item))
             for peer in self.peers.values()
-            if peer.health and explosions.is_within(place, peer.position, explosive.radius)
+            if peer.health
+            and not self.wrecks.is_shielded(peer)  # [CONFIRMED: experiment]
+            and explosions.is_within(place, peer.position, explosive.radius)
         ]
+        cars = self.wrecks.near(place, explosive.radius)
         things = [
             (target, squares)
             for target in self.targets
@@ -299,7 +383,7 @@ class Fight:
         doors = () if self.points is None else self.points.doors
         losses = explosions.damages(
             explosive,
-            [square for _, square in (*near, *reached)],
+            [square for _, square in (*near, *cars, *reached)],
             [
                 *(square for _, squares in things for square in squares),
                 *(
@@ -312,28 +396,30 @@ class Fight:
         self._damage_targets(
             [
                 (target, loss)
-                for (target, _), loss in zip(reached, losses[len(near) :], strict=True)
+                for (target, _), loss in zip(reached, losses[len(near) + len(cars) :], strict=True)
             ],
             by,
         )
+        for (car, _), loss in zip(cars, losses[len(near) :], strict=False):
+            if self.wrecks.is_open(self.walls, car, place):
+                self.wrecks.hit_by_blast(car, place, loss * explosive.to_people, by)
         if self.peers.get(by.number) is not by:
             return
-        now = monotonic()
         for (victim, _), damage in zip(near, losses[: len(near)], strict=True):
-            lost = combat.truncated(damage * explosive.to_people)
-            if (
-                lost <= 0
-                or now < victim.protected_until
-                or not explosions.is_open(self.walls, place, victim.position)
-            ):
-                continue
-            victim.lose_health(lost)
-            self._broadcast(
-                messages.blown_up(
-                    victim.number, victim.health, by.number, self._lost_weapon(victim)
-                )
-            )
-            self.count_death(by, victim)
+            if explosions.is_open(self.walls, place, victim.position):
+                self.hurt_by_blast(victim, damage * explosive.to_people, by)
+
+    def hurt_by_blast(self, victim: Peer, damage: float, by: Peer | None) -> None:
+        """Let an explosion hurt a player, who may have died of a wreck a moment before."""
+        lost = combat.truncated(damage)
+        if lost <= 0 or not victim.health or monotonic() < victim.protected_until:
+            return
+        victim.lose_health(lost)
+        cause = victim if by is None else by
+        self.broadcast(
+            messages.blown_up(victim.number, victim.health, cause.number, self._lost_weapon(victim))
+        )
+        self.count_death(by, victim)
 
     def _damage_targets(self, hits: list[tuple[explosions.Target, float]], by: Peer) -> None:
         loop = asyncio.get_running_loop()
@@ -343,7 +429,7 @@ class Fight:
                 entity = FIRST_ENTITY + target.bomb.index
                 if target.is_announced:
                     self.used.add(entity)
-                    self._broadcast(messages.destroyed(entity))
+                    self.broadcast(messages.destroyed(entity))
                 loop.call_later(target.delay, self._blow_up, target, by, self.restarts)
 
     def _blow_up(self, target: explosions.Target, by: Peer, restarts: int) -> None:
@@ -351,10 +437,13 @@ class Fight:
         if restarts == self.restarts:
             self._explode(target.bomb.position, target.explosive, by)
 
+    @property
+    def geometry(self) -> Geometry:
+        return (self.points or AFRICA1).geometry
+
     def mine_body(self, mine: explosions.Mine) -> bytes:
-        geometry = (self.points or AFRICA1).geometry
         return messages.mine_laid(
-            mine.number, mine.owner, mine.item, mine.position, mine.normal, geometry
+            mine.number, mine.owner, mine.item, mine.position, mine.normal, self.geometry
         )
 
     def _lay_mine(self, peer: Peer, number: int | None, restarts: int) -> None:
@@ -383,25 +472,45 @@ class Fight:
         )
         peer.use_up(number)
         self.things.mines.append((mine, peer))
-        self._broadcast(self.mine_body(mine))
+        self.broadcast(self.mine_body(mine))
 
     def step_on_mine(self, peer: Peer) -> None:
         now = monotonic()
-        for entry in self.things.mines:
-            mine, owner = entry
+        for mine, owner in self.things.mines:
             if (
                 mine.item == explosions.PLAYER_MINE
                 and owner is not peer
                 and now >= mine.armed_at
                 and mine.is_touched(peer.position)
             ):
-                self.things.mines.remove(entry)
-                self._broadcast(messages.mine_gone(mine.number))
-                self._explode(mine.blast, explosions.MINE, owner)
+                self._set_off(mine, owner)
                 return
 
-    def count_death(self, shooter: Peer, victim: Peer) -> None:
-        if not victim.health and self._counts():
+    def drive_over_mine(self, driver: Peer, before: Car, after: Car) -> None:
+        """Let a heavy mine go off under a wheel of a car that anybody but the owner drives."""
+        now = monotonic()
+        for mine, owner in self.things.mines:
+            if (
+                mine.item == explosions.CAR_MINE
+                and owner is not driver
+                and now >= mine.armed_at
+                and runs_over(before, after, mine.position)
+            ):
+                self._set_off(mine, owner)
+                return
+
+    def _set_off(self, mine: explosions.Mine, owner: Peer) -> None:
+        self.things.mines.remove((mine, owner))
+        self.broadcast(messages.mine_gone(mine.number))
+        self._explode(mine.blast, explosions.MINES[mine.item], owner)
+
+    def count_death(self, shooter: Peer | None, victim: Peer) -> None:
+        """Count a death; nobody gains from it when the one who caused it has left."""
+        if victim.health or not self._counts():
+            return
+        if shooter is None:
+            victim.score.deaths += 1
+        else:
             rank = shooter.score.rank
             victim.score.deaths += 1
             if shooter is victim:
@@ -410,5 +519,5 @@ class Fight:
                 shooter.score.kills += 1
                 shooter.score.points += 1
             if shooter.score.rank != rank:
-                self._broadcast(messages.promoted(shooter.number, shooter.score.rank))
+                self.broadcast(messages.promoted(shooter.number, shooter.score.rank))
             _LOG.info("player killed", extra={"slot": victim.number, "by": shooter.number})

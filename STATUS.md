@@ -22,10 +22,11 @@ is unchanged (`docs/workflows/hermes.md`).
 | WF-1  | coordinator       | DONE   | Historical session transcript analyzed; knowledge consolidated in `docs/knowledge/history.md`. |
 | WF-2  | platform-engineer | DONE   | Hermes v1.0.7: `AGENTS.md` loaded (prompt-size shows the context section); `hermes skills trust` applied (backup `~/.hermes/config.yaml.bak-20261221T165657Z`); `hd2-*` skills listed as `project`. |
 | WF-3  | platform-engineer | DONE   | `hd2dev` harness; macOS: `doctor` OK, CrossOver bottle auto-discovered, `cmd.exe /c ver` ran in the bottle via the same argv form (exit 0). Game not launched. |
-| WF-4  | platform-engineer | DONE   | `tools/check.py` (Black, Ruff, mypy, pytest, workflow validation, `uv lock --check`); CI matrix (result not checked). |
+| WF-4  | platform-engineer | DONE   | `tools/check.py` (Black, Ruff, mypy, pytest, workflow validation, `uv lock --check`); CI matrix (green on Windows, macOS and Linux since 2026-12-23). |
 | WF-5  | coordinator       | DONE   | Repository cleanup; game installation moved to `game/` (818 files, manifest-verified); unpatched executables consolidated in `backups/original-exes/`; cross-platform `.gitignore`. |
 | WF-6  | platform-engineer | DONE   | Live game validation policy (`docs/workflows/live-game-validation.md`). macOS/CrossOver: client launched via `hd2dev`, alive ≥ 20 s, engine init in `game/Log.txt` (1024x768 virtual desktop), stopped cleanly. Not visually confirmed. |
 | WF-7  | coordinator       | DONE   | Rule "Never invent anything about the game" (user request, 2026-12-23): `AGENTS.md`, lifecycle stages 2 and 6, implementer and reviewer roles. |
+| WF-8  | coordinator       | PARTIAL | Pull requests that agents open and merge (user request, 2026-12-23): lifecycle §9, ADR 0004, `tools/merge_pr.py`, skill `hd2-pull-request`; three tests that kept the CI red. The first pull request (pharbuz/hd2-open-server#1) was merged with the script on 2026-12-23. The human took the denials of push and `rm -rf` out of the local `.claude/settings.json`; that change is not committed. Open: the first release into `main`, with the human's yes and the script of `develop`, because `main` does not have it yet. |
 | B7    | coordinator | DONE | ISD1 reader; all blocks of the four archives' sampled files decode to their exact size. Compressed audio is reported as unsupported. |
 | B9    | coordinator | DONE | JSON logs, SIGINT/SIGTERM shutdown, option validation, `--master none`; tested through a real subprocess. |
 | B4–B6 | coordinator | PARTIAL | Record 0 builder (byte-exact for Africa1), rotation when empty, live player count. Remaining parts need captures or a client, see Blockers. |
@@ -139,6 +140,41 @@ INTEROP B5 2026-12-22 windows/native (one copy of HD2.exe), the commit that adds
 reached: lan-list ("Burma1", 0 / 32); hud on Burma1 in the rain, walking; hud on Africa5 (starts in a watchtower), standing
 not tried there: cars, doors, a second player
 warnings: none; capture: scratch only, not kept
+```
+
+- What B15 left out of the damage to cars, B21 (2026-12-23, Windows): broken windows, parts and tyres are sent (`gamefiles/bodywork.py`),
+  box, plates and seats turn with the gun (`gamefiles/turrets.py`), a wreck also hurts who sits in another car. Unit tests, 17 recorded shots
+  replayed (same bytes as the original, except the sideways push of a shell), the box of the truck in six positions of its gun, and the
+  real client, see the record. Independent review, two rounds: two major findings, fixed, then approved.
+
+```text
+INTEROP B21 2026-12-23 windows/native (two HD2.exe and one scripted player), Africa5, commit=c953fd7, server through a scratch
+  script (own start points, injected shots); operated by the game-operator
+reached: window, door and tyre of the truck (the tyre only sinks a little); two real players in one moving truck see each other; the gun
+  turns on the other's screen; Tiger driven, turret turned, two tanks wrecked with its cannon (two shells each), the driver of one died;
+  shell at the truck killed both players in it, both respawned; after a new round the truck is whole with cracked windows
+not tried: the own cannon at a truck, comparison with the original server, a late joiner after a wreck
+warnings: a player who joins later sees the shot-off door in place; wheels sent as off are still on the wreck; a client that leaves the
+  driver's seat reports the fuel that is left (part 10), which is ignored; "part of the map was not found" (Africa5, 172 triangles)
+capture: scratch only, not kept
+```
+
+- Damage to cars and the heavy mine, the end of B15 (2026-12-23, Windows): `gamefiles/armour.py`, `session/wrecks.py`. Plates, fuel and
+  seats come from the hidden models of the game copy, rules from the program and from scripted clients on the original server; the tests hold
+  its bytes and replay its 22 recorded hits. One independent review: three major and five minor findings; fixed, except the place of
+  a hit through a plate, which wraps about every 2 m (looks only, not compared with the original). Rules: `docs/reference/session-transport-31568.md`, "Damage to cars".
+
+```text
+INTEROP B15-damage 2026-12-23 windows/native (one copy of HD2.exe and one scripted client), Africa5, the commit that adds this record;
+  start positions moved next to the truck, mines and grenades placed by a test script; operated by the agent
+reached: untouched truck, explosion, burnt wreck; no way into the wreck; drove over a heavy mine: wrecked, "Aaxy zabil Test", respawn,
+  walking and firing after that; joined late and saw the wreck; Bren at the door: plate 2200 -> 0 on the server
+new round: the truck is whole again. In one of three rounds it stood turned by 90 degrees; since the server also repeats the place of
+  destroyed cars it stood right in three of three (good evidence, no proof; the cause is not known)
+seen, not explained: wheels that the server reports as gone still show on the wreck (near side; the message has the bytes of the original);
+  windows look cracked after some new rounds
+not tried: a real client's own shells at a car, a tank, dying of a burning car, two real players in one car
+warnings: "part of the map was not found" (Africa5, 172 triangles); capture: scratch only, not kept
 ```
 
 - Cars, mounted guns, dropped and taken things, the rest of B15, and `session/fight.py`, B19 (2026-12-23, Windows):
@@ -278,7 +314,6 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6, `
 1. B20 (`PLAN.md`): split `tests/session/test_gamesession.py`.
 2. B4 — record the original server's GameSpy answer with players in the round.
 3. B8 — `docs/runbooks/client-interop-test.md` with `launch --sabre client`: on Windows the `game-operator` can do it.
-   Find out why the CI on the `origin` remote failed on Linux and macOS.
 
 ## Known limitations (honest scope)
 
@@ -286,8 +321,7 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6, `
   the static shape of the map is known. The body is approximated by cylinders; a crouching or lying player's
   head counts as trunk. Rate of fire and ammunition are not checked. A client tells itself how hard it fell.
   Items that a player moves to the back or the head are not shown to others (nor by the original).
-- Laid explosives (items 66-68) do nothing, as on the original; heavy mines are never set off: on the original neither soldiers nor the cars of scripted
-  clients did it, so what does is unknown. Cars cannot be damaged; whether they can on the original is unknown. Tanks and
+- Laid explosives (items 66-68) do nothing, as on the original; Tanks and
   barrels explode only with `--game-dir`. A grenade ends about where the clients see it, not exactly, and
   without `--game-dir` there is no ground, so grenades do no damage on contact and those with a fuse go off far below.
 - A client that is still loading when the map changes is dropped once it reports the old map (the original leaves it waiting).
@@ -296,6 +330,9 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6, `
 - Without `--game-dir` Africa1 has room for 16 players and the other maps cannot be played.
 - Only Burma1 and Africa5 were tried with a real client besides Africa1.
 - After a map change a client that still loads the next map can get the states of its cars; the effect is not known.
+- Damage to cars: a player who joins late sees no broken windows or parts, no mine under a wheel is missed, and a parked truck
+  stands 13 cm lower than on the original, so shots just above its side pass. All differences: "Damage to cars" in the
+  transport document.
 - Cars, mounted guns and taking things need `--game-dir`. A car without a driver stands still at once; the original lets it roll. The tank
   stays full. The rate of fire of mounted guns is not checked. Things do not go into a backpack, whose limits are unknown.
 - A full server gives no answer; one address can hold all slots with handshakes for 30 s.
@@ -306,7 +343,6 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6, `
 - Doors: every use opens; how later players see a door that somebody closed is not known.
 - Public listing, populated GameSpy records, ISD1 audio,
   Sabre Squadron specifics, other maps/styles: not verified.
-- The CI on GitHub failed on Linux and macOS when it was last looked at; the cause is not known. The gates pass on Windows.
 - The repeat timing (0.25 s, doubling to 2 s) is local policy; the original server's is not measured.
 - Under CrossOver (macOS) the client needs the original DirectPlay in the bottle; the built-in one
   has no network code (`docs/platforms.md`). On 2026-12-21 the LAN list did not open; on 2026-12-22

@@ -103,7 +103,8 @@ class Hit:
 
 
 HEAD = 11
-_TORSO, _NECK, _ARM, _LEG = 0, 1, 2, 6  # Arms are 2-5 and legs 6-9; which one does not matter.
+_BELOW_TOP = 0.18  # Metres from the top of the body to the place of the head.
+TRUNK, _NECK, _ARM, _LEG = 0, 1, 2, 6  # Arms are 2-5 and legs 6-9; which one does not matter.
 # The original server's places of hits are this far before the middle of the body.
 _BEFORE_AXIS = 0.55
 
@@ -111,23 +112,23 @@ _BEFORE_AXIS = 0.55
 _STANDING = (
     Part(HEAD, 5.0, 1.63, 1.85, 0.15),
     Part(_NECK, 5.0, 1.5, 1.63, 0.15),
-    Part(_TORSO, 1.0, 1.0, 1.5, 0.15),
+    Part(TRUNK, 1.0, 1.0, 1.5, 0.15),
     Part(_LEG, 0.33, 0.0, 1.0, 0.18),
     Part(_ARM, 0.2, 1.0, 1.5, 0.32),
 )
 # A crouching or lying player's head is in front of the axis. This server does not follow where
 # players look, so a hit there counts for the trunk.
 _CROUCHING = (
-    Part(_TORSO, 1.0, 0.4, 1.05, 0.2),
+    Part(TRUNK, 1.0, 0.4, 1.05, 0.2),
     Part(_LEG, 0.33, 0.0, 0.4, 0.25),
     Part(_ARM, 0.2, 0.4, 1.05, 0.32),
 )
-_LYING = (Part(_TORSO, 1.0, 0.0, 0.3, 0.4), Part(_LEG, 0.33, 0.0, 0.3, 0.7))
+_LYING = (Part(TRUNK, 1.0, 0.0, 0.3, 0.4), Part(_LEG, 0.33, 0.0, 0.3, 0.7))
 _BODIES = {CROUCHING: _CROUCHING, LYING: _LYING}
 # What a part of the body makes of the damage, by its number.
 PART_FACTORS = {
     HEAD: 5.0,
-    _TORSO: 1.0,
+    TRUNK: 1.0,
     _NECK: 5.0,
     **dict.fromkeys(range(2, 6), 0.2),
     **dict.fromkeys(range(6, 10), 0.33),
@@ -171,6 +172,12 @@ def trace(shot: Shot, position: Vector, stance: int) -> Hit | None:
             offset = (x + distance * dx, y + distance * dy, z + distance * dz)
             return Hit(part, distance, offset, crossing)
     return None
+
+
+def head(position: Vector, stance: int) -> Vector:
+    """Return about where the head is; 1.6 to 1.75 m were measured above a standing player."""
+    height = max(part.top for part in _BODIES.get(stance, _STANDING))
+    return position[0], position[1] + height - _BELOW_TOP, position[2]
 
 
 def through_helmet(damage: float) -> int:

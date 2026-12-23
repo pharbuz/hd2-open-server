@@ -18,7 +18,7 @@ from hd2server.gamefiles.default_map import AFRICA1
 from hd2server.session import datagram, messages
 from hd2server.session.maps import AFRICA1 as AFRICA1_POINTS
 from hd2server.session.settings import build_settings
-from hd2server.session.snapshot import empty_snapshot
+from hd2server.session.snapshot import Geometry, empty_snapshot
 from hd2server.session.world import Car, Gun, World
 
 _HELMET_RANK_DEATH = (
@@ -195,6 +195,23 @@ def test_states_of_guns_and_cars() -> None:
     fuel = bytes.fromhex("4d107d1498")
     _, text, understood = decode.describe(fuel, session, from_client=False, state=False)
     assert understood and text == "entity=130 car_part=fuel litres=50.0"
+
+
+def test_damage_to_cars() -> None:
+    """What the original server said about a truck on Africa5; its scale has 85 bits for a piece."""
+    truck = Car(130, CarModel(4, 50, 25.6018), (0, 0, 0), (0, 1, 0), 0)
+    geometry = Geometry((17, 15, 17), (0.0, 0.0, 0.0), (1.0, 1.0, 1.0))
+    points = replace(AFRICA1_POINTS, world=World((truck,), first_start=109), geometry=geometry)
+    session = decode.Session(points=points)
+    for body, expected in (
+        ("4d106a820800194d1011206302", "wrecked wheel_off wheel=0 health=100 wheel_off wheel=2"),
+        ("4d90d000001b7ab03c86c02b8fc1f2d8042998", "piece number=26 health=0 burns zone=0"),
+    ):
+        raw = bytes.fromhex(body)
+        _, text, understood = decode.describe(raw, session, from_client=False, state=False)
+        assert understood
+        for part in expected.split():
+            assert part.replace("_", " ") in text
 
 
 def test_map_that_cannot_be_read_does_not_end_the_command(tmp_path: Path) -> None:

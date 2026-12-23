@@ -47,11 +47,11 @@ _SLOTS_END = 33  # Ends a list of slots, u6 each.
 _HIT_PART, _RANK_PART, _VOICE_PART, _END_OF_PARTS = 1, 16, 19, 24
 _PLAYER_APPEARS_PART = 0  # u2, of a message to a start position.
 _FALL, _BULLET, _EXPLOSION, _KNIFE = range(4)  # Kinds of hits.
+_WRECKED_CAR = 5  # Another one: the car around the player was destroyed.
 _ACTION_PART, _ITEM_MOVED, _ITEMS_SWAPPED, _DAMAGE_REPORT = 3, 7, 8, 17  # From clients.
 _TAKEN_PART, _DROPPED_PART = 9, 10
 GET_IN, CHANGE_SEAT, GET_OUT = 3, 4, 5  # Numbers of actions. The second one moves nobody.
 _LAY_MINE, _USE_DOOR_ACTION = 17, 27
-_CAR_FUEL, _FUEL_SCALE = 10, 65535 / 5000
 _DOOR_REQUEST_SIZE = 8  # See session-transport-31568.md, "Player action requests".
 _ITEM_ON_MAP, _NEW_ITEM = 12, 1  # A message, and what it is about; 0 is an item already there.
 _FINE_HALF_TURN = 127.5  # Of an angle in 8 bits.
@@ -522,6 +522,13 @@ def blown_up(slot: int, health: int, by: int, weapon: Dropped | None = None) -> 
     return _finish_hit(writer, _INJURY_VOICE if health else _DEATH_VOICE)
 
 
+def killed_in_wreck(slot: int, by: int) -> bytes:
+    """Build the record of who dies in a car that is destroyed."""
+    writer = _hit(slot, 0, _WRECKED_CAR, 0, by, None)
+    writer.add(0, 1)
+    return _finish_hit(writer, _DEATH_VOICE)
+
+
 def _acted(slot: int, action: int, target: int, parameter: int) -> bytes:
     writer = BitWriter()
     for value, width in (
@@ -545,16 +552,6 @@ def laying_mine(slot: int) -> bytes:
 def rode(slot: int, report: Riding) -> bytes:
     """Build the record of a player who gets in, changes the seat or gets out."""
     return _acted(slot, report.action, report.target, report.seat)
-
-
-def fuel(entity: int, litres: float) -> bytes:
-    """Build the record of what is in the tank, which follows when somebody gets in."""
-    writer = BitWriter()
-    writer.add(_ENTITY_MESSAGE, 5)
-    writer.add(entity, 10)
-    writer.add(_CAR_FUEL, 4)
-    writer.add(int(litres * _FUEL_SCALE), 16)
-    return _finish(writer)
 
 
 def mine_laid(

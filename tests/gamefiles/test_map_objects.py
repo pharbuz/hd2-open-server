@@ -18,6 +18,7 @@ from test_game_map import _ONE, _chunk, _mesh, _model, _node, _scene_object
 from archives import write_archive
 from conftest import GAME_DIR
 from hd2server.bits import BitWriter
+from hd2server.gamefiles.bodywork import PartKind
 from hd2server.gamefiles.cars import read_car, unpack
 from hd2server.gamefiles.default_map import AFRICA1 as DEFAULT_MAP
 from hd2server.gamefiles.dta import ISD0_KEYS
@@ -58,10 +59,11 @@ def _start(name: str, kind: int = 1, team: int = 0) -> bytes:
     return _actor(_START, name, data)
 
 
-def _car_data(fuel: float = 450) -> bytes:
+def _car_data(fuel: float = 450, body: float = 30) -> bytes:
     """Pack a definition as the game does: 3000 rpm, two gears, the last with the ratio 2."""
-    plain = bytearray(0x158)
-    for at, value in {0x10: 3000, 0x4C: 2, 0x5C: 8, 0x68: 2, 0x154: fuel}.items():
+    plain = bytearray(4687)
+    places = {0x10: 3000, 0x4C: 2, 0x5C: 8, 0x68: 2, 0x154: fuel, 0x776: body, 0x862: 20}
+    for at, value in places.items():
         plain[at : at + 4] = pack("<f", value)
     mark, packed = 0xEE, bytearray()
     for byte in plain:
@@ -192,6 +194,11 @@ def test_car_definition(tmp_path: Path) -> None:
     height = max(ys) - min(ys)
     assert (car.wheels, car.fuel) == (1, 450)
     assert car.top_speed == pytest.approx(pi * height * 3000 / 60 / 2)
+    assert car.resistances[PartKind.BODY] == 30 and car.resistances[PartKind.DOOR] == 20
+    assert set(car.resistances) == set(PartKind)
+    for wrong in (-1, 101, float("nan")):
+        with pytest.raises(ValueError, match="percentage"):
+            read_car(_car_data(body=wrong), model.nodes)
     with pytest.raises(ValueError, match="without wheels"):
         read_car(_car_data(), [])
     for damaged in (b"\2" + _car_data()[1:], _car_data()[:-3]):
@@ -199,11 +206,10 @@ def test_car_definition(tmp_path: Path) -> None:
             unpack(damaged)
 
 
-@pytest.mark.skipif(not GAME_DIR, reason="needs the game's files")
+@pytest.mark.skipif(not (GAME_DIR / "Missions.dta").exists(), reason="game dir not present")
 def test_cars_of_the_game() -> None:
     """The fuel, wheels and widths that the original server uses on Africa5."""
-    assert GAME_DIR
-    with GameFiles(Path(GAME_DIR)) as files:
+    with GameFiles(GAME_DIR) as files:
         cars = load_objects(MapModels(files, "Africa5_mp")).cars
     found = {(car.wheels, car.fuel, round(car.top_speed, 1)) for car in cars.values()}
     assert found == {(4, 50, 25.6), (18, 450, 12.0)}

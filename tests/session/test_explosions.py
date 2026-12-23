@@ -173,5 +173,7 @@ def test_numbers_are_those_of_the_games_item_table() -> None:
         assert unpack_from("<2f", items[number], 0xE0) == (grenade.power, grenade.radius)
         fuse = unpack_from("<i", items[number], 0xD0)[0]
         assert fuse == (0 if grenade.fuse is None else 1000 * grenade.fuse)
-    mine = items[explosions.PLAYER_MINE]
-    assert (unpack_from("<f", mine, 0x94)[0], unpack_from("<f", mine, 0xAC)[0]) == (2500, 5)
+    for number, mine in explosions.MINES.items():
+        record = items[number]
+        assert unpack_from("<f", record, 0x94)[0] == mine.power
+        assert unpack_from("<f", record, 0xAC)[0] == mine.radius

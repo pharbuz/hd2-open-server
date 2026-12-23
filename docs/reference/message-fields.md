@@ -197,9 +197,23 @@ driver the server moves the car. In the roster `in_vehicle` 1 is followed by `u1
 the place and does not check the distance. A thing vanishes after 30 to 40 s (`random * 10 s + 30 s`). At death the weapon in the hands falls, and
 a helmet that is hit off. In the roster such a thing has kind 11, then its item *before* its object. Rules: `session-transport-31568.md`, "Dropped things".
 
+**Damage to cars** [CONFIRMED: static, experiment]. After `u5` 13 and `u10` car comes `u4` part; `u5` 19 ends the message as usual:
+
+| Part | Fields |
+|---|---|
+| 0 glass | `u10` number, `u10` health, direction of the shot (`u8` yaw, flag, `u8` pitch) |
+| 1 piece | `u10` number, `u10` health; at 0 two vectors in the map's scale: zero, and the push; what does not fit the scale loses its upper bits |
+| 2 wheel off | `u8` wheel, `u10` health, 100 in a wreck; at 0 a push like a piece [HYPOTHESIS] |
+| 3 tyre hit | `u8` wheel: twice the number of its node, 1 more on the right |
+| 4 wrecked | nothing |
+| 5 burns | `u4` number of the charge, counted from the end of the file |
+| 6 gone | nothing [CONFIRMED: static] |
+| 7, 10 | magazines, fuel |
+
+`4d106a820800194d1011206302` is the truck wrecked without wheels 0 and 2. Rules: `session-transport-31568.md`, "Damage to cars".
+
 ## What is not understood
 
-* What sets off the heavy mine 71 under a car: a scripted driver passed over it three times and nothing happened.
 
 * What a client shows between a new round and its first clock (within 5 s here) when the rank falls.
 * The [UNKNOWN] rows above. None of them is in a recording.

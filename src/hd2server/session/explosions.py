@@ -44,15 +44,16 @@ SHELLS = {
     209: Explosive(1400, 5, to_people=0.5),
     213: Explosive(4000, 5.5, to_people=0.5),
 }
-MINE = Explosive(2500, 5)  # Item 70.
-MINES = {70, 71}  # The second one is for vehicles; players do not set it off.
-PLAYER_MINE = 70
+# Players set off the first one and only the wheels of cars the second [CONFIRMED: static, experiment].
+MINES = {70: Explosive(2500, 5), 71: Explosive(25000, 8)}
+PLAYER_MINE, CAR_MINE = 70, 71
 
 # A mine lies in front of the player and goes off under anybody who walks there but the owner.
 MINE_LAID_AFTER, MINE_ARMED_AFTER = 2.0, 2.0  # Seconds.
 MINE_REACH = 0.65
 _MINE_LIES_AT = 0.8, 0.18  # Metres ahead and to the side; the same in three recordings.
-_MINE_CENTRE, _MINE_BLAST = 0.2, 0.33  # Metres above the mine.
+MINE_CENTRE = 0.2  # Metres above the mine; where one goes off:
+_MINE_BLASTS = {PLAYER_MINE: 0.33, CAR_MINE: 0.2}
 
 THROW_STEP = 0.1  # Seconds, the original server's.
 FULL_STRENGTH = 15
@@ -159,10 +160,10 @@ def is_open(walls: GameMap | None, place: Vector, feet: Vector) -> bool:
     if walls is None:
         return True
     x, y, z = feet
-    return any(_is_clear(walls, (x, y + height, z), place, _SHORT) for height in _SEEN_AT)
+    return any(is_clear(walls, (x, y + height, z), place, _SHORT) for height in _SEEN_AT)
 
 
-def _is_clear(walls: GameMap, start: Vector, place: Vector, short: float = 0.0) -> bool:
+def is_clear(walls: GameMap, start: Vector, place: Vector, short: float = 0.0) -> bool:
     """Tell whether nothing stands between a thing and an explosion.
 
     [CONFIRMED: static, experiment] The line runs from the thing to the explosion, not the other way: a wall
@@ -215,7 +216,7 @@ class Target:
     ) -> float | None:
         """Return the smallest square of a part with nothing in between."""
         for square, part in sorted(zip(squares, self.bomb.parts, strict=True), key=lambda p: p[0]):
-            if walls is None or _is_clear(walls, part.middle, place):
+            if walls is None or is_clear(walls, part.middle, place):
                 return square
         return None
 
@@ -231,11 +232,12 @@ class Mine:
 
     def is_touched(self, feet: Vector) -> bool:
         x, y, z = self.position
-        return hypot(feet[0] - x, feet[1] - y - _MINE_CENTRE, feet[2] - z) <= MINE_REACH
+        return hypot(feet[0] - x, feet[1] - y - MINE_CENTRE, feet[2] - z) <= MINE_REACH
 
     @property
     def blast(self) -> Vector:
-        return (self.position[0], self.position[1] + _MINE_BLAST, self.position[2])
+        x, y, z = self.position
+        return x, y + _MINE_BLASTS[self.item], z
 
 
 @dataclass(slots=True)

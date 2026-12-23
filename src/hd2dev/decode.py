@@ -27,7 +27,19 @@ from hd2server.session.world import FIRST_ENTITY, Animation, Car, Door, Gun, Swi
 _SLOTS = 32  # Entities below are players, the others are things on the map.
 _NOBODY = 0xFFFFFFFF
 _END, _PARTS_END, _NO_ITEM, _NO_OBJECT = 19, 24, 0xFFFF, 511
+_CAR_GLASS, _CAR_PIECE, _CAR_WHEEL_OFF, _CAR_TYRE, _CAR_WRECKED, _CAR_BURNS, _CAR_GONE = range(7)
 _CAR_MAGAZINES, _CAR_FUEL = 7, 10
+_CAR_PARTS = {
+    _CAR_GLASS: "glass",
+    _CAR_PIECE: "piece",
+    _CAR_WHEEL_OFF: "wheel off",
+    _CAR_TYRE: "tyre",
+    _CAR_WRECKED: "wrecked",
+    _CAR_BURNS: "burns",
+    _CAR_GONE: "gone",
+    _CAR_MAGAZINES: "magazines",
+    _CAR_FUEL: "fuel",
+}
 _BLOCK = 256  # Bits after the equipment that the server only copies.
 _SESSION_PORT = 31568
 _COOPERATIVE = 3  # Style of a game.
@@ -570,6 +582,33 @@ _SOLDIER_PARTS: dict[int, _Layout] = {
 }
 
 
+def _car_part(f: _Fields) -> None:
+    part = f.number("car_part", 4, _CAR_PARTS)
+    if part == _CAR_GLASS:
+        f.number("number", 10)
+        f.number("health", 10)
+        f.direction("direction")
+    elif part == _CAR_PIECE:
+        f.number("number", 10)
+        if not f.number("health", 10):  # How it flies off, in the map's scale.
+            f.position("from")
+            f.position("push")
+    elif part == _CAR_WHEEL_OFF:
+        f.number("wheel", 8)
+        if not f.number("health", 10):
+            f.position("push")
+    elif part == _CAR_TYRE:
+        f.number("wheel", 8)
+    elif part == _CAR_BURNS:
+        f.number("zone", 4)
+    elif part == _CAR_MAGAZINES:
+        _magazines(f)
+    elif part == _CAR_FUEL:
+        f.note("litres", f"{f.reader.take(16) * 5000 / 65535:.1f}")
+    elif part not in (_CAR_WRECKED, _CAR_GONE):
+        raise NotUnderstoodError(f"car part {part}")
+
+
 def _entity(f: _Fields) -> None:
     entity = f.number("entity", 10)
     if entity < _SLOTS:
@@ -600,13 +639,7 @@ def _entity(f: _Fields) -> None:
         f.constant("gun_part", 2, 0)
         _magazines(f)
     elif isinstance(thing, Car):
-        part = f.number("car_part", 4, {_CAR_MAGAZINES: "magazines", _CAR_FUEL: "fuel"})
-        if part == _CAR_MAGAZINES:
-            _magazines(f)
-        elif part == _CAR_FUEL:
-            f.note("litres", f"{f.reader.take(16) * 5000 / 65535:.1f}")
-        else:
-            raise NotUnderstoodError(f"car part {part}")
+        _car_part(f)
     elif entity in f.session.birds:
         f.notes.append("birds fly up")
     else:

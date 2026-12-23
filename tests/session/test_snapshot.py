@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from math import pi
+
 import pytest
 
 from hd2server.bits import BitReader, BitWriter
@@ -53,6 +55,30 @@ def test_captured_absolute_positions(body: str, width: int) -> None:
     x, y, z = state.position
     assert -155 < x < 248 and -4 < y < 31 and -340 < z < 230
     assert abs(state.width - width) <= 2
+
+
+def looking(yaw: int, pitch: int | None) -> bytes:
+    """Build the state of a player in slot 0 who only looks somewhere."""
+    writer = BitWriter()
+    writer.add(BitReader(_IDLE).take(10), 10)
+    for bit in (1, 0, 0, 1, 0):  # Something moved: neither the place nor the speed, but the look.
+        writer.add(bit, 1)
+    writer.add(yaw, 10)
+    writer.add(int(pitch is not None), 1)
+    if pitch is not None:
+        writer.add(pitch, 10)
+    writer.add(511, 10)
+    writer.add(0, 4)
+    writer.add(511, 9)
+    return writer.to_bytes()
+
+
+def test_where_a_player_looks() -> None:
+    level = _state(looking(1023, None))
+    assert (level.yaw, level.pitch) == (pytest.approx(pi, abs=0.01), 0)
+    up, down = _state(looking(511, 767)), _state(looking(511, 255))
+    assert up.yaw == pytest.approx(0, abs=0.01)
+    assert (up.pitch, down.pitch) == pytest.approx((pi / 2, -pi / 2), abs=0.01)
 
 
 def test_aimed_action_keeps_its_fields() -> None:
