@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
-from hd2server import dta
+from hd2server.gamefiles import dta
 
 
 def write_archive(
@@ -16,7 +16,7 @@ def write_archive(
 ) -> None:
     """Write an ``ISD0`` archive from ``{name: data}``.
 
-    Produces archives readable by ``hd2server.dta.DtaArchive`` (round-trip). Unknown
+    Produces archives readable by ``hd2server.gamefiles.dta.DtaArchive`` (round-trip). Unknown
     ``extra`` fields are zeroed, so the output is not guaranteed to be
     consumable by the original game.
     """

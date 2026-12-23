@@ -1,6 +1,6 @@
 # Map geometry: what stops a shot (2026-12-22)
 
-Read by `src/hd2server/game_map.py` from the operator's own game copy. Little-endian. Labels as in
+Read by `src/hd2server/gamefiles/game_map.py` from the operator's own game copy. Little-endian. Labels as in
 `AGENTS.md`. The container is `docs/reverse-engineering.md` §10. The names of the fields come from the
 community descriptions of the older formats of the same engine
 (<https://github.com/RoadTrain/mafia-formats>, <https://4ds.readthedocs.io>); the differences for this

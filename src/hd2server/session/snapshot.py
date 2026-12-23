@@ -1,0 +1,295 @@
+"""Snapshots: what players do, in unreliable tag-0 records.
+
+A client sends states with an event, such as a shot, in reliable records of the same class.
+
+A snapshot is one direction bit (1 from a client), then a ``u9`` object number and the state
+of that object, repeated until object number 511. A player's object number is the player's
+slot. The original server sends every client the states of all players; this server passes on
+each client's own state unchanged except for the fields that only a client writes.
+
+Evidence: docs/reference/session-transport-31568.md, "Player states".
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from math import floor, isfinite, log2, pi
+from struct import pack, unpack
+
+from hd2server.bits import BitReader, BitWriter
+
+_FROM_CLIENT = 1
+_OBJECT_BITS = 9
+_END_OF_OBJECTS = 511
+_RELATIVE_POSITION = (7, 7, 7)
+# [CONFIRMED: experiment] A relative position is the way since the previous state, from -0.3 to
+# 0.3 m; fitted to 141 stretches between absolute positions of real clients.
+_STEP_RANGE = 0.3
+_STEP = 2 * _STEP_RANGE / 127
+_VELOCITY = (8, 8, 8)
+_ABSOLUTE_DIRECTION = (10, 10, 10)
+_RELATIVE_DIRECTION = (5, 5, 5)
+_HALF_TURN = 511.5  # Of an absolute direction.
+_NO_VELOCITY, _NO_DIRECTION = (127, None, 127), (511, None, 511)  # The middle: zero.
+_APPEARED_MODE = 2
+_ITEM_BITS = 9
+_STANCE_BITS = 2  # The lowest bits of the item.
+_ACTION_EVENT, _PLAIN_EVENT, _FLAG_EVENT, _END_OF_EVENTS = range(4)
+_ACTION_WITH_VALUES = 5
+_SHOT = 2  # The only action that recorded clients sent for firing a gun.
+_QUICK_THROW, _THROW = 4, 6  # Of a grenade out of the bags, and of the one in the hands.
+_STAB = 8  # A knife's blow, a quarter of a second after action 1, its start.
+# Actions with a direction and the position of the muzzle: a client always writes them for 2-9 and 16, the
+# original server only for these.
+_SERVER_AIMED_ACTIONS = frozenset({4, 6, 7, 16})
+_CLIENT_AIMED_ACTIONS = _SERVER_AIMED_ACTIONS | frozenset(range(2, 10))
+
+type Vector = tuple[float, float, float]
+
+# [CONFIRMED: static, experiment] The size of a map gives the scale of its positions.
+_PRECISION: Vector = (0.01, 0.0013, 0.01)  # Metres; steps are at most this large.
+_MARGIN = 0.05  # Metres around the map.
+
+
+def _write_vector(
+    writer: BitWriter, values: tuple[int, int | None, int], widths: tuple[int, int, int]
+) -> None:
+    """Write three numbers; the second one, the height, only if there is one."""
+    x, y, z = values
+    writer.add(x, widths[0])
+    writer.add(int(y is not None), 1)
+    if y is not None:
+        writer.add(y, widths[1])
+    writer.add(z, widths[2])
+
+
+def _single(value: float) -> float:
+    """Round to a 32-bit number, with which the game calculates."""
+    return float(unpack("<f", pack("<f", value))[0])
+
+
+@dataclass(frozen=True, slots=True)
+class Geometry:
+    """How a map's positions are quantized; it follows the size of the map."""
+
+    widths: tuple[int, int, int]
+    origin: Vector
+    step: Vector
+
+    @classmethod
+    def of_map(cls, low: Vector, high: Vector) -> Geometry:
+        """Return the scale for a map between two corners."""
+        origin = [_single(value - _MARGIN) for value in low]
+        sizes = [_single(b + _MARGIN - a) for a, b in zip(origin, high, strict=True)]
+        widths = [
+            floor(log2(size / step)) + 1 for size, step in zip(sizes, _PRECISION, strict=True)
+        ]
+        steps = [size / ((1 << width) - 1) for size, width in zip(sizes, widths, strict=True)]
+        return cls(
+            (widths[0], widths[1], widths[2]),
+            (origin[0], origin[1], origin[2]),
+            (steps[0], steps[1], steps[2]),
+        )
+
+    def quantize(self, position: Vector) -> tuple[int, int | None, int]:
+        """Return the numbers for a place on the map; a height of about zero is not sent."""
+        x, y, z = (
+            int((value - origin) / step)
+            for value, origin, step in zip(position, self.origin, self.step, strict=True)
+        )
+        return x, None if abs(position[1]) < _PRECISION[1] else y, z
+
+    def holds(self, x: int, y: int | None, z: int) -> bool:
+        """Tell whether the numbers of a place fit the messages."""
+        return all(
+            0 <= value < 1 << width
+            for value, width in zip((x, y or 0, z), self.widths, strict=True)
+        )
+
+    def write(self, writer: BitWriter, x: int, y: int | None, z: int) -> None:
+        _write_vector(writer, (x, y, z), self.widths)
+
+    def position(self, x: int, y: int | None, z: int) -> Vector:
+        """Return map coordinates; a height that is not sent is zero."""
+        return (
+            self.origin[0] + x * self.step[0],
+            0.0 if y is None else self.origin[1] + y * self.step[1],
+            self.origin[2] + z * self.step[2],
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class Shot:
+    direction: Vector  # Of length one, with the weapon's spread.
+    muzzle: Vector  # In map coordinates.
+    stab: bool = False  # With a knife, from the eyes instead of a muzzle.
+
+
+@dataclass(frozen=True, slots=True)
+class Throw:
+    direction: Vector  # Of length one.
+    hand: Vector  # Where the grenade starts, in map coordinates.
+    strength: int  # 0 to 15.
+    quick: bool  # Taken out of the bags for this.
+
+
+@dataclass(frozen=True, slots=True)
+class PlayerState:
+    bits: int  # As the server sends it.
+    width: int
+    position: Vector | None = None  # Set when the state carries an absolute position.
+    step: Vector | None = None  # The way since the previous state, when it carries that.
+    stance: int | None = None  # 0 stands, 1 lies, 2 crouches.
+    shots: tuple[Shot, ...] = ()
+    throws: tuple[Throw, ...] = ()
+    yaw: float | None = None  # Radians; set when the state carries an absolute direction.
+
+
+class _Copier:
+    """Read fields and write them to the outgoing state."""
+
+    def __init__(self, reader: BitReader) -> None:
+        self.reader = reader
+        self.writer = BitWriter()
+        self.position: Vector | None = None
+        self.step: Vector | None = None
+        self.stance: int | None = None
+        self.shots: list[Shot] = []
+        self.throws: list[Throw] = []
+        self.yaw: float | None = None
+
+    def copy(self, width: int) -> int:
+        value = self.reader.take(width)
+        self.writer.add(value, width)
+        return value
+
+    def vector(self, widths: tuple[int, int, int]) -> tuple[int, int | None, int]:
+        x = self.copy(widths[0])
+        y = self.copy(widths[1]) if self.copy(1) else None
+        return x, y, self.copy(widths[2])
+
+
+def _copy_event(state: _Copier, kind: int, geometry: Geometry) -> None:
+    if kind == _FLAG_EVENT:
+        state.copy(1)
+    elif kind == _ACTION_EVENT:
+        action = state.copy(5)
+        if action == _ACTION_WITH_VALUES:
+            state.copy(16)
+            state.copy(8)
+        if action in _CLIENT_AIMED_ACTIONS:
+            # The original server leaves these fields out of the other actions.
+            aimed = state if action in _SERVER_AIMED_ACTIONS else _Copier(state.reader)
+            x, y, z = unpack("<3f", aimed.copy(96).to_bytes(12, "little"))
+            if not all(map(isfinite, (x, y, z))):
+                raise ValueError("an action has no valid direction")
+            muzzle = geometry.position(*aimed.vector(geometry.widths))
+            if action in (_SHOT, _STAB):
+                state.shots.append(Shot((x, y, z), muzzle, stab=action == _STAB))
+            aimed.copy(8)
+            strength = aimed.copy(4) if aimed.copy(1) else 0
+            if action in (_QUICK_THROW, _THROW):
+                state.throws.append(
+                    Throw((x, y, z), muzzle, strength, quick=action == _QUICK_THROW)
+                )
+
+
+def _step(value: int | None) -> float:
+    return 0.0 if value is None else (value + 0.5) * _STEP - _STEP_RANGE
+
+
+def _copy_state(state: _Copier, geometry: Geometry) -> None:
+    if state.copy(1):
+        if state.copy(1):
+            if state.copy(1):
+                x, y, z = state.vector(_RELATIVE_POSITION)
+                state.step = (_step(x), _step(y), _step(z))
+            else:
+                state.position = geometry.position(*state.vector(geometry.widths))
+        if state.copy(1):
+            state.vector(_VELOCITY)
+        if state.copy(1):
+            if state.copy(1):
+                state.vector(_RELATIVE_DIRECTION)
+            else:
+                state.yaw = (state.vector(_ABSOLUTE_DIRECTION)[0] / _HALF_TURN - 1) * pi
+        state.copy(2)
+    if state.copy(1):
+        while (kind := state.copy(2)) != _END_OF_EVENTS:
+            _copy_event(state, kind, geometry)
+    if state.copy(1):
+        state.stance = state.copy(_ITEM_BITS) & (1 << _STANCE_BITS) - 1
+
+
+def parse_client_snapshot(body: bytes, slot: int, geometry: Geometry) -> PlayerState | None:
+    """Return the player's own state, or None for an empty snapshot.
+
+    Raises ``ValueError`` for anything else: the bytes go to other players' games, so every
+    field must be understood.
+    """
+    reader = BitReader(body)
+    try:
+        if reader.take(1) != _FROM_CLIENT:
+            raise ValueError("not a client snapshot")
+        number = reader.take(_OBJECT_BITS)
+        if number == _END_OF_OBJECTS:
+            result = None
+        else:
+            if number != slot:
+                raise ValueError("a client may only report its own player")
+            state = _Copier(reader)
+            _copy_state(state, geometry)
+            result = PlayerState(
+                state.writer.value,
+                state.writer.width,
+                state.position,
+                state.step,
+                state.stance,
+                tuple(state.shots),
+                tuple(state.throws),
+                state.yaw,
+            )
+            if reader.take(_OBJECT_BITS) != _END_OF_OBJECTS:
+                raise ValueError("more than one object in a client snapshot")
+    except EOFError:
+        raise ValueError("truncated snapshot") from None
+    if reader.left >= 8:
+        raise ValueError("trailing bytes after a snapshot")
+    return result
+
+
+def empty_snapshot() -> bytes:
+    """Build the server snapshot without objects that keeps the connection alive."""
+    writer = BitWriter()
+    writer.add(0, 1)
+    writer.add(_END_OF_OBJECTS, _OBJECT_BITS)
+    return writer.to_bytes()
+
+
+def appeared(place: tuple[int, int | None, int], geometry: Geometry) -> tuple[int, int]:
+    """Return the state of a player who has just appeared, and its width."""
+    writer = BitWriter()
+    writer.add(1, 1)  # Moved:
+    writer.add(1, 1)  # the position changed,
+    writer.add(0, 1)  # and it is absolute.
+    geometry.write(writer, *place)
+    writer.add(1, 1)
+    _write_vector(writer, _NO_VELOCITY, _VELOCITY)
+    writer.add(1, 1)
+    writer.add(0, 1)
+    _write_vector(writer, _NO_DIRECTION, _ABSOLUTE_DIRECTION)
+    writer.add(_APPEARED_MODE, 2)
+    writer.add(0, 1)  # No events.
+    writer.add(1, 1)
+    writer.add(0, _ITEM_BITS)  # Stands, with nothing in the hands yet.
+    return writer.value, writer.width
+
+
+def encode_snapshot(slot: int, bits: int, width: int) -> bytes:
+    """Build a server snapshot with the state of one player."""
+    writer = BitWriter()
+    writer.add(0, 1)
+    writer.add(slot, _OBJECT_BITS)
+    writer.add(bits, width)
+    writer.add(_END_OF_OBJECTS, _OBJECT_BITS)
+    return writer.to_bytes()

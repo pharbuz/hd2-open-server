@@ -14,13 +14,13 @@ from pathlib import Path
 from struct import error as StructError
 from struct import unpack, unpack_from
 
-from hd2server.game_map import GameFiles, MapModels
-from hd2server.map_objects import ActorType, load_objects
-from hd2server.net import datagram as codec
-from hd2server.net.bits import BitReader
-from hd2server.net.maps import AFRICA1, SpawnPoints, playable
-from hd2server.net.snapshot import Geometry
-from hd2server.net.world import FIRST_ENTITY, Animation, Car, CarModel, Door, Gun, Switch, World
+from hd2server.bits import BitReader
+from hd2server.gamefiles.game_map import GameFiles, MapModels
+from hd2server.gamefiles.map_objects import ActorType, load_objects
+from hd2server.session import datagram as codec
+from hd2server.session.maps import AFRICA1, SpawnPoints, playable
+from hd2server.session.snapshot import Geometry
+from hd2server.session.world import FIRST_ENTITY, Animation, Car, CarModel, Door, Gun, Switch, World
 
 _SLOTS = 32  # Entities below are players, the others are things on the map.
 _NOBODY = 0xFFFFFFFF

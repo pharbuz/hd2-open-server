@@ -210,6 +210,11 @@ warnings: none reported; capture: none
   same recorded input, clock and random numbers, the server before and after sent identical datagrams for recordings with
   shots, knives, grenades, mines, falls, explosions and rounds. Not run with a real client.
 
+- File layout (2026-12-23, Windows): `net/` and `config/` are replaced by `session/`, `directplay/`, `gamespy/` and `gamefiles/`;
+  the map rotation has its own module; the tests are in folders of the same names. Older entries here and `docs/reviews/` use the
+  old paths (`net/gamesession.py` is `session/host.py`, `net/session_config.py` `session/settings.py`, `net/gamespy.py`
+  `gamespy/query.py`). Same check as for the clean-up: identical datagrams for recorded input. Not run with a real client.
+
 ## In progress
 
 Nothing.

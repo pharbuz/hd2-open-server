@@ -224,7 +224,7 @@ Sounds.dta      0x8D2965CA 0x4FE85106
 Scripts.dta     0xCF761298 0x0AB4E72D
 ```
 
-Implemented and tested in `src/hd2server/dta.py`.
+Implemented and tested in `src/hd2server/gamefiles/dta.py`.
 
 What the archives and loose files of the installation hold (all opened 2026-12-22): sounds, models, pictures, texts and
 films are for the client only. Rules of the server are in the programs, `TABLES\items.sav`, `mpmaplist.txt`, the maps, and
@@ -289,7 +289,7 @@ Explosions (`docs/reference/session-transport-31568.md`, "Explosions") [CONFIRME
   earlier reading missed the square, so the measured victims did not seem to fit. Mines: `0x5fe440` to `0x5ff0f0`; their
   power and radius are at 0x94 and 0xAC. Confirmed with a debugger on the running server (`0x727640`, `0x726960`, `0x727044`).
 
-Power, reach and loss of all 29 weapons in `net/combat.py` are equal to the table (`tests/test_combat.py`);
+Power, reach and loss of all 29 weapons in `session/combat.py` are equal to the table (`tests/session/test_combat.py`);
 they had been read from the memory of the running server before. Sabre Squadron differs for 23
 (reach 35), 26 (power 380, reach 70) and 28 (460, 70, 2.2). Ranges: 0-8 and 10-31 firearms, 33-39 machine
 guns and rocket launchers, 53/54 medical kits, 56/57 knives, 60-63 grenades, 66-68 explosives, 70/71
@@ -327,7 +327,7 @@ XML: `<MAP_LIST>` → `<GAMESTYLE type>` → `<MAP name dir>` containing
 `<ALLOWEDPRESETS>` (space-separated quoted soldier preset names),
 `<BALANCED allied axis>`, `<OBJECTIVE type? allied_text axis_text value
 vip_uniform_id?>`, `<AIRCRAFTATACK allied axis>`. 30 maps across 3 styles.
-Implemented in `src/hd2server/config/maplist.py`.
+Implemented in `src/hd2server/gamefiles/maplist.py`.
 
 ## 13. `ServerLauncher.dat` format [CONFIRMED: shipped file]
 

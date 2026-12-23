@@ -1,6 +1,6 @@
 # What a map holds besides its walls (2026-12-22)
 
-Read by `src/hd2server/map_objects.py` from the operator's own game copy; `net/maps.py` and `net/world.py`
+Read by `src/hd2server/gamefiles/map_objects.py` from the operator's own game copy; `session/maps.py` and `session/world.py`
 turn it into messages. Labels as in `AGENTS.md`; the chunks are described in `map-geometry.md`.
 
 **Evidence.** The original server was recorded with two scripted clients on all eight deathmatch maps of
@@ -56,7 +56,7 @@ In this order [CONFIRMED: experiment, all eight maps; meaning of the parts: stat
 
 1. Fallen objects, only on maps that have a node with `phobj` in its properties: `u16` number, `u8` direction
    each, end `ffff`. Arctic1, Burma1, Czech3.
-2. Weather: `u1`; if 1, 13 values of 32 bits (`Weather` in `net/world.py`) and `u1` snow. Only Burma1.
+2. Weather: `u1`; if 1, 13 values of 32 bits (`Weather` in `session/world.py`) and `u1` snow. Only Burma1.
 3. Sounds: `u16` count, each name, NUL, `u1` on. Only Burma1, 17 names.
 4. Objects with parts that can be exchanged ("version" in the properties of a node of their model): `u16`
    `-32 - count`; before it, those that changed.
@@ -64,7 +64,7 @@ In this order [CONFIRMED: experiment, all eight maps; meaning of the parts: stat
    (kind 35: `u16` number, `u1` cut): nodes with `phobj`, `break` and `plotdir`; 114 on Arctic1, 59 on Czech3.
 6. `u1` 0 per player in the game, then the things of the table above in the order of their numbers, `u5` 19.
 
-Weather and sounds are set by scripts, which this server does not run; `net/maps.py` holds the values of
+Weather and sounds are set by scripts, which this server does not run; `session/maps.py` holds the values of
 Burma1. Normandy has a weather script too, but no weather when it was recorded.
 
 **Doors.** A door that was used is sent as open to players who join later, also after two, three and four uses;
@@ -85,7 +85,7 @@ text, `SCRIPTS\<MAP>\*.scr`. The server does not run them; what they do in death
 |---|---|
 | Africa1 | five fuel tanks and a plane that explode when they are destroyed (`MakeExplosion`: power 2000 within 10 m, 150 within 15 m) |
 | Africa5, Arctic1 | fuel tanks |
-| Burma1 | rain, whose values are the ones in `net/maps.py`; 17 sounds that follow doors |
+| Burma1 | rain, whose values are the ones in `session/maps.py`; 17 sounds that follow doors |
 | Normandy | barrels (1500 within 5 m), lighthouse, switch, weather that is defined but not switched on |
 | Africa3, Arctic2, Czech3 | none |
 

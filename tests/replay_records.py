@@ -10,7 +10,7 @@ of records.
 from __future__ import annotations
 
 # The settings of a session, frame 190 of captures/hd2_v4_loopback.pcapng: reliable record 0 with
-# a body of 483 bytes. See net/session_config.py.
+# a body of 483 bytes. See session/settings.py.
 RECORD_ZERO = bytes.fromhex(
     "153b36cc4dade8f2b2ad28ccc3551fcd4d1203cd4d5257a1089815cd4d5217cd4d5697cf4d5277cd"
     "0d53b7cd6d5217cd4d5217cded5297c16d5237cd6d5237cd4d5277cdadad28cd4d5237cd0d5417cd"

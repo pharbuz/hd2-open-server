@@ -26,7 +26,8 @@ Claims state how they were verified (unit test / capture replay / real client / 
   (git-ignored; override with `HD2_GAME_DIR`). Never commit, modify, overwrite or delete them,
   except files the game itself writes while running (logs, profiles, config). Unpatched
   executables are kept in `backups/original-exes/` (git-ignored).
-- **Code layout:** `src/hd2server/` = the server (no platform code, no `hd2dev` imports);
+- **Code layout:** `src/hd2server/` = the server (no platform code, no `hd2dev` imports), with
+  `session/` (the game), `directplay/`, `gamespy/` and `gamefiles/` (readers of the game copy);
   `src/hd2dev/` = dev harness (platform detection, runners, diagnostics); `tools/` = gate and
   validation scripts; `tests/` = pytest.
 - **No decompiled code in the project; no redistribution of original game assets.**

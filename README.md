@@ -84,6 +84,14 @@ uv run python -m hd2dev doctor        # check the local environment and game set
 uv run python -m hd2dev decode FILE   # show the packets of a recording with named fields
 ```
 
+| Folder | What is there |
+|---|---|
+| `src/hd2server/session/` | the game: packets, messages, players, rules |
+| `src/hd2server/directplay/`, `gamespy/` | connection and LAN list; internet list |
+| `src/hd2server/gamefiles/` | readers of your game copy |
+| `src/hd2dev/`, `tools/` | development tools, among them the packet decoder |
+| `tests/` | tests, in folders of the same names (`dev/` for the tools) |
+
 ## Local game installation
 
 Place your own copy of the game in `game/` (the folder that contains `HD2.exe`), or point

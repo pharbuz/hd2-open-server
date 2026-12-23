@@ -91,7 +91,7 @@ client were never seen and are ignored.
 
 The original server repeats an unacknowledged reliable record unchanged behind a tag-0 record whose
 sequence advances on every send (record 1 in frames 214, 218 and 223) [CONFIRMED: experiment].
-`net/gamesession.py` does the same for the oldest unacknowledged record of each peer. Its timing,
+`session/host.py` does the same for the oldest unacknowledged record of each peer. Its timing,
 0.25 s doubling to 2 s, is local policy; the original timing is [UNKNOWN]. An original client on
 Windows joined, spawned and used doors although the first copy of every record from 1 on was
 discarded [CONFIRMED: experiment, 2026-12-22]. A peer with more than 256 unacknowledged records is
@@ -106,7 +106,7 @@ Skipping five low-order bits of frame 190's body and reading LSB-first exposes
 The 483-byte body is five leading bits (`0x14 & 0x1f`) followed by byte-sized fields, read
 LSB-first. Offsets below are bytes after those five bits. Evidence: aligning frame 190 with the
 original server's configuration dump (`XDServer_*.txt`) and `mpmaplist.txt` of the same
-installation. `net/session_config.py` rebuilds the captured datagram byte-for-byte from the
+installation. `session/settings.py` rebuilds the captured datagram byte-for-byte from the
 `mpmaplist.txt` entry. [CONFIRMED: experiment] for Africa1 deathmatch. The original server was
 also recorded on the seven other deathmatch maps; their record 0 was not compared.
 
@@ -164,7 +164,7 @@ repeat a real client's messages. Recordings (local, git-ignored), as decoded tex
 | `original-rounds-point-limit*-2026-12-22.log` | round end by points, new lives in every phase, a late joiner |
 | `original-real-client-rounds*-2026-12-22.pcapng` | a real client through five round ends, subtypes 6 and 7 |
 
-The byte-exact tests are `tests/test_messages.py`, `test_snapshot.py` and `test_gamesession.py`.
+The byte-exact tests are in `tests/session/`.
 
 All fields are read LSB-first. A reliable body is a `u5` type, its fields, and a closing `u5` 19; the
 rest of the last byte is garbage.
@@ -205,7 +205,7 @@ health 0 and nothing in the hands. The state of the map follows
 **Spawn (type 13).** `u5` 13, `u10` number of the map's first start position, `u2` 0, `u8` slot twice, position `u16` x, `u1` height present, `u15`
 y, `u16` z, `u8` heading, 9 zero bits (no pitch, no chosen place); then from bit 98 name, DPNID and equipment. Sent to everybody
 behind the player's first state. The server picks a random free start position of the map
-(`map-objects.md`). `net/maps.py` lists the 16 points seen on Africa1, for use without the game's files.
+(`map-objects.md`). `session/maps.py` lists the 16 points seen on Africa1, for use without the game's files.
 
 **Round end and restart.** Recorded with the original server for the time limit and the point limit
 (both end the round in the same way); times are after the round end.
@@ -264,7 +264,7 @@ ends the list. A player's object number is the slot. A state is
 * `u1` item, then `u9` the object held.
 
 The absolute widths are Africa1's and depend on the size of the map. A position `q` is
-`origin + q * step` per axis, fitted to 31 positions with an error below 4 mm (`net/maps.py`).
+`origin + q * step` per axis, fitted to 31 positions with an error below 4 mm (`session/maps.py`).
 
 The lowest two bits of the item are the stance: 0 standing, 1 lying, 2 crouching [CONFIRMED:
 experiment]; 12, 13 and 14 with a weapon in the hands. A relative position is the way since the previous
@@ -368,7 +368,7 @@ entity message about the victim. Field widths come from the client's readers `0x
 * The clients show "you wounded ... in the ...", "you killed ..." and the skull by themselves.
 
 **Damage** = power, less a loss per metre beyond the weapon's range, times the factor of the part,
-truncated. The distance ends at the place above. `net/combat.py` has the numbers of 29 firearms. They
+truncated. The distance ends at the place above. `session/combat.py` has the numbers of 29 firearms. They
 were read from the memory of the running original server and are those of the game's item table
 (`docs/reverse-engineering.md` §10.2); walls take some of the power (`map-geometry.md`); shots confirm those of Bren and MP40 in full
 and the power of MP44 and BAR.
@@ -418,7 +418,7 @@ explosion. Clients work it out from the throw; the server sends only the damage:
   tries three heights of the body. The rule agrees with 72 of 80 recorded lines; of the rest three were at the end of a
   log and five were rounding of the floor.
 * The box turns with the player and is not symmetric: without a gun -0.36 to 0.34 m aside and -0.27 to 0.34 m ahead,
-  with a Bren gun -2.5 to 1.9 m and -1.8 to 2.5 m. `net/explosions.py` has it for every gun. It moves with the
+  with a Bren gun -2.5 to 1.9 m and -1.8 to 2.5 m. `session/explosions.py` has it for every gun. It moves with the
   animation by up to 0.2 m.
 * The record is that of a hit with kind 2, part 0, no place, by the thrower, and the sound 117 or 115:
   `mine_gone` below shows one. Every player killed gives the thrower a point and a kill. The own death takes one
@@ -482,7 +482,7 @@ object numbers (up to 1941 seen), and the first 99 bits of the spawn record's en
 **The end of both spawn records** starts with 7 zero bits, `u10` health and eleven `u7`
 abilities (the last three always 50, 80, 0; then `u5` 19) that depend only on the soldier: stamina, strength (kg), reactions, shooting, morale, stealth,
 first aid, lock picking. The client shows the same numbers for soldiers 0, 1 and 13 (WYT, SIŁ, STR, SKR,
-LCZ, WŁM) [CONFIRMED: experiment]. `net/soldiers.py` holds them for soldiers 0-64; 65-122 share one value.
+LCZ, WŁM) [CONFIRMED: experiment]. `session/soldiers.py` holds them for soldiers 0-64; 65-122 share one value.
 
 ## Equipment (2026-12-22)
 

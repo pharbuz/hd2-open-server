@@ -15,18 +15,19 @@ from pathlib import Path
 
 import pytest
 
-from hd2server import server
-from hd2server.config.maplist import Map
-from hd2server.game_map import GameMap
-from hd2server.map_objects import MapObjects
-from hd2server.net import datagram
-from hd2server.net import gamesession as gs
-from hd2server.net.gamespy import QUERY_PACKET
-from hd2server.net.host import DP8Host
-from hd2server.net.maps import AFRICA1, SpawnPoints
-from hd2server.net.messages import settings
-from hd2server.net.session_config import SessionSettings, build_settings
-from hd2server.server import MapRotation, _load_maps, _parse_args, _run
+from hd2server import rotation as rotation_module
+from hd2server.directplay.host import DP8Host
+from hd2server.gamefiles.game_map import GameMap
+from hd2server.gamefiles.map_objects import MapObjects
+from hd2server.gamefiles.maplist import Map
+from hd2server.gamespy.query import QUERY_PACKET
+from hd2server.rotation import MapRotation
+from hd2server.server import _load_maps, _parse_args, _run
+from hd2server.session import datagram
+from hd2server.session import host as gs
+from hd2server.session.maps import AFRICA1, SpawnPoints
+from hd2server.session.messages import settings
+from hd2server.session.settings import SessionSettings, build_settings
 
 MAP_LIST = """<MAP_LIST>
 <GAMESTYLE type="deathmatch">
@@ -134,13 +135,13 @@ def test_game_dir_gives_walls(
     assert session._walls is None
     assert "walls do not stop shots" in caplog.text
     walls = GameMap(lost=3)
-    monkeypatch.setattr(server, "MapModels", lambda files, directory: directory)
-    monkeypatch.setattr(server, "load_map", lambda models: walls)
+    monkeypatch.setattr(rotation_module, "MapModels", lambda files, directory: directory)
+    monkeypatch.setattr(rotation_module, "load_map", lambda models: walls)
 
     def damaged(models: object) -> MapObjects:
         raise ValueError("damaged")
 
-    monkeypatch.setattr(server, "load_objects", damaged)
+    monkeypatch.setattr(rotation_module, "load_objects", damaged)
     _parse_args(["--game-dir", str(tmp_path)])[1].apply(session)
     assert session._walls is walls
     assert "part of the map was not found" in caplog.text
@@ -178,7 +179,7 @@ def test_server_takes_players_to_the_next_map(
     caplog.set_level("INFO", logger="hd2server")
     small = replace(AFRICA1, spawns=AFRICA1.spawns[:5])
     monkeypatch.setattr(
-        server,
+        rotation_module,
         "_read_map",
         lambda game_dir, game_map: (AFRICA1 if game_map.name == "Africa1" else small, None),
     )
@@ -228,7 +229,7 @@ def test_player_count_and_rotation(
         host = DP8Host("127.0.0.1", port)
         session = gs.GameSessionHost("127.0.0.1", port + 1)
         maps = _load_maps(map_list, ["Africa1", "Normandy"])
-        monkeypatch.setattr(server, "randrange", lambda stop: 7)
+        monkeypatch.setattr(rotation_module, "randrange", lambda stop: 7)
         rotation = MapRotation(maps)
         task = asyncio.create_task(
             _run(host, session, "Rotation", rotation=rotation, master_address=None)
@@ -305,7 +306,7 @@ def test_players_skip_maps_that_cannot_be_played(
             raise RuntimeError("unexpected")
         return (AFRICA1 if game_map.name == "Africa1" else None), None
 
-    monkeypatch.setattr(server, "_read_map", read)
+    monkeypatch.setattr(rotation_module, "_read_map", read)
 
     async def exercise() -> None:
         nonlocal broken

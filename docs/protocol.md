@@ -47,7 +47,7 @@ confirmed and is the subject of the next RE step.)_
 
 ## 2b. DirectPlay 8 Reliable frame layer [CONFIRMED: MS Open Spec MC-DPL8R]
 
-Implemented in `src/hd2server/net/reliable.py`. Frame formats (little-endian):
+Implemented in `src/hd2server/directplay/reliable.py`. Frame formats (little-endian):
 
 **CFRAME** (CONNECT/CONNECTED/HARD_DISCONNECT), 16-byte header:
 ```
@@ -79,7 +79,7 @@ payload (variable)
 **Handshake** (unsigned): connector sends CONNECT → listener replies CONNECTED
 (POLL set) → connector replies CONNECTED (POLL clear) → established.
 
-`net/host.py` sends KeepAlives and acknowledges with SACK frames. A client that is silent for 30 s
+`directplay/host.py` sends KeepAlives and acknowledges with SACK frames. A client that is silent for 30 s
 (or four KeepAlive intervals, if longer) is dropped; the limit is local policy.
 
 **Leaving** [CONFIRMED: experiment] (`original-leave-2026-12-22.log`; the same first frame from a
@@ -169,7 +169,7 @@ axis 0
 \x00
 ```
 
-Reimplemented byte-for-byte in `src/hd2server/net/gamespy.py` (verified by a
+Reimplemented byte-for-byte in `src/hd2server/gamespy/query.py` (verified by a
 byte-equality test against the captured response). The per-player/per-team populated
 encodings are not yet captured. `hd2server` reports the live player count in `numplayers` and
 keeps the player section empty.
