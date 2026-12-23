@@ -48,7 +48,7 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
 | B14 | ~~End of the round by time or points, and the restart~~ DONE 2026-12-22 | — | byte-exact tests; INTEROP record in `STATUS.md` |
 | B16 | Next map with players connected (subtype 6 after `roundcount` rounds) | B5; recordings of B14 | byte-exact tests; real clients load the next map |
 | B17 | Small gaps found in the program: ping in the scores, notice before a player is removed (type 20 subtype 17: `u32`, `u32` reason 0 administrator, 1 team killing, 2 ping, 3 inactivity), answer of a full server | recordings | byte-exact tests; real client |
-| B15 | Knives, falls and the item in the hands DONE 2026-12-22; grenades, mines and the gun on the shoulder DONE 2026-12-22 (the stab from behind is dead code); **open:** laid explosives, vehicles on mines, exploding tanks and barrels, dropped items | original server in LAN mode | byte-exact tests; real client |
+| B15 | Knives, falls and the item in the hands DONE 2026-12-22; grenades, mines and the gun on the shoulder DONE 2026-12-22 (the stab from behind is dead code); exploding tanks, plane and barrels DONE 2026-12-23 (laid explosives do nothing on the original either); **open:** dropped items; vehicles on the heavy mine need driving first | original server in LAN mode | byte-exact tests; real client |
 | B11 | ~~Normalize line endings~~ DONE 2026-12-21 (`.gitattributes`, `* text=auto`) | — | no CRLF-only diffs across Windows/macOS |
 
 ## Cross-cutting risks

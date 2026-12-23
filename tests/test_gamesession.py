@@ -17,9 +17,11 @@ import pytest
 
 import replay_records as replay
 from hd2server.config.default_map import AFRICA1 as AFRICA1_ENTRY
-from hd2server.game_map import GameMap, _Triangle
+from hd2server.game_map import GameMap, Place, _Triangle
+from hd2server.map_bombs import ANIMATION, BARREL, MapBomb, Part
 from hd2server.net import gamesession as gs
 from hd2server.net import messages
+from hd2server.net.bits import BitWriter
 from hd2server.net.maps import AFRICA1
 from hd2server.net.session_config import build_settings
 from hd2server.net.snapshot import empty_snapshot, encode_snapshot
@@ -1019,7 +1021,7 @@ def test_door_use_is_shown_once_to_everybody(monkeypatch: pytest.MonkeyPatch) ->
             assert late.reliable[1] != messages.roster(players, AFRICA1.world)
             for client in (anna, bert, late):
                 host.release(client.dpnid)
-            assert not host._used_doors
+            assert not host._used
 
     _run(exchange)
 
@@ -1961,6 +1963,68 @@ def test_wall_protects_from_a_grenade_and_a_restart_removes_it(
             host._explode((x, y + 0.2, z), mighty, thrower)
             assert victim.health == 0
             assert thrower.score == messages.Score(points=1, kills=1)
+
+    _run(exchange)
+
+
+def _bomb(entity: int, kind: int, at: tuple[float, float, float], power: float) -> MapBomb:
+    place = Place(at, (0, 0, 0, 1), (1, 1, 1))
+    part = Part((place,), (-1, -1, -1), (1, 1, 1), in_metres=False)
+    return MapBomb(entity - 32, kind, at, 1500, power, 10, (part,))
+
+
+def test_destroyed_tank_explodes_and_takes_others_along(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(gs, "_SPAWN_PROTECTION", 0)
+
+    async def exchange() -> None:
+        async with _hosting() as host:
+            _, bert = await _duel(host)
+            thrower, victim = host._peers[0], host._peers[1]
+            assert host._spawn_points is not None
+            tank = _bomb(48, ANIMATION, (0.0, 0.0, 0.0), 2000)
+            barrel = _bomb(45, BARREL, (-4.0, 0.0, 0.0), 1999)
+            host._spawn_points = replace(host._spawn_points, bombs=(tank, barrel))
+            host._clear_map()
+            thrower.position, victim.position = (300.0, 0.0, 0.0), (-6.5, 0.0, 0.0)
+            victim.held = None
+            grenade = gs.explosions.Explosive(1000, 5)
+            host._explode((2.0, 0.0, 0.0), grenade, thrower)
+            assert not host._used  # One such grenade is not enough.
+            host._explode((2.0, 0.0, 0.0), grenade, thrower)
+            assert host._used == {48}
+            assert victim.health == 585  # The farthest one from the tank, but near the barrel.
+            await bert.until(lambda: victim.health == 0)
+            assert bytes.fromhex("0d0613") in bert.reliable  # As recorded.
+            assert host._used == {48}  # The clients work out the barrel on their own.
+            assert thrower.score == messages.Score(points=1, kills=1)
+            late = _Client(host, "Late", 1003)
+            await late.join()
+            world = host._spawn_points.world
+            with_tank, before = BitWriter(), BitWriter()
+            world.write(with_tank, 2, {48})
+            world.write(before, 2)
+            assert with_tank.value != before.value
+            host._clear_map()
+            assert not host._used
+            assert not any(target.lost for target in host._targets)
+
+    _run(exchange)
+
+
+def test_tank_of_an_earlier_round_or_of_a_player_who_left_hurts_nobody() -> None:
+    async def exchange() -> None:
+        async with _hosting() as host:
+            _, _ = await _duel(host)
+            thrower, victim = host._peers[0], host._peers[1]
+            victim.protected_until = 0
+            target = gs.explosions.Target(_bomb(48, ANIMATION, victim.position, 2000))
+            host._blow_up(target, thrower, host._restarts - 1)
+            del host._peers[0]
+            host._blow_up(target, thrower, host._restarts)
+            host._peers[0] = thrower
+            assert victim.health == 585
+            host._blow_up(target, thrower, host._restarts)
+            assert victim.health == 0
 
     _run(exchange)
 

@@ -31,10 +31,11 @@ _EDGE = 0.001  # Metres; two triangles that a shot enters this close together sh
 _FARTHEST = 10_000.0  # Metres; the largest map is far smaller.
 _ON_PLANE = 0.05  # Metres; stored planes and vertices agree within 0.02.
 _GLOW = 6  # The kind of a visual node that is only a lamp's glow.
+_DUMMY = 6  # The kind of a node that is only a box.
 _CELL = 6.0  # Metres; the side of the cells in which triangles and boxes are looked up.
 # The patch comes before the files that it replaces. The archives of Sabre Squadron have no other
 # files of Africa1, and the same costs for all 98 materials of the base game.
-_ARCHIVES = ("patch.dta", "missions.dta", "models.dta", "others.dta")
+_ARCHIVES = ("patch.dta", "missions.dta", "models.dta", "others.dta", "scripts.dta")
 
 
 @contextmanager
@@ -121,6 +122,17 @@ class Place:
             turned[2] + self.position[2],
         )
 
+    def undo(self, point: Vector) -> Vector:
+        """Go back from the parent's coordinates; ``apply`` the other way round."""
+        x, y, z, w = self.rotation
+        moved = (
+            point[0] - self.position[0],
+            point[1] - self.position[1],
+            point[2] - self.position[2],
+        )
+        back = rotate((-x, -y, -z, w), moved)
+        return (back[0] / self.scale[0], back[1] / self.scale[1], back[2] / self.scale[2])
+
 
 @dataclass(frozen=True, slots=True)
 class Node:
@@ -130,6 +142,7 @@ class Node:
     vertices: Sequence[Vector]
     is_glow: bool = False  # A lamp's glow, which has no vertices.
     properties: str = ""  # Settings that the makers of the map wrote as text.
+    box: tuple[Vector, Vector] | None = None  # The corners of a node that is only a box.
 
 
 def stored_quaternion(w: float, x: float, y: float, z: float) -> Quaternion:
@@ -174,15 +187,19 @@ class Model:
         name = reader.text()
         properties = reader.text()
         vertices: Sequence[Vector] = ()
+        box = None
         if visual == _GLOW:
             for _ in range(reader.number("B")):
                 reader.skip(10)
         elif visual is not None:
             vertices = self._visual(reader, visual)
+        elif kind == _DUMMY:
+            a, b, c, _, d, e, f, _ = reader.values("8f")
+            box = (a, b, c), (d, e, f)
         else:
             self._skip_other(reader, kind)
         place = Place((x, y, z), stored_quaternion(qw, qx, qy, qz), (sx, sy, sz))
-        return Node(name, parent, place, vertices, visual == _GLOW, properties)
+        return Node(name, parent, place, vertices, visual == _GLOW, properties, box)
 
     def _visual(self, reader: _Reader, visual: int) -> Sequence[Vector]:
         vertices: Sequence[Vector] = ()
@@ -231,7 +248,7 @@ class Model:
 
     @staticmethod
     def _skip_other(reader: _Reader, kind: int) -> None:
-        fixed = {2: 84, 6: 32, 10: 4}  # Light, dummy, joint.
+        fixed = {2: 84, 10: 4}  # Light, joint.
         if kind in fixed:
             reader.skip(fixed[kind])
         elif kind == 5:  # Sector.

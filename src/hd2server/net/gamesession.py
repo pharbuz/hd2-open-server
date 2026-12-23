@@ -487,7 +487,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
         self._map_settings = b""
         self._spawn_points: SpawnPoints | None = None
         self._walls: GameMap | None = None
-        self._used_doors: set[int] = set()
+        self._used: set[int] = set()  # Opened doors and destroyed tanks, by entity.
+        self._targets: list[explosions.Target] = []
         self._mines: list[tuple[explosions.Mine, _Peer]] = []  # With their owners.
         self._next_mine = 0
         self._round_limit = 0
@@ -587,10 +588,12 @@ class GameSessionHost(asyncio.DatagramProtocol):
             self._remove(gone, "player left")
 
     def _clear_map(self) -> None:
-        """Forget doors, mines and flying grenades; what was timed for them does nothing."""
+        """Restore the map; what was timed for flying grenades and mines does nothing."""
         self._restarts += 1
-        self._used_doors.clear()
+        self._used.clear()
         self._mines.clear()
+        bombs = () if self._spawn_points is None else self._spawn_points.bombs
+        self._targets = [explosions.Target(bomb) for bomb in bombs]
 
     def _remove(self, gone: list[_Peer], reason: str) -> None:
         for peer in gone:
@@ -805,7 +808,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         points = self._spawn_points or AFRICA1  # Without a known map nobody can play anyway.
         world = points.world
         peer.loaded = True
-        self._send_reliable(peer, messages.roster(players, world, self._used_doors))
+        self._send_reliable(peer, messages.roster(players, world, self._used))
         for other in self._peers.values():
             if other.in_game:
                 peer.announced[other.number] = peer.last_sent
@@ -975,7 +978,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
             return
         if not peer.message_allowance.take():
             return
-        self._used_doors.add(door)
+        self._used.add(door)
         _LOG.info("door used", extra={"slot": peer.number, "door": door})
         self._broadcast(body)
         asyncio.get_running_loop().call_later(
@@ -1164,15 +1167,44 @@ class GameSessionHost(asyncio.DatagramProtocol):
         return bool(reached)
 
     def _explode(self, place: Vector, explosive: explosions.Explosive, by: _Peer) -> None:
-        """Hurt everybody near an explosion, the one who caused it too."""
+        """Hurt everybody near an explosion, the one who caused it too, and what can explode."""
         near = [
             (peer, explosions.distance_squared(place, peer.position, peer.yaw, peer.held_item))
             for peer in self._peers.values()
             if peer.health and explosions.is_within(place, peer.position, explosive.radius)
         ]
-        losses = explosions.damages(explosive, [square for _, square in near])
+        things = [
+            (target, squares)
+            for target in self._targets
+            if (squares := target.squares(place, explosive.radius))
+        ]
+        reached = [
+            (target, square)
+            for target, squares in things
+            if (square := target.nearest(self._walls, place, squares)) is not None
+        ]
+        doors = () if self._spawn_points is None else self._spawn_points.doors
+        losses = explosions.damages(
+            explosive,
+            [square for _, square in (*near, *reached)],
+            [
+                *(square for _, squares in things for square in squares),
+                *(
+                    door.distance_squared(place)
+                    for door in doors
+                    if door.is_near(place, explosive.radius)
+                ),
+            ],
+        )
+        self._damage_targets(
+            [
+                (target, loss)
+                for (target, _), loss in zip(reached, losses[len(near) :], strict=True)
+            ],
+            by,
+        )
         now = monotonic()
-        for (victim, _), damage in zip(near, losses, strict=True):
+        for (victim, _), damage in zip(near, losses[: len(near)], strict=True):
             lost = combat.truncated(damage)
             if (
                 lost <= 0
@@ -1183,6 +1215,22 @@ class GameSessionHost(asyncio.DatagramProtocol):
             victim.health = max(0, victim.health - lost)
             self._broadcast(messages.blown_up(victim.number, victim.health, by.number))
             self._count_death(by, victim)
+
+    def _damage_targets(self, hits: list[tuple[explosions.Target, float]], by: _Peer) -> None:
+        loop = asyncio.get_running_loop()
+        for target, loss in hits:
+            target.lost += loss
+            if target.is_gone:
+                entity = FIRST_ENTITY + target.bomb.index
+                if target.is_announced:
+                    self._used.add(entity)
+                    self._broadcast(messages.destroyed(entity))
+                loop.call_later(target.delay, self._blow_up, target, by, self._restarts)
+
+    def _blow_up(self, target: explosions.Target, by: _Peer, restarts: int) -> None:
+        """Let a destroyed tank or barrel explode; it counts for the one who destroyed it."""
+        if restarts == self._restarts and self._peers.get(by.number) is by:
+            self._explode(target.bomb.position, target.explosive, by)
 
     def _mine_body(self, mine: explosions.Mine) -> bytes:
         geometry = (self._spawn_points or AFRICA1).geometry

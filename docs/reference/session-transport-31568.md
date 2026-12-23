@@ -422,14 +422,39 @@ explosion. Clients work it out from the throw; the server sends only the damage:
   distance from the explosion to a box around the body and the item in the hands. The program never takes the root.
 * `R = max(radius, largest d2 on the list)`; the damage is `power * (1 - d2 / R)`. So the farthest player loses
   nothing if `d2` exceeds the radius, and then raises the damage of the others: 205.7, 1168.5 and 0 were read where the
-  usual formula gives something else. Something must be in clear view: this server tries three heights of the body.
+  usual formula gives something else. The
+  program draws a line from six points of the body *to* the explosion, up to 0.05 m before it, and one must be free
+  (`0x727390`). A wall with one side therefore shelters only from the front, and its strength does not matter; this server
+  tries three heights of the body. The rule agrees with 72 of 80 recorded lines; of the rest three were at the end of a
+  log and five were rounding of the floor.
 * The box turns with the player and is not symmetric: without a gun -0.36 to 0.34 m aside and -0.27 to 0.34 m ahead,
   with a Bren gun -2.5 to 1.9 m and -1.8 to 2.5 m. `net/explosions.py` has it for every gun. It moves with the
   animation by up to 0.2 m.
 * The record is that of a hit with kind 2, part 0, no place, by the thrower, and the sound 117 or 115:
   `mine_gone` below shows one. Every player killed gives the thrower a point and a kill. The own death takes one
   point and adds a death; points below zero are sent modulo 2048.
-* Not on this server's list: dropped weapons, bodies and movable things of the map, which can raise `R` on the original.
+* Doors whose origin is within the radius, height not counted, are on the list too and raise `R`, up to 234 in a house of
+  Normandy. Not on this server's list: dropped weapons, bodies, cupboards, tables and the like.
+
+**Things that explode** [CONFIRMED: static and experiment; `original-tanks-`, `-barrels-`, `-plane-2026-12-23.log`, `.txt`].
+Fuel tanks, a plane and barrels, all read from the map files by `map_bombs.py`:
+
+| Thing | Maps | Health | Own explosion | Delay |
+|---|---|---|---|---|
+| fuel tank (kind 25) | Africa1 5, Africa5 7, Arctic1 4 | 1500 | power 2000, radius 10 | 0.3 s |
+| plane (kind 25) | Africa1 | 3000 | 150, 15 | 0.3 s |
+| barrel (kind 5) | Normandy 29 | 1000 | 1500, 5 | 0.17 to 0.25 s, here 0.2 s |
+
+* Only explosions hurt them, shots do not. Each explosion does so once, by the nearest part with a free line; all their parts
+  raise `R`, for a tank into the thousands. The damage adds up. A tank is gone when it is *more* than the health
+  (`0x5c8120`). Computed distances agree within 0.4 % (tanks, plane) and 6.5 % (barrels).
+* The own explosion counts for the player who caused it, and sets off the next things.
+* A tank or the plane is announced to all by `u5` 13, `u10` thing, `u1` 0: `0d0613` is thing 48. In the roster its bit is 1
+  for players who join later. A barrel is **not** announced: every client works it out, only the damage of the victims is sent.
+
+**Laid explosives 66 to 68** [CONFIRMED: experiment, `original-explosives-*-2026-12-23.log`]. The action that lays a mine does
+nothing with them; places for them exist only in the missions. Twice the original server even stopped answering
+afterwards. This server ignores them.
 
 **Grenades** [CONFIRMED: experiment, `original-grenades-*-2026-12-22.log`, `original-grenade-ways-2026-12-22a.txt` and
 `b`]. Speed `max(5, 18 * strength / 15)` m/s from the place and in the direction of the state with action 6 or 4,
@@ -443,7 +468,8 @@ not certain (once the last one in the order of objects); this server only counts
 **Mines** [CONFIRMED: static and experiment, `original-mines-2026-12-22.log` and `b`; shown and set off by a real client].
 The client asks with part 3, action 17 (`0d8011010000e009` for slot 0); the original passes it on and 2 s later puts the
 mine 0.8 m ahead and 0.18 m aside on the ground. After 2 more seconds it goes off (power 2500, radius 5, 0.33 m above the
-ground) under every living player who *moves* within 0.65 m, except its owner. The heavy mine 71 ignores players; vehicles are not implemented.
+ground) under every living player who *moves* within 0.65 m, except its owner. The heavy mine 71 ignores players. Only vehicles
+set it off, and this server does not let anybody drive, so here it never explodes.
 Message of type 12:
 
 | Record | Fields after `u5` 12 |

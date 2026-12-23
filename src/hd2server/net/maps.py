@@ -8,6 +8,7 @@ from math import acos, cos, sin, sqrt
 from struct import unpack_from
 
 from hd2server.game_map import Place, damage_reported
+from hd2server.map_bombs import MapBomb, Part
 from hd2server.map_objects import Actor, ActorType, MapObjects
 from hd2server.net.bits import BitWriter
 from hd2server.net.messages import Spawn
@@ -81,6 +82,9 @@ class SpawnPoints:
     geometry: Geometry
     spawns: tuple[Spawn, ...]
     world: World
+    # Known only with the game's files: fuel tanks and the like, and the boxes around the doors.
+    bombs: tuple[MapBomb, ...] = ()
+    doors: tuple[Part, ...] = ()
 
 
 def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
@@ -116,7 +120,7 @@ def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
         # Numbers that do not fit the messages show here, not when somebody joins.
         world.write(BitWriter(), 0)
         world.reset()
-    return SpawnPoints(geometry, spawns, world)
+    return SpawnPoints(geometry, spawns, world, objects.bombs, objects.doors)
 
 
 def _things(objects: MapObjects) -> Iterator[Thing]:

@@ -63,12 +63,12 @@ class Gun:
 
 @dataclass(frozen=True, slots=True)
 class Animation:
-    """Something that moves when a script starts it, such as a burning tank."""
+    """Something with a script, such as a fuel tank that explodes."""
 
     entity: int
 
     def write(self, writer: BitWriter, used: Collection[int]) -> None:
-        writer.add(0, 1)  # Does not run.
+        writer.add(int(self.entity in used), 1)  # Destroyed [CONFIRMED: experiment].
 
 
 @dataclass(frozen=True, slots=True)
@@ -165,8 +165,8 @@ class World:
         guns = sum(len(thing.magazines) for thing in self.things if isinstance(thing, Gun))
         return guns + sum(len(thing.items) for thing in self.things if isinstance(thing, Car))
 
-    def write(self, writer: BitWriter, soldiers: int, used_doors: Collection[int] = ()) -> None:
-        """Write the end of the roster; ``used_doors`` are those that somebody opened."""
+    def write(self, writer: BitWriter, soldiers: int, used: Collection[int] = ()) -> None:
+        """Write the end of the roster; ``used`` are opened doors and destroyed tanks."""
         if self.can_fall:
             writer.add(_END_OF_FALLEN, 16)  # Nothing has fallen.
         writer.add(int(self.weather is not None), 1)
@@ -186,7 +186,7 @@ class World:
         writer.add(0, 6)  # The end of the things that change.
         writer.add(0, soldiers)  # On foot, one bit each.
         for thing in self.things:
-            thing.write(writer, used_doors)
+            thing.write(writer, used)
         writer.add(_END_OF_MESSAGES, 5)
 
     def reset(self) -> bytes:

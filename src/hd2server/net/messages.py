@@ -259,7 +259,7 @@ def clock(round_ms: int, map_ms: int, scores: Sequence[tuple[int, Score]]) -> by
 def roster(
     players: Sequence[tuple[int, bytes, Score, Soldier | None]],
     world: World,
-    used_doors: Collection[int] = (),
+    used: Collection[int] = (),
 ) -> bytes:
     """Build the answer to a loaded map: all players (DPNID, name, ...) and the world."""
     writer = _message(_ROSTER)
@@ -282,7 +282,7 @@ def roster(
                     soldier.used,
                 )
             )
-    world.write(writer, sum(soldier is not None for *_, soldier in players), used_doors)
+    world.write(writer, sum(soldier is not None for *_, soldier in players), used)
     return writer.to_bytes()
 
 
@@ -433,6 +433,15 @@ def mine_laid(
     writer.add(int((atan2(z, x) / pi + 1) * _FINE_HALF_TURN), 8)
     writer.add(1, 1)
     writer.add(int((asin(max(-1.0, min(1.0, y))) / pi + 1) * _FINE_HALF_TURN), 8)
+    return _finish(writer)
+
+
+def destroyed(entity: int) -> bytes:
+    """Build the record of a fuel tank or another scripted thing that is destroyed."""
+    writer = BitWriter()
+    writer.add(_ENTITY_MESSAGE, 5)
+    writer.add(entity, 10)
+    writer.add(0, 1)
     return _finish(writer)
 
 

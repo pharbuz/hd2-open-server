@@ -14,11 +14,12 @@ decides about the damage. Evidence: docs/reference/session-transport-31568.md, "
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from math import cos, hypot, sin
 
 from hd2server.game_map import GameMap, Surface
+from hd2server.map_bombs import ANIMATION, MapBomb
 from hd2server.net.snapshot import Vector
 
 
@@ -101,6 +102,9 @@ _MIDDLE = 0.88  # Height of the middle.
 _TWIST = 0.08  # Radians between the look and the body; 0.04 to 0.1 was measured.
 _BODY_RADIUS = 0.35
 _SEEN_AT = (0.15, 0.9, 1.4)  # Heights of the body that a clear line may reach.
+_SHORT = 0.05  # Such a line ends this many metres before the explosion [CONFIRMED: static].
+# Seconds between the end of a thing on the map and its own explosion [CONFIRMED: experiment].
+_TANK_DELAY, _BARREL_DELAY = 0.3, 0.2
 
 
 def distance_squared(place: Vector, feet: Vector, yaw: float, item: int | None) -> float:
@@ -115,9 +119,12 @@ def distance_squared(place: Vector, feet: Vector, yaw: float, item: int | None) 
     )
 
 
-def damages(what: Explosive, squares: Sequence[float]) -> list[float]:
-    """Return what everybody within the radius loses, from the squared distances."""
-    reach = max((what.radius, *squares))
+def damages(what: Explosive, squares: Sequence[float], others: Iterable[float] = ()) -> list[float]:
+    """Return what everybody within the radius loses, from the squared distances.
+
+    ``others`` are the squares of the things on the map; they stretch the radius too.
+    """
+    reach = max((what.radius, *squares, *others))
     return [what.power * (1 - square / reach) for square in squares]
 
 
@@ -144,15 +151,66 @@ def is_open(walls: GameMap | None, place: Vector, feet: Vector) -> bool:
     """Tell whether nothing stands between an explosion and some part of a player."""
     if walls is None:
         return True
-    for height in _SEEN_AT:
-        way = (feet[0] - place[0], feet[1] + height - place[1], feet[2] - place[2])
-        length = hypot(*way)
-        if length < 1e-6:
-            return True
-        direction = (way[0] / length, way[1] / length, way[2] / length)
-        if not walls.power_lost(place, direction, length):
-            return True
-    return False
+    x, y, z = feet
+    return any(_is_clear(walls, (x, y + height, z), place, _SHORT) for height in _SEEN_AT)
+
+
+def _is_clear(walls: GameMap, start: Vector, place: Vector, short: float = 0.0) -> bool:
+    """Tell whether nothing stands between a thing and an explosion.
+
+    [CONFIRMED: static, experiment] The line runs from the thing to the explosion, not the other way: a wall
+    with one side stops it only from the front. How much power the wall takes does not matter.
+    """
+    way = (place[0] - start[0], place[1] - start[1], place[2] - start[2])
+    length = hypot(*way)
+    if length <= max(short, 1e-6):
+        return True
+    direction = (way[0] / length, way[1] / length, way[2] / length)
+    return not walls.power_lost(start, direction, length - short)
+
+
+@dataclass(slots=True)
+class Target:
+    """A thing on the map that explodes when explosions have destroyed it.
+
+    [CONFIRMED: static, experiment] An explosion hurts it once, by its nearest part that has a clear line;
+    it is destroyed when it has lost *more* than its health. Shots do nothing to it.
+    """
+
+    bomb: MapBomb
+    lost: float = 0.0
+
+    @property
+    def is_gone(self) -> bool:
+        return self.lost > self.bomb.health
+
+    @property
+    def explosive(self) -> Explosive:
+        return Explosive(self.bomb.power, self.bomb.radius)
+
+    @property
+    def is_announced(self) -> bool:
+        """Whether the server tells the clients that it is gone; barrels are left to them."""
+        return self.bomb.kind == ANIMATION
+
+    @property
+    def delay(self) -> float:
+        return _TANK_DELAY if self.bomb.kind == ANIMATION else _BARREL_DELAY
+
+    def squares(self, place: Vector, radius: float) -> list[float]:
+        """Return the squared distances to its parts; none if all are out of reach."""
+        if self.is_gone or not any(part.is_near(place, radius) for part in self.bomb.parts):
+            return []
+        return [part.distance_squared(place) for part in self.bomb.parts]
+
+    def nearest(
+        self, walls: GameMap | None, place: Vector, squares: Sequence[float]
+    ) -> float | None:
+        """Return the smallest square of a part with nothing in between."""
+        for square, part in sorted(zip(squares, self.bomb.parts, strict=True), key=lambda p: p[0]):
+            if walls is None or _is_clear(walls, part.middle, place):
+                return square
+        return None
 
 
 @dataclass(slots=True)

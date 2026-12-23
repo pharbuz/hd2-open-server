@@ -154,6 +154,10 @@ not tried there: a fall of the real player
 capture: scratch only, not kept
 ```
 
+- Exploding fuel tanks, plane and barrels, more of B15 (2026-12-23, Windows): `map_bombs.py`,
+  `docs/reference/session-transport-31568.md`, "Things that explode". The same scripts against both servers: the tanks went in the same
+  order (48, then 45 and 50), and the barrels in the cellar of Normandy killed the same one of two players. The line of
+  sight now runs from the victim to the explosion, as in the program.
 - Grenades, mines, the score of an own grenade and the gun on the shoulder, more of B15 (2026-12-22, Windows; one independent
   review: two major and seven minor findings, fixed with tests): `docs/reference/session-transport-31568.md`, "Explosions".
   Records and the roster entry are byte-exact against the original. The same ten throws gave the same deaths on both servers
@@ -217,8 +221,8 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6
   the static shape of the map is known. The body is approximated by cylinders; a crouching or lying player's
   head counts as trunk. Rate of fire and ammunition are not checked. A client tells itself how hard it fell.
   Items that a player moves to the back or the head are not shown to others (nor by the original).
-- No damage by laid explosives (items 66-68), heavy mines or exploding tanks and barrels; dropped weapons and lost helmets are
-  not shown, not even to players who join later (B15). A grenade ends about where the clients see it, not exactly, and
+- Laid explosives (items 66-68) do nothing, as on the original; heavy mines are never set off, for nobody can drive. Tanks and
+  barrels explode only with `--game-dir`. Dropped weapons and lost helmets are not shown, not even to players who join later (B15). A grenade ends about where the clients see it, not exactly, and
   without `--game-dir` there is no ground, so grenades do no damage on contact and those with a fuse go off far below.
 - Every round is on the same map; the rotation advances only when the server is empty (B16).
 - Without `--game-dir` Africa1 has room for 16 players and the other maps cannot be played.

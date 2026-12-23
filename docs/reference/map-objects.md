@@ -88,4 +88,5 @@ text, `SCRIPTS\<MAP>\*.scr`. The server does not run them; what they do in death
 | Normandy | barrels (1500 within 5 m), lighthouse, switch, weather that is defined but not switched on |
 | Africa3, Arctic2, Czech3 | none |
 
-How the original server announces a destroyed tank or barrel is [UNKNOWN] (B15).
+The bit of a scripted thing (kind 25) is 1 once it is destroyed; barrels have none
+(`session-transport-31568.md`, "Things that explode").

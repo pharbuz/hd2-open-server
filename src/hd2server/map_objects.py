@@ -34,6 +34,7 @@ from hd2server.game_map import (
     scene_records,
     text,
 )
+from hd2server.map_bombs import MapBomb, Part, load_bombs, load_doors
 
 _ACTORS, _ACTOR, _ACTOR_TYPE, _ACTOR_NAME, _ACTOR_DATA = 0xAE20, 0xAE21, 0xAE22, 0xAE23, 0xAE24
 _SKY = "backdrop"  # Start of the name of the sector that holds the sky.
@@ -102,6 +103,8 @@ class MapObjects:
     groups: int  # Objects with parts that can be exchanged.
     can_fall: bool  # Whether there are objects that fall over.
     wires: int  # Wires that can be cut.
+    bombs: tuple[MapBomb, ...] = ()  # What explodes when it is destroyed.
+    doors: tuple[Part, ...] = ()
 
 
 def load_objects(models: MapModels) -> MapObjects:
@@ -113,7 +116,15 @@ def load_objects(models: MapModels) -> MapObjects:
         starts = tuple(_starts(models, placed, actors))
         places = models.objects | read_scene(placed, models.turned)
         return MapObjects(
-            low, high, actors, _items(models), starts, places, *_physics(models, places)
+            low,
+            high,
+            actors,
+            _items(models),
+            starts,
+            places,
+            *_physics(models, places),
+            tuple(load_bombs(models, actors, places)),
+            tuple(load_doors(models, actors, places)),
         )
 
 

@@ -254,6 +254,20 @@ def test_used_doors_stand_open_for_new_players() -> None:
     assert doors == [(1, 1), (0, 1), (0, 0), (0, 0), (0, 0), (0, 0), (0, 1), (0, 1), (0, 1)]
 
 
+def test_destroyed_tanks_match_the_recording() -> None:
+    """What a player got who joined after three fuel tanks of Africa1 had exploded (2026-12-23)."""
+    recorded = (
+        "23222222120000760000b60000f60000360100760100b60100f6ffbfd60100360200760200b60200f6020036"
+        "0300f6ff7f0d00d80e00d80f00d81000d81100d81200d8ffff4d00605300605700605b00605f0060630060ff"
+        "ff970180ad0180bd0180cd0180dd0180ed0180fdffdf0700360800760800b60800f60800360900f6ffff04"
+    )
+    writer = BitWriter()
+    for thing in AFRICA1.world.things:
+        thing.write(writer, {45, 48, 50})
+    writer.add(19, 5)
+    assert writer.to_bytes().hex() == recorded
+
+
 def test_scale_follows_the_size() -> None:
     geometry = Geometry.of_map((0, 0, 0), (100, 10, 200))
     assert geometry.widths == (14, 13, 15)

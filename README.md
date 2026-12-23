@@ -25,7 +25,7 @@ Early development. Implemented and covered by tests:
 Verified with real clients: two Windows clients on one LAN played Africa1 deathmatch together,
 saw each other move and shoot, killed each other, respawned, chatted, and left and rejoined. One client also started and walked on Burma1 and started on Africa5.
 More than two were only tested with scripted clients.
-Not implemented yet: laid explosives, exploding tanks and barrels; a map
+Not implemented yet: dropped weapons, driving; a map
 change with players connected (every round is on the same map). Not verified: public server-list visibility. Not possible yet: other game
 styles, Sabre Squadron specifics.
 Details: [`STATUS.md`](STATUS.md) and [`PLAN.md`](PLAN.md).
