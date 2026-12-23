@@ -199,11 +199,10 @@ def test_car_definition(tmp_path: Path) -> None:
             unpack(damaged)
 
 
-@pytest.mark.skipif(not GAME_DIR, reason="needs the game's files")
+@pytest.mark.skipif(not (GAME_DIR / "Missions.dta").exists(), reason="game dir not present")
 def test_cars_of_the_game() -> None:
     """The fuel, wheels and widths that the original server uses on Africa5."""
-    assert GAME_DIR
-    with GameFiles(Path(GAME_DIR)) as files:
+    with GameFiles(GAME_DIR) as files:
         cars = load_objects(MapModels(files, "Africa5_mp")).cars
     found = {(car.wheels, car.fuel, round(car.top_speed, 1)) for car in cars.values()}
     assert found == {(4, 50, 25.6), (18, 450, 12.0)}

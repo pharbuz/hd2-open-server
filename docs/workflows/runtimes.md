@@ -22,7 +22,7 @@ the tree, the specification and the role file.
 
 ## Where only prose protects
 
-`.claude/settings.json` stops pushes, destructive git and writes to the game folder in Claude Code only. The rules for the game folder cover the file tools and
+`.claude/settings.json` stops destructive git and writes to the game folder in Claude Code only. The rules for the game folder cover the file tools and
 `game/` inside the project: not shell commands, and not a copy reached through `HD2_GAME_DIR`. In every other
 runtime the *Safety boundaries* of `AGENTS.md` are instructions, so set the equivalent denials in that runtime before
 letting it work unattended.

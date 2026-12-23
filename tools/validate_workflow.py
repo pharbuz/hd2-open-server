@@ -41,10 +41,8 @@ KNOWN_TOOLS = {
     "WebSearch",
 }
 REQUIRED_DENY = {
-    "Bash(git push:*)",
     "Bash(git reset --hard:*)",
     "Bash(git clean:*)",
-    "Bash(rm -rf:*)",
     "Edit(/game/**)",
     "Write(/game/**)",
     "Read(./.env)",
@@ -69,6 +67,7 @@ REQUIRED_FILES = (
     "docs/decisions/0002-cross-platform-game-runner.md",
     ".github/workflows/ci.yml",
     "tools/check.py",
+    "tools/merge_pr.py",
 )
 REQUIRED_GITIGNORE = ("/game/", ".hd2dev.toml", "/logs/", "settings.local.json")
 # Files that would shadow AGENTS.md for Hermes (.hermes.md > AGENTS.md > CLAUDE.md).
