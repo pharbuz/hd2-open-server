@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 from struct import pack
 
@@ -11,11 +12,14 @@ import pytest
 import replay_records as replay
 from hd2dev import decode
 from hd2dev.__main__ import main
+from hd2server.bits import BitWriter
+from hd2server.gamefiles.cars import CarModel
 from hd2server.gamefiles.default_map import AFRICA1
 from hd2server.session import datagram, messages
 from hd2server.session.maps import AFRICA1 as AFRICA1_POINTS
 from hd2server.session.settings import build_settings
 from hd2server.session.snapshot import empty_snapshot
+from hd2server.session.world import Car, Gun, World
 
 _HELMET_RANK_DEATH = (
     "8c27a285384982d6fb1055b00500033704943941604fea051000880d00f8afee5e018a9ce0b724fd029873704b20"
@@ -169,6 +173,28 @@ def test_only_birds_have_messages_without_fields() -> None:
         bytes.fromhex("ad8609"), decode.Session(), from_client=False, state=False
     )
     assert not understood and "entity=53" in text
+
+
+def test_states_of_guns_and_cars() -> None:
+    """A truck that drives, as the original server passed it on, a gun with a magazine."""
+    truck = Car(130, CarModel(4, 50, 25.6018), (0, 0, 0), (0, 1, 0), 0)
+    world = World((Gun(41, 209, ()), truck), first_start=109)
+    session = decode.Session(points=replace(AFRICA1_POINTS, world=world))
+    writer = BitWriter()
+    fields = [(0, 1), (130, 9), (1, 1), (1, 1), (1, 1), (355, 9), (0, 1), (255, 9), (0, 1)]
+    fields += [(1, 1), (0, 1), (511, 10), (1, 1), (511, 10), (600, 10), (1, 2), (0, 1)]
+    fields += [(1, 1), (1, 1), (2, 3), (4, 3), (4, 3), (3, 4), (41, 6), (120, 8)]
+    fields += [(41, 9), (0, 1), (1, 1), (3, 3), (7, 16), (50, 8), (4, 3), (511, 9)]
+    for value, width in fields:
+        writer.add(value, width)
+    _, text, understood = decode.describe(writer.to_bytes(), session, from_client=False, state=True)
+    assert understood and "step=(355 None 255) axis_and_turn=(-0°, -0°, 31°) mode=1" in text
+    assert "wheels_1=[2] wheels_2=[] gear=2 steering=0.30 engine=120" in text
+    assert "object=41 magazine=7 rounds=50" in text
+    # The truck's fuel after somebody got in.
+    fuel = bytes.fromhex("4d107d1498")
+    _, text, understood = decode.describe(fuel, session, from_client=False, state=False)
+    assert understood and text == "entity=130 car_part=fuel litres=50.0"
 
 
 def test_map_that_cannot_be_read_does_not_end_the_command(tmp_path: Path) -> None:

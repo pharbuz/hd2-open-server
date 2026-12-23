@@ -13,6 +13,7 @@ from enum import IntEnum
 from struct import pack, unpack
 
 from hd2server.bits import BitWriter
+from hd2server.gamefiles.cars import CarModel
 
 FIRST_ENTITY = 32  # Smaller numbers are the players' slots.
 _SCRIPT_MESSAGE, _ENTITY_MESSAGE, _END_OF_MESSAGES = 4, 13, 19
@@ -96,14 +97,6 @@ class Switch:
 
 
 @dataclass(frozen=True, slots=True)
-class CarModel:
-    """What the roster says about every car of a model."""
-
-    parts: int  # How many can break off.
-    fuel: int
-
-
-@dataclass(frozen=True, slots=True)
 class Car:
     entity: int
     model: CarModel
@@ -118,7 +111,7 @@ class Car:
         self.write_items(writer)
         _write_float(writer, _WHOLE)
         writer.add(0, 1)  # Not destroyed.
-        writer.add(0, self.model.parts)  # Nothing is broken off.
+        writer.add(0, self.model.wheels)  # Nothing is broken off.
         writer.add(int(self.model.fuel * _FUEL_SCALE), 16)
 
     def write_items(self, writer: BitWriter) -> None:

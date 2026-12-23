@@ -18,6 +18,7 @@ from test_game_map import _ONE, _chunk, _mesh, _model, _node, _scene_object
 from archives import write_archive
 from conftest import GAME_DIR
 from hd2server.bits import BitWriter
+from hd2server.gamefiles.cars import read_car, unpack
 from hd2server.gamefiles.default_map import AFRICA1 as DEFAULT_MAP
 from hd2server.gamefiles.dta import ISD0_KEYS
 from hd2server.gamefiles.game_map import GameFiles, MapModels
@@ -35,7 +36,7 @@ from hd2server.session import messages
 from hd2server.session.maps import AFRICA1, playable, quantize_angle
 from hd2server.session.settings import build_settings
 from hd2server.session.snapshot import Geometry, appeared, encode_snapshot
-from hd2server.session.world import Animation, Car, CarModel, Door, Gun, Switch, World
+from hd2server.session.world import Animation, Car, Door, Gun, Switch, World
 from replay_records import RECORD_SIX_UPDATE, WORLD_RESET
 
 _TURNED = (0.0, sqrt(0.5), 0.0, sqrt(0.5))  # x, y, z, w: a quarter turn.
@@ -55,6 +56,21 @@ def _actor(kind: int, name: str, data: bytes = b"", *children: bytes) -> bytes:
 def _start(name: str, kind: int = 1, team: int = 0) -> bytes:
     data = _chunk(0, pack("<I", 3)) + _chunk(1, pack("<I", kind)) + _chunk(2, pack("<I", team))
     return _actor(_START, name, data)
+
+
+def _car_data(fuel: float = 450) -> bytes:
+    """Pack a definition as the game does: 3000 rpm, two gears, the last with the ratio 2."""
+    plain = bytearray(0x158)
+    for at, value in {0x10: 3000, 0x4C: 2, 0x5C: 8, 0x68: 2, 0x154: fuel}.items():
+        plain[at : at + 4] = pack("<f", value)
+    mark, packed = 0xEE, bytearray()
+    for byte in plain:
+        if packed and packed[-3] == mark and packed[-2] == byte and packed[-1] < 255:
+            packed[-1] += 1
+        else:
+            packed += bytes((mark, byte, 1))
+    body = b"COMP" + pack("<2IB", len(plain), len(packed), mark) + packed
+    return pack("<2I", 3, len(body)) + body
 
 
 def _door(state: int, locked: int) -> bytes:
@@ -99,7 +115,7 @@ def _write_game(directory: Path, *more: bytes, items: bytes | None = None) -> No
         "MISSIONS\\SMALL_MP\\actors.bin": bytes(6)
         + _chunk(
             0x4000,
-            _frame("tiger", 1, 0, 1, model="la_tiger")
+            _frame("tiger", 6, 0, 5, model="la_tiger")
             + _frame("start1", 6, 1, 7)
             + _frame("start2", 7, 0, 9, "sector")
             + _frame("s3", 8, 1, 9),
@@ -111,7 +127,7 @@ def _write_game(directory: Path, *more: bytes, items: bytes | None = None) -> No
             + _start("s3", team=1)
             + _actor(_ANIMATION, "plane")
             + _actor(_SWITCH, "lever", _chunk(0, pack("<I", 1)))
-            + _actor(_CAR, "tiger")
+            + _actor(_CAR, "tiger", _car_data())
             + b"".join(more),
         ),
         "MISSIONS\\SMALL_MP\\items.dat": items
@@ -119,6 +135,8 @@ def _write_game(directory: Path, *more: bytes, items: bytes | None = None) -> No
         "MODELS\\hut.4ds": _model(_mesh("wall", (0, 0, 0)), lamp),
     }
     write_archive(directory / "Missions.dta", files, *ISD0_KEYS["missions.dta"])
+    car = _model(_node("DWHL00", (0, 0, 0)), _mesh("WHL00", (0, 0, 0), 1))
+    write_archive(directory / "Models.dta", {"MODELS\\la_tiger.4ds": car}, *ISD0_KEYS["models.dta"])
 
 
 def test_small_map(tmp_path: Path) -> None:
@@ -152,7 +170,7 @@ def test_small_map(tmp_path: Path) -> None:
             Gun(34, 216, (0, 1)),
             Animation(39),
             Switch(40, 1),
-            Car(41, CarModel(18, 450), (1, 0, 1), (0, 1, 0), 0, ((2, 211),)),
+            Car(41, objects.cars["tiger"], (6, 0, 5), (0, 1, 0), 0, ((2, 211),)),
         ),
         first_start=36,
         groups=2,
@@ -161,6 +179,34 @@ def test_small_map(tmp_path: Path) -> None:
     )
     assert points.world.doors == {32, 33}
     assert points.world.object_count == 3
+
+
+def test_car_definition(tmp_path: Path) -> None:
+    _write_game(tmp_path)
+    with GameFiles(tmp_path) as files:
+        models = MapModels(files, "small_mp")
+        car = load_objects(models).cars["tiger"]
+        model = models.model("la_tiger")
+    assert model is not None
+    ys = [y for _, y, _ in model.nodes[1].vertices]
+    height = max(ys) - min(ys)
+    assert (car.wheels, car.fuel) == (1, 450)
+    assert car.top_speed == pytest.approx(pi * height * 3000 / 60 / 2)
+    with pytest.raises(ValueError, match="without wheels"):
+        read_car(_car_data(), [])
+    for damaged in (b"\2" + _car_data()[1:], _car_data()[:-3]):
+        with pytest.raises(ValueError, match="not the definition"):
+            unpack(damaged)
+
+
+@pytest.mark.skipif(not GAME_DIR, reason="needs the game's files")
+def test_cars_of_the_game() -> None:
+    """The fuel, wheels and widths that the original server uses on Africa5."""
+    assert GAME_DIR
+    with GameFiles(Path(GAME_DIR)) as files:
+        cars = load_objects(MapModels(files, "Africa5_mp")).cars
+    found = {(car.wheels, car.fuel, round(car.top_speed, 1)) for car in cars.values()}
+    assert found == {(4, 50, 25.6), (18, 450, 12.0)}
 
 
 def test_unknown_things_and_damage_are_refused(tmp_path: Path) -> None:

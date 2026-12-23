@@ -17,7 +17,6 @@ from hd2server.session.world import (
     FIRST_ENTITY,
     Animation,
     Car,
-    CarModel,
     Door,
     Gun,
     Switch,
@@ -40,9 +39,6 @@ _WITHOUT_STATE = frozenset(
 _DOOR_STATE, _DOOR_LOCKED = 4, 32  # Places in the data of a door,
 _OPEN_STATES = (1, 2)  # and the states that mean open.
 _SWITCH_STATE = 0  # The field of a switch that holds its state.
-
-# [CONFIRMED: experiment] Read from the recorded rosters; [UNKNOWN] where the files hold them.
-_CAR_MODELS = {"la_tiger": CarModel(parts=18, fuel=450), "la_opelfaf": CarModel(parts=4, fuel=50)}
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,7 +139,7 @@ def _things(objects: MapObjects) -> Iterator[Thing]:
 
 def _car(entity: int, actor: Actor, objects: MapObjects) -> Car:
     thing = objects.places.get(actor.name)
-    model = _CAR_MODELS.get(thing.model.removesuffix(".i3d")) if thing else None
+    model = objects.cars.get(actor.name)
     if thing is None or model is None:
         raise ValueError(f"the state of the car {actor.name} is not known")
     items = tuple((item.number, item.item) for item in objects.items if item.owner == actor.name)

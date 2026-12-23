@@ -177,10 +177,30 @@ Other entities:
 95 `FRM_SetOn` name, `u1`; 184 `WEATHER_SetOn` `u1`; 185 `SetCount` `u32`; 186 `SetSpeed` `f32`; 189 `SetSize` 2 `f32`; 190 `SetColorIn`
 and 191 `SetColorOut` 4 `u8`; 193 `SetMode` `u1`; 194 `SetSpace` 2 `f32`; 195 `SetDir` 3 `f32`. Only 95 and 184-191 were recorded.
 
+## States of cars and mounted guns (state channel, object 32 and up)
+
+[CONFIRMED: static; every such state in the 51 `original-*.log` recordings and three experiments with a scripted driver reads to its end]
+
+| Part | Fields |
+|---|---|
+| motion | as for players (a gun has only the `u1` 0). Relative place of a car: x and z in `floor(log2(10 V)) + 1` bits, y in `floor(log2(0.05 V / 0.013)) + 1`, V the top speed (truck 9, 7, 9; Tiger 7, 6, 7). Velocity `u8`, `u7`, `u8`. Direction `u10` where the axis points, `u10` how steep, `u10` turn around the axis |
+| events | `u1`, then `u3` each: 0 shot (`u3`, `u2`, from a client also 3 `f32` and a place), 1 stop (`u3`), 2 (`u3`, `u10`), 3 magazine (`u16` object, `u8` rounds), 4 end |
+| car only | `u1`, `u1`, two lists of wheels (each ends with the number of wheels; meaning [UNKNOWN]), `u4` gear + 1, `u6` steering, `u8` engine speed, 255 the maximum |
+
+**Driving** [CONFIRMED: experiment]. Part 3 with action 3, target the car, parameter the seat gets in; action 5 gets out. The original
+passes both on, after getting in also the fuel (`u10` car, `u4` 10, `u16` litres x 65535 / 5000). A taken seat gets no
+answer. The driver's client works out the movement and sends the car's state after its direction bit; the server passes it on. Without a
+driver the server moves the car. In the roster `in_vehicle` 1 is followed by `u10` car and `u5` seat. This server does none of it yet.
+
+**Dropped things** [CONFIRMED: static, experiment]. Drop: part 10 `u16` object, `u8` yaw, `u1` and `u8` pitch, `u4` force n (1 + 4 n / 15 m/s),
+`u1` has number, `u16` number; a client sends no number. The numbers are shared with the mines. Take: part 9 `u16` number, `u3` place; the server chooses
+the place and does not check the distance. A thing vanishes after 30 to 40 s (`random * 10 s + 30 s`). At death the weapon in the hands falls, and
+a helmet that is hit off. In the roster such a thing has kind 11, then its item *before* its object. This server does none of it yet.
+
 ## What is not understood
 
-* **States of cars and mounted guns** in the state channel (object 32 and up): 0.2 % of about 832,000 recorded states. This server
-  never sends them.
+* What sets off the heavy mine 71 under a car: a scripted driver passed over it three times and nothing happened.
+
 * What a client shows between a new round and its first clock (within 5 s here) when the rank falls.
 * The [UNKNOWN] rows above. None of them is in a recording.
 * The second `u32` of the settings, the first two `u32` of the weather (`map-objects.md`), and the ability numbers 50, 80 and 0.

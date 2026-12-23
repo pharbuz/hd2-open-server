@@ -10,12 +10,13 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import IntEnum
 from itertools import product
 from math import atan2
 from struct import Struct, unpack, unpack_from
 
+from hd2server.gamefiles.cars import CarModel, read_car
 from hd2server.gamefiles.game_map import (
     CHUNK_HEADER,
     NAME,
@@ -105,6 +106,7 @@ class MapObjects:
     wires: int  # Wires that can be cut.
     bombs: tuple[MapBomb, ...] = ()  # What explodes when it is destroyed.
     doors: tuple[Part, ...] = ()
+    cars: dict[str, CarModel] = field(default_factory=dict)  # By the name of the thing.
 
 
 def load_objects(models: MapModels) -> MapObjects:
@@ -125,6 +127,7 @@ def load_objects(models: MapModels) -> MapObjects:
             *_physics(models, places),
             tuple(load_bombs(models, actors, places)),
             tuple(load_doors(models, actors, places)),
+            dict(_cars(models, actors, places)),
         )
 
 
@@ -163,6 +166,16 @@ def _physics(models: MapModels, places: dict[str, SceneObject]) -> tuple[int, bo
     falling = [properties for properties in texts if "phobj" in properties]
     wires = sum("break" in properties and "plotdir" in properties for properties in falling)
     return groups, bool(falling), wires
+
+
+def _cars(
+    models: MapModels, actors: tuple[Actor, ...], places: dict[str, SceneObject]
+) -> Iterator[tuple[str, CarModel]]:
+    for actor in actors:
+        if actor.kind == ActorType.CAR and actor.name in places:
+            model = models.model(places[actor.name].model.removesuffix(".i3d"))
+            if model is not None:
+                yield actor.name, read_car(actor.data, model.nodes)
 
 
 def _number(raw: bytes) -> int:

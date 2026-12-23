@@ -10,21 +10,24 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from math import floor, log2
 from pathlib import Path
 from struct import error as StructError
 from struct import unpack, unpack_from
 
 from hd2server.bits import BitReader
+from hd2server.gamefiles.cars import CarModel
 from hd2server.gamefiles.game_map import GameFiles, MapModels
 from hd2server.gamefiles.map_objects import ActorType, load_objects
 from hd2server.session import datagram as codec
 from hd2server.session.maps import AFRICA1, SpawnPoints, playable
 from hd2server.session.snapshot import Geometry
-from hd2server.session.world import FIRST_ENTITY, Animation, Car, CarModel, Door, Gun, Switch, World
+from hd2server.session.world import FIRST_ENTITY, Animation, Car, Door, Gun, Switch, World
 
 _SLOTS = 32  # Entities below are players, the others are things on the map.
 _NOBODY = 0xFFFFFFFF
 _END, _PARTS_END, _NO_ITEM, _NO_OBJECT = 19, 24, 0xFFFF, 511
+_CAR_MAGAZINES, _CAR_FUEL = 7, 10
 _BLOCK = 256  # Bits after the equipment that the server only copies.
 _SESSION_PORT = 31568
 _COOPERATIVE = 3  # Style of a game.
@@ -280,7 +283,9 @@ def _world(f: _Fields, soldiers: int) -> None:
         raise NotUnderstoodError("versions_end")
     _temporary(f)
     for _ in range(soldiers):
-        f.constant("in_vehicle", 1, 0)
+        if f.flag("in_vehicle"):
+            f.number("vehicle", 10)
+            f.number("seat", 5)
     for thing in world.things:
         f.note("thing", f"{type(thing).__name__.lower()}{thing.entity}")
         if isinstance(thing, Door):
@@ -303,7 +308,7 @@ def _car(f: _Fields, model: CarModel) -> None:
     _magazines(f)
     f.real("condition")
     f.flag("destroyed")
-    f.number("broken_parts", model.parts)
+    f.number("broken_wheels", model.wheels)
     f.number("fuel", 16)
 
 
@@ -594,8 +599,13 @@ def _entity(f: _Fields) -> None:
         f.constant("gun_part", 2, 0)
         _magazines(f)
     elif isinstance(thing, Car):
-        f.constant("car_part", 4, 7)
-        _magazines(f)
+        part = f.number("car_part", 4, {_CAR_MAGAZINES: "magazines", _CAR_FUEL: "fuel"})
+        if part == _CAR_MAGAZINES:
+            _magazines(f)
+        elif part == _CAR_FUEL:
+            f.note("litres", f"{f.reader.take(16) * 5000 / 65535:.1f}")
+        else:
+            raise NotUnderstoodError(f"car part {part}")
     elif entity in f.session.birds:
         f.notes.append("birds fly up")
     else:
@@ -713,28 +723,106 @@ def _states(f: _Fields) -> None:
     while (number := f.reader.take(9)) != _NO_OBJECT:
         f.note("object", number)
         if number >= _SLOTS:
-            raise NotUnderstoodError(f"state of object {number}")
-        _state(f)
+            _thing_state(f, number)
+        else:
+            _state(f)
 
 
-def _state(f: _Fields) -> None:
+def _thing_state(f: _Fields, entity: int) -> None:
+    thing = next((thing for thing in f.world.things if thing.entity == entity), None)
+    if isinstance(thing, Car):
+        speed = thing.model.top_speed
+        _motion(f, _car_step(speed), (8, 7, 8), about_axis=True)
+        _thing_events(f)
+        _car_state(f, thing.model)
+    elif isinstance(thing, Gun):
+        if f.reader.take(1):
+            raise NotUnderstoodError("a gun that moves")
+        _thing_events(f)
+    else:
+        raise NotUnderstoodError(f"state of object {entity}")
+
+
+def _car_step(speed: float) -> tuple[int, int, int]:
+    """Return the widths of the way since the last state; they follow the top speed."""
+    level = floor(log2(0.1 * speed / 0.01)) + 1
+    return level, floor(log2(0.05 * speed / 0.013)) + 1, level
+
+
+def _thing_events(f: _Fields) -> None:
+    """Read what happened to a gun or car."""
+    if not f.reader.take(1):
+        return
+    while (kind := f.reader.take(3)) != 4:
+        if kind == 0:
+            f.notes.append("shot")
+            f.number("barrel", 3)
+            f.number("shot_kind", 2)
+            if f.from_client:
+                for axis in "xyz":
+                    f.real(f"aim_{axis}")
+                f.position("muzzle")
+        elif kind == 1:
+            f.number("stops", 3)
+        elif kind == 2:
+            f.number("event_2", 3)
+            f.number("value", 10)
+        elif kind == 3:
+            f.signed("magazine", 16)
+            f.number("rounds", 8)
+        else:
+            raise NotUnderstoodError(f"event {kind} of a thing")
+
+
+def _car_state(f: _Fields, model: CarModel) -> None:
+    if not f.reader.take(1) or not f.reader.take(1):
+        return
+    width = model.wheels.bit_length()
+    for name in ("wheels_1", "wheels_2"):  # [UNKNOWN] what the two marks of a wheel mean.
+        wheels = []
+        while (wheel := f.reader.take(width)) != model.wheels:
+            if wheel > model.wheels:
+                raise NotUnderstoodError(f"wheel {wheel}")
+            wheels.append(wheel)
+        f.note(name, wheels)
+    f.note("gear", f.reader.take(4) - 1)
+    f.note("steering", f"{f.reader.take(6) / 63 * 2 - 1:.2f}")
+    f.number("engine", 8)  # 255 is the maximum.
+
+
+def _motion(
+    f: _Fields,
+    step: tuple[int, int, int],
+    speed: tuple[int, int, int],
+    *,
+    about_axis: bool = False,
+) -> None:
     if f.reader.take(1):
         if f.reader.take(1):
             if f.reader.take(1):
-                x, y, z = f.vector((7, 7, 7))
+                x, y, z = f.vector(step)
                 f.note("step", f"({x} {y} {z})")
             else:
                 f.position("position")
         if f.reader.take(1):
-            x, y, z = f.vector((8, 8, 8))
+            x, y, z = f.vector(speed)
             f.note("velocity", f"({x} {y} {z})")
         if f.reader.take(1):
             if f.reader.take(1):
                 x, y, z = f.vector((5, 5, 5))
                 f.note("turn", f"({x} {y} {z})")
+            elif about_axis:
+                # [CONFIRMED: experiment] Where the axis points, how steep, and the turn around it.
+                around, up, turn = (511 if n is None else n for n in f.vector((10, 10, 10)))
+                angles = ", ".join(_degrees(n / 511.5 - 1) for n in (around, up, turn))
+                f.note("axis_and_turn", f"({angles})")
             else:
                 f.note("yaw", _degrees(f.vector((10, 10, 10))[0] / 511.5 - 1))
         f.number("mode", 2)
+
+
+def _state(f: _Fields) -> None:
+    _motion(f, (7, 7, 7), (8, 8, 8))
     if f.reader.take(1):
         while (kind := f.reader.take(2)) != 3:
             if kind == 1:

@@ -141,6 +141,9 @@ not tried there: cars, doors, a second player
 warnings: none; capture: scratch only, not kept
 ```
 
+- States of cars and mounted guns, B18 (2026-12-23, Windows): `gamefiles/cars.py` reads wheels, fuel and top speed from the game
+  copy instead of two typed-in models; `hd2dev decode` reads the states, fuel and seats. Verified by unit tests, recordings
+  and the original server with scripted clients; no real client, no independent review yet.
 - Knives, falls and items taken into the hands, part of B15 (2026-12-22, Windows; one independent review: two major and
   five minor findings, fixed with tests), after a search of the whole game
   folder for rules of the server: `docs/reference/session-transport-31568.md`. Records are byte-exact against recordings of the
@@ -257,7 +260,8 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6, `
 ## Next actions
 
 0. B19 and B20 (`PLAN.md`): the two splits that the structure review asks for, before more of B15.
-1. The rest of **B15** (vehicles, dropped items). The original server runs in LAN mode on
+1. The rest of **B15** (vehicles, dropped items). The formats and rules are known since 2026-12-23
+   (`docs/reference/message-fields.md`, "Driving" and "Dropped things"); nothing of it is in the server yet, and the heavy mine is open. The original server runs in LAN mode on
    Windows and agents can operate two clients (`docs/runbooks/client-interop-test.md`).
 2. B4 — record the original server's GameSpy answer with players in the round.
 3. B8 — `docs/runbooks/client-interop-test.md` with `launch --sabre client`: on Windows the `game-operator` can do it.

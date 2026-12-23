@@ -56,14 +56,14 @@ Events are logged to stderr as JSON lines. Ctrl+C or SIGTERM stops the server cl
 To offer other deathmatch maps, point the server at the map list of your own game copy:
 
 ```bash
-uv run python -m hd2server.server --game-dir "game/Hidden & Dangerous 2" --map-list "game/Hidden & Dangerous 2/mpmaplist.txt" --map Africa1 --map Normandy
+uv run python -m hd2server.server --game-dir "game" --map-list "game/mpmaplist.txt" --map Africa1 --map Normandy
 ```
 
 `--game-dir` is the folder of your copy of the game. Without it only Africa1 is playable, for 16 players,
 and bullets go through walls. With it the default server is started like this:
 
 ```bash
-uv run python -m hd2server.server --game-dir "game/Hidden & Dangerous 2"
+uv run python -m hd2server.server --game-dir "game"
 ```
 
 The files are only read. Doors that players open do not stop bullets.
