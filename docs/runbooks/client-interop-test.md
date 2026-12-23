@@ -19,8 +19,7 @@ must be running, and what to do if it will not start, is defined by
    `tshark -i <iface> -f "udp portrange 31567-31570" -w captures/<task>-<date>.pcapng`
 2. Start the server: `uv run python -m hd2server.server --host <lan-ip> --port 31567 --name testgame --master none`
    (`--master none` keeps it off the public list). To test another map add
-   `--map-list game/mpmaplist.txt --map Normandy`; the client should load the map and reach team
-   selection, but it cannot spawn there yet. stderr has one JSON line per event
+   `--game-dir <game folder> --map-list <game folder>/mpmaplist.txt --map Normandy`. stderr has one JSON line per event
    (`player joined`, `player spawned`, `player timed out`).
 3. Start the client: `uv run python -m hd2dev launch client --check-alive 20`
    (macOS/Linux via CrossOver/Wine; Windows natively). Skip the multi-part intro as described
@@ -32,17 +31,10 @@ must be running, and what to do if it will not start, is defined by
 ## Two clients on one Windows computer
 
 1. Start the server with `--round-limit 20` and the LAN address, then the first client (step 3).
-2. `uv run python tools/game_input.py PID second-copy`, then start `HD2.exe` again in the game folder.
-3. Operate each window with `tools/game_input.py PID ...`, by hand or as an agent. Positions in the
-   1024x768 menus: LAN `740,491`; refresh `180,151`; first server `250,239`; join `720,660`; list of
-   ready-made equipment `457,209`, its scroll arrow `410,421`; accept `640,649`. In the game: Esc,
-   leave `512,561`, yes `400,451`. Take a screenshot (`shot:FILE`) before choosing equipment: the
-   list does not always scroll equally far, and an empty preset cannot be accepted.
-4. Keys (default set): arrows, left button = fire, Enter = reload, S = scoreboard with the remaining
-   time, right Ctrl = crouch, right Shift = lie down (the ZB 26 fires only then), T = say to all, Y = say to the team, M = map, right button = use.
-5. Check: both on the scoreboard, time counting down, chat both ways, movement and shots visible;
+2. Second copy, positions in the menus and keys: `.agents/skills/hd2-operate-game/SKILL.md`.
+3. Check: both on the scoreboard, time counting down, chat both ways, movement and shots visible;
    leave with one: the other sees it at once; join again.
-6. Round end: with `--round-limit 1 --point-limit 1` both see the scoreboard after a minute or a kill, then
+4. Round end: with `--round-limit 1 --point-limit 1` both see the scoreboard after a minute or a kill, then
    "Rozgrzewka", and return by themselves with scores 0.
 
 ## Record (append to STATUS.md under the task)

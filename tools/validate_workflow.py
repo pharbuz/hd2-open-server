@@ -1,4 +1,4 @@
-"""Validate the agent-workflow configuration (Claude Code + Hermes adapters).
+"""Validate the agent-workflow configuration and the structure of the repository.
 
 Usage: uv run python tools/validate_workflow.py
 Exit 0 when valid; otherwise prints one ``error:`` line per problem and exits 1.
@@ -6,6 +6,7 @@ Exit 0 when valid; otherwise prints one ``error:`` line per problem and exits 1.
 
 from __future__ import annotations
 
+import ast
 import json
 import re
 import sys
@@ -23,8 +24,10 @@ REQUIRED_ROLES = {
     "reviewer",
     "platform-engineer",
     "knowledge-manager",
+    "structure-reviewer",
+    "game-operator",
 }
-READ_ONLY_ROLES = {"reviewer"}
+READ_ONLY_ROLES = {"reviewer", "structure-reviewer"}
 WRITE_TOOLS = {"Write", "Edit", "NotebookEdit"}
 KNOWN_TOOLS = {
     "Read",
@@ -57,6 +60,7 @@ REQUIRED_FILES = (
     "docs/platforms.md",
     "docs/workflows/lifecycle.md",
     "docs/workflows/hermes.md",
+    "docs/workflows/runtimes.md",
     "docs/workflows/live-game-validation.md",
     "docs/knowledge/history.md",
     "docs/testing/strategy.md",
@@ -71,6 +75,24 @@ REQUIRED_GITIGNORE = ("/game/", ".hd2dev.toml", "/logs/", "settings.local.json")
 SHADOWING_FILES = (".hermes.md", "HERMES.md")
 SKILL_NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 MAX_DESCRIPTION = 1024
+# What each package of the server may import from the others.
+PACKAGES = {
+    "directplay": {"bits", "udp"},
+    "gamefiles": set[str](),
+    "gamespy": set[str](),
+    "session": {"bits", "gamefiles", "udp"},
+}
+TEST_FOLDERS = {*PACKAGES, "dev"}
+# Dated records keep the paths of their time.
+HISTORICAL = ("docs/reviews/", "docs/decisions/", "docs/knowledge/")
+REPO_PATH = re.compile(
+    r"(?<![\w./~<>-])(?:src|tests|tools|docs|\.agents|\.claude|\.github)/[\w./*{-]*[\w*/]"
+)
+# Named in documents, but not part of the repository: a personal file, a file of Hermes.
+NOT_TRACKED = {".claude/settings.local.json", "tools/delegate_task_tool.py"}
+OPERATOR_SKILL = ".agents/skills/hd2-operate-game/SKILL.md"
+LESSON = re.compile(r"- \d{4}-\d\d-\d\d (windows|macos|linux): .+ — .+")
+MAX_LESSONS = 25
 
 
 def parse_frontmatter(text: str) -> dict[str, str] | None:
@@ -112,6 +134,9 @@ def _check_agents(root: Path) -> list[str]:
             errors.append(f"{rel}: explicit tools list required (least privilege)")
         if unknown := tools - KNOWN_TOOLS:
             errors.append(f"{rel}: unknown tools {sorted(unknown)}")
+        for skill in filter(None, (s.strip() for s in meta.get("skills", "").split(","))):
+            if not (root / ".agents" / "skills" / skill / "SKILL.md").is_file():
+                errors.append(f"{rel}: unknown skill {skill!r}")
         if name in READ_ONLY_ROLES and tools & WRITE_TOOLS:
             errors.append(f"{rel}: read-only role must not have {sorted(tools & WRITE_TOOLS)}")
     if missing := REQUIRED_ROLES - found:
@@ -190,6 +215,70 @@ def _check_isolation(root: Path) -> list[str]:
     return errors
 
 
+def _check_lessons(root: Path) -> list[str]:
+    """The game operator adds to its own procedure; keep the additions short and dated."""
+    path = root / OPERATOR_SKILL
+    if not path.is_file():
+        return [f"{OPERATOR_SKILL}: required file missing"]
+    _, heading, text = path.read_text(encoding="utf-8").partition("\n## Lessons\n")
+    if not heading:
+        return [f"{OPERATOR_SKILL}: section 'Lessons' missing"]
+    lessons = [line for line in text.splitlines() if line.strip()]
+    errors = [
+        f"{OPERATOR_SKILL}: not 'date platform: fact — how seen': {line[:60]!r}"
+        for line in lessons
+        if not LESSON.fullmatch(line)
+    ]
+    if len(lessons) > MAX_LESSONS:
+        errors.append(f"{OPERATOR_SKILL}: {len(lessons)} lessons, at most {MAX_LESSONS}")
+    return errors
+
+
+def _server_imports(source: str) -> set[str]:
+    """Packages and modules directly under ``hd2server`` that a file imports."""
+    names: list[str] = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            names += [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            if node.level:  # The project uses absolute imports; do not let one pass unseen.
+                names.append("hd2server.<relative import>")
+            else:
+                names += [f"{node.module}.{alias.name}" for alias in node.names]
+    return {name.split(".")[1] for name in names if name.startswith("hd2server.")}
+
+
+def _check_structure(root: Path) -> list[str]:
+    errors: list[str] = []
+    server = root / "src" / "hd2server"
+    for folder in sorted(p for p in server.iterdir() if (p / "__init__.py").is_file()):
+        if folder.name not in PACKAGES:
+            errors.append(f"src/hd2server/{folder.name}: add its dependencies to PACKAGES")
+            continue
+        for path in sorted(folder.rglob("*.py")):
+            used = _server_imports(path.read_text(encoding="utf-8"))
+            if wrong := used - PACKAGES[folder.name] - {folder.name}:
+                rel = path.relative_to(root).as_posix()
+                errors.append(f"{rel}: {folder.name} must not import {sorted(wrong)}")
+    for path in sorted((root / "tests").glob("*/test_*.py")):
+        if path.parent.name not in TEST_FOLDERS:
+            errors.append(f"{path.relative_to(root).as_posix()}: no package of that name")
+    documents = [root / name for name in ("AGENTS.md", "CLAUDE.md", "README.md")]
+    documents += [
+        p for d in ("docs", ".agents", ".claude/agents") for p in (root / d).rglob("*.md")
+    ]
+    for path in sorted(documents):
+        rel = path.relative_to(root).as_posix()
+        if rel.startswith(HISTORICAL) or not path.is_file():
+            continue
+        for target in sorted(set(REPO_PATH.findall(path.read_text(encoding="utf-8")))):
+            if "{" in target or target in NOT_TRACKED:
+                continue
+            if not any(root.glob(target.rstrip("/"))):
+                errors.append(f"{rel}: {target} does not exist")
+    return errors
+
+
 def validate(root: Path = ROOT) -> list[str]:
     return [
         *_check_context(root),
@@ -197,6 +286,8 @@ def validate(root: Path = ROOT) -> list[str]:
         *_check_skills(root),
         *_check_settings(root),
         *_check_isolation(root),
+        *_check_lessons(root),
+        *_check_structure(root),
     ]
 
 

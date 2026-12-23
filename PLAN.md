@@ -20,7 +20,7 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
   master. Blocked on a responding master (78.47.255.224 did not answer, 2026-12-18).
 
 ## M4 — Game-session protocol (PARTIAL)
-- Done: base+1 transport codec, record 0 built from the map list, records 1–6 replayed, repetition of lost records, ticks, `febb` heartbeat; per-peer DPNID/spawn. Two real clients in one round, round timer, chat, leave/rejoin (2026-12-22).
+- Done: base+1 transport codec, record 0 built from the map list, all join records built from named fields, repetition of lost records, ticks, `febb` heartbeat; per-peer DPNID/spawn. Two real clients in one round, round timer, chat, leave/rejoin (2026-12-22).
 - Damage, death, score, respawn (B12), knives and falls (part of B15), round end and restart (B14, 2026-12-22), walls (B13).
 
 ## M5 — AI-native development workflow (DONE 2026-12-21)
@@ -51,6 +51,8 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
 | B17 | Small gaps found in the program: ping in the scores, notice before a player is removed (type 20 subtype 17: `u32`, `u32` reason 0 administrator, 1 team killing, 2 ping, 3 inactivity), answer of a full server | recordings | byte-exact tests; real client |
 | B15 | Knives, falls and the item in the hands DONE 2026-12-22; grenades, mines and the gun on the shoulder DONE 2026-12-22 (the stab from behind is dead code); exploding tanks, plane and barrels DONE 2026-12-23 (laid explosives do nothing on the original either); **open:** dropped items; vehicles on the heavy mine need driving first | original server in LAN mode | byte-exact tests; real client |
 | B18 | ~~Every message field by field, and a decoder for recordings~~ DONE 2026-12-23; open: states of mounted guns and cars (needed for driving) | recordings | `docs/reference/message-fields.md`; `hd2dev decode` |
+| B19 | Split `session/host.py` (1065 lines): fighting (shots, grenades, explosions, mines, deaths) into a module of its own. Found by the structure review of 2026-12-23 | before the rest of B15 | same datagrams for recorded input before and after; gates |
+| B20 | Split `tests/session/test_gamesession.py` (2333 lines): packet tests to `test_datagram.py`, the rest to `test_session_host.py` | — | same number of tests, all passing |
 | B11 | ~~Normalize line endings~~ DONE 2026-12-21 (`.gitattributes`, `* text=auto`) | — | no CRLF-only diffs across Windows/macOS |
 
 ## Cross-cutting risks

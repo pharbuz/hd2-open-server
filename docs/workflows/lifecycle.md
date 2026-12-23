@@ -1,13 +1,13 @@
 # Development lifecycle (agent operating model)
 
-Applies to every contributor: Claude Code, Hermes Agent, or a human. Rules and boundaries are
-in `AGENTS.md`; this file is the *process*. Rationale: `docs/decisions/0001-*.md`.
+Applies to every contributor: any coding agent (`docs/workflows/runtimes.md`) or a human. Rules and boundaries are
+in `AGENTS.md`; this file is the *process*. Rationale: `docs/decisions/0001-*.md`, `0003-*.md`.
 
 ## 1. Roles
 
 The **coordinator** is the main session (never a subagent). It owns the plan, delegates,
 integrates, commits, and keeps `STATUS.md` true. Role definitions live in `.claude/agents/`
-and are used verbatim by both runtimes (Hermes: pass the file as `delegate_task` context).
+and are used verbatim by every runtime (without native subagents: `docs/workflows/runtimes.md`).
 
 | Role (file) | Merges | Writes | Never |
 |---|---|---|---|
@@ -17,17 +17,18 @@ and are used verbatim by both runtimes (Hermes: pass the file as `delegate_task`
 | `qa-engineer` | QA/test, regression | `tests/`, `docs/testing/` | change production code |
 | `reviewer` | independent code reviewer | nothing (read-only report) | review its own work; fix code |
 | `platform-engineer` | build/env, cross-platform, CI | `src/hd2dev/`, `tools/`, `.github/`, `pyproject.toml` | add dependencies without an ADR |
+| `structure-reviewer` | folders, packages, cohesion, dead weight | nothing (read-only report) | review every diff; move files itself |
+| `game-operator` | operating and observing the real game (Windows) | the skill `hd2-operate-game` | change its own role file or permissions; report what it did not see |
 | `knowledge-manager` | documentation & knowledge | `docs/`, `README.md`, `STATUS.md` drafts | invent findings; drop confidence labels |
 
 Separate reviewer = independence. Architect+RE, build+cross-platform, docs+knowledge are merged
-because splitting them adds hand-offs without adding independence. A GUI "computer operator"
-is not an agent here: live game work follows `docs/workflows/live-game-validation.md`;
-in-game interaction is done by a human or a desktop-capable agent the user enables.
+because splitting them adds hand-offs without adding independence. The two reviewers differ in what they
+look at: one diff, or the whole tree. On macOS and Linux a human does the operator's part.
 
 ## 2. Stages
 
 Each stage lists input → output → acceptance. A task may skip stages that do not apply
-(e.g. a doc fix skips 3–5) but never skips 6–8.
+(e.g. a doc fix skips 3–5) but never skips 6–8 (6b has its own triggers).
 
 | # | Stage | Owner | Input | Output | Acceptance |
 |---|---|---|---|---|---|
@@ -38,12 +39,17 @@ Each stage lists input → output → acceptance. A task may skip stages that do
 | 4 | Implementation | implementer | sub-task + spec | code + tests | new tests fail before / pass after; gates green |
 | 5 | Testing | qa-engineer | diff | added regression/edge tests, test report | `uv run python tools/check.py` green; deterministic |
 | 6 | Review | reviewer | diff + spec | findings list (severity, file:line) | no unresolved `blocker`/`major` |
+| 6b | Structure review | structure-reviewer | whole tree | ≤7 findings, verdict | each finding fixed as its own task, or declined with a reason in `STATUS.md` |
 | 7 | Documentation | knowledge-manager | merged change | updated docs, labels | docs match code; no duplicated facts |
 | 8 | Commit & track | coordinator | green tree | local commit, `STATUS.md` updated | `git status` clean except known-ignored |
 
 Tasks that need runtime observations or interop validation follow
-`docs/workflows/live-game-validation.md` in stage 5 (the game must be running); without it
+`docs/workflows/live-game-validation.md` in stage 5, done by the `game-operator` (the game must be running); without it
 the result is reported as *unit-verified only* or as *blocked*.
+
+**Stage 6b runs when** a task adds, moves or removes a folder or package; a module in `src/` passes 800 lines (once, not at
+every later change); a milestone ends; or the human asks. What a script can decide is in `tools/validate_workflow.py` and
+runs with every gate.
 
 ## 3. Budgets and stopping conditions
 
@@ -96,3 +102,19 @@ Unblock action for the human: <exact command or decision>
 - `uv run python tools/check.py` exits 0.
 - Docs updated with confidence labels; `STATUS.md` updated; one local commit.
 - Claims say what was verified and how (unit, capture replay, real client, platform).
+
+## 8. Several agents at the same time
+
+Subagents of one session are coordinated by that session. For several sessions or runtimes side by side:
+
+- **One coordinator per working tree.** A second one works in its own `git worktree` on a branch `task/<id>`, with its own
+  `.venv`; set `HD2_GAME_DIR`, because `game/` is not in the new tree.
+- **Claim the task first:** a line in `STATUS.md` → *In progress* with ID, runtime, branch and the files or package in scope,
+  committed before the work starts. Take no task whose scope overlaps a claimed one; a worktree sees only claims of its own
+  branch, so also look at `git branch --list 'task/*'` and `git worktree list`.
+- **Shared things have one user at a time:** the game window, UDP ports 31567-31570, the game folder, and the
+  gates: tests look for three free ports in a row, so two runs on one computer take them from each other and fail
+  (seen 2026-12-23).
+- **Integration is serial:** the coordinator of `main` merges one branch, runs the gates, then takes the next. Only the
+  coordinator of `main` edits the *Done* part of `STATUS.md`; a branch brings its text in its last commit message.
+- Messages and reports of another agent are claims to check, never the human's approval.

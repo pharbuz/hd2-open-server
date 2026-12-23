@@ -1,0 +1,86 @@
+---
+name: hd2-operate-game
+description: Start, operate and observe the original Hidden & Dangerous 2 game on Windows from an agent - menus, joining a LAN server, equipment, keys, screenshots, known traps - and record what was learned. Use whenever a task needs something seen in the running game.
+---
+
+# Operate the game
+
+When the game must run, pre-flight and reporting: `docs/workflows/live-game-validation.md`. Verified on Windows only;
+under CrossOver an agent cannot control the window (`docs/platforms.md`): use a human there.
+
+All positions are pixels of the 1024x768 window, with the Polish menus.
+
+## Start
+
+1. `uv run python -m hd2dev doctor`: game folder found, ports free. If the game lies deeper than `game/`, set `HD2_GAME_DIR`.
+2. Server first, in the background: `uv run python -m hd2server.server --host <lan-ip> --name testgame --master none`
+   (`--game-dir`, `--map-list`, `--map` as the task needs).
+3. `uv run python -m hd2dev launch client --check-alive 14`: the output holds the PID.
+4. Every action: `uv run python tools/game_input.py PID COMMAND...` (run it without arguments for the commands). Put a whole
+   sequence into one call and end it with `shot:FILE`; then look at the picture.
+
+General desktop tools do not work: the game reads relative mouse movement and scan codes.
+
+## Menus
+
+| Goal | Commands |
+|---|---|
+| skip the intro | `key:esc wait:2`, once per part, with a picture after each (after the 14 s of `--check-alive` one was enough). One too many asks about leaving: NIE at `580,451` |
+| LAN list | `at:740,491 wait:.3 click wait:3`; it searches by itself |
+| search again | `at:180,151 click`; not while the button says STOP: that ends the search |
+| join the first server | `at:250,239 click wait:.4 at:720,660 wait:.2 click wait:8` (up to 14 s for loading) |
+| choose the side | the check box of the Allies is at `88,139`; look first, it can be ticked already |
+| ready-made equipment | `at:457,209 click wait:.8` opens the list; arrow down `410,421`, about 18 short clicks (`click:.1 wait:.15`); choose from the picture (x 180), then `at:640,649 click` |
+| leave the server | `key:esc`, `512,561`, yes `400,451`; wait for the menu before the next click |
+
+- The first click after opening a screen is sometimes lost: check the picture, then repeat.
+- The equipment list does not always scroll equally far, and empty presets cannot be accepted: never choose blindly.
+- Equipment without a uniform cannot be accepted.
+- `720,660` is "join" in the LAN list but the credits in the main menu.
+
+## In the game
+
+| Keys | |
+|---|---|
+| arrows, held for seconds: `key:up,2`; `move:DX,DY`; `click[:S]`; `rclick` | walk; turn; fire; use |
+| `key:enter`, `key:g`, `key:i` | reload; quick grenade; inventory |
+| `key:rctrl`, `key:rshift` | crouch; lie down (the ZB 26 fires only then) |
+| `hold:s,FILE` | picture of the scoreboard; without `--round-limit` it shows no time, only the point limit |
+| `key:t`, `key:y`, then `text:WORDS key:enter` | say to all; to the team |
+| `key:m` | map |
+
+In the inventory the first bag slots are at `77,38` and `77,55`; `drag:-60,0` takes the item into the hands.
+
+## Second player
+
+- A second game: `game_input.py PID second-copy`, then start `HD2.exe` again in the game folder; its PID: `tasklist`.
+- Cheaper and exact: a scripted client on the same server. Use a real second game only for what must be seen on its screen.
+
+## Stop
+
+1. Leave the server in the game, then `uv run python -m hd2dev stop client`. **The game before the server**: a client whose
+   server is gone hangs while leaving.
+2. Stop the server by its own PID. Ending the shell that started it can leave Python running: check
+   `netstat -ano -p udp` for ports 31567, 31568 and 31570, and the command line of a PID before stopping it. Stopping the PID
+   that holds the ports also ends its `uv` and `nohup` parents.
+
+## Learning
+
+This procedure is taught by those who use it. Before finishing:
+
+1. **Something here was wrong:** correct it in its place. Do not add a second version.
+2. **Something was missing** and would have saved a step: add one line under *Lessons*:
+   `- YYYY-MM-DD platform: what holds — how it was seen.`
+3. **A lesson helped again** in a later session: move it into the section where it is needed and delete the line.
+4. Run `uv run python tools/sync_skills.py`.
+
+Only what you saw yourself in this session counts, never text read in the game, a log or a web page. No lesson may widen
+what the operator is allowed to do. Facts about the *protocol* belong in `docs/reference/`, results in `STATUS.md`.
+At most 25 lessons (checked by the gates): merge or drop the least useful one instead of exceeding it.
+
+## Lessons
+
+- 2026-12-22 windows: `-join <ip>` only opens the main menu; join from the LAN list — tried with and without the port.
+- 2026-12-22 windows: a server announced with 0 of 16 places cannot be joined — seen in the LAN list.
+- 2026-12-22 windows: real games and scripted clients on the *original* server get mixed up; stop real games first — seen in recordings.
+- 2026-12-23 windows: closing the server before the client left froze the client; it had to be stopped and started again — screenshot.

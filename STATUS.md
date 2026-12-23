@@ -5,7 +5,7 @@ Updated: 2026-12-23
 ## Operating model
 
 Runtime-neutral, repository-as-memory workflow (ADR 0001). Coordinator = main session
-(Claude Code or Hermes); roles in `.claude/agents/`; procedures in `.agents/skills/`
+(any runtime of `docs/workflows/runtimes.md`); roles in `.claude/agents/`; procedures in `.agents/skills/`
 (mirrored to `.claude/skills/`). Process: `docs/workflows/lifecycle.md`. Start every session
 with the `hd2-resume` skill. Gates: `uv run python tools/check.py`.
 
@@ -215,6 +215,19 @@ warnings: none reported; capture: none
   old paths (`net/gamesession.py` is `session/host.py`, `net/session_config.py` `session/settings.py`, `net/gamespy.py`
   `gamespy/query.py`). Same check as for the clean-up: identical datagrams for recorded input. Not run with a real client.
 
+- Process for several agents (2026-12-23, ADR 0003): roles `structure-reviewer` and `game-operator`, skill `hd2-operate-game`,
+  `docs/workflows/runtimes.md`, lifecycle §8, and structure rules in `tools/validate_workflow.py`. Both roles were tried once, as
+  general agents that got the role file. The structure review found contradictions in this very change (fixed), and B19 and B20.
+  The operator corrected five places of its procedure and showed that the new file layout works with a real client:
+
+```text
+INTEROP net-split 2026-12-23 windows/native (one HD2.exe) commit=a43c940, Normandy, --game-dir; operated by the game-operator
+reached: lan-list; hud-stable-90s (about 95 s); walking (seen on the client only); scoreboard; left the server
+not tried: shooting, chat, a second player, round end, map change
+warnings: server log at the start "part of the map was not found" (Normandy, 6 triangles)
+capture: none; server log and screenshots captures/operator-2026-12-23-* (local)
+```
+
 ## In progress
 
 Nothing.
@@ -232,22 +245,22 @@ Unblock action for the human: run the server with its default --master and look 
 ```
 
 ```text
-BLOCKER B8 (and the live part of B5) - needs a human at the game menu
+BLOCKER B8 on macOS - needs a human at the game menu (on Windows the `game-operator` can do it)
 Done: B10 on macOS, Africa1. INTEROP B10 2026-12-22 macOS/CrossOver 26.3.0 commit=dac8cd7
   reached: hud, connected >=110 s after the spawn (server log + socket counters; no capture)
   doors: see *Done*; `docs/reference/session-transport-31568.md`, "Player action requests"
 Setup: original DirectPlay from the game disc installed in the bottle (docs/platforms.md)
-Remaining: Normandy, then `launch --sabre client`
-Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6
+Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6, `launch --sabre client`
 ```
 
 ## Next actions
 
+0. B19 and B20 (`PLAN.md`): the two splits that the structure review asks for, before more of B15.
 1. The rest of **B15** (vehicles, dropped items). The original server runs in LAN mode on
    Windows and agents can operate two clients (`docs/runbooks/client-interop-test.md`).
 2. B4 — record the original server's GameSpy answer with players in the round.
-3. Human: run `docs/runbooks/client-interop-test.md` with
-   `launch --sabre client` (B8); check the CI result on the `origin` remote.
+3. B8 — `docs/runbooks/client-interop-test.md` with `launch --sabre client`: on Windows the `game-operator` can do it.
+   Human: check the CI result on the `origin` remote.
 
 ## Known limitations (honest scope)
 

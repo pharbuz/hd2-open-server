@@ -36,6 +36,7 @@ and localhost/LAN peers the user controls. Never third-party servers.
 5. Get past the intro before interacting with the menu: after launch the client plays an
    intro made of several consecutive parts (splash screens and movies). Skip each part with
    the **Esc** key, pressing it once per part until the main menu appears.
+   How to operate the game: skill `hd2-operate-game` (`.agents/skills/hd2-operate-game/SKILL.md`).
 6. Stop what you started when done: `uv run python -m hd2dev stop <program>`
    (`status <program>` reports whether it is still running).
 

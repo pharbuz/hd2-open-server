@@ -3,7 +3,7 @@
 Reimplementation of the Hidden & Dangerous 2 (HD2) + Sabre Squadron dedicated multiplayer
 server, interoperable with original unmodified game clients.
 
-Read by Hermes Agent natively and by Claude Code via `CLAUDE.md` (`@AGENTS.md`). Do not
+Read by any coding agent (`docs/workflows/runtimes.md`): natively, or by Claude Code via `CLAUDE.md`. Do not
 create `.hermes.md`/`HERMES.md`: Hermes would load it *instead of* this file.
 
 ## Mission
@@ -57,13 +57,14 @@ exhaustion or a safety boundary: write a blocker report (`docs/workflows/lifecyc
 ## Workflow
 
 - Process, roles, stage acceptance, resume and recovery: `docs/workflows/lifecycle.md`.
-- Roles: `.claude/agents/*.md` (used by Claude Code natively, by Hermes as `delegate_task`
-  context). The main session is the coordinator; subagents never delegate further.
-- Procedures (skills): `.agents/skills/` (canonical; Hermes) mirrored to `.claude/skills/` by
+- Roles: `.claude/agents/*.md` (native in Claude Code; other agents read the file, see
+  `docs/workflows/runtimes.md`). The main session is the coordinator; subagents never delegate further.
+- Procedures (skills): `.agents/skills/` (canonical) mirrored to `.claude/skills/` by
   `uv run python tools/sync_skills.py`. Start every session with the `hd2-resume` skill.
 - **Live game validation:** tasks that need runtime observations or interop validation must
   run the game per `docs/workflows/live-game-validation.md` (authoritative policy). Never
   report unobserved runtime behaviour as tested.
+- Structure review: triggers in lifecycle §2 (stage 6b). Several agents at once: lifecycle §8.
 - Commit locally after every green task; never leave the tree red; update `STATUS.md` before
   ending a session.
 
@@ -85,7 +86,8 @@ Runs Black, Ruff, mypy, pytest, workflow-config validation and `uv lock --check`
 | `docs/reverse-engineering.md` | RE findings WITH evidence (offsets, strings, refs) |
 | `docs/protocol.md`, `docs/reference/` | confirmed protocol/message spec, captured records |
 | `docs/decisions/` | architecture decision records |
-| `docs/workflows/` | lifecycle, Hermes integration |
+| `docs/workflows/` | lifecycle, supported agents, live game policy |
+| `.agents/skills/hd2-operate-game/` | how to operate the game, and what was learned about it |
 | `docs/knowledge/history.md` | consolidated history, user decisions, lessons, recurring problems |
 | `docs/platforms.md`, `docs/testing/`, `docs/runbooks/` | platform matrix, test strategy, manual procedures |
 | `README.md` | install, configure, run, test, limitations |

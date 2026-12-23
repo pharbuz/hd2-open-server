@@ -1,12 +1,13 @@
 ---
 name: hd2-coordinate
-description: Coordinate the HD2 server agent team - choose roles, delegate bounded tasks to subagents in Claude Code or Hermes, verify their results on evidence, and integrate. Use when a task benefits from separate specialist roles or independent review.
+description: Coordinate the HD2 server agent team - choose roles, delegate bounded tasks to subagents in Claude Code, Hermes or another runtime, verify their results on evidence, and integrate. Use when a task benefits from separate specialist roles or independent review.
 ---
 
 # Coordinate the agent team
 
 You are the coordinator (main session). Roles are defined once in `.claude/agents/*.md`
-(architect, implementer, qa-engineer, reviewer, platform-engineer, knowledge-manager).
+(architect, implementer, qa-engineer, reviewer, platform-engineer, knowledge-manager,
+structure-reviewer, game-operator).
 
 ## Delegating
 
@@ -16,6 +17,7 @@ You are the coordinator (main session). Roles are defined once in `.claude/agent
   followed by the task's files, acceptance criteria and constraints. Each child sees only its
   own context, so repeat shared constraints. Check the model each child reports; do not assume
   routing applied.
+- **Any other runtime:** `docs/workflows/runtimes.md`.
 - One role per subagent, one task per delegation, depth 1 (subagents never delegate).
 - Give every task: goal, files in scope, acceptance criteria, what not to touch, expected
   final-message format (from the role file).
@@ -26,12 +28,15 @@ A subagent's report is a claim, not evidence. Before accepting:
 - read the diff (`git diff`), rerun `uv run python tools/check.py` yourself;
 - for protocol claims, check the cited capture frames or tests;
 - for "works with the client" claims, require the runbook record
-  (`docs/runbooks/client-interop-test.md`).
+  (`docs/runbooks/client-interop-test.md`) and look at the screenshots it names;
+- after a `game-operator` run, read the diff of `hd2-operate-game`: each lesson must come from that
+  session's observations and must not widen what the operator may do.
 
 ## Parallelism
 
 Parallelize only tasks with disjoint file sets (e.g. architect on docs while
-platform-engineer works on `src/hd2dev`). Never two writers on the same files.
+platform-engineer works on `src/hd2dev`). Never two writers on the same files,
+never two game operators. Several sessions or runtimes at once: `docs/workflows/lifecycle.md` §8.
 
 ## Budgets
 

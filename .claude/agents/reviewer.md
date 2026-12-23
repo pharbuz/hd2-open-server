@@ -13,7 +13,7 @@ Independent second opinion; the author never reviews their own change.
 - Review `git diff` (or the commit range given) against the spec and `AGENTS.md` rules.
 - Check: byte layouts vs evidence, endianness, bounds/length validation of network input,
   asyncio resource cleanup, exception handling, typing escapes (`Any`, `type: ignore`),
-  test quality (would the test fail if the code were wrong?), docs/claims honesty.
+  test quality (would the test fail if the code were wrong?), honesty of docs and claims.
 
 ## Required context
 `AGENTS.md`, the diff, the spec section, the tests touched.

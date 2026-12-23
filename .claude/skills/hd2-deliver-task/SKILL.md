@@ -13,13 +13,17 @@ Process and budgets: `docs/workflows/lifecycle.md`. Rules: `AGENTS.md`.
 3. **Implement** (implementer role): failing test first, then code, until
    `uv run python tools/check.py` exits 0. Max 3 attempts per failing check.
 4. **Test** (qa-engineer role): edge cases, malformed input, determinism. If the task needs
-   runtime observations, run the game per `docs/workflows/live-game-validation.md`.
+   runtime observations, delegate them to the game-operator role
+   (`docs/workflows/live-game-validation.md`).
 5. **Review** (reviewer role, independent): resolve every blocker/major; max 2 rounds.
+   When a trigger of lifecycle §2 (stage 6b) applies, also the structure-reviewer role; its findings
+   become tasks of their own.
 6. **Docs** (knowledge-manager role): update the single home of each fact; state the
    verification level (unit / capture replay / real client / platform).
 7. **Gates**: `uv run python tools/check.py` — paste the final result line.
 8. **Commit** locally (coordinator only), message `<area>: <what>` + why in the body.
-   Never push. Update `STATUS.md` (task → Done, next actions).
+   Never push. Update `STATUS.md` (task → Done, next actions); on a `task/*` branch put that text into
+   the commit message instead (lifecycle §8).
 
 Stop and write a blocker report (lifecycle §6) when a budget is exhausted or an action needs
 human authorization (`AGENTS.md` → Safety).

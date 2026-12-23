@@ -2,8 +2,8 @@
 
 | Level | What | Where | Runs in CI |
 |---|---|---|---|
-| Unit | codecs, parsers, state machines, pure helpers | `tests/test_*.py` | yes (3 OSes) |
-| Capture replay | byte-exact encode/decode against frames captured from the original game, embedded as hex in tests or `docs/reference/` | `tests/test_*_capture.py`, `test_gamesession.py`, `test_gamespy.py` | yes |
+| Unit | codecs, parsers, state machines, pure helpers | `tests/*/test_*.py` | yes (3 OSes) |
+| Capture replay | byte-exact encode/decode against frames captured from the original game, embedded as hex in tests or `docs/reference/` | `tests/directplay/test_*_capture.py`, `test_gamesession.py`, `test_gamespy.py` | yes |
 | Loopback integration | real asyncio UDP sockets on `127.0.0.1` with ephemeral ports | `tests/directplay/test_host.py`, `test_enum.py`, `test_gamespy_master.py` | yes |
 | Real-file fixtures | parsers against the original game files | skipped unless the game dir is present (`HD2_GAME_DIR` or repo copy) | no (no game files in CI) |
 | Workflow config | agent/skill/settings/docs consistency | `tests/dev/test_workflow_config.py`, `tools/validate_workflow.py` | yes |
