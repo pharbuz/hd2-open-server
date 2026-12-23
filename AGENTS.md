@@ -27,8 +27,8 @@ Claims state how they were verified (unit test / capture replay / real client / 
   except files the game itself writes while running (logs, profiles, config). Unpatched
   executables are kept in `backups/original-exes/` (git-ignored).
 - **Never invent anything about the game**: values, names, positions, items, rules, timings, messages, behaviour.
-  Take them from the game files first, preferably read by the server from the local copy (`src/hd2server/gamefiles/`)
-  instead of typed into the code. Only what the files do not hold comes from a recording or observation of the original
+  Take them from the game files in `game/` first, preferably read from there by the server (the readers are the code in
+  `src/hd2server/gamefiles/`) instead of typed into the code. Only what the files do not hold comes from a recording or observation of the original
   game, then from a cited community source. Model memory and "plausible" defaults are not sources. Nothing found: label
   it `[UNKNOWN]`, leave it out and tell the user; no silent placeholder.
 - **Code layout:** `src/hd2server/` = the server (no platform code, no `hd2dev` imports), with
