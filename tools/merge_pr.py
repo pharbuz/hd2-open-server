@@ -32,6 +32,7 @@ GUARDS = (
     ".claude/skills/hd2-pull-request/",
     ".github/",
     "AGENTS.md",
+    "CLAUDE.md",
     "docs/workflows/lifecycle.md",
     "pyproject.toml",
     "tests/conftest.py",
