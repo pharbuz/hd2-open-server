@@ -60,7 +60,7 @@ def test_small_car(tmp_path: Path) -> None:
     )
     assert armour is not None
     # The last in the file is the first for the program.
-    assert [(p.health, p.threshold, p.middle) for p in armour.plates] == [
+    assert [(p.health, p.threshold, p.middle({})) for p in armour.plates] == [
         (200, 300, (0, 0, 3)),
         (1000, 150, (0, 0, 5)),
     ]
@@ -76,14 +76,14 @@ def test_small_car(tmp_path: Path) -> None:
     x, y, z = (ax + bx + cx) / 3, (ay + by + cy) / 3, (az + bz + cz) / 3
     normal: Vector = max(
         ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
-        key=lambda way: shape.distance((x - way[0], y - way[1], z - way[2]), way) is not None,
+        key=lambda way: shape.distance((x - way[0], y - way[1], z - way[2]), way, {}) is not None,
     )
     for side in (1, -1):
         way = (side * normal[0], side * normal[1], side * normal[2])
         start = (x - way[0], y - way[1], z - way[2])
-        assert shape.distance(start, way) == pytest.approx(1)
-        assert shape.distance((start[0] + 9, start[1] + 9, start[2] + 9), way) is None
-        assert shape.distance(start, (-way[0], -way[1], -way[2])) is None
+        assert shape.distance(start, way, {}) == pytest.approx(1)
+        assert shape.distance((start[0] + 9, start[1] + 9, start[2] + 9), way, {}) is None
+        assert shape.distance(start, (-way[0], -way[1], -way[2]), {}) is None
 
 
 def test_car_without_data_and_with_damaged_data(tmp_path: Path) -> None:

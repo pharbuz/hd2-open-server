@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from dataclasses import replace
+from functools import cache
 from itertools import product
 
 import pytest
@@ -12,9 +13,11 @@ import pytest
 from conftest import GAME_DIR
 from hd2server.bits import BitWriter
 from hd2server.gamefiles.armour import Armour, Charge, Face, Plate, Shape, Wheel
+from hd2server.gamefiles.bodywork import Bodywork, Box, Branch
 from hd2server.gamefiles.cars import CarModel
-from hd2server.gamefiles.game_map import GameFiles, MapModels, Vector
+from hd2server.gamefiles.game_map import GameFiles, MapModels, Place, Vector
 from hd2server.gamefiles.map_objects import load_objects
+from hd2server.gamefiles.turrets import Step
 from hd2server.session import explosions, messages
 from hd2server.session.fight import Fight
 from hd2server.session.loadout import IN_HANDS
@@ -42,6 +45,7 @@ def _box(low: Vector, high: Vector) -> Shape:
     return Shape(tuple(faces))
 
 
+_SIZE: Box = ((-1, 0, -3), (1, 2, 3))
 # A car of 2 x 2 x 6 metres: a thin plate on the left, a thick one ahead, fuel behind the first.
 _ARMOUR = Armour(
     (
@@ -50,8 +54,10 @@ _ARMOUR = Armour(
     ),
     (Charge(_box((-0.5, 0, -3), (0.5, 2, -2)), 10.0), Charge(_box((-0.5, 0, 1), (0.5, 2, 2)), 0.0)),
     {0: _box((-0.7, 0.5, -0.5), (-0.1, 1.5, 0.5)), 1: _box((0.1, 0.5, -0.5), (0.7, 1.5, 0.5))},
-    (-1, 0, -3),
-    (1, 2, 3),
+    Bodywork(
+        (), (), (Branch(0, Step(Place((0, 0, 0), (0, 0, 0, 1), (1, 1, 1))), _SIZE, None),), _SIZE
+    ),
+    {},
     ((0, 1, -2), (0, 1, 2)),
     (Wheel((-1, 0.5, 2), 0.5), Wheel((1, 0.5, 2), 0.5)),
 )
@@ -349,6 +355,7 @@ def test_wheels_meet_mines_on_their_whole_way() -> None:
 # --- The recordings ---------------------------------------------------------------------------
 
 
+@cache
 def _truck() -> Car:
     with GameFiles(GAME_DIR) as files:
         model = load_objects(MapModels(files, "Africa5_mp")).cars["opelflak01"]
@@ -415,8 +422,8 @@ def test_recorded_explosions_beside_a_truck() -> None:
         for place, square in found:
             stage = _Stage(truck)
             ((_, ours),) = stage.fight.wrecks.near(place, 5)
-            # The original's box also holds the gun on the truck as it is turned.
-            assert ours**0.5 == pytest.approx(square**0.5, abs=0.15)
+            # The rest is how the wheels stand on their springs.
+            assert ours**0.5 == pytest.approx(square**0.5, abs=0.04)
         assert not stage.fight.wrecks.near((68.081, -0.474, -80.002), 5)
         driver, thrower = stage.ride(0, 0), stage.peers[3]
         stage.fight._explode((68.081, -0.474, -80.998), explosions.GRENADES[60], thrower)

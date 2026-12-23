@@ -81,6 +81,7 @@ class Peer:
     flying: int = 0  # Thrown grenades that did not go off yet.
     laying: int | None = None  # The mine that the player is laying.
     yaw: float = 0.0  # Radians.
+    pitch: float = 0.0
     position: Vector = (0.0, 0.0, 0.0)
     stance: int = 0
     health: int = 0  # A dead player has none.
@@ -186,7 +187,7 @@ class Peer:
     ) -> None:
         """Appear at a start position with the equipment, whose objects get these numbers."""
         self.spawn, self.position = spawn, place
-        self.yaw, self.stance = 0.0, 0
+        self.yaw, self.pitch, self.stance = 0.0, 0.0, 0
         self.loadout, self.first_object = loadout, first_object
         self.items = loadout.objects(first_object)
         self.worn = loadout.worn(first_object)
@@ -205,6 +206,8 @@ class Peer:
             self.stance = state.stance
         if state.yaw is not None:
             self.yaw = state.yaw
+        if state.pitch is not None:
+            self.pitch = state.pitch
 
     def move_item(self, move: messages.Handling) -> None:
         """Remember what is in the fixed places after a move."""

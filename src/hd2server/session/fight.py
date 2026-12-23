@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable
+from math import inf
 from random import Random
 from time import monotonic
 
@@ -15,11 +16,11 @@ from hd2server.gamefiles.game_map import GameMap
 from hd2server.session import combat, explosions, messages
 from hd2server.session.maps import AFRICA1, SpawnPoints
 from hd2server.session.peer import Peer
-from hd2server.session.snapshot import Shot, Throw, Vector
+from hd2server.session.snapshot import Geometry, Shot, Throw, Vector
 from hd2server.session.things import Things
 from hd2server.session.vehicles import Vehicles
 from hd2server.session.world import FIRST_ENTITY, Car
-from hd2server.session.wrecks import Met, Wrecks, runs_over
+from hd2server.session.wrecks import Wrecks, runs_over
 
 # Local policy. Every mine is one record for whoever joins, and those may not pile up.
 _MAX_MINES = 64
@@ -125,6 +126,7 @@ class Fight:
                 reached.append(surface.distance)
         if met is not None and met.distance < min(reached, default=_SHELL_REACH):
             reached = [met.distance]
+            self.wrecks.mark(shot, shell.power, is_bullet=False, car=met.car)
             shell = self.wrecks.hit_by_shell(met, shell, gunner)
         if reached:
             # Just before what it hits, which would hide everything otherwise.
@@ -139,8 +141,28 @@ class Fight:
         met = self.wrecks.meet(shot, shooter)
         if met is not None and all(met.distance < hit.reached for hit, _ in hits):
             if weapon is not None:
-                self._strike_car(shooter, shot, weapon, met)
+                damage = self._left_at(met.distance, shot, weapon)
+                self.wrecks.mark(shot, damage, is_bullet=True, car=met.car)
+                self.wrecks.hit_by_bullet(met, shot, damage, shooter)
             return  # That a car stops a knife is local policy.
+        self._strike_player(shooter, shot, hits, weapon, blow)
+        if weapon is not None:
+            # [CONFIRMED: experiment] A bullet that meets no plate flies on, and what it met of the
+            # car is told after whom it hit.
+            reach = min((hit.reached for hit, _ in hits), default=inf)
+            seen = self.wrecks.see(shot, shooter)
+            if seen is not None and seen[1].distance < reach:
+                damage = self._left_at(seen[1].distance, shot, weapon)
+                self.wrecks.mark(shot, damage, is_bullet=True, car=seen[0], seen=seen[1])
+
+    def _strike_player(
+        self,
+        shooter: Peer,
+        shot: Shot,
+        hits: list[tuple[combat.Hit, Peer]],
+        weapon: combat.Weapon | None,
+        blow: float | None,
+    ) -> None:
         if not hits:
             return
         hit, victim = min(hits, key=lambda found: found[0].reached)
@@ -179,13 +201,14 @@ class Fight:
             and (hit := combat.trace(shot, other.position, other.stance)) is not None
         ]
 
-    def _strike_car(self, shooter: Peer, shot: Shot, weapon: combat.Weapon, met: Met) -> None:
+    def _left_at(self, distance: float, shot: Shot, weapon: combat.Weapon) -> float:
+        """Return the power of a bullet at some distance, less what the walls took."""
         absorbed = (
             0.0
             if self.walls is None
-            else self.walls.power_lost(shot.muzzle, shot.direction, met.distance)
+            else self.walls.power_lost(shot.muzzle, shot.direction, distance)
         )
-        self.wrecks.hit_by_bullet(met, shot, weapon.damage(met.distance) - absorbed, shooter)
+        return weapon.damage(distance) - absorbed
 
     def hurt_inside(
         self, victim: Peer, damage: float, place: Vector, direction: Vector, by: Peer
@@ -414,10 +437,13 @@ class Fight:
         if restarts == self.restarts:
             self._explode(target.bomb.position, target.explosive, by)
 
+    @property
+    def geometry(self) -> Geometry:
+        return (self.points or AFRICA1).geometry
+
     def mine_body(self, mine: explosions.Mine) -> bytes:
-        geometry = (self.points or AFRICA1).geometry
         return messages.mine_laid(
-            mine.number, mine.owner, mine.item, mine.position, mine.normal, geometry
+            mine.number, mine.owner, mine.item, mine.position, mine.normal, self.geometry
         )
 
     def _lay_mine(self, peer: Peer, number: int | None, restarts: int) -> None:

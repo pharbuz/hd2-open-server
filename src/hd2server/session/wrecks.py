@@ -19,10 +19,19 @@ from math import hypot
 from typing import TYPE_CHECKING
 
 from hd2server.gamefiles.armour import Armour
+from hd2server.gamefiles.bodywork import Box, PartKind, Seen
 from hd2server.gamefiles.game_map import GameMap
+from hd2server.gamefiles.turrets import Turns
 from hd2server.session import combat, explosions
 from hd2server.session.snapshot import Shot, Vector
-from hd2server.session.world import Car, car_burns, car_wrecked
+from hd2server.session.world import (
+    Car,
+    car_burns,
+    car_glass,
+    car_piece,
+    car_tyre,
+    car_wrecked,
+)
 
 if TYPE_CHECKING:
     from hd2server.session.fight import Fight
@@ -33,6 +42,12 @@ _MOST_WHEELS_LOST = 6  # The first ones, each with an even chance.
 _WRECK_POWER, _WRECK_LOSS, _WRECK_HEIGHT = 1000.0, 0.2, 0.5  # Loss of the power for each metre.
 _WRECK_RADIUS = 5.0
 _SHELL_REST = 0.1  # The share of a shell's power that is left for its explosion at a car.
+_SEATED_HEAD = 0.68  # [CONFIRMED: experiment] Metres above the seat, for the blast of a wreck.
+# What a shot does to the parts that can be seen [CONFIRMED: static, experiment].
+_PART_HEALTH, _PART_SHARE = 100.0, 0.2
+_BULLET_PUSH, _PUSH_UP = 0.01, 0.1
+_PUSHED_OUTWARDS = frozenset({PartKind.BUMPER, PartKind.WING})
+_OUTWARDS, _OUTWARDS_UP = 0.2, 1.5
 # Heavy mines [CONFIRMED: static]. The original looks on a line from the hub down to a little below
 # the wheel for a ball around a place above the mine; both in metres.
 _MINE_REACH = 0.4
@@ -51,6 +66,7 @@ class Met:
     # The shot in the car's coordinates.
     start: Vector
     direction: Vector
+    turns: Turns
 
 
 class Wrecks:
@@ -61,10 +77,12 @@ class Wrecks:
         self._vehicles = vehicles
         self._plates: dict[int, list[int]] = {}  # The health that is left, by entity.
         self._burning: set[tuple[int, int]] = set()  # Cars, and which of their charges.
+        self._parts: dict[tuple[int, int], float] = {}  # Health of seen parts, by car and number.
 
     def clear(self) -> None:
         self._plates.clear()
         self._burning.clear()
+        self._parts.clear()
 
     def is_shielded(self, peer: Peer) -> bool:
         """Tell whether a player sits in a car whose plates decide what gets through."""
@@ -87,12 +105,10 @@ class Wrecks:
         armour = car.model.armour
         if armour is None:
             return None
-        start = car.place.undo(shot.muzzle)
-        x, y, z = (a + b for a, b in zip(shot.muzzle, shot.direction, strict=True))
-        ahead = car.place.undo((x, y, z))
-        direction = (ahead[0] - start[0], ahead[1] - start[1], ahead[2] - start[2])
+        start, direction = _inside(car, shot)
         if not _passes(armour, start, direction):
             return None
+        turns = self._vehicles.turns(car)
         taken = {seat for seat, _ in self._riders(car)}
         shapes = [
             *((plate.shape, number, None) for number, plate in enumerate(armour.plates)),
@@ -101,12 +117,64 @@ class Wrecks:
         ways = [
             (distance, plate, seat)
             for shape, plate, seat in shapes
-            if (distance := shape.distance(start, direction)) is not None
+            if (distance := shape.distance(start, direction, turns)) is not None
         ]
         if not ways:
             return None
         distance, plate, seat = min(ways, key=lambda way: way[0])
-        return Met(car, armour, distance, plate, seat, start, direction)
+        return Met(car, armour, distance, plate, seat, start, direction, turns)
+
+    def see(self, shot: Shot, shooter: Peer) -> tuple[Car, Seen] | None:
+        """Return which car a shot hits first where it can be seen, and what of it."""
+        own = None if shooter.seat is None else shooter.seat[0]
+        found = [
+            (car, seen)
+            for car in self._vehicles.cars
+            if car.entity != own and (seen := self._seen(car, shot)) is not None
+        ]
+        return min(found, key=lambda one: one[1].distance, default=None)
+
+    def _seen(self, car: Car, shot: Shot) -> Seen | None:
+        armour = car.model.armour
+        if armour is None:
+            return None
+        start, direction = _inside(car, shot)
+        if not _passes(armour, start, direction):
+            return None
+        return armour.bodywork.hit(start, direction, self._vehicles.turns(car))
+
+    def mark(
+        self, shot: Shot, damage: float, *, is_bullet: bool, car: Car, seen: Seen | None = None
+    ) -> None:
+        """Tell everybody what a shot, shell or explosion does to the car they see.
+
+        Glass breaks, other parts fly off and tyres are hit. That changes nothing else.
+        """
+        armour = car.model.armour
+        if armour is None or damage <= 0:
+            return
+        seen = seen or self._seen(car, shot)
+        if seen is None:
+            return
+        if seen.part is not None:
+            part, key = armour.bodywork.parts[seen.part], (car.entity, seen.part)
+            felt = damage * (1 - car.model.resistances.get(part.kind, 0.0) / 100) * _PART_SHARE
+            left = self._parts[key] = max(0.0, self._parts.get(key, _PART_HEALTH) - felt)
+            if part.kind is PartKind.GLASS:
+                body = car_glass(car.entity, seen.part, int(left), shot.direction)
+            else:
+                x, y, z = shot.direction
+                if part.kind in _PUSHED_OUTWARDS:
+                    at = car.locate(part.joint.locate(part.origin, self._vehicles.turns(car)))
+                    x = (at[0] - car.position[0]) * _OUTWARDS
+                    y = _OUTWARDS_UP - _PUSH_UP
+                    z = (at[2] - car.position[2]) * _OUTWARDS
+                force = damage * (_BULLET_PUSH if is_bullet else 1)
+                push = (x * force, (y + _PUSH_UP) * force, z * force)
+                body = car_piece(car.entity, seen.part, int(left), push, self._fight.geometry)
+            self._fight.broadcast(body)
+        if seen.tyre is not None:
+            self._fight.broadcast(car_tyre(car.entity, seen.tyre))
 
     def hit_by_bullet(self, met: Met, shot: Shot, damage: float, by: Peer) -> None:
         if damage <= 0:
@@ -121,7 +189,7 @@ class Wrecks:
         behind = [
             (distance, number)
             for number, charge in enumerate(met.armour.charges)
-            if (distance := charge.shape.distance(met.start, met.direction)) is not None
+            if (distance := charge.shape.distance(met.start, met.direction, met.turns)) is not None
         ]
         if not behind:
             return
@@ -176,7 +244,7 @@ class Wrecks:
             if (
                 shape is not None
                 and only in (None, seat)
-                and shape.distance(met.start, met.direction) is not None
+                and shape.distance(met.start, met.direction, met.turns) is not None
             ):
                 self._fight.hurt_inside(victim, damage, (x, y, z), shot.direction, by)
 
@@ -185,11 +253,15 @@ class Wrecks:
     def near(self, place: Vector, radius: float) -> list[tuple[Car, float]]:
         """Return the cars that an explosion finds, with the squared distances to their boxes."""
         return [
-            (car, _distance_squared(armour, car.place.undo(place)))
+            (car, _distance_squared(self._box(car, armour), car.place.undo(place)))
             for car in self._vehicles.cars
             if (armour := car.model.armour) is not None
             and any(_is_near(car.locate(body), place, radius) for body in armour.bodies)
         ]
+
+    def _box(self, car: Car, armour: Armour) -> Box:
+        riders = {seat for seat, _ in self._riders(car)}
+        return armour.bodywork.box(self._vehicles.turns(car), riders)
 
     def is_open(self, walls: GameMap | None, car: Car, place: Vector) -> bool:
         return walls is None or explosions.is_clear(walls, car.position, place)
@@ -199,10 +271,15 @@ class Wrecks:
         armour = car.model.armour
         if armour is None or not armour.plates:
             return
-        inside = car.place.undo(place)
+        if not car.is_wrecked:
+            way = [a - b for a, b in zip(car.position, place, strict=True)]
+            length = hypot(*way) or 1.0
+            direction = (way[0] / length, way[1] / length, way[2] / length)
+            self.mark(Shot(direction, place), damage, is_bullet=False, car=car)
+        inside, turns = car.place.undo(place), self._vehicles.turns(car)
         number = min(
             range(len(armour.plates)),
-            key=lambda n: _square(armour.plates[n].middle, inside),
+            key=lambda n: _square(armour.plates[n].middle(turns), inside),
         )
         if self._damage(car, armour, number, damage) is not None:
             self._wreck(car, by)
@@ -228,10 +305,12 @@ class Wrecks:
         x, y, z = now.position
         place = (x, y + _WRECK_HEIGHT, z)
         for victim in list(self._fight.peers.values()):
-            # [UNKNOWN] whether the original spares who sits in another car, as other explosions do.
-            if not victim.health or self.is_shielded(victim):
+            if not victim.health:
                 continue
+            # [CONFIRMED: experiment] Unlike other explosions it also hurts who sits in another car.
             head = combat.head(victim.position, victim.stance)
+            if self.is_shielded(victim):
+                head = victim.position[0], victim.position[1] + _SEATED_HEAD, victim.position[2]
             distance = hypot(*(a - b for a, b in zip(head, place, strict=True)))
             walls = self._fight.walls
             if distance <= _WRECK_RADIUS and (
@@ -264,24 +343,33 @@ def runs_over(before: Car, after: Car, mine: Vector) -> bool:
     return False
 
 
+def _inside(car: Car, shot: Shot) -> tuple[Vector, Vector]:
+    """Return where a shot starts and flies in the car's coordinates."""
+    start = car.place.undo(shot.muzzle)
+    x, y, z = (a + b for a, b in zip(shot.muzzle, shot.direction, strict=True))
+    ahead = car.place.undo((x, y, z))
+    return start, (ahead[0] - start[0], ahead[1] - start[1], ahead[2] - start[2])
+
+
 def _passes(armour: Armour, start: Vector, direction: Vector) -> bool:
     """Tell whether a ray comes near the car at all."""
-    middle = [(a + b) / 2 for a, b in zip(armour.low, armour.high, strict=True)]
+    low, high = armour.bodywork.outside
+    middle = [(a + b) / 2 for a, b in zip(low, high, strict=True)]
     way = [a - b for a, b in zip(middle, start, strict=True)]
     along = max(0.0, sum(a * b for a, b in zip(way, direction, strict=True)))
     apart = hypot(*(a - along * b for a, b in zip(way, direction, strict=True)))
     # The plates stand a little outside of what is seen.
-    return apart <= 1 + hypot(*(b - a for a, b in zip(armour.low, armour.high, strict=True))) / 2
+    return apart <= 1 + hypot(*(b - a for a, b in zip(low, high, strict=True))) / 2
 
 
 def _is_near(body: Vector, place: Vector, radius: float) -> bool:
     return hypot(body[0] - place[0], body[2] - place[2]) <= radius
 
 
-def _distance_squared(armour: Armour, place: Vector) -> float:
+def _distance_squared(box: Box, place: Vector) -> float:
     return sum(
         max(0.0, least - value, value - most) ** 2
-        for least, value, most in zip(armour.low, place, armour.high, strict=True)
+        for least, value, most in zip(box[0], place, box[1], strict=True)
     )
 
 

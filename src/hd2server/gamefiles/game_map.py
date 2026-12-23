@@ -144,6 +144,8 @@ class Node:
     properties: str = ""  # Settings that the makers of the map wrote as text.
     box: tuple[Vector, Vector] | None = None  # The corners of a node that is only a box.
     faces: Sequence[tuple[int, int, int]] = ()  # Numbers of vertices, only if they were asked for.
+    # The corners around the shape in all its levels of detail; the coarse ones can be larger.
+    bounds: tuple[Vector, Vector] | None = None
 
 
 def stored_quaternion(w: float, x: float, y: float, z: float) -> Quaternion:
@@ -190,28 +192,28 @@ class Model:
         properties = reader.text()
         vertices: Sequence[Vector] = ()
         faces: Sequence[tuple[int, int, int]] = ()
-        box = None
+        box, bounds = None, None
         if visual == _GLOW:
             for _ in range(reader.number("B")):
                 reader.skip(10)
         elif visual is not None:
-            vertices, faces = self._visual(reader, visual)
+            vertices, faces, bounds = self._visual(reader, visual)
         elif kind == _DUMMY:
             a, b, c, _, d, e, f, _ = reader.values("8f")
             box = (a, b, c), (d, e, f)
         else:
             self._skip_other(reader, kind)
         place = Place((x, y, z), stored_quaternion(qw, qx, qy, qz), (sx, sy, sz))
-        return Node(name, parent, place, vertices, visual == _GLOW, properties, box, faces)
+        return Node(name, parent, place, vertices, visual == _GLOW, properties, box, faces, bounds)
 
     def _visual(
         self, reader: _Reader, visual: int
-    ) -> tuple[Sequence[Vector], Sequence[tuple[int, int, int]]]:
+    ) -> tuple[Sequence[Vector], Sequence[tuple[int, int, int]], tuple[Vector, Vector] | None]:
         vertices: Sequence[Vector] = ()
         corners: Sequence[tuple[int, int, int]] = ()
-        levels = 0
+        bounds, levels = None, 0
         if visual <= 5:
-            vertices, corners, levels = self._mesh(reader)
+            vertices, corners, bounds, levels = self._mesh(reader)
         if visual in (2, 3):  # Bones.
             bones = reader.number("B")
             reader.skip(32 + bones + 96 * bones)
@@ -235,22 +237,29 @@ class Model:
             reader.skip(16 * points + 6 * faces)
         elif visual > 9:
             raise ValueError(f"unknown visual node {visual}")
-        return vertices, corners
+        return vertices, corners, bounds
 
     def _mesh(
         self, reader: _Reader
-    ) -> tuple[Sequence[Vector], Sequence[tuple[int, int, int]], int]:
+    ) -> tuple[Sequence[Vector], Sequence[tuple[int, int, int]], tuple[Vector, Vector] | None, int]:
         if instance := reader.number("H"):  # The same mesh as an earlier node.
             node = self.nodes[instance - 1]
-            return node.vertices, node.faces, 0
+            return node.vertices, node.faces, node.bounds, 0
         finest: Sequence[Vector] = ()
+        lows: list[Vector] = []
+        highs: list[Vector] = []
         faces: list[tuple[int, int, int]] = []
         levels = reader.number("B")
         for level in range(levels):
             reader.skip(4)
             extra, count = reader.number("I"), reader.number("H")
+            points = [unpack_from("<3f", reader.data, reader.at + 32 * n) for n in range(count)]
             if level == 0:
-                finest = [unpack_from("<3f", reader.data, reader.at + 32 * n) for n in range(count)]
+                finest = points
+            if points:
+                xs, ys, zs = zip(*points, strict=True)
+                lows.append((min(xs), min(ys), min(zs)))
+                highs.append((max(xs), max(ys), max(zs)))
             reader.skip((32 + 4 * extra) * count)
             for _ in range(reader.number("B")):
                 corners = reader.number("H")
@@ -259,7 +268,11 @@ class Model:
                         unpack_from("<3H", reader.data, reader.at + 6 * n) for n in range(corners)
                     ]
                 reader.skip(6 * corners + 2)
-        return finest, faces, levels
+        if not lows:
+            return finest, faces, None, levels
+        low, high = zip(*lows, strict=True), zip(*highs, strict=True)
+        (a, b, c), (d, e, f) = map(min, low), map(max, high)
+        return finest, faces, ((a, b, c), (d, e, f)), levels
 
     @staticmethod
     def _skip_other(reader: _Reader, kind: int) -> None:

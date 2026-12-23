@@ -269,11 +269,21 @@ capture: none; server log and screenshots captures/operator-2026-12-23-* (local)
 
 ## In progress
 
-Nothing.
+- B21 (branch `feature/car-damage-details`) — what B15 left out of the damage to cars. Done: broken windows, parts and tyres are sent
+  (`gamefiles/bodywork.py`), box, plates and seats turn with the gun (`gamefiles/turrets.py`), a wreck also hurts who sits in another car.
+  Verified by unit tests, by replaying 17 recorded shots (same bytes as the original, except the sideways push of a shell) and by the
+  box of the truck in six positions of its gun. One independent review: two major findings (a gun jumped to the look of the
+  next gunner, one shot cost 5 ms) and the minor ones fixed; a shot now costs about 1 ms. **Left:** the live check with real clients
+  (tank, shells at cars, two real players in one car, what the others see of a hit). See Blockers.
 
 ## Blockers
 
 ```text
+TASK: B21 live check   ROLE: game-operator   DATE: 2026-12-23
+BLOCKER: no mouse is attached to the Windows computer (GetSystemMetrics(19) = 0), so the pointer in the game's menu does not move
+ATTEMPTS: 2 starts of the game, focus change, keyboard; only the main menu was reached
+NEEDS: the human connects or wakes a mouse; then run the check again
+
 BLOCKER M3 — community master does not answer QR2
 Needed: a confirmed, responding master address (or community confirmation of 78.47.255.224)
 Tried: heartbeat captured leaving the host (246 B, 2026-12-18); no reply in 130 s captures
@@ -313,7 +323,7 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6, `
 - Without `--game-dir` Africa1 has room for 16 players and the other maps cannot be played.
 - Only Burma1 and Africa5 were tried with a real client besides Africa1.
 - After a map change a client that still loads the next map can get the states of its cars; the effect is not known.
-- Damage to cars: glass, pieces and tyres that shots hit are not shown to others, turned turrets are ignored, and a parked truck
+- Damage to cars: a player who joins late sees no broken windows or parts, no mine under a wheel is missed, and a parked truck
   stands 13 cm lower than on the original, so shots just above its side pass. All differences: "Damage to cars" in the
   transport document.
 - Cars, mounted guns and taking things need `--game-dir`. A car without a driver stands still at once; the original lets it roll. The tank
