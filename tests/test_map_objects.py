@@ -16,11 +16,14 @@ import pytest
 
 from conftest import GAME_DIR
 from hd2server.config.default_map import AFRICA1 as DEFAULT_MAP
+from hd2server.config.maplist import parse_map_list
 from hd2server.dta import ISD0_KEYS, write_archive
 from hd2server.game_map import GameFiles, MapModels
 from hd2server.map_objects import Actor, MapItem, MapObjects, Start, load_objects, read_items
+from hd2server.net import messages
 from hd2server.net.bits import BitWriter
 from hd2server.net.maps import AFRICA1, playable, quantize_angle
+from hd2server.net.session_config import build_settings
 from hd2server.net.snapshot import Geometry, appeared, encode_snapshot
 from hd2server.net.world import Animation, Car, CarModel, Door, Gun, Switch, World
 from hd2server.server import _read_map
@@ -423,3 +426,50 @@ def test_africa1_is_the_same_with_and_without_the_files() -> None:
     assert points.geometry.widths == AFRICA1.geometry.widths
     assert points.geometry.step == pytest.approx(AFRICA1.geometry.step, rel=1e-6)
     assert points.world.reset() == AFRICA1.world.reset()
+
+
+@pytest.mark.skipif(not (GAME_DIR / "Missions.dta").exists(), reason="game dir not present")
+def test_change_to_africa5_fills_guns_and_cars() -> None:
+    with GameFiles(GAME_DIR) as files:
+        world = playable(load_objects(MapModels(files, "africa5_mp")), "africa5_mp").world
+    # Recorded from the original server on 2026-12-23: four cars and four guns.
+    assert len(world.reset()) == 335
+    assert world.reset().hex().startswith("4d900300880e00881600881e0088")
+    assert sha256(world.reset()).hexdigest()[:16] == "c51c91bd5ef6f64c"
+
+
+@pytest.mark.skipif(not (GAME_DIR / "Missions.dta").exists(), reason="game dir not present")
+def test_change_to_burma1_matches_the_recording() -> None:
+    """What the clients got after the round on the map before was over (2026-12-23)."""
+    game_map = next(
+        game_map
+        for style in parse_map_list(GAME_DIR / "mpmaplist.txt").styles
+        if style.type == "deathmatch"
+        for game_map in style.maps
+        if game_map.name == "Burma1"
+    )
+    with GameFiles(GAME_DIR) as files:
+        world = playable(load_objects(MapModels(files, "burma1_mp")), "burma1_mp").world
+    scripts, weather = world.script_state(new_map=True), world.weather_state()
+    assert scripts is not None
+    assert weather is not None
+    assert weather.hex() == (
+        "2417f4010000f99502c302407c95949400125d0000a041a4976666e6cfc2f5480fc17502"
+    )
+    recorded = {
+        messages.next_map(build_settings(game_map)): "74618a57effa1961",
+        scripts: "9bcc4aad15023f85",
+        world.reset(): "e8abd3a0a43903d2",
+    }
+    for body, digest in recorded.items():
+        assert sha256(body).hexdigest()[:16] == digest
+    # A round that begins again on the same map gets the doors before and the sounds after "7".
+    sounds = world.script_state(new_map=False)
+    assert sounds is not None
+    assert sounds.hex().startswith("e4cbd417d99bdcd89bdb57cc0d00f265ea8bec4d6eeccded0b2606")
+    doors = world.open_doors()
+    assert doors is not None
+    assert doors.hex() == "ad094c"
+    assert AFRICA1.world.open_doors() is None
+    assert AFRICA1.world.script_state(new_map=True) is None
+    assert AFRICA1.world.weather_state() is None

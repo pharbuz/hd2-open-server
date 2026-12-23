@@ -10,17 +10,19 @@ import subprocess
 import sys
 from collections.abc import Callable
 from contextlib import suppress
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from hd2server import server
+from hd2server.config.maplist import Map
 from hd2server.game_map import GameMap
 from hd2server.map_objects import MapObjects
 from hd2server.net import gamesession as gs
 from hd2server.net.gamespy import QUERY_PACKET
 from hd2server.net.host import DP8Host
-from hd2server.net.maps import AFRICA1
+from hd2server.net.maps import AFRICA1, SpawnPoints
 from hd2server.net.messages import settings
 from hd2server.net.session_config import SessionSettings, build_settings
 from hd2server.server import MapRotation, _load_maps, _parse_args, _run
@@ -73,6 +75,9 @@ def _free_port() -> int:
         ["--round-limit", "1441"],
         ["--round-limit", "x"],
         ["--point-limit", "-1"],
+        ["--round-count", "-1"],
+        ["--round-count", "1001"],
+        ["--round-count", "x"],
         ["--game-dir", "no/such/folder"],
         ["--point-limit", "1001"],
         ["--point-limit", "x"],
@@ -159,6 +164,58 @@ async def _until(condition: Callable[[], bool]) -> None:
             await asyncio.sleep(0.01)
 
 
+def test_round_count_reaches_the_session() -> None:
+    for argv, count in (([], 3), (["--round-count", "0"], 0), (["--round-count", "1000"], 1000)):
+        session = gs.GameSessionHost()
+        _parse_args(argv)[1].apply(session)
+        assert session._round_count == count
+
+
+def test_server_takes_players_to_the_next_map(
+    map_list: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level("INFO", logger="hd2server")
+    small = replace(AFRICA1, spawns=AFRICA1.spawns[:5])
+    monkeypatch.setattr(
+        server,
+        "_read_map",
+        lambda game_dir, game_map: (AFRICA1 if game_map.name == "Africa1" else small, None),
+    )
+    monkeypatch.setattr(gs, "_BREAK", 0)
+
+    async def exercise() -> None:
+        port = _free_port()
+        host = DP8Host("127.0.0.1", port)
+        session = gs.GameSessionHost("127.0.0.1", port + 1)
+        rotation = MapRotation(_load_maps(map_list, ["Africa1", "Normandy"]), round_count=1)
+        task = asyncio.create_task(
+            _run(host, session, "Rotation", rotation=rotation, master_address=None)
+        )
+        try:
+            await _until(lambda: "listening" in caplog.messages)
+            assert host.admit("Test", 2, "127.0.0.1") == 0
+            session._round_started_at = 0.0
+            session._end_round(gs.monotonic())
+            await _until(lambda: rotation.map_name == "Normandy")
+            assert (host.map_name, host.capacity) == ("Normandy", 5)
+            assert session.peer_count == 1
+            loop = asyncio.get_running_loop()
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as browser:
+                browser.bind(("127.0.0.1", 0))
+                browser.setblocking(False)
+                await loop.sock_sendto(browser, QUERY_PACKET, ("127.0.0.1", port + 3))
+                async with asyncio.timeout(3):
+                    reply = await loop.sock_recv(browser, 2048)
+            assert b"mapname\0Normandy\0" in reply
+            assert b"maxplayers\x005\0" in reply
+        finally:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+
+    asyncio.run(exercise())
+
+
 def test_player_count_and_rotation(
     map_list: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -215,8 +272,6 @@ def test_player_count_and_rotation(
                 loaded = gs.Record(2, 8, 0, bytes.fromhex("3401000020d800cc"))
                 await ask(gs.encode_datagram(0, (loaded,), 1), 1)
                 await _until(lambda: session.player_count == 1)
-                with pytest.raises(RuntimeError, match="while peers are connected"):
-                    session.set_map(b"", None)
                 reply = await ask(QUERY_PACKET, 3, browser)
                 assert b"numplayers\x001\0maxplayers\x0016\0" in reply
 
@@ -234,6 +289,48 @@ def test_player_count_and_rotation(
             task.cancel()
             with suppress(asyncio.CancelledError):
                 await task
+
+    asyncio.run(exercise())
+
+
+def test_players_skip_maps_that_cannot_be_played(
+    map_list: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    maps = _load_maps(map_list, ["Africa1", "Normandy", "Africa1"])
+    broken = False
+
+    def read(game_dir: Path | None, game_map: Map) -> tuple[SpawnPoints | None, GameMap | None]:
+        if broken:
+            raise RuntimeError("unexpected")
+        return (AFRICA1 if game_map.name == "Africa1" else None), None
+
+    monkeypatch.setattr(server, "_read_map", read)
+
+    async def exercise() -> None:
+        nonlocal broken
+        session = gs.GameSessionHost("127.0.0.1", 0)
+        rotation = MapRotation(maps, round_count=1)
+        rotation.apply(session)
+
+        async def move_on() -> int:
+            async with asyncio.timeout(3):
+                while not rotation.move_on(session):
+                    await asyncio.sleep(0.01)
+            return rotation._index
+
+        assert await move_on() == 2
+        assert await move_on() == 0
+        await _until(lambda: rotation._next is not None and rotation._next.done())
+        only = MapRotation(maps[:2], round_count=1)
+        only.apply(session)
+        rotation = only
+        assert await move_on() == 0  # Nobody could play on the other one.
+        broken = True
+        rotation._read.pop(1)
+        rotation.prepare()
+        assert await move_on() == 0
+        assert "next map not read" in caplog.messages
+        rotation._next = None
 
     asyncio.run(exercise())
 

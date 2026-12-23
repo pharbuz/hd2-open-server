@@ -37,7 +37,7 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
 | B2 | ~~Decode round start and player messages from the original server~~ DONE 2026-12-22 (scripted clients) | — | `docs/reference/session-transport-31568.md`, "Session messages" |
 | B3 | Confirm the live community master. Address re-confirmed 2026-12-22 (`docs/protocol.md` §3); **open:** challenge received | human runs the server with the master enabled | a challenge received |
 | B4 | GameSpy records. Live `numplayers` DONE 2026-12-22; **open:** populated player/team records | capture of a populated original-server response | byte-exact tests vs captured populated response |
-| B5 | Maps and styles. All deathmatch maps DONE 2026-12-22 (real client on Burma1 and Africa5); **open:** other styles; map change with players connected is B16 | original-server captures | client plays another style on our server |
+| B5 | Maps and styles. All deathmatch maps DONE 2026-12-22 (real client on Burma1 and Africa5); **open:** other styles | original-server captures | client plays another style on our server |
 | B6 | ~~Decode join records~~ DONE 2026-12-22 | — | fields documented; tests build records from fields |
 | B7 | ~~ISD1 (Sabre Squadron) archive format~~ DONE 2026-12-22 (audio block codec not decoded) | — | reader + real-file test |
 | B8 | Sabre Squadron executables interop | B5 | INTEROP record with `HD2_SabreSquadron.exe` |
@@ -46,7 +46,7 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
 | B12 | ~~Damage, death, score and respawn by firearms~~ DONE 2026-12-22 | — | byte-exact tests; INTEROP record in `STATUS.md` |
 | B13 | ~~Walls stop bullets: read the map's collision shape from the game copy~~ DONE 2026-12-22 | — | unit tests; INTEROP record in `STATUS.md` |
 | B14 | ~~End of the round by time or points, and the restart~~ DONE 2026-12-22 | — | byte-exact tests; INTEROP record in `STATUS.md` |
-| B16 | Next map with players connected (subtype 6 after `roundcount` rounds) | B5; recordings of B14 | byte-exact tests; real clients load the next map |
+| B16 | Next map with players connected (subtype 6 after `roundcount` rounds). DONE 2026-12-23 | B5; recordings of B14 | byte-exact tests; real clients load the next map |
 | B17 | Small gaps found in the program: ping in the scores, notice before a player is removed (type 20 subtype 17: `u32`, `u32` reason 0 administrator, 1 team killing, 2 ping, 3 inactivity), answer of a full server | recordings | byte-exact tests; real client |
 | B15 | Knives, falls and the item in the hands DONE 2026-12-22; grenades, mines and the gun on the shoulder DONE 2026-12-22 (the stab from behind is dead code); exploding tanks, plane and barrels DONE 2026-12-23 (laid explosives do nothing on the original either); **open:** dropped items; vehicles on the heavy mine need driving first | original server in LAN mode | byte-exact tests; real client |
 | B11 | ~~Normalize line endings~~ DONE 2026-12-21 (`.gitattributes`, `* text=auto`) | — | no CRLF-only diffs across Windows/macOS |

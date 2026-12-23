@@ -34,6 +34,7 @@ from hd2server.net.session_config import SessionSettings, build_settings
 _STYLE = "deathmatch"  # Record 0 is decoded for this style only.
 _MAX_ROUND_LIMIT = 1440
 _MAX_POINT_LIMIT = 1000  # The score field holds up to 1023 here.
+_MAX_ROUND_COUNT = 1000
 _LOG = logging.getLogger("hd2server.server")  # Not __name__: this runs as __main__.
 
 
@@ -65,7 +66,7 @@ def _read_map(game_dir: Path | None, game_map: Map) -> tuple[SpawnPoints | None,
 
 
 class MapRotation:
-    """The configured maps, advanced when the server becomes empty after a game."""
+    """The configured maps. The next one comes after some rounds or when the server is empty."""
 
     def __init__(
         self,
@@ -73,12 +74,16 @@ class MapRotation:
         round_limit: int = 0,
         point_limit: int = 20,
         game_dir: Path | None = None,
+        round_count: int = 3,
     ) -> None:
-        settings = SessionSettings(round_limit=round_limit, point_limit=point_limit)
+        settings = SessionSettings(
+            round_limit=round_limit, point_limit=point_limit, round_count=round_count
+        )
         seed = randrange(1 << 32)
         self._round_limit = round_limit
         self._point_limit = point_limit
         self._game_dir = game_dir
+        self._round_count = round_count
         # Build all settings up front so a bad entry fails at startup.
         self._entries = [
             (game_map, build_settings(game_map, settings, seed))
@@ -86,21 +91,46 @@ class MapRotation:
         ]
         self._index = 0
         self._read: dict[int, tuple[SpawnPoints | None, GameMap | None]] = {}
+        self._next: asyncio.Future[int] | None = None
+        self._closed = False
 
     @property
     def map_name(self) -> str:
         return self._entries[self._index][0].name
 
-    def apply(self, session: GameSessionHost) -> None:
-        """Select the present map. Reading its files takes one to three seconds, once per map.
+    def _files(self, index: int) -> tuple[SpawnPoints | None, GameMap | None]:
+        """Read a map, which takes one to three seconds, once."""
+        if index not in self._read:
+            self._read[index] = _read_map(self._game_dir, self._entries[index][0])
+        return self._read[index]
 
-        Nobody plays then: the first map is read before the start, others when the server is empty.
-        """
+    def _next_playable(self, present: int) -> int:
+        """Read maps until one can be played; without any, stay on the present one."""
+        for step in range(1, len(self._entries)):
+            if self._closed:
+                break
+            index = (present + step) % len(self._entries)
+            if self._files(index)[0] is not None:
+                return index
+        return present
+
+    def close(self) -> None:
+        """Read no more maps in the background; the server stops."""
+        self._closed = True
+
+    def prepare(self) -> None:
+        """Read the next map in the background, while the others play."""
+        self._next = asyncio.get_running_loop().run_in_executor(
+            None, self._next_playable, self._index
+        )
+
+    def apply(self, session: GameSessionHost) -> None:
+        """Select the present map for the game session."""
         game_map, settings = self._entries[self._index]
-        if self._index not in self._read:
-            self._read[self._index] = _read_map(self._game_dir, game_map)
-        points, walls = self._read[self._index]
-        session.set_map(settings, points, self._round_limit, self._point_limit, walls)
+        points, walls = self._files(self._index)
+        session.set_map(
+            settings, points, self._round_limit, self._point_limit, walls, self._round_count
+        )
         if points is not None:
             _LOG.info(
                 "map selected",
@@ -117,9 +147,28 @@ class MapRotation:
             )
 
     def advance(self, session: GameSessionHost) -> None:
+        """Go to the next map while nobody plays, even to one without start positions.
+
+        A map that is not read yet is read here, and the server answers nobody for that time.
+        """
         if len(self._entries) > 1:
             self._index = (self._index + 1) % len(self._entries)
             self.apply(session)
+            self.prepare()
+
+    def move_on(self, session: GameSessionHost) -> bool:
+        """Take the players to the next map; False while its files are still being read."""
+        if self._next is None:
+            self.prepare()
+        if self._next is None or not self._next.done():
+            return False
+        if error := self._next.exception():
+            _LOG.error("next map not read", extra={"error": repr(error)})
+        else:
+            self._index = self._next.result()
+        self.apply(session)
+        self.prepare()
+        return True
 
 
 def _positive_seconds(value: str) -> float:
@@ -141,6 +190,13 @@ def _points(value: str) -> int:
     if not 0 <= points <= _MAX_POINT_LIMIT:
         raise argparse.ArgumentTypeError(f"must be 0-{_MAX_POINT_LIMIT} points")
     return points
+
+
+def _rounds(value: str) -> int:
+    rounds = int(value)
+    if not 0 <= rounds <= _MAX_ROUND_COUNT:
+        raise argparse.ArgumentTypeError(f"must be 0-{_MAX_ROUND_COUNT} rounds")
+    return rounds
 
 
 def _session_name(value: str) -> str:
@@ -217,6 +273,12 @@ def _parse_args(argv: Sequence[str] | None = None) -> tuple[argparse.Namespace, 
         help="Points of one player that end the round (default 20); 0 means no limit",
     )
     parser.add_argument(
+        "--round-count",
+        type=_rounds,
+        default=3,
+        help="Rounds on a map before the next one (default 3); 0 means no limit",
+    )
+    parser.add_argument(
         "--master",
         type=_master,
         default=MASTER_ADDRESS,
@@ -246,9 +308,12 @@ def _parse_args(argv: Sequence[str] | None = None) -> tuple[argparse.Namespace, 
         parser.error(f"--game-dir: no such folder: {args.game_dir}")
     try:
         maps = _load_maps(args.map_list, args.maps) if args.map_list is not None else []
-        return args, MapRotation(maps, args.round_limit, args.point_limit, args.game_dir)
+        rotation = MapRotation(
+            maps, args.round_limit, args.point_limit, args.game_dir, args.round_count
+        )
     except ValueError as error:
         parser.error(str(error))
+    return args, rotation
 
 
 def _stop_on_signals(stop: asyncio.Event) -> None:
@@ -293,6 +358,14 @@ async def _run(
 
         played = False
 
+        def show_map() -> None:
+            info.mapname = host.map_name = rotation.map_name
+            info.maxplayers = host.capacity = session.capacity
+
+        def map_over() -> None:
+            if rotation.move_on(session):
+                show_map()
+
         def peers_changed() -> None:
             nonlocal played
             info.numplayers = session.player_count
@@ -300,10 +373,11 @@ async def _run(
             if played and session.peer_count == 0:
                 played = False
                 rotation.advance(session)
-                info.mapname = host.map_name = rotation.map_name
-                info.maxplayers = host.capacity = session.capacity
+                show_map()
 
         session.on_peers_changed = peers_changed
+        session.on_map_over = map_over
+        rotation.prepare()
         master = GameSpyMaster(
             ip, info, master_address=master_address, heartbeat_interval=heartbeat_interval
         )
@@ -325,6 +399,7 @@ async def _run(
             if master is not None:
                 master.close()
         finally:
+            rotation.close()
             host.close()
             session.close()
             _LOG.info("stopped")

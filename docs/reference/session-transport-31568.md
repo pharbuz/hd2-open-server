@@ -179,7 +179,7 @@ rest of the last byte is garbage. Type 20 is followed by a `u32` subtype:
 | 3 | server | respawn, see "Hits, death and respawn" |
 | 4 | server | the same fields as 3, sent to everybody, the sender included |
 | 5 | client | team choice: `u32` slot, `u32` team, 2 = automatic |
-| 6 | server | new map or session, see "Round end and restart" |
+| 6 | server | next map, see "Round end and restart" |
 | 7 | server | round restart: `u22` 0 [UNKNOWN] |
 | 8 | server | clock, see below |
 | 9 | client | map loaded: `u5` slot, `u16` number of objects; the server answers with the roster |
@@ -188,7 +188,7 @@ rest of the last byte is garbage. Type 20 is followed by a `u32` subtype:
 | 12 | server | teams after a restart: per player `u6` slot, `u2` team; `u6` 33 |
 | 13 | server | round end: `u2` 0 [UNKNOWN] |
 | 14 | server | team assigned: `u5` slot, `u2` team; sent to everybody |
-| 20 | server | `u22` 0; only seen after 6 [UNKNOWN] |
+| 20 | server | `u22` 0; after 6, and to clients that join while the first map is being loaded [UNKNOWN] |
 | 21 | server | roster, see below |
 
 **Order.** First client: record 0, roster, round started, team, spawn. Later clients get no "round
@@ -249,10 +249,24 @@ behind the player's first state. The server picks a random free start position o
 * **World state.** The items of a fresh Africa1 as in the roster; five of the six lists change places
   from restart to restart. Object numbers begin again. It does not
   depend on the number of players (one to three). This server always sends the order of `items.dat`.
-* **6 instead of 7** came after a round on a server with `-roundcount 2`, with the map part of record 0;
-  then the world state, 20, twice 12, and the client goes back to the equipment screen and chooses its
-  team again. That `roundcount` decides is a [HYPOTHESIS]. Not implemented: this server always restarts
-  the same map with 7.
+* **Scripts.** Burma1 sends more at a restart: before 7 the doors that stand open (`u5` 13, `u10` door, `u3` 0: `ad094c`),
+  after it the calls of the scripts that all begin again. Each is `u5` 4, `u9` number of the function and its arguments:
+  95 `FRM_SetOn` (name, NUL, `u1`), 184 `WEATHER_SetOn` (`u1`), 185 `SetCount` (`u32`), 186 `SetSpeed` (`f32`),
+  189 `SetSize` (2 x `f32`), 190 `SetColorIn` and 191 `SetColorOut` (4 x `u8`). The sounds come before the guns, the rain after 12.
+* **6 instead of 7** [CONFIRMED: experiment, `original-map-change-*-2026-12-23.log`] comes when `-roundcount` rounds have ended
+  on the map, and names the next `-mapname`, the same one if there is only one. It has the bytes of record 0 from the map's
+  name to the items. Then follow the doors and sounds in one record, the guns, 20, 12 with the old teams, the rain; 10.3 s after 6
+  comes 11. The marker flips as with 7. A client does not report the map as loaded (9): it chooses its team (5) and its equipment (0)
+  as if it had just joined. Everything sent for this is byte-exact for Burma1, but for unused bits at the end.
+  A real client does the same when the next map is a different one (Africa1, Burma1, Africa5, Africa1 on this server); it is
+  silent for about a second while it loads.
+* **Normandy** also gets script calls: the door record is followed by the speed of the weather, later come `FRM_SetOn` 0 for the
+  three lights of the lighthouse with the size of the weather, then its count and colours, one call per 0.1 s. The
+  weather is never switched on. This server does not send them; a client that joins later does not get them from the original either.
+* **Clients still loading** (record 0 received, no 9 yet) get nothing when the map changes. One that then reports the
+  number of things of the old map never gets a roster; one that reports that of the new map does, with marker `40`
+  [CONFIRMED: experiment, scripted clients]. That a real client reports the old map is a [HYPOTHESIS] (not tried); this server drops one that reports anything; what
+  the player sees then is [UNKNOWN]. A client that has not asked for record 0 yet gets that of the new map.
 * What a client that finishes loading during the break gets is [UNKNOWN]; this server sends it no 13, so
   it sees the restart without the scoreboard.
 * This server ignores kills for the score between the round end and the next start; what the original

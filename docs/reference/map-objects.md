@@ -71,8 +71,9 @@ Burma1. Normandy has a weather script too, but no weather when it was recorded.
 the locked door 32 of Africa1 stays closed (scripted clients that did not stand at the door)
 [CONFIRMED: experiment]. How a real player closes a door for later players is [UNKNOWN].
 
-**After a round** the guns are filled: per gun `u5` 13, `u10` number, `u2` 0, its magazines, at the end `u5` 19
-(rebuilt exactly for Africa1). Whether cars get the same is [UNKNOWN]; this server does not send it.
+**After a round** guns and cars are filled: per gun `u5` 13, `u10` number, `u2` 0, its magazines, per car
+`u5` 13, `u10` number, `u4` 7, its magazines, at the end `u5` 19 [CONFIRMED: experiment]; rebuilt exactly for Africa1,
+Burma1, Normandy and Africa5 (four cars).
 
 ## Scripts [CONFIRMED: shipped files, 2026-12-22]
 

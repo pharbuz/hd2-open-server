@@ -19,6 +19,7 @@ _SUBTYPE, _DEATHMATCH = 0, 0
 _SETTINGS = Struct("<18Hh6H")
 _LIMITS = Struct("<4BBH")  # Four limits of the teams, a mode [UNKNOWN] and FFFF [UNKNOWN].
 _NO_LIMIT = 0xFF
+MAP_PART = _START.size + _SETTINGS.size  # Where the map begins in the settings.
 _ITEM = Struct("<HBB")
 _NO_AMMO = 0xFF
 

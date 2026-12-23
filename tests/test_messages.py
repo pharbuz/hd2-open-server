@@ -11,9 +11,11 @@ from math import cos, pi, sin
 import pytest
 
 import replay_records as replay
+from hd2server.config.default_map import AFRICA1 as DEFAULT_MAP
 from hd2server.net import messages
 from hd2server.net.loadout import Loadout, parse_loadout
 from hd2server.net.maps import AFRICA1
+from hd2server.net.session_config import build_settings
 from replay_records import ROSTER
 
 # "two-clients-actions": what both clients chose, both spawn records and the second roster.
@@ -452,3 +454,14 @@ def test_points_may_fall_below_zero() -> None:
     body = messages.clock(0, 0, [(0, messages.Score(points=-1, deaths=1))])
     value = int.from_bytes(body, "little")
     assert any(value >> n & 0x7FF | (value >> n + 11 & 0x3FF) << 11 == 2047 for n in range(60, 200))
+
+
+def test_next_map_has_the_map_part_of_the_settings() -> None:
+    """Recorded: a round on the original server with ``-roundcount 1`` (2026-12-23)."""
+    whole = build_settings(DEFAULT_MAP, seed=5)
+    body = messages.next_map(whole)
+    assert body.startswith(
+        bytes.fromhex("d400000020c84c2e6d2c2c0620c84c2e6d2c2ce6ab0d0ee0ffffff1fe0ff")
+    )
+    assert len(body) == len(whole) - 64 + 6
+    assert messages.map_ready() == bytes.fromhex("9402000000000098")

@@ -16,6 +16,7 @@ from struct import pack
 from hd2server.net import soldiers
 from hd2server.net.bits import BitReader, BitWriter
 from hd2server.net.loadout import Loadout
+from hd2server.net.session_config import MAP_PART
 from hd2server.net.snapshot import Geometry, Vector
 from hd2server.net.world import World
 
@@ -25,8 +26,8 @@ IN_BAGS, ON_SHOULDER, IN_HANDS, ANYWHERE = 1, 2, 3, 7
 _ENTITY_MESSAGE, _SESSION_MESSAGE = 13, 20
 _END_OF_MESSAGES = 19
 _SETTINGS, _PLAYER_LEFT, _CLOCK, _PLAYER_JOINED, _ROUND_STARTED = 0, 2, 8, 9, 11
-_TEAM_ASSIGNED, _ROSTER = 14, 21
-_ROUND_RESTART, _TEAMS, _ROUND_OVER = 7, 12, 13
+_TEAM_ASSIGNED, _MAP_READY, _ROSTER = 14, 20, 21
+_NEXT_MAP, _ROUND_RESTART, _TEAMS, _ROUND_OVER = 6, 7, 12, 13
 _RESPAWNED = 3
 _TEAM_CHOICE, _MAP_LOADED = 5, 9
 _IN_GAME, _NOT_SPAWNED = 1, 2
@@ -223,6 +224,24 @@ def round_restart() -> bytes:
     """Build the message at which clients begin the map again."""
     writer = _message(_ROUND_RESTART)
     writer.add(0, 22)  # Zero in four recorded rounds. [UNKNOWN]
+    return _finish(writer)
+
+
+def next_map(map_settings: bytes) -> bytes:
+    """Build the message at which clients load a map and choose their teams again.
+
+    It has the map's part of the settings, the same bytes as in record 0.
+    """
+    writer = _message(_NEXT_MAP)
+    part = map_settings[MAP_PART:]
+    writer.add(int.from_bytes(part, "little"), 8 * len(part))
+    return _finish(writer)
+
+
+def map_ready() -> bytes:
+    """Build the message that follows the first state of a new map. [UNKNOWN] what it means."""
+    writer = _message(_MAP_READY)
+    writer.add(0, 22)  # Zero in all recordings. [UNKNOWN]
     return _finish(writer)
 
 

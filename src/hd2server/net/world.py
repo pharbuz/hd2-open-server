@@ -9,12 +9,14 @@ from __future__ import annotations
 
 from collections.abc import Collection
 from dataclasses import dataclass
+from enum import IntEnum
 from struct import pack, unpack
 
 from hd2server.net.bits import BitWriter
 
 FIRST_ENTITY = 32  # Smaller numbers are the players' slots.
-_ENTITY_MESSAGE, _END_OF_MESSAGES = 13, 19
+_SCRIPT_MESSAGE, _ENTITY_MESSAGE, _END_OF_MESSAGES = 4, 13, 19
+_FUNCTION_BITS = 9
 _END_OF_ITEMS = 0xFFFF
 _END_OF_FALLEN = 0xFFFF
 _WIRE = 35  # The kind of a wire that can be cut, among the things that change.
@@ -24,6 +26,19 @@ _NO_GROUPS = -32  # The end of the list of groups, less one for each group on th
 _CLOSED, _OPEN = 1, 0
 _GUN_READY = 1
 _ITEMS_PART = 0
+_CAR_ITEMS_PART = 7
+
+
+class _Function(IntEnum):
+    """What a script of the map called, by the numbers in the messages; names as in the scripts."""
+
+    FRM_SET_ON = 95
+    WEATHER_SET_ON = 184
+    WEATHER_SET_COUNT = 185
+    WEATHER_SET_SPEED = 186
+    WEATHER_SET_SIZE = 189
+    WEATHER_SET_COLOR_IN = 190
+    WEATHER_SET_COLOR_OUT = 191
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,14 +115,17 @@ class Car:
     def write(self, writer: BitWriter, used: Collection[int]) -> None:
         for value in (*self.position, *self.axis, self.angle):
             _write_float(writer, value)
-        for number, item in self.items:
-            writer.add(number, 16)
-            writer.add(item, 8)
-        writer.add(_END_OF_ITEMS, 16)
+        self.write_items(writer)
         _write_float(writer, _WHOLE)
         writer.add(0, 1)  # Not destroyed.
         writer.add(0, self.model.parts)  # Nothing is broken off.
         writer.add(int(self.model.fuel * _FUEL_SCALE), 16)
+
+    def write_items(self, writer: BitWriter) -> None:
+        for number, item in self.items:
+            writer.add(number, 16)
+            writer.add(item, 8)
+        writer.add(_END_OF_ITEMS, 16)
 
 
 @dataclass(frozen=True, slots=True)
@@ -136,6 +154,35 @@ class Weather:
         for value in self.direction:
             _write_float(writer, value)
         writer.add(int(self.snow), 1)
+
+    def write_calls(self, writer: BitWriter) -> None:
+        """Write the calls of the script that let it rain."""
+        _write_call(writer, _Function.WEATHER_SET_COUNT)
+        writer.add(self.count, 32)
+        for function, color in (
+            (_Function.WEATHER_SET_COLOR_OUT, self.outer_color),
+            (_Function.WEATHER_SET_COLOR_IN, self.inner_color),
+        ):
+            _write_call(writer, function)
+            for part in color:
+                writer.add(part, 8)
+        _write_call(writer, _Function.WEATHER_SET_SPEED)
+        _write_float(writer, round(self.speed, 3))  # As in the script, unlike in the roster.
+        _write_call(writer, _Function.WEATHER_SET_SIZE)
+        for value in self.size:
+            _write_float(writer, value)
+        _write_call(writer, _Function.WEATHER_SET_ON)
+        writer.add(1, 1)
+
+
+def _write_call(writer: BitWriter, function: _Function) -> None:
+    writer.add(_SCRIPT_MESSAGE, 5)
+    writer.add(function, _FUNCTION_BITS)
+
+
+def _write_name(writer: BitWriter, name: str) -> None:
+    for byte in name.encode("ascii") + b"\0":
+        writer.add(byte, 8)
 
 
 def _write_float(writer: BitWriter, value: float) -> None:
@@ -174,8 +221,7 @@ class World:
             self.weather.write(writer)
         writer.add(len(self.sounds), 16)
         for sound in self.sounds:
-            for byte in sound.encode("ascii") + b"\0":
-                writer.add(byte, 8)
+            _write_name(writer, sound)
             writer.add(0, 1)  # Silent.
         writer.add(_NO_GROUPS - self.groups & 0xFFFF, 16)
         writer.add(self.wires, 16)
@@ -190,7 +236,7 @@ class World:
         writer.add(_END_OF_MESSAGES, 5)
 
     def reset(self) -> bytes:
-        """Build the message that fills the guns when a round begins again."""
+        """Build the message that fills guns and cars when a round begins again."""
         writer = BitWriter()
         for thing in self.things:
             if isinstance(thing, Gun):
@@ -198,5 +244,46 @@ class World:
                 writer.add(thing.entity, 10)
                 writer.add(_ITEMS_PART, 2)
                 thing.write_items(writer)
-        writer.add(_END_OF_MESSAGES, 5)
-        return writer.to_bytes()
+            elif isinstance(thing, Car):
+                writer.add(_ENTITY_MESSAGE, 5)
+                writer.add(thing.entity, 10)
+                writer.add(_CAR_ITEMS_PART, 4)
+                thing.write_items(writer)
+        return _finish(writer)
+
+    def open_doors(self) -> bytes | None:
+        """Build the message about the doors that stand open when the map begins again."""
+        writer = BitWriter()
+        self._write_open_doors(writer)
+        return _finish(writer) if writer.width else None
+
+    def _write_open_doors(self, writer: BitWriter) -> None:
+        for thing in self.things:
+            if isinstance(thing, Door) and thing.is_open:
+                writer.add(_ENTITY_MESSAGE, 5)
+                writer.add(thing.entity, 10)
+                writer.add(_OPEN, 3)
+
+    def script_state(self, *, new_map: bool) -> bytes | None:
+        """Build the message about what the scripts did first; on a new map with the open doors."""
+        writer = BitWriter()
+        if new_map:
+            self._write_open_doors(writer)
+        for sound in reversed(self.sounds):  # The order of the scripts.
+            _write_call(writer, _Function.FRM_SET_ON)
+            _write_name(writer, sound)
+            writer.add(0, 1)
+        return _finish(writer) if writer.width else None
+
+    def weather_state(self) -> bytes | None:
+        """Build the message at which it begins to rain."""
+        if self.weather is None:
+            return None
+        writer = BitWriter()
+        self.weather.write_calls(writer)
+        return _finish(writer)
+
+
+def _finish(writer: BitWriter) -> bytes:
+    writer.add(_END_OF_MESSAGES, 5)
+    return writer.to_bytes()

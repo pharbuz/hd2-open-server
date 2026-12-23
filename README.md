@@ -20,13 +20,12 @@ Early development. Implemented and covered by tests:
 - Grenades and mines (with `--game-dir`), and the gun that a player hangs on the shoulder.
 - Walls and other things that weaken or stop bullets, read from your own copy of the game (`--game-dir`).
 - All eight deathmatch maps with their own start positions, doors, guns, cars and weather, read from your copy of the game.
-- Rounds that end by time or points and begin again after a warm-up.
+- Rounds that end by time or points and begin again after a warm-up; the next map after some rounds.
 
 Verified with real clients: two Windows clients on one LAN played Africa1 deathmatch together,
 saw each other move and shoot, killed each other, respawned, chatted, and left and rejoined. One client also started and walked on Burma1 and started on Africa5.
 More than two were only tested with scripted clients.
-Not implemented yet: dropped weapons, driving; a map
-change with players connected (every round is on the same map). Not verified: public server-list visibility. Not possible yet: other game
+Not implemented yet: dropped weapons, driving. Not verified: public server-list visibility. Not possible yet: other game
 styles, Sabre Squadron specifics.
 Details: [`STATUS.md`](STATUS.md) and [`PLAN.md`](PLAN.md).
 
@@ -70,9 +69,11 @@ uv run python -m hd2server.server --game-dir "game/Hidden & Dangerous 2"
 The files are only read. Doors that players open do not stop bullets.
 
 `--round-limit MINUTES` (default 0) and `--point-limit POINTS` of one player (default 20) end a round;
-0 means no limit. The next round begins about 15 seconds later on the same map.
+0 means no limit. The next round begins about 15 seconds later.
+`--round-count ROUNDS` (default 3): after so many rounds the players go to the next map, where they choose team and
+equipment again; 0 means never. Maps that cannot be played are skipped.
 
-The rotation advances when the last player has left. Reading a map takes 1 to 3 seconds.
+The rotation also advances when the last player has left. Reading a map takes 1 to 3 seconds.
 
 ## Development
 

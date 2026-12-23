@@ -1,6 +1,6 @@
 # STATUS.md — current state
 
-Updated: 2026-12-22
+Updated: 2026-12-23
 
 ## Operating model
 
@@ -154,6 +154,18 @@ not tried there: a fall of the real player
 capture: scratch only, not kept
 ```
 
+- Next map with players connected, B16 (2026-12-23, Windows): `--round-count`; the messages were measured on the original server and
+  are byte-exact for Burma1 and Africa5 (tests), restart on Burma1 included; cars are filled again after a round. One independent review
+  (two rounds) of this and of the exploding things: one major finding (more players than start positions) and the minor ones are fixed with
+  tests or written down. Not played with a real client: exploding tanks and barrels, a client that joins during a change.
+
+```text
+INTEROP B16 2026-12-23 windows/native (one HD2.exe), --round-limit 2 --round-count 1, Africa1, Burma1, Africa5; operated by the agent
+reached: three map changes on one connection; equipment screen each time; spawned on Africa1, on Burma1 (with rain) and
+  on Africa1 again; in a second session (--round-limit 1) spawned and walked on Africa5 after Africa1
+warnings: none; captures: captures/live-map-change-2026-12-23.log, live-map-change-africa5-2026-12-23.log, original-map-change-{a,b,c,d}-2026-12-23.log (local)
+```
+
 - Exploding fuel tanks, plane and barrels, more of B15 (2026-12-23, Windows): `map_bombs.py`,
   `docs/reference/session-transport-31568.md`, "Things that explode". The same scripts against both servers: the tanks went in the same
   order (48, then 45 and 50), and the barrels in the cellar of Normandy killed the same one of two players. The line of
@@ -209,7 +221,7 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6
 
 ## Next actions
 
-1. **B16** (next map with players connected) or the rest of **B15** (explosives 66-68, vehicles, barrels, dropped items). The original server runs in LAN mode on
+1. The rest of **B15** (vehicles, dropped items). The original server runs in LAN mode on
    Windows and agents can operate two clients (`docs/runbooks/client-interop-test.md`).
 2. B4 — record the original server's GameSpy answer with players in the round.
 3. Human: run `docs/runbooks/client-interop-test.md` with
@@ -224,7 +236,9 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6
 - Laid explosives (items 66-68) do nothing, as on the original; heavy mines are never set off, for nobody can drive. Tanks and
   barrels explode only with `--game-dir`. Dropped weapons and lost helmets are not shown, not even to players who join later (B15). A grenade ends about where the clients see it, not exactly, and
   without `--game-dir` there is no ground, so grenades do no damage on contact and those with a fuse go off far below.
-- Every round is on the same map; the rotation advances only when the server is empty (B16).
+- A client that is still loading when the map changes is dropped once it reports the old map (the original leaves it waiting).
+- When the last player leaves within seconds after a map change, reading the next map can stop all answers for 1-3 s.
+- The script calls of Normandy (lighthouse, weather that stays off) are not sent.
 - Without `--game-dir` Africa1 has room for 16 players and the other maps cannot be played.
 - Only Burma1 and Africa5 were tried with a real client besides Africa1. Cars stand there but driving is not implemented.
 - A full server gives no answer; one address can hold all slots with handshakes for 30 s.

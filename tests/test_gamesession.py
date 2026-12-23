@@ -25,6 +25,7 @@ from hd2server.net.bits import BitWriter
 from hd2server.net.maps import AFRICA1
 from hd2server.net.session_config import build_settings
 from hd2server.net.snapshot import empty_snapshot, encode_snapshot
+from hd2server.net.world import Weather
 
 # UDP payloads from tshark -r captures/hd2_v4_loopback.pcapng.
 _FRAME_55 = bytes.fromhex("40fffecc05bce8f2fabc2800")
@@ -294,7 +295,7 @@ class _Client:
                 fresh = True
                 # A record lost before a restart is repeated with the marker after it.
                 assert record.marker == self.marker or self.late_records
-                if _subtype(record.body) == 7:
+                if _subtype(record.body) in (6, 7):
                     self.marker ^= 0x80  # Like the original client.
         if fresh and not self.silent:
             await self.ack()
@@ -1377,6 +1378,134 @@ def test_marker_changes_back_with_every_round(monkeypatch: pytest.MonkeyPatch) -
     _run(exchange)
 
 
+_RAIN = Weather((2, 4), (1, 2, 3, 4), (5, 6, 7, 8), 20.0, (1.0, 0.5), (25.0, 12.0), 9, (0, -1, 0))
+
+
+def test_players_go_to_the_next_map_after_the_last_round(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(gs, "_BREAK", 0)
+    monkeypatch.setattr(gs, "_RESTART_WARM_UP", 0.5)
+    monkeypatch.setattr(gs, "_PEER_IDLE_TIMEOUT", 1000)
+    now = 100.0
+    monkeypatch.setattr(gs, "monotonic", lambda: now)
+
+    async def exchange() -> None:
+        nonlocal now
+        async with _hosting(round_limit=1) as host:
+            next_map = build_settings(replace(AFRICA1_ENTRY, name="Burma1"))
+            points = replace(AFRICA1, world=replace(AFRICA1.world, weather=_RAIN, sounds=("a",)))
+            asked = 0
+
+            def map_over() -> None:
+                nonlocal asked
+                asked += 1
+                if asked == 3:  # Its files were still being read.
+                    host.set_map(next_map, points, 1, 0, None, 2)
+
+            host.on_map_over = map_over
+            host.set_map(_SETTINGS, AFRICA1, 1, 0, None, 2)
+            anna, bert = await _duel(host)
+            now += 60
+            await anna.wait_for(7)
+            assert asked == 0
+            now += 0.6
+            await anna.wait_for(11, 2)
+            await anna.say(_again(0))
+            await anna.wait_for(3)
+            await anna.settle()
+            host._used.add(40)
+            peer = host._peers[0]
+            assert peer.in_game
+            now += 60
+            for client in (anna, bert):
+                await client.wait_for(12, 2)
+                await client.until(lambda c=client: c.reliable[-1] == points.world.weather_state())
+                world = points.world
+                assert client.reliable[-6:] == [
+                    messages.next_map(next_map),
+                    world.script_state(new_map=True),
+                    world.reset(),
+                    messages.map_ready(),
+                    messages.teams([(0, 1), (1, 0)]),
+                    world.weather_state(),
+                ]
+                assert client.marker == 0x40
+            assert asked == 3
+            assert (peer.in_game, peer.loadout, peer.items, peer.health) == (False, None, {}, 0)
+            assert not host._used
+
+            # A choice for the map before does not count.
+            anna.marker = 0xC0
+            await anna.say(_for_slot(_CHOICE, 0))
+            await anna.settle()
+            assert not peer.in_game
+            anna.marker = 0x40
+            await anna.choose(0)
+            await anna.settle()
+            assert peer.team == 0
+            now += 0.6
+            await anna.wait_for(11, 3)
+            await anna.say(_for_slot(_CHOICE, 0))
+            await bert.until(lambda: len(bert.spawns()) == 2)
+            assert peer.health == 585
+            assert (peer.score, host._rounds) == (messages.Score(), 0)
+            bert.snapshots.clear()
+            await anna.until(lambda: len(anna.spawns()) == 3)
+            await anna.settle()
+            await anna.act(_idle(0))
+            await bert.until(lambda: encode_snapshot(0, _IDLE, 17) in bert.snapshots)
+
+            late = _Client(host, "Late", 1003)
+            await late.load()
+            assert late.reliable[0] == messages.settings(
+                next_map, [(b"Anna", True), (b"Bert", False), (b"Late", False)]
+            )
+
+    _run(exchange)
+
+
+def test_more_players_than_start_positions_share_them() -> None:
+    async def exchange() -> None:
+        async with _hosting() as host:
+            anna, bert = await _duel(host)
+            host.set_map(_SETTINGS, replace(AFRICA1, spawns=AFRICA1.spawns[:1]))
+            for client in (anna, bert):
+                await client.wait_for(6)
+                await client.choose(0)
+                await client.say(_for_slot(_CHOICE, client.number))
+            await anna.until(lambda: len(anna.spawns()) == 4)
+            assert host._peers[0].spawn == host._peers[1].spawn == AFRICA1.spawns[0]
+
+    _run(exchange)
+
+
+def test_player_who_loads_the_map_before_is_dropped() -> None:
+    async def exchange() -> None:
+        async with _hosting() as host:
+            dropped: list[int] = []
+            host.on_dropped = dropped.append
+            anna = _Client(host, "Anna", 1001)
+            await anna.join()
+            slow = _Client(host, "Slow", 1002)
+            await slow.ack()
+            await slow.wait_for(0)
+            quick = _Client(host, "Quick", 1003)  # Has not asked for the settings yet.
+            next_map = build_settings(replace(AFRICA1_ENTRY, name="Burma1"))
+            host.set_map(next_map, AFRICA1)
+            await anna.wait_for(6)
+            loaded = _for_slot(bytes.fromhex("3401000000d800cc"), slow.number)
+            records = tuple(gs.Record(2, 8, number, loaded) for number in (0, 1))
+            await slow.send(gs.encode_datagram(slow.received, records, slow.number))
+            await anna.wait_for(2)
+            assert dropped == [1002]
+            await quick.load()
+            assert quick.reliable[0] == messages.settings(
+                next_map, [(b"Anna", False), (b"Quick", False)]
+            )
+            assert quick.marker == 0x40
+
+    _run(exchange)
+
+
 def test_messages_from_the_last_round_do_not_count(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(gs, "_BREAK", 0)
     monkeypatch.setattr(gs, "_DOOR_MOVE_TIME", 0.3)
@@ -2019,10 +2148,13 @@ def test_tank_of_an_earlier_round_or_of_a_player_who_left_hurts_nobody() -> None
             victim.protected_until = 0
             target = gs.explosions.Target(_bomb(48, ANIMATION, victim.position, 2000))
             host._blow_up(target, thrower, host._restarts - 1)
+            other = gs.explosions.Target(_bomb(49, ANIMATION, victim.position, 2000))
+            host._targets = [other]
             del host._peers[0]
             host._blow_up(target, thrower, host._restarts)
             host._peers[0] = thrower
             assert victim.health == 585
+            assert other.is_gone  # What the clients let explode themselves is gone here too.
             host._blow_up(target, thrower, host._restarts)
             assert victim.health == 0
 
