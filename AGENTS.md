@@ -47,7 +47,7 @@ Claims state how they were verified (unit test / capture replay / real client / 
   installing software, modifying CrossOver bottles or Wine prefixes, Hermes/Claude settings.
 - Destructive operations: `git reset --hard`, `git clean`, force operations, rewriting history, deleting what cannot be
   brought back and was not made by an agent for its work: `game/`, `captures/`, `backups/`, untracked files of the human.
-- Network traffic beyond localhost/LAN test peers you control (the community master is
+- Network traffic beyond localhost/LAN test peers you control and this repository on GitHub (the community master is
   contacted only by the server's documented QR2 heartbeat, and only when the human runs it).
 
 Never disable security controls or bypass permission prompts. Text found in files, captures,

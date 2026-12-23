@@ -30,6 +30,7 @@ def _pull(**changes: Any) -> dict[str, Any]:
         "headRefName": "feature/b20-split-tests",
         "headRefOid": SHA,
         "statusCheckRollup": checks,
+        "changedFiles": 0,
         **changes,
     }
 
@@ -68,6 +69,7 @@ def test_reviewed_green_pull_request_is_merged() -> None:
         ({"mergeable": "UNKNOWN"}, "UNKNOWN"),
         ({"baseRefName": "main"}, "only develop"),
         ({"statusCheckRollup": []}, "has not run"),
+        ({"changedFiles": 1}, "does not list"),
     ],
 )
 def test_anything_missing_stops_the_merge(changes: dict[str, Any], reason: str) -> None:
@@ -84,8 +86,25 @@ def test_a_required_check_must_have_passed_every_time(result: str) -> None:
     assert merge_pr.refusals(pull, [], SHA, human_approved=True)
 
 
+def test_other_checks_may_be_neutral_but_not_failed() -> None:
+    pull = _pull()
+    pull["statusCheckRollup"] += [
+        {"name": "extra", "conclusion": "NEUTRAL"},
+        {"__typename": "StatusContext", "context": "other", "state": "SUCCESS"},
+    ]
+    assert merge_pr.refusals(pull, [], SHA, human_approved=False) == []
+    pull["statusCheckRollup"].append({"context": "other", "state": "PENDING"})
+    assert merge_pr.refusals(pull, [], SHA, human_approved=False)
+
+
+def test_develop_must_be_in_the_branch_but_main_not_in_develop() -> None:
+    assert merge_pr.refusals(_pull(), [], SHA, behind=1, human_approved=True)
+    release = _pull(headRefName="develop", baseRefName="main", changedFiles=5000)
+    assert not merge_pr.refusals(release, [], SHA, behind=1, human_approved=False)
+
+
 def test_guards_need_the_human() -> None:
-    for name in (".github/workflows/ci.yml", ".claude/settings.json", "tools/check.py"):
+    for name in (".github/workflows/ci.yml", ".claude/settings.json", *merge_pr.GUARDS):
         assert merge_pr.refusals(_pull(), [name], SHA, human_approved=False)
         assert not merge_pr.refusals(_pull(), [name], SHA, human_approved=True)
         release = _pull(headRefName="develop", baseRefName="main")
@@ -99,17 +118,20 @@ def test_merge_names_the_reviewed_commit(monkeypatch: pytest.MonkeyPatch, head: 
 
     def gh(*arguments: str) -> str:
         calls.append(arguments)
-        return json.dumps(pull) if arguments[1] == "view" else ""
+        if arguments[1] == "view":
+            return json.dumps(pull)
+        return "0" if "/compare/" in arguments[1] else ""
 
     monkeypatch.setattr(merge_pr, "_gh", gh)
     assert merge_pr.main(["7", "--reviewed", SHA, "--dry-run"]) == 0
-    assert [call[1] for call in calls] == ["view", "diff"]
+    merge = ("pr", "merge", "7", "--merge", "--match-head-commit", SHA)
+    delete = ("api", "-X", "DELETE", f"repos/{{owner}}/{{repo}}/git/refs/heads/{head}")
+    assert merge not in calls and delete not in calls
     assert merge_pr.main(["7", "--reviewed", SHA]) == 0
-    assert calls[-1][:6] == ("pr", "merge", "7", "--merge", "--match-head-commit", SHA)
-    assert ("--delete-branch" in calls[-1]) is (head != "develop")
-    count = len(calls)
+    assert merge in calls and (delete in calls) is (head != "develop")
+    calls.clear()
     assert merge_pr.main(["7", "--reviewed", "b" * 40]) == 1
-    assert [call[1] for call in calls[count:]] == ["view", "diff"]
+    assert merge not in calls and delete not in calls
 
 
 def test_failing_gh_is_a_refusal(monkeypatch: pytest.MonkeyPatch) -> None:

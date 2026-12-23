@@ -131,9 +131,9 @@ Reasons and sources: `docs/decisions/0004-autonomous-pull-requests.md`. Commands
 | `main` | — | — | always works; nobody commits to it |
 
 - **One gate:** `tools/merge_pr.py` is the only way an agent merges. It wants the full commit that the independent reviewer approved,
-  every job of the CI green on that commit, no conflict, the right branches, and no fork. A new commit needs a new review of what
+  every job of the CI green on that commit, all of `develop` in it, no conflict, the right branches, and no fork. Run the copy of the base branch. A new commit needs a new review of what
   changed. Never `gh pr merge --admin`, and never merge around a refusal.
-- **Guards need the human:** a pull request into `develop` that touches the permissions, the CI or the gate scripts (list in
+- **Guards need the human:** a pull request into `develop` that touches the permissions, rules, roles, the CI or the gates (list in
   `tools/merge_pr.py`) waits for the human's yes in chat. Skipping, deleting or loosening a test to get green is a `blocker` for the reviewer.
 - **Merge commits, no squash:** commits carry the reasons, and `develop` and `main` keep a common history.
 - **Red CI** counts as a failing check: 3 attempts, then a blocker report and the pull request stays open.

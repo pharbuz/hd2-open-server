@@ -29,6 +29,7 @@ The CI had been red on every push that was looked at, because three tests depend
 
 ## Limits
 
+- Whoever runs the script can also run `gh pr merge` or a changed copy: it guards against mistakes, not against bad will.
 - The user's `gh` login may do far more than this process needs, up to deleting repositories. A fine-grained token for this one repository
   (contents, pull requests: write; actions: read) would be safer.
 - Without branch protection on GitHub, `main` and `develop` are protected by rules and by the script only.

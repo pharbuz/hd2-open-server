@@ -1,6 +1,6 @@
 ---
 name: hd2-deliver-task
-description: Deliver one HD2 server task end to end - spec, TDD implementation, tests, independent review, docs, gates and a local commit - within the project's retry budgets. Use for any code or protocol change.
+description: Deliver one HD2 server task end to end - spec, TDD implementation, tests, independent review, docs, gates, commit and pull request - within the project's retry budgets. Use for any code or protocol change.
 ---
 
 # Deliver one task

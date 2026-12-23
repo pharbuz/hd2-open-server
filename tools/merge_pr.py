@@ -5,7 +5,8 @@ Usage: uv run python tools/merge_pr.py NUMBER --reviewed SHA [--human-approved] 
 
 SHA is the full commit that the independent reviewer approved. Exit 0 when merged (or when it
 could be); otherwise prints one ``refused:`` line per reason and exits 1.
-Rules: docs/workflows/lifecycle.md, "Branches and pull requests".
+Run the copy of the base branch, not the one that the pull request may have changed (skill
+hd2-pull-request). Rules: docs/workflows/lifecycle.md, "Branches and pull requests".
 """
 
 from __future__ import annotations
@@ -23,17 +24,25 @@ WORK_BRANCH = re.compile(r"(feature|bugfix)/[a-z0-9]+([.-][a-z0-9]+)*")
 REQUIRED_CHECKS = frozenset(
     {"branches", "check (ubuntu-latest)", "check (macos-latest)", "check (windows-latest)"}
 )
-# What decides whether a merge is allowed: a change here needs the human's yes.
+# What decides whether a merge is allowed, or what counts as green: a change needs the human's yes.
 GUARDS = (
+    ".claude/agents/",
     ".claude/settings.json",
     ".github/",
+    "AGENTS.md",
+    "pyproject.toml",
+    "tests/conftest.py",
+    "tests/dev/test_merge_pr.py",
+    "tests/dev/test_workflow_config.py",
     "tools/check.py",
     "tools/merge_pr.py",
     "tools/validate_workflow.py",
 )
 _FIELDS = (
-    "state,isDraft,isCrossRepository,mergeable,baseRefName,headRefName,headRefOid,statusCheckRollup"
+    "state,isDraft,isCrossRepository,mergeable,baseRefName,headRefName,headRefOid,"
+    "statusCheckRollup,changedFiles"
 )
+_REPOSITORY = "repos/{owner}/{repo}"  # gh fills this in.
 
 
 def branch_error(head: str, base: str) -> str | None:
@@ -46,9 +55,17 @@ def branch_error(head: str, base: str) -> str | None:
 
 
 def refusals(
-    pull: Mapping[str, Any], files: Collection[str], reviewed: str, *, human_approved: bool
+    pull: Mapping[str, Any],
+    files: Collection[str],
+    reviewed: str,
+    *,
+    behind: int = 0,
+    human_approved: bool,
 ) -> list[str]:
-    """Return every reason not to merge the pull request that ``gh`` describes."""
+    """Return every reason not to merge the pull request that ``gh`` describes.
+
+    ``behind`` counts the commits of the base branch that the pull request was not tested with.
+    """
     found = []
     if pull["state"] != "OPEN" or pull["isDraft"]:
         found.append("the pull request is closed or a draft")
@@ -71,9 +88,14 @@ def refusals(
         allowed = {"SUCCESS"} if name in REQUIRED_CHECKS else {"SUCCESS", "NEUTRAL", "SKIPPED"}
         if not got <= allowed:
             found.append(f"check {name!r}: {', '.join(sorted(got))}")
+    if pull["baseRefName"] == "main":
+        return found  # Its files were judged on their way into develop.
+    if behind:
+        found.append(f"{behind} commits of develop are missing: merge it into the branch")
+    if len(files) < pull["changedFiles"]:
+        found.append("GitHub does not list all changed files")
     guards = sorted(name for name in files if name.startswith(GUARDS))
-    # What goes into main was asked about on its way into develop.
-    if guards and pull["baseRefName"] != "main" and not human_approved:
+    if guards and not human_approved:
         found.append(f"changes the guards {guards}: ask the human, then --human-approved")
     return found
 
@@ -102,22 +124,33 @@ def main(arguments: Sequence[str] | None = None) -> int:
     number = str(options.number)
     try:
         pull = json.loads(_gh("pr", "view", number, "--json", _FIELDS))
-        files = _gh("pr", "diff", number, "--name-only").splitlines()
-        found = refusals(pull, files, options.reviewed, human_approved=options.human_approved)
+        files, behind = [], 0
+        if pull["baseRefName"] != "main":
+            names = ".[] | .filename, (.previous_filename // empty)"
+            path = f"{_REPOSITORY}/pulls/{number}/files"
+            files = _gh("api", "--paginate", path, "--jq", names).splitlines()
+            path = f"{_REPOSITORY}/compare/{pull['baseRefName']}...{pull['headRefOid']}"
+            behind = int(_gh("api", path, "--jq", ".behind_by"))
+        found = refusals(
+            pull, files, options.reviewed, behind=behind, human_approved=options.human_approved
+        )
         for reason in found:
             print(f"refused: {reason}")
         if found or options.dry_run:
             print(f"merge: {'refused' if found else 'would be allowed'}")
             return 1 if found else 0
         # GitHub itself refuses if a commit came after the checks above.
-        command = ["pr", "merge", number, "--merge", "--match-head-commit", options.reviewed]
-        if pull["headRefName"] != "develop":
-            command.append("--delete-branch")
-        _gh(*command)
-    except (OSError, subprocess.CalledProcessError) as error:
+        _gh("pr", "merge", number, "--merge", "--match-head-commit", options.reviewed)
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
         print(f"refused: gh failed: {error}")
         return 1
-    print(f"merged: {pull['headRefName']} into {pull['baseRefName']} at {options.reviewed}")
+    head = pull["headRefName"]
+    print(f"merged: {head} into {pull['baseRefName']} at {options.reviewed}")
+    if WORK_BRANCH.fullmatch(head):
+        try:  # Not with --delete-branch: that also switches the branch of the local folder.
+            _gh("api", "-X", "DELETE", f"{_REPOSITORY}/git/refs/heads/{head}")
+        except (OSError, subprocess.CalledProcessError) as error:
+            print(f"note: the branch {head} was not deleted: {error}")
     return 0
 
 
