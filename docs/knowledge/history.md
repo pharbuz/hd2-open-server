@@ -32,6 +32,7 @@ open items that are not recorded elsewhere.
 | Redirect the GameSpy master by **binary-patching** the Sabre Squadron executables, not by editing `hosts`. | Done in the historical Windows copy; originals backed up locally in `backups/original-exes/` (git-ignored). See `docs/reverse-engineering.md` §3.7/§15. |
 | "Obejść IPv6 dla testu" — disable IPv6 binding on Windows adapters **for testing only**. | REPORTED done. Must be reverted on that Windows host: `Get-NetAdapter \| Enable-NetAdapterBinding -ComponentID ms_tcpip6 -Confirm:$false` (admin). Not verified as reverted. |
 | Consent to launch the game for testing. | Granted for local testing. |
+| Agents must not invent anything about the game; take it from the game files where possible (2026-12-23). | Binding: `AGENTS.md`, Hard constraints. |
 | Model routing per role (DeepSeek V4 Pro for reasoning/dev roles, GPT-6.2 Sol for computer operation). | Hermes-specific; superseded on this Mac by the runtime-neutral workflow (ADR 0001). |
 
 Note: the binary patch modified two executables **inside** the game installation directory on the

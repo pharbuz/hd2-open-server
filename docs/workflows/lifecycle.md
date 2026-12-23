@@ -34,11 +34,11 @@ Each stage lists input → output → acceptance. A task may skip stages that do
 |---|---|---|---|---|---|
 | 0 | Resume | coordinator | repo | oriented session | Section 4 checklist done |
 | 1 | Requirements | coordinator | `PLAN.md` backlog item, user request | task entry in `STATUS.md` (ID, goal, acceptance) | acceptance criteria are testable |
-| 2 | Specification | architect | task, evidence (captures, docs, specs) | spec section in `docs/` with confidence labels | no `[HYPOTHESIS]` drives code; byte layouts cite evidence |
+| 2 | Specification | architect | task, evidence (captures, docs, specs) | spec section in `docs/` with confidence labels | no `[HYPOTHESIS]` drives code; byte layouts cite evidence; every game fact names its source, game files checked first (`AGENTS.md`, "Never invent") |
 | 3 | Decomposition | coordinator | spec | ≤5 sub-tasks, each one commit | each sub-task has its own check |
 | 4 | Implementation | implementer | sub-task + spec | code + tests | new tests fail before / pass after; gates green |
 | 5 | Testing | qa-engineer | diff | added regression/edge tests, test report | `uv run python tools/check.py` green; deterministic |
-| 6 | Review | reviewer | diff + spec | findings list (severity, file:line) | no unresolved `blocker`/`major` |
+| 6 | Review | reviewer | diff + spec | findings list (severity, file:line) | no unresolved `blocker`/`major`; a game fact without a source is a `major` |
 | 6b | Structure review | structure-reviewer | whole tree | ≤7 findings, verdict | each finding fixed as its own task, or declined with a reason in `STATUS.md` |
 | 7 | Documentation | knowledge-manager | merged change | updated docs, labels | docs match code; no duplicated facts |
 | 8 | Commit & track | coordinator | green tree | local commit, `STATUS.md` updated | `git status` clean except known-ignored |

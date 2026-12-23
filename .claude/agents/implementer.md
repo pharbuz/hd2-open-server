@@ -23,6 +23,7 @@ Edit `src/hd2server/**`, `tests/**`. Run the gates and local-only test servers b
 localhost/LAN test addresses. Stop processes you started (by PID).
 
 ## Boundaries
+- Never fill a gap in the spec with an invented game value or behaviour (`AGENTS.md`, "Never invent"): stop and report it.
 - Do not weaken, skip or delete existing tests to make a change pass.
 - Do not add dependencies; do not edit `pyproject.toml`, CI, `tools/`, or `src/hd2dev/`
   (platform-engineer owns those).

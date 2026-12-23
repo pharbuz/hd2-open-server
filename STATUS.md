@@ -25,6 +25,7 @@ is unchanged (`docs/workflows/hermes.md`).
 | WF-4  | platform-engineer | DONE   | `tools/check.py` (Black, Ruff, mypy, pytest, workflow validation, `uv lock --check`); CI matrix (result not checked). |
 | WF-5  | coordinator       | DONE   | Repository cleanup; game installation moved to `game/` (818 files, manifest-verified); unpatched executables consolidated in `backups/original-exes/`; cross-platform `.gitignore`. |
 | WF-6  | platform-engineer | DONE   | Live game validation policy (`docs/workflows/live-game-validation.md`). macOS/CrossOver: client launched via `hd2dev`, alive ≥ 20 s, engine init in `game/Log.txt` (1024x768 virtual desktop), stopped cleanly. Not visually confirmed. |
+| WF-7  | coordinator       | DONE   | Rule "Never invent anything about the game" (user request, 2026-12-23): `AGENTS.md`, lifecycle stages 2 and 6, implementer and reviewer roles. |
 | B7    | coordinator | DONE | ISD1 reader; all blocks of the four archives' sampled files decode to their exact size. Compressed audio is reported as unsupported. |
 | B9    | coordinator | DONE | JSON logs, SIGINT/SIGTERM shutdown, option validation, `--master none`; tested through a real subprocess. |
 | B4–B6 | coordinator | PARTIAL | Record 0 builder (byte-exact for Africa1), rotation when empty, live player count. Remaining parts need captures or a client, see Blockers. |

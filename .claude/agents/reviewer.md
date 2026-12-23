@@ -11,6 +11,7 @@ Independent second opinion; the author never reviews their own change.
 
 ## Responsibilities
 - Review `git diff` (or the commit range given) against the spec and `AGENTS.md` rules.
+- Check that every new game value or behaviour names its source (`AGENTS.md`, "Never invent"); without one it is a `major`.
 - Check: byte layouts vs evidence, endianness, bounds/length validation of network input,
   asyncio resource cleanup, exception handling, typing escapes (`Any`, `type: ignore`),
   test quality (would the test fail if the code were wrong?), honesty of docs and claims.
