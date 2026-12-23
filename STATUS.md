@@ -142,6 +142,23 @@ not tried there: cars, doors, a second player
 warnings: none; capture: scratch only, not kept
 ```
 
+- What B15 left out of the damage to cars, B21 (2026-12-23, Windows): broken windows, parts and tyres are sent (`gamefiles/bodywork.py`),
+  box, plates and seats turn with the gun (`gamefiles/turrets.py`), a wreck also hurts who sits in another car. Unit tests, 17 recorded shots
+  replayed (same bytes as the original, except the sideways push of a shell), the box of the truck in six positions of its gun, and the
+  real client, see the record. Independent review, two rounds: two major findings, fixed, then approved.
+
+```text
+INTEROP B21 2026-12-23 windows/native (two HD2.exe and one scripted player), Africa5, commit=c953fd7, server through a scratch
+  script (own start points, injected shots); operated by the game-operator
+reached: window, door and tyre of the truck (the tyre only sinks a little); two real players in one moving truck see each other; the gun
+  turns on the other's screen; Tiger driven, turret turned, two tanks wrecked with its cannon (two shells each), the driver of one died;
+  shell at the truck killed both players in it, both respawned; after a new round the truck is whole with cracked windows
+not tried: the own cannon at a truck, comparison with the original server, a late joiner after a wreck
+warnings: a player who joins later sees the shot-off door in place; wheels sent as off are still on the wreck; a client that leaves the
+  driver's seat reports the fuel that is left (part 10), which is ignored; "part of the map was not found" (Africa5, 172 triangles)
+capture: scratch only, not kept
+```
+
 - Damage to cars and the heavy mine, the end of B15 (2026-12-23, Windows): `gamefiles/armour.py`, `session/wrecks.py`. Plates, fuel and
   seats come from the hidden models of the game copy, rules from the program and from scripted clients on the original server; the tests hold
   its bytes and replay its 22 recorded hits. One independent review: three major and five minor findings; fixed, except the place of
@@ -269,21 +286,11 @@ capture: none; server log and screenshots captures/operator-2026-12-23-* (local)
 
 ## In progress
 
-- B21 (branch `feature/car-damage-details`) — what B15 left out of the damage to cars. Done: broken windows, parts and tyres are sent
-  (`gamefiles/bodywork.py`), box, plates and seats turn with the gun (`gamefiles/turrets.py`), a wreck also hurts who sits in another car.
-  Verified by unit tests, by replaying 17 recorded shots (same bytes as the original, except the sideways push of a shell) and by the
-  box of the truck in six positions of its gun. One independent review: two major findings (a gun jumped to the look of the
-  next gunner, one shot cost 5 ms) and the minor ones fixed; a shot now costs about 1 ms. **Left:** the live check with real clients
-  (tank, shells at cars, two real players in one car, what the others see of a hit). See Blockers.
+Nothing.
 
 ## Blockers
 
 ```text
-TASK: B21 live check   ROLE: game-operator   DATE: 2026-12-23
-BLOCKER: no mouse is attached to the Windows computer (GetSystemMetrics(19) = 0), so the pointer in the game's menu does not move
-ATTEMPTS: 2 starts of the game, focus change, keyboard; only the main menu was reached
-NEEDS: the human connects or wakes a mouse; then run the check again
-
 BLOCKER M3 — community master does not answer QR2
 Needed: a confirmed, responding master address (or community confirmation of 78.47.255.224)
 Tried: heartbeat captured leaving the host (246 B, 2026-12-18); no reply in 130 s captures
