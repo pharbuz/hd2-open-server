@@ -91,5 +91,4 @@ At most 25 lessons (checked by the gates): merge or drop the least useful one in
 - 2026-12-22 windows: a server announced with 0 of 16 places cannot be joined — seen in the LAN list.
 - 2026-12-22 windows: real games and scripted clients on the *original* server get mixed up; stop real games first — seen in recordings.
 - 2026-12-23 windows: closing the server before the client left froze the client; it had to be stopped and started again — screenshot.
-- 2026-12-23 windows: without a mouse attached (`GetSystemMetrics(19)` is 0) the game's pointer does not move although `SendInput`
-  succeeds, and the main menu does not react to arrows or Tab; check it before you start the game — screenshots.
+- 2026-12-23 windows: with no mouse attached (`GetSystemMetrics(19)` is 0) the menu's pointer does not move; check before the start — screenshots.
