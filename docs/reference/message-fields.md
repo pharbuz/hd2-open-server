@@ -201,10 +201,10 @@ a helmet that is hit off. In the roster such a thing has kind 11, then its item 
 
 | Part | Fields |
 |---|---|
-| 0 glass | `u10` number, `u10` health, direction (`u8` yaw, flag, `u8` pitch); not sent here |
-| 1 piece | `u10` number, `u10` health; at 0 two vectors in the map's scale: where from (zero so far) and the push; not sent here |
+| 0 glass | `u10` number, `u10` health, direction of the shot (`u8` yaw, flag, `u8` pitch) |
+| 1 piece | `u10` number, `u10` health; at 0 two vectors in the map's scale: zero, and the push; what does not fit the scale loses its upper bits |
 | 2 wheel off | `u8` wheel, `u10` health, 100 in a wreck; at 0 a push like a piece [HYPOTHESIS] |
-| 3 tyre hit | `u8` wheel; not sent here |
+| 3 tyre hit | `u8` wheel: twice the number of its node, 1 more on the right |
 | 4 wrecked | nothing |
 | 5 burns | `u4` number of the charge, counted from the end of the file |
 | 6 gone | nothing [CONFIRMED: static] |

@@ -507,7 +507,7 @@ are [UNKNOWN].
 * [UNKNOWN] and left out: reloading as the server sees it.
 
 **Damage to cars** [CONFIRMED: static, experiment with scripted clients and a debugger on the original server, 2026-12-23;
-`gamefiles/armour.py`, `session/wrecks.py`]. Only Africa5 and Normandy3 have cars.
+`gamefiles/armour.py`, `bodywork.py`, `turrets.py`, `session/wrecks.py`]. Only Africa5 and Normandy3 have cars.
 
 * *Files.* `models\dm<car's model>.4ds` holds shapes nobody sees. `D_ZONE<n>` with `HP<health>,matid<material>` is a plate;
   `EXPL_D<n>` with `EXPL<seconds>` is fuel or ammunition; `SEAT<nn>` is who sits there. `u32` at 0x28 of a material in
@@ -521,21 +521,45 @@ are [UNKNOWN].
   17 rifle shots at the truck gave the same health of all 18 plates in the test and on the original.
 * *Explosions* find a car if one of its `BODYCOLB<nn>` nodes is within the radius, the height ignored, and need a clear line
   from the car's origin. The damage follows the squared distance to the box around the whole car. Who sits in it is not hurt by them.
+* *The box around the car* is made of boxes around boxes: each node's own box over all its levels of detail, with those of its children
+  turned into it. Somebody alive in a seat adds a corner about 2.07 m behind and 2.42 m above it ([UNKNOWN] what that is; measured).
+  In seven positions of the gun the truck's box is within 3.5 cm of the original's.
+* *Guns* (0x4A99B0). `HORT<seat>` turns sideways, `VERT<seat>` below it up and down; `BARREL<seat>_00` has the limits `up`, `down`, `left`,
+  `right` in degrees and the speeds `hs`, `vs` in degrees a second (45 where missing). The gun follows the look of its gunner on the map
+  (yaw 0 is +x, pi/2 is +z, up is positive) the short way round and stays when he leaves. The box, plates and seats that hang on it turn too:
+  the same grenade took 0 from the truck with the gun turned one way and 591 with it turned the other.
+* *What is seen* (0x4C9B40). Every shot, shell and explosion at a car also follows its line through the visible model; explosions fly
+  towards the car's origin and leave wrecks alone. The first node decides. It is a part if its settings hold `[DEFORM <kind>]` or
+  `[+DEFORM <kind>]`. Parts are numbered by a walk that takes the last child first and each node before its children; then, from the end,
+  each bumper changes places with the last part that has not been one. A part has 100 and loses `damage * (1 - resistance / 100) * 0.2`;
+  the resistance of its kind is in the car's definition (`map-objects.md`), the health beside it there is not used (a lamp has 80 there,
+  and a rifle left 12 of 100). At 0 every further hit is told again. Glass tells the direction of the shot. Another part flies off with
+  `damage * (direction + 0.1 up)`, a bumper or wing with `damage * (0.2 dx, 1.5, 0.2 dz)` from the car's origin to the node, and for
+  bullets a hundredth of that.
+* *Tyres.* A hit on a wheel is one on its tyre if the shot comes into the box around the car more than 0.7 of the radius from the hub: from the
+  side about always. It changes nothing else.
+* A bullet that meets no plate flies on. The original tells of the player it hits behind the car first, then of the car.
 * *Shells.* The plate takes the full power, and what explodes there afterwards has a tenth of it (Flak 38: 1400 and 140). A shell that
   hits something else explodes with half the power, for cars and people.
 * *The end.* Everybody inside dies (kind of hit 5, the kill counts), each of the first six wheels flies off with a chance of 1/2,
-  and players whose head is within 5 m of a place 0.5 m above the car's origin, with a clear line, lose `1000 * (1 - 0.2 * distance)`.
+  and players whose head is within 5 m of a place 0.5 m above the car's origin, with a clear line through the map, lose
+  `1000 * (1 - 0.2 * distance)`. That includes who sits in another car, with the head 0.68 m above the seat: the driver of the truck lost
+  133 beside an exploding tank. Other cars are not in the way.
   Nobody gets into a wreck. In the roster it has condition 0, the flag, a bit for each lost wheel and no fuel. A new round repairs it.
 * *Heavy mine 71* (power 25000, radius 8, from `items.sav`, 0.2 m above the mine). Only wheels set it off, not those of its owner. The
   original looks on a line from the hub down to 0.2 m below the wheel for a ball of 0.4 m around a place 0.2 m above the mine. It
   destroyed the truck 0.02 and 0.2 m beside the wheel's middle.
 * *Messages*: `message-fields.md`, "Damage to cars".
 * Different here: the original tests the wheels in steps of its physics and misses some mines (one of two at 0.02 m, both at
-  0.32 and 0.35 m), here none within 0.4 m is missed. Turned turrets are ignored: plates and the box stay as in the file, so a grenade took 654
-  instead of 739 from the truck 1.6 m away. Parked cars stand where the file puts them; the original lets them settle (the truck
+  0.32 and 0.35 m, with a scripted car that jumped 0.2 m every 50 ms), here none within 0.4 m is missed. The test (0x501B20) depends on the
+  springs of the wheels; [UNKNOWN] when it misses. Wheels do not lean on their springs here, so a grenade took 722 instead of 739 from the
+  truck 1.6 m away. Parked cars stand where the file puts them; the original lets them settle (the truck
   13 cm higher). Grenades without a fuse go off at a plate they fly into [HYPOTHESIS: as at anything else]; others fly through.
-* [UNKNOWN] and left out: the messages about broken glass, pieces and tyres (parts 0, 1 and 3) follow the visible model, so shots leave no such trace
-  for others; whether a wreck hurts who sits in another car (here not); shots at a gunner who sits in the open (here his seat's box, trunk only).
+* *Wheels on a wreck.* The wheels that fly off have health 100 in the message and the client takes one away only at 0 [CONFIRMED: static].
+  So a wreck shows all its wheels on the original too; the bytes are the same.
+* [UNKNOWN] and left out: what a player who joins should be told about broken parts (the roster has only the wheels); why windows of a
+  repaired car can look cracked in the next round (the client breaks them on a wreck, no server message does); whether a shell that
+  meets no plate stops at what is seen of the car (here it flies on); shots at a gunner who sits in the open (here his seat's box, trunk only).
 
 **The stab from behind** that kills at once (kind 11) is dead code in both programs: the only caller
 (`HD2.exe 0x451230`, `HD2DS.exe 0x46bd30`) never asks for it [CONFIRMED: static]. There is nothing to implement.

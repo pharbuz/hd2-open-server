@@ -8,17 +8,31 @@ Places in the definition: docs/reference/map-objects.md, "Cars".
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from math import tau
 from struct import unpack_from
 
 from hd2server.gamefiles.armour import Armour
+from hd2server.gamefiles.bodywork import PartKind
 from hd2server.gamefiles.game_map import Node, Vector
 
 _VERSION, _HEADER, _PACKED = 3, 8, b"COMP"
 _MAXIMUM_RPM, _GEAR_COUNT, _FIRST_GEAR, _FUEL = 0x10, 0x4C, 0x5C, 0x154
 _GEAR_SIZE = 12  # The ratio and when to change up and down.
+# How many percent of a hit each kind of part does not feel.
+_RESISTANCES = {
+    PartKind.BODY: 0x776,
+    PartKind.BUMPER: 0x792,
+    PartKind.GLASS: 0x7AE,
+    PartKind.MIRROR: 0x82A,
+    PartKind.LIGHT: 0x7F2,
+    PartKind.WING: 0x846,
+    PartKind.SPZ: 0x80E,
+    PartKind.DOOR: 0x862,
+    PartKind.ROOF: 0x87E,
+    PartKind.STEPNEY: 0x89A,
+}
 _SEAT = re.compile(r"seat(\d\d)$", re.IGNORECASE)
 _BARREL = re.compile(r"barrel(\d\d)_\d\d$", re.IGNORECASE)  # The number of the seat.
 _WHEELS = ("dwhl", "dwhr")  # Starts of the names of the nodes around the left and right wheels.
@@ -32,6 +46,7 @@ class CarModel:
     seats: tuple[tuple[int, Vector], ...] = ()  # Numbers and places, in the car's coordinates.
     barrels: frozenset[int] = frozenset()  # Seats with a gun.
     armour: Armour | None = field(default=None, compare=False)  # Without it nothing hurts the car.
+    resistances: Mapping[PartKind, float] = field(default_factory=dict, compare=False)
 
 
 def read_car(data: bytes, nodes: Sequence[Node], armour: Armour | None = None) -> CarModel:
@@ -56,6 +71,7 @@ def read_car(data: bytes, nodes: Sequence[Node], armour: Armour | None = None) -
         read_seats(nodes),
         frozenset(int(found[1]) for node in nodes if (found := _BARREL.match(node.name))),
         armour,
+        {kind: _percent(definition, place) for kind, place in _RESISTANCES.items()},
     )
 
 
@@ -97,6 +113,13 @@ def unpack(data: bytes) -> bytes:
     if len(result) != length:
         raise ValueError("the definition of a car is damaged")
     return bytes(result)
+
+
+def _percent(definition: bytes, at: int) -> float:
+    value = _real(definition, at)
+    if not 0 <= value <= 100:
+        raise ValueError(f"{value} is not a percentage")
+    return value
 
 
 def _real(definition: bytes, at: int) -> float:

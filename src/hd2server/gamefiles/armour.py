@@ -7,6 +7,8 @@
 * ``EXPL_D<n>``: fuel or ammunition, with ``EXPL<seconds until it explodes>``;
 * ``SEAT<nn>``: who sits there.
 
+What hangs on a node ``HORT<nn>`` turns with the gun (``turrets``) [CONFIRMED: static].
+
 How the original server uses them: docs/reference/session-transport-31568.md, "Damage to cars".
 """
 
@@ -18,6 +20,7 @@ from dataclasses import dataclass
 from math import inf
 from struct import unpack_from
 
+from hd2server.gamefiles.bodywork import Bodywork, read_bodywork
 from hd2server.gamefiles.game_map import (
     MATERIAL_SIZE,
     MapModels,
@@ -26,6 +29,7 @@ from hd2server.gamefiles.game_map import (
     Vector,
     crossing,
 )
+from hd2server.gamefiles.turrets import Joint, Turns, Turret, joint_of, read_turrets
 
 type Face = tuple[Vector, Vector, Vector]
 
@@ -40,12 +44,14 @@ _WHEELS = ("dwhl", "dwhr")
 
 @dataclass(frozen=True, slots=True)
 class Shape:
-    """Triangles in the car's coordinates."""
+    """Triangles in the coordinates of a joint, or of the car."""
 
     faces: tuple[Face, ...]
+    joint: Joint = Joint()
 
-    def distance(self, origin: Vector, direction: Vector) -> float | None:
-        """Return how far a ray goes until it meets the shape."""
+    def distance(self, origin: Vector, direction: Vector, turns: Turns) -> float | None:
+        """Return how far a ray goes in the car's coordinates until it meets the shape."""
+        origin, direction = self.joint.undo_ray(origin, direction, turns)
         nearest = min((crossing(face, origin, direction) for face in self.faces), default=inf)
         return None if nearest == inf else nearest
 
@@ -53,9 +59,13 @@ class Shape:
 @dataclass(frozen=True, slots=True)
 class Plate:
     shape: Shape
-    middle: Vector  # The origin of the node, by which an explosion chooses its plate.
+    origin: Vector  # Of the node, in the coordinates of the shape.
     health: int
     threshold: int  # What the material takes from every hit.
+
+    def middle(self, turns: Turns) -> Vector:
+        """Return the place on the car by which an explosion chooses its plate."""
+        return self.shape.joint.locate(self.origin, turns)
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,23 +88,22 @@ class Armour:
     plates: tuple[Plate, ...]
     charges: tuple[Charge, ...]
     seats: dict[int, Shape]
-    low: Vector  # The box around the whole car.
-    high: Vector
+    bodywork: Bodywork
+    turrets: dict[int, Turret]  # By the seat of the gunner.
     bodies: tuple[Vector, ...]  # Explosions find a car by these places.
     wheels: tuple[Wheel, ...]
 
 
 def read_armour(models: MapModels, name: str) -> Armour | None:
     """Return what protects the car with this model, or None if the game has no data for it."""
-    car = models.model(name)
+    car = models.with_faces(name)
     hidden = models.with_faces(f"dm{name}")
     if car is None or hidden is None:
         return None
     thresholds = read_thresholds(models.files.read("tables\\hdmaterials.def"))
-    points = [point for node in car.nodes for point in _placed(car, node)]
-    if not points:
+    if not any(node.bounds for node in car.nodes):
         return None
-    xs, ys, zs = zip(*points, strict=True)
+    bodywork = read_bodywork(car)
     found = [(node, _shape(hidden, node)) for node in reversed(hidden.nodes)]
     if not any(node.name.lower().startswith(_PLATE) for node, _ in found):
         return None
@@ -102,7 +111,7 @@ def read_armour(models: MapModels, name: str) -> Armour | None:
         tuple(
             Plate(
                 shape,
-                _on_car(hidden, node, (0.0, 0.0, 0.0)),
+                _origin(hidden, node),
                 _setting(_HEALTH, node),
                 thresholds[_setting(_MATERIAL, node)],
             )
@@ -120,8 +129,8 @@ def read_armour(models: MapModels, name: str) -> Armour | None:
             for node, shape in found
             if shape.faces and (it := _SEAT.match(node.name))
         },
-        (min(xs), min(ys), min(zs)),
-        (max(xs), max(ys), max(zs)),
+        bodywork,
+        read_turrets(car),
         tuple(_bodies(car)),
         tuple(_wheels(car)),
     )
@@ -150,13 +159,20 @@ def _on_car(model: Model, node: Node, point: Vector) -> Vector:
     return point
 
 
-def _placed(model: Model, node: Node) -> list[Vector]:
-    return [_on_car(model, node, point) for point in node.vertices]
+def _origin(model: Model, node: Node) -> Vector:
+    """Return where a node is, in the coordinates of its joint."""
+    point: Vector = (0.0, 0.0, 0.0)
+    for place in joint_of(model, node)[0]:
+        point = place.apply(point)
+    return point
 
 
 def _shape(model: Model, node: Node) -> Shape:
-    points = _placed(model, node)
-    return Shape(tuple((points[a], points[b], points[c]) for a, b, c in node.faces))
+    fixed, joint = joint_of(model, node)
+    points = list(node.vertices)
+    for place in fixed:
+        points = [place.apply(point) for point in points]
+    return Shape(tuple((points[a], points[b], points[c]) for a, b, c in node.faces), joint)
 
 
 def _bodies(car: Model) -> Iterator[Vector]:

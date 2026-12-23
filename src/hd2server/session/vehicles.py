@@ -10,7 +10,9 @@ from __future__ import annotations
 from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import replace
 from math import cos, pi, sin
+from time import monotonic
 
+from hd2server.gamefiles.turrets import Turns
 from hd2server.session import messages, snapshot
 from hd2server.session.peer import Peer
 from hd2server.session.snapshot import Form, Geometry, Vector, VehicleState
@@ -32,6 +34,8 @@ class Vehicles:
         self._cars: dict[int, Car] = {}  # As they stand now.
         self._moved: set[int] = set()  # Cars that anybody drove or destroyed on this map.
         self._next_poses_at = 0.0
+        self._turns: dict[int, dict[int, tuple[float, float]]] = {}  # Of the guns, by car and seat.
+        self._turned_at: dict[int, float] = {}
 
     def set_world(self, world: World | None) -> None:
         """Take the cars and guns of another map."""
@@ -44,6 +48,8 @@ class Vehicles:
         things = () if self._world is None else self._world.things
         self._guns = {thing.entity: thing for thing in things if isinstance(thing, Gun)}
         self._cars = {thing.entity: thing for thing in things if isinstance(thing, Car)}
+        self._turns.clear()
+        self._turned_at.clear()
 
     def now(self, world: World) -> World:
         """Return the map with the cars where they are, for a player who joins."""
@@ -55,6 +61,32 @@ class Vehicles:
 
     def car(self, entity: int) -> Car | None:
         return self._cars.get(entity)
+
+    def turns(self, car: Car) -> Turns:
+        """Return how the guns of a car stand now; they follow the eyes of who sits behind them."""
+        armour, now = car.model.armour, monotonic()
+        time = now - self._turned_at.get(car.entity, now)
+        self._turned_at[car.entity] = now
+        if armour is None:
+            return {}
+        turns = self._turns.setdefault(
+            car.entity, {gun: turret.rest for gun, turret in armour.turrets.items()}
+        )
+        for peer in self._peers.values():
+            if peer.seat is None or peer.seat[0] != car.entity or not peer.health:
+                continue
+            gun = peer.seat[1]
+            if gun in turns and not car.is_wrecked:
+                turns[gun] = armour.turrets[gun].follow(
+                    turns[gun], gun, car.place, (peer.yaw, peer.pitch), time
+                )
+        return turns
+
+    def before_look(self, peer: Peer) -> None:
+        """Let the gun of a player turn as far as it came until the eyes move on."""
+        car = None if peer.seat is None else self._cars.get(peer.seat[0])
+        if car is not None:
+            self.turns(car)
 
     def wreck(self, entity: int, wheels: Iterable[int]) -> None:
         """Remember that a car is destroyed and which wheels it lost."""
@@ -68,6 +100,7 @@ class Vehicles:
 
     def act(self, peer: Peer, report: messages.Riding) -> None:
         """Let a player get in, change the seat or get out."""
+        self.before_look(peer)
         if report.action == messages.GET_OUT:
             if peer.seat is None:
                 return
@@ -85,6 +118,8 @@ class Vehicles:
                     return
                 if any(other.seat == seat for other in self._peers.values()):
                     return
+                if car is not None:
+                    self.turns(car)  # The gun begins to turn now.
                 peer.seat, peer.laying = seat, None
                 self._carry(peer)
             elif peer.seat is None or peer.seat[0] != report.target:

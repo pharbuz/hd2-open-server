@@ -26,7 +26,7 @@ is unchanged (`docs/workflows/hermes.md`).
 | WF-5  | coordinator       | DONE   | Repository cleanup; game installation moved to `game/` (818 files, manifest-verified); unpatched executables consolidated in `backups/original-exes/`; cross-platform `.gitignore`. |
 | WF-6  | platform-engineer | DONE   | Live game validation policy (`docs/workflows/live-game-validation.md`). macOS/CrossOver: client launched via `hd2dev`, alive ≥ 20 s, engine init in `game/Log.txt` (1024x768 virtual desktop), stopped cleanly. Not visually confirmed. |
 | WF-7  | coordinator       | DONE   | Rule "Never invent anything about the game" (user request, 2026-12-23): `AGENTS.md`, lifecycle stages 2 and 6, implementer and reviewer roles. |
-| WF-8  | coordinator       | PARTIAL | Pull requests that agents open and merge (user request, 2026-12-23): lifecycle §9, ADR 0004, `tools/merge_pr.py`, skill `hd2-pull-request`; three tests that kept the CI red. Tested with made-up answers of `gh` only; open: `.claude/settings.json` still denies push and `rm -rf`, which only the human changes; `develop` must be pushed once, with the human's yes; then the first real pull request and the first release, both with the human's yes and the script of the branch itself, because their bases do not have it yet. |
+| WF-8  | coordinator       | PARTIAL | Pull requests that agents open and merge (user request, 2026-12-23): lifecycle §9, ADR 0004, `tools/merge_pr.py`, skill `hd2-pull-request`; three tests that kept the CI red. The first pull request (pharbuz/hd2-open-server#1) was merged with the script on 2026-12-23. The human took the denials of push and `rm -rf` out of the local `.claude/settings.json`; that change is not committed. Open: the first release into `main`, with the human's yes and the script of `develop`, because `main` does not have it yet. |
 | B7    | coordinator | DONE | ISD1 reader; all blocks of the four archives' sampled files decode to their exact size. Compressed audio is reported as unsupported. |
 | B9    | coordinator | DONE | JSON logs, SIGINT/SIGTERM shutdown, option validation, `--master none`; tested through a real subprocess. |
 | B4–B6 | coordinator | PARTIAL | Record 0 builder (byte-exact for Africa1), rotation when empty, live player count. Remaining parts need captures or a client, see Blockers. |
@@ -140,6 +140,23 @@ INTEROP B5 2026-12-22 windows/native (one copy of HD2.exe), the commit that adds
 reached: lan-list ("Burma1", 0 / 32); hud on Burma1 in the rain, walking; hud on Africa5 (starts in a watchtower), standing
 not tried there: cars, doors, a second player
 warnings: none; capture: scratch only, not kept
+```
+
+- What B15 left out of the damage to cars, B21 (2026-12-23, Windows): broken windows, parts and tyres are sent (`gamefiles/bodywork.py`),
+  box, plates and seats turn with the gun (`gamefiles/turrets.py`), a wreck also hurts who sits in another car. Unit tests, 17 recorded shots
+  replayed (same bytes as the original, except the sideways push of a shell), the box of the truck in six positions of its gun, and the
+  real client, see the record. Independent review, two rounds: two major findings, fixed, then approved.
+
+```text
+INTEROP B21 2026-12-23 windows/native (two HD2.exe and one scripted player), Africa5, commit=c953fd7, server through a scratch
+  script (own start points, injected shots); operated by the game-operator
+reached: window, door and tyre of the truck (the tyre only sinks a little); two real players in one moving truck see each other; the gun
+  turns on the other's screen; Tiger driven, turret turned, two tanks wrecked with its cannon (two shells each), the driver of one died;
+  shell at the truck killed both players in it, both respawned; after a new round the truck is whole with cracked windows
+not tried: the own cannon at a truck, comparison with the original server, a late joiner after a wreck
+warnings: a player who joins later sees the shot-off door in place; wheels sent as off are still on the wreck; a client that leaves the
+  driver's seat reports the fuel that is left (part 10), which is ignored; "part of the map was not found" (Africa5, 172 triangles)
+capture: scratch only, not kept
 ```
 
 - Damage to cars and the heavy mine, the end of B15 (2026-12-23, Windows): `gamefiles/armour.py`, `session/wrecks.py`. Plates, fuel and
@@ -313,7 +330,7 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6, `
 - Without `--game-dir` Africa1 has room for 16 players and the other maps cannot be played.
 - Only Burma1 and Africa5 were tried with a real client besides Africa1.
 - After a map change a client that still loads the next map can get the states of its cars; the effect is not known.
-- Damage to cars: glass, pieces and tyres that shots hit are not shown to others, turned turrets are ignored, and a parked truck
+- Damage to cars: a player who joins late sees no broken windows or parts, no mine under a wheel is missed, and a parked truck
   stands 13 cm lower than on the original, so shots just above its side pass. All differences: "Damage to cars" in the
   transport document.
 - Cars, mounted guns and taking things need `--game-dir`. A car without a driver stands still at once; the original lets it roll. The tank

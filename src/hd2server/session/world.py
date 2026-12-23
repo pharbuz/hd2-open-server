@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field
 from enum import IntEnum
-from math import cos, sin
+from math import asin, atan2, cos, pi, sin
 from struct import pack, unpack
 
 from hd2server.bits import BitWriter
@@ -30,8 +30,10 @@ _NO_GROUPS = -32  # The end of the list of groups, less one for each group on th
 _CLOSED, _OPEN = 1, 0
 _GUN_READY = 1
 _ITEMS_PART = 0
-# Parts of a message to a car. Not sent: 0 glass, 1 pieces and 3 tyres that shots hit.
-_CAR_WHEEL_OFF, _CAR_WRECKED, _CAR_BURNS, _CAR_ITEMS_PART, _CAR_FUEL = 2, 4, 5, 7, 10
+# Parts of a message to a car.
+_CAR_GLASS, _CAR_PIECE, _CAR_WHEEL_OFF, _CAR_TYRE, _CAR_WRECKED, _CAR_BURNS = range(6)
+_CAR_ITEMS_PART, _CAR_FUEL = 7, 10
+_FINE_HALF_TURN, _LEVEL = 127.5, 127  # Of an angle in 8 bits; a level pitch is not sent.
 _WHEEL_HEALTH = 100  # With less the wheel would also tell how it flies away.
 
 
@@ -154,6 +156,45 @@ def _add_car_part(writer: BitWriter, entity: int, part: int) -> None:
     writer.add(_ENTITY_MESSAGE, 5)
     writer.add(entity, 10)
     writer.add(part, 4)
+
+
+def car_glass(entity: int, number: int, health: int, direction: Vector) -> bytes:
+    """Build the record of a window that a shot hit."""
+    writer = BitWriter()
+    _add_car_part(writer, entity, _CAR_GLASS)
+    writer.add(number, 10)
+    writer.add(health, 10)
+    x, y, z = direction
+    yaw, pitch = _fine_angle(atan2(z, x)), _fine_angle(asin(max(-1.0, min(1.0, y))))
+    writer.add(yaw, 8)
+    writer.add(int(pitch != _LEVEL), 1)
+    if pitch != _LEVEL:
+        writer.add(pitch, 8)
+    return _finish(writer)
+
+
+def _fine_angle(radians: float) -> int:
+    return int((radians / pi + 1) * _FINE_HALF_TURN)
+
+
+def car_piece(entity: int, number: int, health: int, push: Vector, geometry: Geometry) -> bytes:
+    """Build the record of a part that a shot hit; without health it flies off."""
+    writer = BitWriter()
+    _add_car_part(writer, entity, _CAR_PIECE)
+    writer.add(number, 10)
+    writer.add(health, 10)
+    if not health:
+        for vector in ((0.0, 0.0, 0.0), push):  # Where from, always this.
+            geometry.write(writer, *geometry.wrap(vector))
+    return _finish(writer)
+
+
+def car_tyre(entity: int, wheel: int) -> bytes:
+    """Build the record of a tyre that a shot hit."""
+    writer = BitWriter()
+    _add_car_part(writer, entity, _CAR_TYRE)
+    writer.add(wheel, 8)
+    return _finish(writer)
 
 
 def car_burns(entity: int, charge: int) -> bytes:

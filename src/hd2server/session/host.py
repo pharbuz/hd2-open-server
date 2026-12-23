@@ -678,6 +678,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         if state is None:
             return
         if newest:
+            self._vehicles.before_look(peer)
             peer.follow(state)
             self._vehicles.carry_all()
         snapshot = encode_snapshot(peer.number, state.bits, state.width)

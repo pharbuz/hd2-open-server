@@ -106,6 +106,15 @@ class Geometry:
         )
         return x, None if abs(position[1]) < _PRECISION[1] else y, z
 
+    def wrap(self, vector: Vector) -> tuple[int, int | None, int]:
+        """Return the numbers for any vector: what does not fit the map loses its upper bits.
+
+        [CONFIRMED: experiment] So the original writes how pieces fly off.
+        """
+        x, y, z = self.quantize(vector)
+        a, b, c = ((1 << width) - 1 for width in self.widths)
+        return x & a, None if y is None else y & b, z & c
+
     def holds(self, x: int, y: int | None, z: int) -> bool:
         """Tell whether the numbers of a place fit the messages."""
         return all(
@@ -158,7 +167,9 @@ class PlayerState:
     stance: int | None = None  # 0 stands, 1 lies, 2 crouches.
     shots: tuple[Shot, ...] = ()
     throws: tuple[Throw, ...] = ()
-    yaw: float | None = None  # Radians; set when the state carries an absolute direction.
+    # Radians; set when the state carries an absolute direction.
+    yaw: float | None = None
+    pitch: float | None = None  # Up is positive [CONFIRMED: experiment].
 
 
 class Form(NamedTuple):
@@ -200,6 +211,7 @@ class _Copier:
         self.shots: list[Shot] = []
         self.throws: list[Throw] = []
         self.yaw: float | None = None
+        self.pitch: float | None = None
         self.turn: Vector | None = None
 
     def copy(self, width: int) -> int:
@@ -256,7 +268,9 @@ def _copy_state(state: _Copier, geometry: Geometry) -> None:
             if state.copy(1):
                 state.vector(_RELATIVE_DIRECTION)
             else:
-                state.yaw = (state.vector(_ABSOLUTE_DIRECTION)[0] / _HALF_TURN - 1) * pi
+                yaw, pitch, _ = state.vector(_ABSOLUTE_DIRECTION)
+                state.yaw = (yaw / _HALF_TURN - 1) * pi
+                state.pitch = 0.0 if pitch is None else (pitch / _HALF_TURN - 1) * pi
         state.copy(2)
     if state.copy(1):
         while (kind := state.copy(2)) != _END_OF_EVENTS:
@@ -371,6 +385,7 @@ def _read_player(reader: BitReader, geometry: Geometry) -> PlayerState:
         tuple(state.shots),
         tuple(state.throws),
         state.yaw,
+        state.pitch,
     )
 
 

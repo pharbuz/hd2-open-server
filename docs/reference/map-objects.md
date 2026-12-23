@@ -33,7 +33,9 @@ the map; the original server ignores a client with another number.
   `u32` size unpacked, `u32` packed, a mark, then bytes in which mark, value, count is a run. `f32` at 0x10 maximum rpm,
   0x4C number of gears, from 0x5C three per gear (the first is the ratio), 0x154 fuel in litres. The parts are the wheels: nodes
   `DWHLnn` and `DWHRnn` of the model. Top speed = circumference of the largest wheel x rpm / 60 / ratio of the last gear.
-  Seats and guns: nodes `SEATnn` and `BARRELnn_mm`, on mounted guns too. The server
+  What each kind of visible part does not feel of a hit is an `f32` in percent: body 0x776, bumper 0x792, glass 0x7AE, lamp 0x7F2,
+  number plate 0x80E, mirror 0x82A, wing 0x846, door 0x862, roof 0x87E, spare wheel 0x89A (all cars: 30, 30, 0, then 20; the Kübelwagen's
+  bumper 40). Seats and guns: nodes `SEATnn` and `BARRELnn_mm`, on mounted guns too. The server
   reads all this from the game copy (`gamefiles/cars.py`).
 * The name "locked" is a [HYPOTHESIS]. A map with a kind of thing that is not in this table is refused: nobody can start there.
 * `items.dat`: `u32` 16, then per item `u32` length and name of the owner, `u32`, `u8` [UNKNOWN], `u32` item,
