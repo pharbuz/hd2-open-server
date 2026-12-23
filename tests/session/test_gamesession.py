@@ -774,7 +774,7 @@ def test_oversized_input_cannot_stop_the_host(monkeypatch: pytest.MonkeyPatch) -
             await bert.load()
             await bert.choose()
             value = int.from_bytes(_for_slot(_CHOICE, 1), "little")
-            for extra in (100, 16000):
+            for extra in (100, 8000):  # macOS sends at most 9216 bytes.
                 name = int.from_bytes(b"A" * extra, "little")
                 body = value & (1 << 69) - 1 | name << 69 | value >> 69 << 69 + 8 * extra
                 await bert.say(body.to_bytes(len(_CHOICE) + extra, "little"))
@@ -2278,7 +2278,7 @@ def test_mine_kills_whoever_steps_on_it_but_not_its_owner(monkeypatch: pytest.Mo
             await anna.until(lambda: bool(host._fight.things.mines))
             (mine, _), *_ = host._fight.things.mines
             assert owner.held is None
-            assert messages.laying_mine(0) in anna.reliable
+            await anna.until(lambda: messages.laying_mine(0) in anna.reliable)
             late = _Client(host, "Carl", 1003)
             await late.load()
             await late.until(lambda: host._fight.mine_body(mine) in late.reliable)

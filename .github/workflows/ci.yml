@@ -2,12 +2,26 @@ name: ci
 
 on:
   push:
+    branches: [main, develop]
   pull_request:
+    branches: [main, develop]
 
 permissions:
   contents: read
 
 jobs:
+  branches:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:  # Names come from outside: never put them into the script itself.
+      HEAD: ${{ github.head_ref }}
+      BASE: ${{ github.base_ref }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Only feature/ and bugfix/ into develop, only develop into main
+        if: github.event_name == 'pull_request'
+        run: python3 tools/merge_pr.py --check-branches "$HEAD" "$BASE"
+
   check:
     strategy:
       fail-fast: false
