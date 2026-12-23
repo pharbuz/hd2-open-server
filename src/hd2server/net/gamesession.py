@@ -33,14 +33,16 @@ _ACK_RECORD_CLASS = 1
 _HEADER_SIZE = 12
 _ACK_BASE = 0x400000
 _CHECKSUM_MASK = 0xFFFFFF
-# Decoded bytes 5-7 of the 12-byte header, after the connection number: an LE24 -1 in the
-# notation of the ACK. Meaning [UNKNOWN]; constant across all captured frames.
+# Every channel acknowledges in the header of a datagram: a u23 number and u1. The other channel
+# never carried a record, so this is always "nothing received", -1 in the notation of the ACK.
 _ACK_MAGIC = (_ACK_BASE - 1).to_bytes(3, "little")
 _RECORD_HEADER_SIZE = 6
-_RECORD_MARKER = 0x40
-# The other marker. Both sides change from one to the other whenever a round begins again, so
-# that nothing from the old round counts in the new one.
-_OTHER_ROUND = 0x80
+# A record has a u23 number, which begins at the same base as the ACK, and a u1 for the round: both
+# sides change it whenever a round begins again, so that nothing from the old round counts in the
+# new one [CONFIRMED: static]. After 0x7FFFFF comes 0: the reader takes the number that is nearest
+# to the last one, as the program does [CONFIRMED: static] 0x7450c0.
+_NUMBER_MASK = 0x7FFFFF
+_OTHER_ROUND = 1 << 23
 _RELIABLE_TAG = 2
 _STATE_CLASS = 4  # Record class of player states; other messages have 8.
 _PROBE_SIZE = 11
@@ -56,8 +58,8 @@ _MIN_SIZE = 8  # A fragment header.
 
 # Decoded 12-byte envelope: checksum + class + connection + magic + ack(LE24) + count.
 _HEADER = Struct("<3sBB3s3sB")
-# Decoded 6-byte record header: length/tag + class + sequence + marker.
-_RECORD_HEADER = Struct("<HBHB")
+# Decoded 6-byte record header: tag and length, class, number and round.
+_RECORD_HEADER = Struct("<HB3s")
 # Decoded probe fields at offset 3: class + connection + probe id + tick + state.
 _PROBE_FIELDS = Struct("<BBBIB")
 
@@ -181,18 +183,28 @@ class Record:
     record_class: int
     sequence: int
     body: bytes
-    marker: int = _RECORD_MARKER
+    other_round: bool = False
+
+
+def _wire_number(sequence: int) -> int:
+    return sequence + _ACK_BASE & _NUMBER_MASK
+
+
+def unwrap(sequence: int, last: int) -> int:
+    """Return the full number nearest to ``last`` of one read from a datagram."""
+    return last + (sequence - last + _ACK_BASE & _NUMBER_MASK) - _ACK_BASE
 
 
 def encode_record(record: Record) -> bytes:
     """Build one decoded record (six-byte header and body, no datagram envelope)."""
     if not 0 <= record.tag <= 3 or len(record.body) > 0x3FFF:
         raise DecodeError("invalid record tag or body length")
-    if not 0 <= record.record_class <= 0xFF or not 0 <= record.sequence <= 0xFFFF:
+    if not 0 <= record.record_class <= 0xFF or record.sequence < 0:
         raise DecodeError("invalid record class or sequence")
     length_tag = (len(record.body) << 2) | record.tag
+    number = _wire_number(record.sequence) | (_OTHER_ROUND if record.other_round else 0)
     return (
-        _RECORD_HEADER.pack(length_tag, record.record_class, record.sequence, record.marker)
+        _RECORD_HEADER.pack(length_tag, record.record_class, number.to_bytes(3, "little"))
         + record.body
     )
 
@@ -208,7 +220,7 @@ def _build_datagram(ack: int, records: tuple[Record, ...], connection: int) -> b
         _ACK_RECORD_CLASS,
         connection,
         _ACK_MAGIC,
-        (ack + _ACK_BASE).to_bytes(3, "little"),
+        _wire_number(ack).to_bytes(3, "little"),
         len(records),
     )
     return header + b"".join(encode_record(record) for record in records)
@@ -242,10 +254,10 @@ def _check_header(decoded: bytes) -> None:
 
 
 def extract_ack(decoded: bytes) -> int:
-    """Read the ACK from a decoded ACK-only or record-bearing datagram."""
+    """Read the ACK from a decoded datagram, as it is on the wire (see ``unwrap``)."""
     _check_header(decoded)
     _, _, _, _, ack, _ = _HEADER.unpack_from(decoded)
-    return int.from_bytes(ack, "little") - _ACK_BASE
+    return (int.from_bytes(ack, "little") & _NUMBER_MASK) - _ACK_BASE
 
 
 def extract_connection(decoded: bytes) -> int:
@@ -256,13 +268,16 @@ def extract_connection(decoded: bytes) -> int:
 
 def encode_ack(ack: int, connection: int = 0) -> bytes:
     """Encode an ACK-only datagram: a header that announces no records."""
-    if not -1 <= ack <= _CHECKSUM_MASK - _ACK_BASE:
+    if ack < -1:
         raise DecodeError("ACK out of range")
     return encode_datagram(ack, (), connection)
 
 
 def parse_records(decoded: bytes) -> tuple[Record, ...]:
-    """Parse all records in a decoded datagram; an ACK-only frame has none."""
+    """Parse all records in a decoded datagram; an ACK-only frame has none.
+
+    Their numbers are as on the wire: see ``unwrap``.
+    """
     _check_header(decoded)
     _, _, _, _, _, count = _HEADER.unpack_from(decoded)
     records = []
@@ -270,9 +285,9 @@ def parse_records(decoded: bytes) -> tuple[Record, ...]:
     for _ in range(count):
         if offset + _RECORD_HEADER_SIZE > len(decoded):
             raise DecodeError("invalid record header")
-        length_tag, record_class, sequence, marker = _RECORD_HEADER.unpack_from(decoded, offset)
-        if marker & ~_OTHER_ROUND != _RECORD_MARKER:
-            raise DecodeError("invalid record header")
+        length_tag, record_class, raw = _RECORD_HEADER.unpack_from(decoded, offset)
+        number = int.from_bytes(raw, "little")
+        sequence = (number & _NUMBER_MASK) - _ACK_BASE
         end = offset + _RECORD_HEADER_SIZE + (length_tag >> 2)
         if end > len(decoded):
             raise DecodeError("truncated record body")
@@ -282,7 +297,7 @@ def parse_records(decoded: bytes) -> tuple[Record, ...]:
                 record_class,
                 sequence,
                 decoded[offset + _RECORD_HEADER_SIZE : end],
-                marker,
+                bool(number & _OTHER_ROUND),
             )
         )
         offset = end
@@ -321,7 +336,7 @@ class _Phase(Enum):
 class _Unacked:
     """A reliable record kept until the peer acknowledges it."""
 
-    number: int  # Not wrapped to 16 bits, like the acknowledgement on the wire.
+    number: int
     record: Record
     update: bytes
     sent_at: float
@@ -365,7 +380,7 @@ class _Peer:
     last_received: int = -1
     last_sent: int = 0  # Reliable record 0 opens the session.
     acked: int = -1
-    marker: int = _RECORD_MARKER  # Of this peer's present round.
+    other_round: bool = False  # The bit of this peer's present round.
     changed_map: bool = False  # The present round is the first one on a map.
     missed_map: bool = False  # Was still loading a map when the next one came.
     loaded: bool = False  # The client has the map and the roster is on its way.
@@ -394,7 +409,7 @@ class _Peer:
     event_allowance: _Allowance = field(
         default_factory=lambda: _Allowance(_EVENT_RATE, _EVENT_BURST)
     )
-    last_state: int | None = None  # Sequence of the newest state from the client.
+    last_state: int = -1  # Sequence of the newest state from the client.
     unacked: deque[_Unacked] = field(default_factory=deque)
     # The reliable record that announces each player in the game to this peer, by slot.
     announced: dict[int, int] = field(default_factory=dict)
@@ -402,7 +417,7 @@ class _Peer:
     def begin_round(self, *, new_map: bool) -> None:
         """Forget what belongs to the round that is over; the client does the same."""
         if self.loaded:
-            self.marker ^= _OTHER_ROUND
+            self.other_round = not self.other_round
         self.changed_map = new_map
         if self.loadout is not None:
             # The client asks for a new life when the round starts.
@@ -420,6 +435,13 @@ class _Peer:
     def in_game(self) -> bool:
         """Tell whether the player has appeared, alive or not."""
         return self.spawn is not None
+
+    @property
+    def side(self) -> int:
+        """The side of the uniform, before that the chosen team [CONFIRMED: experiment]."""
+        if self.loadout is not None:
+            return messages.ALLIES if self.loadout.is_allied else messages.AXIS
+        return messages.AUTO_TEAM if self.team is None else self.team
 
     @property
     def knows_life(self) -> bool:
@@ -464,7 +486,8 @@ class _Peer:
 
     def is_newer_state(self, sequence: int) -> bool:
         """Tell late and repeated states from new ones, and remember the newest."""
-        if self.last_state is not None and not 0 < (sequence - self.last_state) & 0xFFFF < 1 << 15:
+        sequence = unwrap(sequence, self.last_state)
+        if sequence <= self.last_state:
             return False
         self.last_state = sequence
         return True
@@ -685,7 +708,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
     def _send(self, peer: _Peer, records: tuple[Record, ...]) -> None:
         if self._transport is None or peer.address is None:
             return
-        records = tuple(replace(record, marker=peer.marker) for record in records)
+        records = tuple(replace(record, other_round=peer.other_round) for record in records)
         decoded = _build_datagram(peer.last_received, records, peer.number)
         packets = split_datagram(decoded, self._next_packet)
         if len(packets) > 1:
@@ -696,12 +719,12 @@ class GameSessionHost(asyncio.DatagramProtocol):
     @staticmethod
     def _next_update(peer: _Peer, body: bytes = _NO_NEWS) -> Record:
         sequence = peer.next_update_seq
-        peer.next_update_seq = (sequence + 1) & 0xFFFF
+        peer.next_update_seq = sequence + 1
         return Record(0, 4, sequence, body)
 
     def _send_reliable(self, peer: _Peer, body: bytes, update: bytes = _NO_NEWS) -> None:
         """Send the next reliable record and keep it until the peer acknowledges it."""
-        record = Record(_RELIABLE_TAG, 8, (peer.last_sent + 1) & 0xFFFF, body)
+        record = Record(_RELIABLE_TAG, 8, peer.last_sent + 1, body)
         encode_record(record)  # Fail before the queue holds a record that cannot be sent.
         peer.last_sent += 1
         item = _Unacked(peer.last_sent, record, update, monotonic(), _RESEND_DELAY)
@@ -848,7 +871,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
     def _send_record_zero(self, peer: _Peer, now: float) -> None:
         if peer.record_zero is None:
             players = [
-                (other.name, other.in_game)
+                (other.name, other.side, other.score.rank)
                 for other in self._peers.values()
                 if other is peer or other.record_zero is not None
             ]
@@ -1352,12 +1375,15 @@ class GameSessionHost(asyncio.DatagramProtocol):
 
     def _count_death(self, shooter: _Peer, victim: _Peer) -> None:
         if not victim.health and self._phase is _Phase.PLAYING:
+            rank = shooter.score.rank
             victim.score.deaths += 1
             if shooter is victim:
                 victim.score.points -= 1
             else:
                 shooter.score.kills += 1
                 shooter.score.points += 1
+            if shooter.score.rank != rank:
+                self._broadcast(messages.promoted(shooter.number, shooter.score.rank))
             _LOG.info("player killed", extra={"slot": victim.number, "by": shooter.number})
 
     def _find_peer(self, number: int, addr: _Address) -> _Peer | None:
@@ -1411,6 +1437,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
             return
         peer.last_seen = now
         peer.address = addr
+        ack = unwrap(ack, peer.acked)
         if peer.acked < ack <= peer.last_sent:
             peer.acked = ack
             while peer.unacked and peer.unacked[0].number <= ack:
@@ -1421,7 +1448,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         for record in records:
             if record.tag == _RELIABLE_TAG:
                 # Only contiguous reliable input can advance application state.
-                if record.sequence == (peer.last_received + 1) & 0xFFFF:
+                if unwrap(record.sequence, peer.last_received) == peer.last_received + 1:
                     peer.last_received += 1
                     accepted.append(record)
             elif record.tag == 0 and state is None:  # The client sends one per datagram.
@@ -1429,7 +1456,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         if (
             state is not None
             and len(state.body) <= _MAX_STATE
-            and state.marker == peer.marker
+            and state.other_round == peer.other_round
             and peer.is_newer_state(state.sequence)
             and peer.in_game
         ):
@@ -1439,7 +1466,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         for record in accepted:
             if self._peers.get(peer.number) is not peer:
                 return  # Dropped because of the record before.
-            old_round = record.marker != peer.marker
+            old_round = record.other_round != peer.other_round
             if record.record_class != _STATE_CLASS:
                 self._handle_reliable(peer, record.body, old_round=old_round)
             elif (

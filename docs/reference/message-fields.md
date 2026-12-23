@@ -1,0 +1,184 @@
+# Every message of the game session, field by field
+
+The reference for reading a packet. How a session runs, timing and recordings are in
+`session-transport-31568.md`; the state of a map in `map-objects.md`. Read a recording with
+
+```bash
+uv run python -m hd2dev decode captures/original-knife-2026-12-22a.log   # .pcapng too
+uv run python -m hd2dev decode --all FILE       # also states, probes and acknowledgements
+uv run python -m hd2dev decode --summary FILE   # only counts what is understood
+```
+
+Names and widths come from the readers in `HD2.exe` [CONFIRMED: static] unless another label is given.
+**Rec.** says whether recordings of the original server have the message; the others were never seen on the
+wire. Checked on 2026-12-23 over 111 local recordings with `hd2dev decode`; what it could not read is in the last section.
+
+Notation: all bits LSB first; `u` unsigned, `s` signed, `f32` float, text ends with NUL. *position* = x, `u1` height present,
+height, z in the map's own widths. *direction* = yaw `u8`, `u1` pitch present, pitch `u8`; an angle is `(v / 127.5 - 1) * pi`.
+
+## Envelope
+
+| Part | Fields |
+|---|---|
+| Datagram | 3 bytes checksum, `u8` 1, `u8` connection number, two acknowledgements of `u23` number + `u1`, `u8` number of records |
+| Acknowledgements | the first is always "nothing received" (`0x3fffff`), the second is that of the reliable records; numbers begin at `0x400000` |
+| Record | `u2` channel (0 state, 2 reliable), `u16` length in bytes, `u6` class (1 states, 2 messages), `u23` number from `0x400000`, `u1` round, then the body |
+| Probe | `u8` 2, `u8` connection number, `u8` number, `u32` tick, `u8` state |
+| Fragment | `u8` `0x80` + index, `u31` packet number, `u1` last fragment, up to 500 bytes |
+
+After number `0x7fffff` comes 0: the reader takes the number nearest to the last one [CONFIRMED: static] 0x7450c0. An
+original client followed both a jump over 65,536 and the step to 0 [CONFIRMED: experiment, 2026-12-23].
+
+The byte that older notes call the marker (`40`, `c0`) is the top of the `u23` with the round's `u1`. After 65,536
+records it becomes `41`, about an hour of play with 20 states a second.
+
+## A reliable body
+
+A row of messages, each `u5` type and its fields; type 19 ends the body. The types are the numbers of the program's
+modules:
+
+| Type | Module | Message | Rec. |
+|---|---|---|---|
+| 0, 1, 3, 5, 6, 8-11, 15 | tracks, items, sight, sound, light maps, animations, teams and others | none known | |
+| 2 | physics | part of the roster only | |
+| 4 | script | `u9` function and its arguments, see below | yes |
+| 7 | versions of things | `u16` group, `u8`, `u8` the version shown now | yes |
+| 12 | things on the map | see below | yes |
+| 13 | entities | `u10` entity, then what its class reads, see below | yes |
+| 14 | shots | position, `u8` of an explosion; the first field's width is [UNKNOWN] | no |
+| 16 | heavy fire support | `u1` plane or artillery, then 4 or 8 `u32` | no |
+| 17, 18 | particles; [UNKNOWN] | [UNKNOWN] | no |
+| 20 | session | `u32` subtype, see the next tables | yes |
+
+## Session messages of the server
+
+| Subtype | Meaning | Fields | Rec. |
+|---|---|---|---|
+| 0 | settings | `u32` seed, `u32` [UNKNOWN] 0, *rules*, *map*, `u8` players: name, `u2` side, `u5` rank | yes |
+| 1 | mission finished | none | no |
+| 2 | player left | `u32` DPNID | yes |
+| 3 | respawn | `u32` slot, position, direction, *soldier*, *abilities* | yes |
+| 4 | chat | `u32` slot (`ffffffff` the administrator), `u32` that the client ignores, `u1` to the team, text | yes |
+| 5 | debug lines | rows of `u32` 1 and 7 `f32`, `u32` 0 ends | no |
+| 6 | next map | *map* | yes |
+| 7 | round restart | *things* | yes |
+| 8 | clock | per player `u6` slot, *score*; `u6` 33; `u32` round ms, `u32` map ms; two team *scores*; `u10`, `u10`, `u8`, `u8` for occupation; in cooperative games lives stand before the team scores (the decoder does not read them) | yes |
+| 9 | player joined | name | yes |
+| 10 | objective | `u5` objective, `u4` status | no |
+| 11 | round started | none | yes |
+| 12 | teams | per player `u6` slot, `u2` team; `u6` 33 | yes |
+| 13 | round over | `u2` winner, 0 Axis; shown in team styles only | yes |
+| 14 | team assigned | `u5` slot, `u2` team | yes |
+| 15 | objective of a player | `u5` slot, `u1` | no |
+| 16 | [UNKNOWN] | none | no |
+| 17 | disconnected | `u32` reason: 0 administrator, 1 team kills, 2 ping, 3 inactivity; `u32` slot | yes |
+| 18 | new rules | *rules* | yes |
+| 19 | answer to the administrator's password | `u32` 0 wrong | no |
+| 20 | things on the map | *things* | yes |
+| 21 | roster | `u1` the client has as many things as the server, `u8` players: `u32` DPNID, name, `u32` slot, *score*, in the game also 6 `f32` and *soldier*; then the world (`map-objects.md`) | yes |
+| 22 | vote | `u7` what, `u10` value | no |
+| 23 | end of a vote | `u1` accepted | no |
+
+## Session messages of the client
+
+| Subtype | Meaning | Fields | Rec. |
+|---|---|---|---|
+| 0, 1 | spawn request, the same after a death | `u32` slot, *soldier* | yes |
+| 2 | [UNKNOWN] | `u32` slot | no |
+| 3 | chat | as the server's 4 | yes |
+| 4 | suicide | `u32` slot | no |
+| 5 | team choice | `u32` slot, `u32` team, 2 automatic | yes |
+| 6 | a text that the server keeps with the player | `u5` slot, text up to 33 | no |
+| 7 | administrator's password | `u5` slot, text | no |
+| 8 | console command of the administrator | text up to 128 | no |
+| 9 | map loaded | `u5` slot, `u16` number of things | yes |
+| 10, 11 | call a vote, vote yes | `u7` what, `u10` value; none | no |
+
+## Shared structures
+
+* ***rules***: `u8` style (0 deathmatch, 3 cooperative), `u8`, then 25 `s16` in the order of the server's commands: maxclients,
+  pointlimit, roundlimit, roundcount, warmup, respawntime, allowrespawn, friendlyfire, autoteambalance, 3rdpersonview,
+  spawnprotection, inversedamage, fallingdmg, floodprotect, one whose command has an empty name, allowvehicles, autorestart,
+  coopdifficulty, cooplives, allowcrosshair, spawnonstart, teamlives, maxfreq, maxping, maxinactivity.
+* ***map***: name, directory, 4 `u8` limits of players and lives (`ff` none), `u8` mode, `s16` limit (-1 none), presets as one
+  text, `u8` objectives (each `u16`, `u16`, `u16`, `u8`, `u2`, `u16`), `u8` items (each `u16` item, `u8` count, `u8` ammunition, `ff` none).
+* ***score*** (46 bits): `s11` points, `u10` kills, `u10` deaths, `u10` ping, `u5` rank. The rank is points / 10, from 0 to 7
+  [CONFIRMED: static]; 42 recorded scores of 11 points have rank 1 and all others, up to 9 points, 0
+  [CONFIRMED: experiment]. The team scores of the clock always have rank 0 (recorded with 13, 20 and 25 points).
+* **side** in the settings: that of the uniform (1 Allied, otherwise 0), 0 also without a uniform; before the first spawn the
+  chosen team, or 2. The client puts "Pte." or "Stz." and so on before the name. [CONFIRMED: experiment, 2026-12-23] with the
+  uniforms 114 and 119 (Allied), 139, 143 and 157; the item table has the side at 0x90 (`u32`, 0 Allied).
+* ***soldier***: name, `u1` flag, `u8` soldier, `u10` zone (`3ff` none), `u1`, `u1` VIP, `u10` health; five places of `s16` object, `u16`
+  item, `u8` count: head, uniform, back, shoulder, hands; `u8` number and as many entries for the holsters; the same for the
+  backpack (always empty so far); eight `u32` that the server only copies.
+* ***abilities***: `u10` health, then `u7` stamina, strength, reactions, shooting, morale, stealth, first aid, lock picking, and
+  50, 80, 0. The names reactions and morale follow from the program's list and from which numbers grow with experience.
+* ***things***: `s16` the number of the next thing, then `u6` kind and `s16` number of each, 0 ends. 2 (mine) and 11 (item): `s16` owner, `s16`
+  item, position, direction. 35 (wire): `u1` cut.
+
+## Things on the map (type 12)
+
+`u2` 1: a new one: `u2` 0, `s16` number, `s16` owner, `s16` item, position, direction. `u2` 0: a change of `u10` number, read by the thing:
+
+* mine: `u2` 0, it goes off;
+* item: `u3` 0 gone; 1 it lies at a position, turned by `u8`, `u1` + `u8`, `u8` [CONFIRMED: experiment, 2,100 messages]; 2 thrown and 3 a
+  sound or a model by name (never recorded).
+
+## Entities (type 13)
+
+Entities 0-31 are the players. The parts of a soldier follow, each with a `u5` number, 24 ends:
+
+| Part | Meaning | Fields | Rec. |
+|---|---|---|---|
+| 0 | appears | none | no |
+| 1 | hit | see `session-transport-31568.md`, "Hits, death and respawn" | yes |
+| 2 | changes the uniform | `u16` object | no |
+| 3 | action | `u6` action, `s16` target, `u8` parameter | yes |
+| 4 | is placed | two positions, direction, `u9` item in the hands | no |
+| 6 | [UNKNOWN], about another entity | `u10` entity | no |
+| 7 | moves an item | `s16` object, `u3` from, `u3` to, `u4` which one of the place, `u1` + `u10` other entity | yes |
+| 8 | exchanges items | `s16`, `s16` objects, `u3` from, `u3` to, `u1` + `u10` | yes |
+| 9 | picks up | `s16` number on the map, `u3` to | no |
+| 10 | drops an item | `s16` object, direction, `u4` force, `u1` + `u16` number on the map | yes |
+| 11 | takes from a box | `u10` box, `u4` which, `u1`, and if it is 1: `u16` new object, `u3` to | no |
+| 12 | effect of a shot | `f32` values and `u6` kind, not read completely | no |
+| 13 | check of the whole equipment | `u3` place, `u32` object, `u32` item; place 7 ends | no |
+| 14 | heals | `u10` patient, `s16` kit, `u10` health, `u1` kit used up | no |
+| 15 | [UNKNOWN], a posture | `u4` | no |
+| 16 | new rank; the client says "… was promoted" | `u4` | yes |
+| 17 | the client reports a damage | `u10` damage, `u4` cause, `u4` part of the body, `u10` by | yes |
+| 18 | animation | name, `s16`, `s16`, `u1` | no |
+| 19 | voice | `u8` line, `u1` heard everywhere | yes |
+| 20 | new equipment | `u16`, *soldier* | no |
+| 21 | [UNKNOWN] | `u16` | no |
+| 22, 23 | hidden; [UNKNOWN], a posture | `u1` | no |
+
+Places: 0 head, 1 holsters, 2 shoulder, 3 hands, 4 uniform, 5 back, 6 backpack, 7 anywhere.
+
+Lines of the voice: 0-33 orders, 34-45 tactics, 46-91 actions, 92-113 events, 114 no weapon, 115 short death, 116 long death, 117 injury,
+118 enemy killed, 119-129 other calls, 130-137 affirmative, negative, enemy spotted, armor spotted, sniper spotted, need
+reinforcement, need medic, need pickup.
+
+Other entities:
+
+| Class | Fields |
+|---|---|
+| start position | `u2` 0, `u8` slot, `u8` number of the soldier, position, direction, `u8` 0 number of the chosen place, name, `u32` DPNID, *soldier*, *abilities* |
+| door | `u3` 0 open, 1 closed, 6 finished |
+| machine gun | `u2` 0 magazines: `u16` object, `u8` item, `ffff` ends |
+| car | `u4` 7 magazines |
+| fuel tank and the like | `u1` 0 destroyed |
+| birds | none: they fly up. This is `8d8609` of the first capture (entity 52 of Africa1, `dummy_ptaci01`), which came after a shot |
+
+## Script calls (type 4)
+
+95 `FRM_SetOn` name, `u1`; 184 `WEATHER_SetOn` `u1`; 185 `SetCount` `u32`; 186 `SetSpeed` `f32`; 189 `SetSize` 2 `f32`; 190 `SetColorIn`
+and 191 `SetColorOut` 4 `u8`; 193 `SetMode` `u1`; 194 `SetSpace` 2 `f32`; 195 `SetDir` 3 `f32`. Only 95 and 184-191 were recorded.
+
+## What is not understood
+
+* **States of cars and mounted guns** in the state channel (object 32 and up): 0.2 % of about 832,000 recorded states. This server
+  never sends them.
+* What a client shows between a new round and its first clock (within 5 s here) when the rank falls.
+* The [UNKNOWN] rows above. None of them is in a recording.
+* The second `u32` of the settings, the first two `u32` of the weather (`map-objects.md`), and the ability numbers 50, 80 and 0.

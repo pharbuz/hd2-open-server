@@ -132,7 +132,7 @@ class Car:
 class Weather:
     """Rain or snow. The names of the fields follow the calls in the game's scripts."""
 
-    settings: tuple[int, int]  # [UNKNOWN]
+    settings: tuple[int, int]  # Numbers 1 and 2 of the weather. [UNKNOWN] what they do.
     inner_color: tuple[int, int, int, int]
     outer_color: tuple[int, int, int, int]
     speed: float
@@ -224,6 +224,7 @@ class World:
             _write_name(writer, sound)
             writer.add(0, 1)  # Silent.
         writer.add(_NO_GROUPS - self.groups & 0xFFFF, 16)
+        # What lies on the map: the number of the next thing, then each with its kind.
         writer.add(self.wires, 16)
         for number in range(self.wires):
             writer.add(_WIRE, 6)

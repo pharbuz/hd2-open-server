@@ -20,8 +20,9 @@ from hd2server.net.session_config import MAP_PART
 from hd2server.net.snapshot import Geometry, Vector
 from hd2server.net.world import World
 
-AUTO_TEAM = 2
+AXIS, ALLIES, AUTO_TEAM = range(3)
 # Places of the equipment. The original server moved a gun that was to go anywhere to the shoulder.
+# IN_BAGS are the holsters; the backpack, 6, is a place of its own that no player has used yet.
 IN_BAGS, ON_SHOULDER, IN_HANDS, ANYWHERE = 1, 2, 3, 7
 _ENTITY_MESSAGE, _SESSION_MESSAGE = 13, 20
 _END_OF_MESSAGES = 19
@@ -30,24 +31,24 @@ _TEAM_ASSIGNED, _MAP_READY, _ROSTER = 14, 20, 21
 _NEXT_MAP, _ROUND_RESTART, _TEAMS, _ROUND_OVER = 6, 7, 12, 13
 _RESPAWNED = 3
 _TEAM_CHOICE, _MAP_LOADED = 5, 9
-_IN_GAME, _NOT_SPAWNED = 1, 2
 _NO_SLOT = 0xFFFFFFFF
 _CHAT_FROM_CLIENT, _CHAT = 3, 4
-_CHAT_HEADER_BITS = 33  # A u32 [UNKNOWN] and u1 "to the team"; copied by the server.
 _MAX_CHAT = 99  # The longest line that the original client sends.
-_POINTS_BITS, _KILLS_BITS, _DEATHS_BITS = 11, 10, 25  # Of the deaths, the end is [UNKNOWN].
+_POINTS_BITS, _COUNT_BITS, _RANK_BITS = 11, 10, 5
 _MAX_COUNT = 1023  # Of points, kills and deaths.
+_POINTS_PER_RANK, _MAX_RANK = 10, 7
 _SLOTS_END = 33  # Ends a list of slots, u6 each.
-_CLOCK_TAIL_BITS = 82  # Zero in all recordings. [UNKNOWN]
 # Parts of an entity message, u5 each.
-_HIT_PART, _SOUND_PART, _END_OF_PARTS = 1, 19, 24
+_HIT_PART, _RANK_PART, _VOICE_PART, _END_OF_PARTS = 1, 16, 19, 24
 _PLAYER_APPEARS_PART = 0  # u2, of a message to a start position.
 _FALL, _BULLET, _EXPLOSION, _KNIFE = range(4)  # Kinds of hits.
 _ACTION_PART, _ITEM_MOVED, _ITEMS_SWAPPED, _DAMAGE_REPORT = 3, 7, 8, 17  # From clients.
 _LAY_MINE = 17  # Number of an action.
 _ITEM_ON_MAP, _NEW_ITEM = 12, 1  # A message, and what it is about; 0 is an item already there.
 _FINE_HALF_TURN = 127.5  # Of an angle in 8 bits.
-_HURT_SOUND, _DEATH_SOUND = 117, 115  # In 187 of 235 and 15 of 29 recorded hits.
+# Lines of the soldier's voice: "injury" and "short death" in the program's list. The original
+# server let them be heard at 187 of 235 and 15 of 29 recorded hits.
+_INJURY_VOICE, _DEATH_VOICE = 117, 115
 # The place of a hit: metres from the player's position, 7 bits each that wrap around.
 _OFFSET_BITS, _OFFSET_SCALE = 7, 63.5
 # Two angles in 5 bits each; the second only when it is not small.
@@ -85,12 +86,19 @@ class Score:
     kills: int = 0
     deaths: int = 0
 
-    def write(self, writer: BitWriter) -> None:
+    @property
+    def rank(self) -> int:
+        """What the client shows before the name, from private (0) to major (7)."""
+        return min(max(self.points, 0) // _POINTS_PER_RANK, _MAX_RANK)
+
+    def write(self, writer: BitWriter, *, ranked: bool = True) -> None:
         # Who dies by the own grenade loses a point, also below zero.
         points = max(-_MAX_COUNT, min(self.points, _MAX_COUNT))
         writer.add(points & (1 << _POINTS_BITS) - 1, _POINTS_BITS)
-        writer.add(min(self.kills, _MAX_COUNT), _KILLS_BITS)
-        writer.add(min(self.deaths, _MAX_COUNT), _DEATHS_BITS)
+        writer.add(min(self.kills, _MAX_COUNT), _COUNT_BITS)
+        writer.add(min(self.deaths, _MAX_COUNT), _COUNT_BITS)
+        writer.add(0, _COUNT_BITS)  # The ping, which this server does not measure.
+        writer.add(self.rank if ranked else 0, _RANK_BITS)
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,7 +115,8 @@ class TeamChoice:
 @dataclass(frozen=True, slots=True)
 class Chat:
     slot: int
-    header: int
+    unused: int  # The client leaves it as it is and the server copies it [CONFIRMED: static].
+    to_team: bool
     text: bytes
 
 
@@ -130,7 +139,7 @@ class Handling:
     other: int | None
     start: int
     end: int
-    number: int  # [UNKNOWN]; 0 in all recordings.
+    index: int  # Which item of the place; 0 in all recordings.
     owner: int | None  # Of the place at the end, if that is not the player; never recorded.
 
     @property
@@ -139,7 +148,7 @@ class Handling:
         return (
             {self.start, self.end} in ({IN_BAGS, IN_HANDS}, {ON_SHOULDER, IN_HANDS})
             and self.item != self.other
-            and self.number == 0
+            and self.index == 0
             and self.owner is None
         )
 
@@ -170,15 +179,20 @@ def _finish(writer: BitWriter) -> bytes:
     return writer.to_bytes()
 
 
-def settings(map_settings: bytes, players: Sequence[tuple[bytes, bool]]) -> bytes:
-    """Build record 0: the map's settings, then every player's name and whether they play."""
+def settings(map_settings: bytes, players: Sequence[tuple[bytes, int, int]]) -> bytes:
+    """Build record 0: the map's settings, then every player's name, side and rank.
+
+    The side is that of the uniform, before that the chosen team or ``AUTO_TEAM``. With the
+    rank it makes the client show "Pte." or "Stz." before the name.
+    """
     writer = BitWriter()
     writer.add(_SESSION_MESSAGE, 5)
     writer.add(int.from_bytes(map_settings, "little"), 8 * len(map_settings))
     writer.add(len(players), 8)
-    for name, in_game in players:
+    for name, side, rank in players:
         writer.text(name)
-        writer.add(_IN_GAME if in_game else _NOT_SPAWNED, 7)
+        writer.add(side, 2)
+        writer.add(rank, _RANK_BITS)
     return _finish(writer)
 
 
@@ -191,7 +205,8 @@ def player_joined(name: bytes) -> bytes:
 def chat(line: Chat) -> bytes:
     writer = _message(_CHAT)
     writer.add(line.slot, 32)
-    writer.add(line.header, _CHAT_HEADER_BITS)
+    writer.add(line.unused, 32)
+    writer.add(int(line.to_team), 1)
     writer.text(line.text)
     return _finish(writer)
 
@@ -216,14 +231,14 @@ def round_started() -> bytes:
 def round_over() -> bytes:
     """Build the message at which clients stop and show the scoreboard."""
     writer = _message(_ROUND_OVER)
-    writer.add(0, 2)  # Zero in six recorded rounds. [UNKNOWN]
+    writer.add(AXIS, 2)  # The winner, which the client shows in team styles only.
     return _finish(writer)
 
 
 def round_restart() -> bytes:
     """Build the message at which clients begin the map again."""
     writer = _message(_ROUND_RESTART)
-    writer.add(0, 22)  # Zero in four recorded rounds. [UNKNOWN]
+    _add_no_things(writer)
     return _finish(writer)
 
 
@@ -239,10 +254,15 @@ def next_map(map_settings: bytes) -> bytes:
 
 
 def map_ready() -> bytes:
-    """Build the message that follows the first state of a new map. [UNKNOWN] what it means."""
+    """Build the list of what lies on a new map, such as mines: nothing yet."""
     writer = _message(_MAP_READY)
-    writer.add(0, 22)  # Zero in all recordings. [UNKNOWN]
+    _add_no_things(writer)
     return _finish(writer)
+
+
+def _add_no_things(writer: BitWriter) -> None:
+    writer.add(0, 16)  # The number that the next thing gets.
+    writer.add(0, 6)  # The kind that ends the list.
 
 
 def teams(players: Sequence[tuple[int, int]]) -> bytes:
@@ -270,8 +290,10 @@ def clock(round_ms: int, map_ms: int, scores: Sequence[tuple[int, Score]]) -> by
         sum(score.kills for _, score in scores),
         sum(score.deaths for _, score in scores),
     )
-    total.write(writer)
-    writer.add(0, _CLOCK_TAIL_BITS)
+    total.write(writer, ranked=False)  # Rank 0 in the recordings, also with 25 points.
+    Score().write(writer)  # In team styles the second team; the first has the sum above.
+    for width in (10, 10, 8, 8):  # Of the occupation style.
+        writer.add(0, width)
     return _finish(writer)
 
 
@@ -282,7 +304,7 @@ def roster(
 ) -> bytes:
     """Build the answer to a loaded map: all players (DPNID, name, ...) and the world."""
     writer = _message(_ROSTER)
-    writer.add(1, 1)
+    writer.add(1, 1)  # The client has as many things on its map as the server.
     writer.add(len(players), 8)
     for dpnid, name, score, soldier in players:
         writer.add(dpnid, 32)
@@ -326,7 +348,7 @@ def spawned(
     writer.add(slot, 8)
     writer.add(slot, 8)
     _add_spawn(writer, spawn, geometry)
-    writer.add(0, 9)  # [UNKNOWN]
+    writer.add(0, 8)  # The number of the place among those that players can choose; none.
     writer.text(name)
     writer.add(dpnid, 32)
     _add_soldier(writer, loadout, first_object)
@@ -340,7 +362,6 @@ def respawned(
     writer = _message(_RESPAWNED)
     writer.add(slot, 32)
     _add_spawn(writer, spawn, geometry)
-    writer.add(0, 1)  # [UNKNOWN]
     _add_soldier(writer, loadout, first_object)
     return _finish(writer)
 
@@ -348,6 +369,7 @@ def respawned(
 def _add_spawn(writer: BitWriter, spawn: Spawn, geometry: Geometry) -> None:
     geometry.write(writer, spawn.x, spawn.y, spawn.z)
     writer.add(spawn.heading, 8)
+    writer.add(0, 1)  # Looks neither up nor down.
 
 
 def _add_soldier(writer: BitWriter, loadout: Loadout, first_object: int) -> None:
@@ -367,11 +389,11 @@ def _hit(slot: int, health: int, kind: int, part: int, by: int) -> BitWriter:
     return writer
 
 
-def _finish_hit(writer: BitWriter, sound: int | None) -> bytes:
-    if sound is not None:
-        writer.add(_SOUND_PART, 5)
-        writer.add(sound, 8)
-        writer.add(0, 1)
+def _finish_hit(writer: BitWriter, voice: int | None) -> bytes:
+    if voice is not None:
+        writer.add(_VOICE_PART, 5)
+        writer.add(voice, 8)
+        writer.add(0, 1)  # Heard near the soldier only.
     writer.add(_END_OF_PARTS, 5)
     return _finish(writer)
 
@@ -398,28 +420,28 @@ def hurt(
     if abs(pitch) >= _SMALL_ANGLE:
         writer.add(_angle(pitch), _ANGLE_BITS)
     writer.add(1, 8)  # The length of the direction.
-    return _finish_hit(writer, _HURT_SOUND if health else _DEATH_SOUND)
+    return _finish_hit(writer, _INJURY_VOICE if health else _DEATH_VOICE)
 
 
 def stabbed(slot: int, health: int, part: int, by: int) -> bytes:
     """Build the record of a knife's blow; it does not tell the place."""
     writer = _hit(slot, health, _KNIFE, part, by)
     writer.add(0, 1)
-    return _finish_hit(writer, _HURT_SOUND if health else _DEATH_SOUND)
+    return _finish_hit(writer, _INJURY_VOICE if health else _DEATH_VOICE)
 
 
 def fallen(slot: int, health: int, part: int) -> bytes:
     """Build the record of a fall; the original server gives no sound for a deadly one."""
     writer = _hit(slot, health, _FALL, part, slot)
     writer.add(0, 1)
-    return _finish_hit(writer, _HURT_SOUND if health else None)
+    return _finish_hit(writer, _INJURY_VOICE if health else None)
 
 
 def blown_up(slot: int, health: int, by: int) -> bytes:
     """Build the record of an explosion's damage."""
     writer = _hit(slot, health, _EXPLOSION, 0, by)
     writer.add(0, 1)
-    return _finish_hit(writer, _HURT_SOUND if health else _DEATH_SOUND)
+    return _finish_hit(writer, _INJURY_VOICE if health else _DEATH_VOICE)
 
 
 def laying_mine(slot: int) -> bytes:
@@ -452,6 +474,20 @@ def mine_laid(
     writer.add(int((atan2(z, x) / pi + 1) * _FINE_HALF_TURN), 8)
     writer.add(1, 1)
     writer.add(int((asin(max(-1.0, min(1.0, y))) / pi + 1) * _FINE_HALF_TURN), 8)
+    return _finish(writer)
+
+
+def promoted(slot: int, rank: int) -> bytes:
+    """Build the record of a player's new rank, also of a lower one."""
+    writer = BitWriter()
+    for value, width in (
+        (_ENTITY_MESSAGE, 5),
+        (slot, 10),
+        (_RANK_PART, 5),
+        (rank, 4),
+        (_END_OF_PARTS, 5),
+    ):
+        writer.add(value, width)
     return _finish(writer)
 
 
@@ -508,9 +544,9 @@ def _read_part(reader: BitReader, part: int, slot: int) -> Report | None:
         item = reader.take(16)
         other = reader.take(16) if part == _ITEMS_SWAPPED else None
         start, end = reader.take(3), reader.take(3)
-        number = reader.take(4) if part == _ITEM_MOVED else 0
+        index = reader.take(4) if part == _ITEM_MOVED else 0
         owner = reader.take(10) if reader.take(1) else None
-        return Handling(item, other, start, end, number, owner)
+        return Handling(item, other, start, end, index, owner)
     if part == _ACTION_PART and (reader.take(6), reader.take(24)) == (_LAY_MINE, 0):
         return LayingMine()
     return None
@@ -528,7 +564,7 @@ def handled(slot: int, report: Handling) -> bytes:
     writer.add(report.start, 3)
     writer.add(report.end, 3)
     if report.other is None:
-        writer.add(report.number, 4)
+        writer.add(report.index, 4)
     writer.add(int(report.owner is not None), 1)
     if report.owner is not None:
         writer.add(report.owner, 10)
@@ -562,7 +598,7 @@ def parse_client_message(body: bytes) -> MapLoaded | TeamChoice | Chat | None:
 
 
 def _read_chat(reader: BitReader) -> Chat | None:
-    slot, header = reader.take(32), reader.take(_CHAT_HEADER_BITS)
+    slot, unused, to_team = reader.take(32), reader.take(32), bool(reader.take(1))
     text = bytearray()
     while char := reader.take(8):
         if char < 0x20:  # Cannot be typed.
@@ -570,4 +606,4 @@ def _read_chat(reader: BitReader) -> Chat | None:
         text.append(char)
     if not 0 < len(text) <= _MAX_CHAT or reader.take(5) != _END_OF_MESSAGES or reader.left >= 8:
         return None
-    return Chat(slot, header, bytes(text))
+    return Chat(slot, unused, to_team, bytes(text))

@@ -4,7 +4,8 @@
 number from 0 to 122. Its answers differ only in the health and in eight abilities. The first ten
 bits are the health: a shot in the leg left each soldier with exactly that number minus the damage. The
 abilities follow. Six have the names under which the client shows the same numbers (soldiers 0, 1
-and 13); the client does not show the other two, so their meaning is [UNKNOWN].
+and 13). The program names two more, reactions and morale; morale is the one that grows with
+experience like the skills [CONFIRMED: static].
 """
 
 from __future__ import annotations
@@ -22,15 +23,15 @@ class Soldier(NamedTuple):
     health: int
     stamina: int
     strength: int
-    unknown_a: int
+    reactions: int
     shooting: int
-    unknown_b: int
+    morale: int
     stealth: int
     first_aid: int
     lock_picking: int
 
 
-# Three more abilities are the same for every soldier. [UNKNOWN]
+# Three more numbers, which the program sets to the same for every soldier. [UNKNOWN]
 _COMMON_ABILITIES = (50, 80, 0)
 
 # By the soldier's number in the equipment choice.

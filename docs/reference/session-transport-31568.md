@@ -113,18 +113,18 @@ also recorded on the seven other deathmatch maps; their record 0 was not compare
 | Offset | Field |
 |---|---|
 | 0–13 | zero, except 4–7: a `u32` that differs in every run of the original server and grows with the time of its start, the random seed [CONFIRMED: static]; this server sends a random number per map |
-| 14–63 | 25 × 16-bit settings: maxclients, pointlimit, roundlimit, roundcount, warmup, respawntime, allowrespawn, friendlyfire, autoteambalance, 3rdpersonview, spawnprotection, inversedamage, fallingdmg, [UNKNOWN] = 1, [UNKNOWN] = 1, allowvehicles, autorestart, coopdifficulty, cooplives (signed), allowcrosshair, spawnonstart, teamlives, maxfreq, maxping, maxinactivity |
+| 14–63 | 25 × 16-bit settings: maxclients, pointlimit, roundlimit, roundcount, warmup, respawntime, allowrespawn, friendlyfire, autoteambalance, 3rdpersonview, spawnprotection, inversedamage, fallingdmg, floodprotect, one without a name, allowvehicles, autorestart, coopdifficulty, cooplives (signed), allowcrosshair, spawnonstart, teamlives, maxfreq, maxping, maxinactivity |
 | 64– | map name, NUL; map directory, NUL |
 | | 4 x `u8` limits of the teams, `ff` none; `u8` 0 mode; `u16` `ffff` [CONFIRMED: static] |
 | | preset list as in `ALLOWEDPRESETS` (quoted, space separated), NUL |
 | | `u8` 0 number of objectives [CONFIRMED: static]; `u8` item count |
 | | per item: `u16 item_id`, `u8 item_num`, `u8 ammo_num` (`ff` = attribute absent) |
-| | `u8` number of players; per player: name, NUL, `u7`: 1 in the game, 2 not spawned |
+| | `u8` number of players; per player: name, NUL, `u2` side, `u5` rank (`message-fields.md`) |
 | | `u5` 19, the end of the message |
 
 Settings with distinctive values (32, 20, 3, 10, 5, 5, 100, 3, -1, 50, 300) are
-[CONFIRMED: experiment]. The 0/1 flags between them are placed by the order of the dump only
-[HYPOTHESIS]; the server keeps their captured values. The `u32` at 12 is the game style, 0 for
+[CONFIRMED: experiment]. The order of the flags between them is that of the program's commands
+[CONFIRMED: static]; the server keeps their captured values. The `u32` at 12 is the game style, 0 for
 deathmatch [CONFIRMED: static]; other styles were not recorded, so only deathmatch maps are offered.
 
 ## Ordered flow (CONFIRMED)
@@ -167,36 +167,16 @@ repeat a real client's messages. Recordings (local, git-ignored), as decoded tex
 The byte-exact tests are `tests/test_messages.py`, `test_snapshot.py` and `test_gamesession.py`.
 
 All fields are read LSB-first. A reliable body is a `u5` type, its fields, and a closing `u5` 19; the
-rest of the last byte is garbage. Type 20 is followed by a `u32` subtype:
+rest of the last byte is garbage.
 
-| Subtype | Sender | Fields and meaning |
-|---|---|---|
-| 0 | server | record 0, see above |
-| 0 | client | spawn request: `u32` slot, then the equipment (bit 69) |
-| 1 | client | respawn request after a death, otherwise the same as 0 |
-| 2 | server | player left: `u32` DPNID |
-| 3 | client | chat: `u32` slot, `u32` [UNKNOWN], `u1` to the team, text (at most 99 characters), NUL |
-| 3 | server | respawn, see "Hits, death and respawn" |
-| 4 | server | the same fields as 3, sent to everybody, the sender included |
-| 5 | client | team choice: `u32` slot, `u32` team, 2 = automatic |
-| 6 | server | next map, see "Round end and restart" |
-| 7 | server | round restart: `u22` 0 [UNKNOWN] |
-| 8 | server | clock, see below |
-| 9 | client | map loaded: `u5` slot, `u16` number of objects; the server answers with the roster |
-| 9 | server | player joined: name, NUL; sent to loaded clients at the DirectPlay connect |
-| 11 | server | round started, no fields |
-| 12 | server | teams after a restart: per player `u6` slot, `u2` team; `u6` 33 |
-| 13 | server | round end: `u2` 0 [UNKNOWN] |
-| 14 | server | team assigned: `u5` slot, `u2` team; sent to everybody |
-| 20 | server | `u22` 0; after 6, and to clients that join while the first map is being loaded [UNKNOWN] |
-| 21 | server | roster, see below |
+The tables of all types, subtypes and parts are in `message-fields.md`.
 
 **Order.** First client: record 0, roster, round started, team, spawn. Later clients get no "round
 started"; the clock tells them the round's time. Automatic teams: the smaller team, team 1 if equal.
 
 **Clock (8).** Per player in the game `u6` slot and the 46-bit score; `u6` 33; `u32` round time and
-`u32` map time in ms; the sum of all scores in the same form; 82 zero bits. The score is `u11` points,
-`u10` kills, `u10` deaths, `u10` ping in ms [CONFIRMED: static] and `u5` [UNKNOWN]. This server sends ping 0. In deathmatch the sum covers both teams: 75 of 75
+`u32` map time in ms; the sum of all scores in the same form; 82 zero bits, which are the
+second team's score and four numbers of the occupation style. This server sends ping 0. In deathmatch the sum covers both teams: 75 of 75
 recorded clocks. Sent about every 5.05 s. The map time is ahead by 10,100 ms with
 `warmup 10`. The round time stops at the round limit (`roundlimit` 1: 60,000 ms). This is what drives
 the timer in the client; there is no separate message that starts it. The client shows
@@ -206,7 +186,7 @@ key S) and on the equipment screen [CONFIRMED: experiment].
 **Chat (3, 4).** In deathmatch the original server returns each line to every client, the sender
 included. Bit 101, just before the text, is set for "say to team"; such a line also reached a player
 of the other team, and the client shows `<TEAM>` in front of it. Whom the server sends it to in
-team styles is [UNKNOWN]. The `u32` before that bit varies without visible meaning. A truncated
+team styles is [UNKNOWN]. The `u32` before that bit varies; the client ignores it [CONFIRMED: static]. A truncated
 message gets no answer; an empty line was passed on in one run and not in another, and this server
 drops it. The original server believes the slot in the message; this one requires the sender's own.
 How the client treats `%` in a line is [UNKNOWN].
@@ -223,7 +203,7 @@ health 0 and nothing in the hands. The state of the map follows
 (`map-objects.md`).
 
 **Spawn (type 13).** `u5` 13, `u10` number of the map's first start position, `u2` 0, `u8` slot twice, position `u16` x, `u1` height present, `u15`
-y, `u16` z, `u8` heading, 9 zero bits; then from bit 98 name, DPNID and equipment. Sent to everybody
+y, `u16` z, `u8` heading, 9 zero bits (no pitch, no chosen place); then from bit 98 name, DPNID and equipment. Sent to everybody
 behind the player's first state. The server picks a random free start position of the map
 (`map-objects.md`). `net/maps.py` lists the 16 points seen on Africa1, for use without the game's files.
 
@@ -238,7 +218,7 @@ behind the player's first state. The server picks a random free start position o
 | to 15.3 s | no clocks | a client without a life may choose equipment and gets a spawn |
 | +10.2 s | 11, round started | sends 1 with its old equipment by itself, gets 3 |
 
-* **Marker.** From 7 (or 6) on, the last byte of every record header changes from `40` to `c0`, at the
+* **Round bit.** From 7 (or 6) on, the last byte of every record header changes from `40` to `c0`, at the
   next restart back to `40`, and so on, in both directions. The client changes its own after it has
   handled the message. A repeated older record gets the new marker as well. Sequence numbers and
   acknowledgements go on. A client that joins later starts with `40`, so the marker belongs to the
@@ -292,7 +272,7 @@ state, -0.3 to 0.3 m in 7 bits, fitted to 141 stretches between absolute positio
 
 A client sends three `f32` for the direction of a shot (length one, spread included), the position of
 the muzzle in map coordinates, a `u8` time since the previous shot in 0.1 s and an
-optional `u4` [UNKNOWN] after the actions 2-9 and 16, and `u16`, `u8` after action 5. The original server
+optional `u4` (the strength of a throw) after the actions 2-9 and 16, and `u16`, `u8` after action 5. The original server
 passes the aim on for 4, 6, 7 and 16 only. All 25,748 recorded bodies parse, except two about object
 41 of the map.
 
@@ -329,7 +309,7 @@ its own slot, the original server returns the same fields to everybody, the send
 
 | Part | Fields |
 |---|---|
-| 7 move | `u16` object, `u3` from, `u3` to, `u4` [UNKNOWN] 0, flag + `u10` other entity (never sent) |
+| 7 move | `u16` object, `u3` from, `u3` to, `u4` which item of the place, 0, flag + `u10` other entity (never sent) |
 | 8 exchange | `u16` object that leaves the hands, `u16` object that comes, `u3` 3, `u3` 1, flag + `u10` |
 
 Examples: `0d80c30290013c01` takes object 44 out of the bags; `0d00c402d002b0c013` exchanges it for 45. Objects are
@@ -344,11 +324,7 @@ player finds the gun on the shoulder in slot 3 of the roster entry.
 **A record holds a row of messages.** After one message (an entity's parts end with `u5` 24) comes either the `u5` type of the
 next or 19, the end [CONFIRMED: experiment].
 
-**Parts of the entity message (13)** [CONFIRMED: static, `HD2.exe 0x577ce0`], beyond those used above: 0 appears, 1 hit,
-2 `u16` object, 4 place + `u9`, 6 `u10`, 9 `u16`, `u3`, 10 item dropped (direction, force, running number), 11 `u10`, `u4`, flag +
-(`u16`, `u3`), 12 effect, 13 whole equipment (`u3` place, 2 x `u32`, end 7), 14 `u10`, `u16`, `u10`, `u1`, 15 and 16 `u4`,
-18 text, `u16`, `u16`, `u1`, 19 sound `u8`, `u1`, 20 `u16` + equipment, 22 and 23 `u1`. The program also writes messages of type 4, 7, 12, 14, 16 and
-18 [UNKNOWN except 12].
+The other parts are in `message-fields.md`.
 
 ## Player action requests (2026-12-22)
 
@@ -372,7 +348,7 @@ field are not cleared by the game. Action 27 is using a door [CONFIRMED: experim
   [CONFIRMED: experiment, debugger].
 * The entity is the player's slot: a real second client sent `2d80b1910000e009` (entity 1)
   [CONFIRMED: experiment]. Both records go to every player.
-* Server record `8d8609` (entity 52, kind 19, frame 1027 of the first capture) is [UNKNOWN].
+* Server record `8d8609` (frame 1027 of the first capture) is entity 52 without fields: birds that fly up.
 
 ## Hits, death and respawn [CONFIRMED: experiment, 2026-12-22]
 
@@ -504,7 +480,7 @@ at once, also when the player lives; a dead player's subtype 0 is ignored. Answe
 object numbers (up to 1941 seen), and the first 99 bits of the spawn record's end.
 
 **The end of both spawn records** starts with 7 zero bits, `u10` health and eleven `u7`
-abilities (the last three always 50, 80, 0; then `u5` 19) that depend only on the soldier: stamina, strength (kg), [UNKNOWN], shooting, [UNKNOWN], stealth,
+abilities (the last three always 50, 80, 0; then `u5` 19) that depend only on the soldier: stamina, strength (kg), reactions, shooting, morale, stealth,
 first aid, lock picking. The client shows the same numbers for soldiers 0, 1 and 13 (WYT, SIŁ, STR, SKR,
 LCZ, WŁM) [CONFIRMED: experiment]. `net/soldiers.py` holds them for soldiers 0-64; 65-122 share one value.
 
@@ -518,11 +494,11 @@ from the client's choice; for their end see "Hits, death and respawn".
 | Bits | Field |
 |---|---|
 | 8 x (n + 1) | the soldier's name, NUL |
-| 31 | `u1` [UNKNOWN], cleared by the server; `u7` soldier; `u10` zone, 2 flags [CONFIRMED: static]; `u10` health, in the roster only |
-| 5 x 40 | fixed slots, the first for the head, the last for the hands: `u16` network object, `u16` item, `u8` count; item `ffff` = empty, count 0 |
+| 31 | `u1` flag, cleared by the server; `u7` soldier; `u10` zone, 2 flags [CONFIRMED: static]; `u10` health, in the roster only |
+| 5 x 40 | fixed places head, uniform, back, shoulder, hands: `u16` network object, `u16` item, `u8` count; item `ffff` = empty, count 0 |
 | 8 | number of further entries |
 | 40 each | further entries, same layout |
-| 8 | number of entries of a second list, always 0 so far; a client that sends one is refused |
+| 8 | number of entries for the backpack, always 0 so far; a client that sends one is refused |
 | 8 x 32 | memory of the client without meaning, copied by the server |
 
 * The client sends object `ffff` and stack counts. The server gives each item its own object number

@@ -14,6 +14,7 @@ from time import monotonic, monotonic_ns
 from typing import cast
 from uuid import UUID, uuid4
 
+from hd2server.net.bits import BitWriter
 from hd2server.net.core import (
     ACK_CONNECT_INFO,
     DN_MSG_INTERNAL_ACK_CONNECT_INFO,
@@ -64,11 +65,13 @@ _CLIENT_IDLE_TIMEOUT = 30.0
 _MISSED_KEEPALIVES = 4
 _MAX_PLAYERS = 0  # matches the capture (0 = unspecified)
 # The ApplicationData of an enumeration answer, what the client's LAN list shows: two zero bits,
-# the map's name with its NUL, then these fields. The rest of the last bytes is constant in all
-# recordings and looks like memory that the original server did not clear.
-_LISTING_START = 12 | 1 << 8 | 8 << 16 | 0x27B4F << 33  # u8, u8, u4 and the rest: [UNKNOWN].
-_LISTED_CAPACITY_BIT, _LISTED_PLAYERS_BIT, _LISTED_MAX = 20, 26, 63
-_LISTING_SIZE = 9  # Bytes beside the letters of the name.
+# the map's name with its NUL, then the fields of _listing [CONFIRMED: static].
+_LISTING = 0
+_VERSION = 1, 12
+_DEATHMATCH, _LISTED_MAX = 0, 63
+# The port that the original server names here in LAN mode, whatever its own is.
+_LISTED_PORT = 31567
+_EDITION = 1
 
 
 @dataclass(slots=True)
@@ -85,12 +88,24 @@ def _listing(map_name: str, players: int, capacity: int) -> bytes:
         # The client shows exactly this pair as "0 / 33" and refuses to join, also with the
         # original server.
         capacity = 15
-    fields = _LISTING_START
-    for bit, number in ((_LISTED_CAPACITY_BIT, capacity), (_LISTED_PLAYERS_BIT, players)):
-        fields |= min(number, _LISTED_MAX) << bit
-    name = map_name.encode("cp1250", "replace")
-    value = int.from_bytes(name, "little") << 2 | fields << 2 + 8 * (len(name) + 1)
-    return value.to_bytes(len(name) + _LISTING_SIZE, "little")
+    major, minor = _VERSION
+    writer = BitWriter()
+    writer.add(_LISTING, 2)
+    writer.text(map_name.encode("cp1250", "replace"))
+    for value, width in (
+        (minor, 8),
+        (major, 8),
+        (_DEATHMATCH, 3),
+        (1, 1),  # A dedicated server.
+        (min(capacity, _LISTED_MAX), 6),
+        (min(players, _LISTED_MAX), 6),
+        (0, 1),  # No password.
+        (_LISTED_PORT, 16),
+        (0, 1),  # No voice chat.
+        (_EDITION, 2),
+    ):
+        writer.add(value, width)
+    return writer.to_bytes() + b"\0"  # The original sends one byte more than it fills.
 
 
 class DP8Host(asyncio.DatagramProtocol):

@@ -185,7 +185,7 @@ def test_fragments_match_capture() -> None:
     # The settings differ from RECORD_ZERO only in the run's own bytes; the list has two names.
     fields = (int.from_bytes(record.body, "little") >> 5).to_bytes(len(record.body), "little")
     settings = fields[: len(_SETTINGS)]
-    assert messages.settings(settings, [(b"Anna", True), (b"Bert", False)]) == record.body
+    assert messages.settings(settings, [(b"Anna", 1, 0), (b"Bert", 2, 0)]) == record.body
 
 
 @pytest.mark.parametrize("size", [470, 482, 483, 982, 983, 1500])
@@ -246,7 +246,7 @@ class _Client:
         self.sent = -1
         self.acting = 0  # Sequence of the next state.
         self.silent = False  # Do not acknowledge.
-        self.marker = 0x40
+        self.other_round = False
         self.late_records = False
         self.reliable: list[bytes] = []
         self.snapshots: list[bytes] = []
@@ -263,11 +263,11 @@ class _Client:
 
     async def say(self, body: bytes) -> None:
         self.sent += 1
-        record = gs.Record(2, 8, self.sent, body, self.marker)
+        record = gs.Record(2, 8, self.sent, body, self.other_round)
         await self.send(gs.encode_datagram(self.received, (record,), self.number))
 
     async def act(self, body: bytes) -> None:
-        record = gs.Record(0, 4, self.acting & 0xFFFF, body, self.marker)
+        record = gs.Record(0, 4, self.acting, body, self.other_round)
         self.acting += 1
         await self.send(gs.encode_datagram(self.received, (record,), self.number))
 
@@ -293,10 +293,10 @@ class _Client:
                 self.received += 1
                 self.reliable.append(record.body)
                 fresh = True
-                # A record lost before a restart is repeated with the marker after it.
-                assert record.marker == self.marker or self.late_records
+                # A record lost before a restart is repeated with the bit of the round after it.
+                assert record.other_round == self.other_round or self.late_records
                 if _subtype(record.body) in (6, 7):
-                    self.marker ^= 0x80  # Like the original client.
+                    self.other_round = not self.other_round  # Like the original client.
         if fresh and not self.silent:
             await self.ack()
 
@@ -428,7 +428,7 @@ def test_second_player_sees_the_first_and_both_see_the_second() -> None:
 
             settings = _SETTINGS
             assert bert.reliable[0] == messages.settings(
-                settings, [(b"Anna", True), (b"Bert", False)]
+                settings, [(b"Anna", messages.ALLIES, 0), (b"Bert", messages.AUTO_TEAM, 0)]
             )
             soldier = host._peers[0].soldier()
             assert soldier is not None
@@ -609,17 +609,24 @@ def test_late_and_repeated_states_are_not_passed_on() -> None:
             bert = _Client(host, "Bert", 1002)
             await bert.join()
             await bert.settle()
-            for sequence, expected in ((50, 1), (50, 1), (10, 1), (51, 2), (0x8010, 3), (2, 4)):
+            for sequence, expected in (
+                (50, 1),
+                (50, 1),
+                (10, 1),
+                (51, 2),
+                (0x8010, 3),
+                (0x10002, 4),
+            ):
                 anna.acting = sequence
                 await anna.act(_idle(0))
                 seen = len(bert.snapshots)
                 await bert.until(lambda seen=seen: len(bert.snapshots) >= seen + 4)  # type: ignore[misc]
                 assert bert.snapshots.count(encode_snapshot(0, _IDLE, 17)) == expected
             # Only one state per datagram, and none that is unreasonably long.
-            state = gs.Record(0, 4, 3, _idle(0))
-            many = tuple(gs.Record(0, 4, 3 + n, state.body) for n in range(50))
+            state = gs.Record(0, 4, 0x10003, _idle(0))
+            many = tuple(gs.Record(0, 4, 0x10003 + n, state.body) for n in range(50))
             await anna.send(gs.encode_datagram(anna.received, many))
-            long = gs.Record(0, 4, 60, bytes(200))
+            long = gs.Record(0, 4, 0x10060, bytes(200))
             await anna.send(gs.encode_datagram(anna.received, (long,)))
             seen = len(bert.snapshots)
             await bert.until(lambda: len(bert.snapshots) >= seen + 4)
@@ -663,7 +670,7 @@ def test_joining_while_another_player_loads() -> None:
             await anna.ack()
             await anna.wait_for(0)
             settings = _SETTINGS
-            assert anna.reliable[0] == messages.settings(settings, [(b"Anna", False)])
+            assert anna.reliable[0] == messages.settings(settings, [(b"Anna", 2, 0)])
             await bert.load()
             await anna.say(bytes.fromhex("3401000000d800cc"))
             await anna.wait_for(21)
@@ -699,7 +706,8 @@ def test_reused_number_belongs_to_the_new_player() -> None:
     _run(exchange)
 
 
-def test_sequences_wrap_at_16_bits() -> None:
+@pytest.mark.parametrize("border", [0x10000, 0x400000, 0x800000])
+def test_record_numbers_have_no_end(border: int) -> None:
     async def exchange() -> None:
         async with _hosting() as host:
             anna = _Client(host, "Anna", 1001)
@@ -707,12 +715,16 @@ def test_sequences_wrap_at_16_bits() -> None:
             await anna.settle()
             peer = host._peers[0]
             assert not peer.unacked
-            peer.last_sent = peer.acked = 0xFFFE
-            peer.last_received = 0xFFFE
-            for number in (0xFFFF, 0x10000, 0x10001):
+            peer.last_sent = peer.acked = peer.last_received = border - 2
+            peer.next_update_seq = border - 2
+            peer.last_state = border - 2
+            assert peer.is_newer_state(border - 1 - 0x800000)  # As read from the wire.
+            assert peer.is_newer_state(border)
+            assert not peer.is_newer_state(border - 1)
+            for number in (border - 1, border, border + 1):
                 host._send_reliable(peer, b"x")
-                assert peer.unacked[-1].record.sequence == number & 0xFFFF
-                record = gs.Record(2, 8, number & 0xFFFF, bytes.fromhex("01487883ff"))
+                assert peer.unacked[-1].record.sequence == number
+                record = gs.Record(2, 8, number, bytes.fromhex("01487883ff"))
                 await anna.send(gs.encode_datagram(number, (record,)))
                 while peer.unacked:
                     await asyncio.sleep(0.005)
@@ -1115,7 +1127,7 @@ def _aim(client: _Client, target: messages.Vector, height: float = 1.25) -> byte
 
 async def _shoot(client: _Client, body: bytes) -> None:
     client.sent += 1
-    record = gs.Record(2, 4, client.sent, body, client.marker)
+    record = gs.Record(2, 4, client.sent, body, client.other_round)
     await client.send(gs.encode_datagram(client.received, (record,), client.number))
     await client.settle()
 
@@ -1138,6 +1150,36 @@ async def _duel(host: gs.GameSessionHost) -> tuple[_Client, _Client]:
     await anna.settle()
     await bert.settle()
     return anna, bert
+
+
+def test_rank_follows_the_points(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(gs, "_SPAWN_PROTECTION", 0)
+
+    async def exchange() -> None:
+        async with _hosting(point_limit=0) as host:
+            anna, bert = await _duel(host)
+            shooter, victim = host._peers[0], host._peers[1]
+            victim.health = 0
+            for points, sent in ((8, 0), (9, 1), (10, 1)):
+                shooter.score.points = points
+                host._count_death(shooter, victim)
+                await bert.until(lambda: not host._peers[1].unacked)
+                assert bert.reliable.count(messages.promoted(0, 1)) == sent
+            # Who joins now sees the rank before the name, and the side of the uniform.
+            assert victim.loadout is not None
+            victim.loadout = replace(victim.loadout, slots=(0xFFFF, 143, 0xFFFF, 0xFFFF, 0xFFFF))
+            late = _Client(host, "Late", 1003)
+            await late.load()
+            assert late.reliable[0] == messages.settings(
+                _SETTINGS,
+                [(b"Anna", messages.ALLIES, 1), (b"Bert", messages.AXIS, 0), (b"Late", 2, 0)],
+            )
+            # The own grenade takes the point and the rank.
+            shooter.score.points, shooter.health = 10, 0
+            host._count_death(shooter, shooter)
+            await anna.until(lambda: messages.promoted(0, 0) in anna.reliable)
+
+    _run(exchange)
 
 
 def test_player_is_wounded_dies_and_returns(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1317,17 +1359,17 @@ def test_round_ends_at_the_point_limit_and_begins_again(monkeypatch: pytest.Monk
                     AFRICA1.world.reset(),
                     messages.teams([(0, 1), (1, 0)]),
                 ]
-                assert client.marker == 0xC0
+                assert client.other_round
             assert host.round_elapsed == 0
 
-            # Who joins now starts with the first marker and sees nobody dead or armed.
+            # Who joins now starts with the first round's bit and sees nobody dead or armed.
             late = _Client(host, "Late", 1003)
             await late.load()
             soldiers = [host._peers[slot].soldier() for slot in (0, 1)]
             for soldier in soldiers:
                 assert soldier is not None
                 assert (soldier.health, soldier.loadout.object_count) == (585, 0)
-            assert late.marker == 0x40
+            assert not late.other_round
             await late.choose()
             await late.say(_for_slot(_CHOICE, 2))
             await late.until(lambda: len(late.spawns()) == 1)
@@ -1357,7 +1399,7 @@ def test_round_ends_at_the_point_limit_and_begins_again(monkeypatch: pytest.Monk
     _run(exchange)
 
 
-def test_marker_changes_back_with_every_round(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_round_bit_changes_back_with_every_round(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(gs, "_BREAK", 0)
     monkeypatch.setattr(gs, "_RESTART_WARM_UP", 0)
     now = 100.0
@@ -1369,11 +1411,11 @@ def test_marker_changes_back_with_every_round(monkeypatch: pytest.MonkeyPatch) -
         async with _hosting(round_limit=1) as host:
             client = _Client(host)
             await client.join()
-            for count, marker in ((1, 0xC0), (2, 0x40), (3, 0xC0)):
+            for count, other in ((1, True), (2, False), (3, True)):
                 await client.settle()
                 now += 60.0
                 await client.wait_for(11, count + 1)
-                assert client.marker == marker
+                assert client.other_round is other
 
     _run(exchange)
 
@@ -1428,17 +1470,17 @@ def test_players_go_to_the_next_map_after_the_last_round(monkeypatch: pytest.Mon
                     messages.teams([(0, 1), (1, 0)]),
                     world.weather_state(),
                 ]
-                assert client.marker == 0x40
+                assert not client.other_round
             assert asked == 3
             assert (peer.in_game, peer.loadout, peer.items, peer.health) == (False, None, {}, 0)
             assert not host._used
 
             # A choice for the map before does not count.
-            anna.marker = 0xC0
+            anna.other_round = True
             await anna.say(_for_slot(_CHOICE, 0))
             await anna.settle()
             assert not peer.in_game
-            anna.marker = 0x40
+            anna.other_round = False
             await anna.choose(0)
             await anna.settle()
             assert peer.team == 0
@@ -1457,7 +1499,7 @@ def test_players_go_to_the_next_map_after_the_last_round(monkeypatch: pytest.Mon
             late = _Client(host, "Late", 1003)
             await late.load()
             assert late.reliable[0] == messages.settings(
-                next_map, [(b"Anna", True), (b"Bert", False), (b"Late", False)]
+                next_map, [(b"Anna", 1, 0), (b"Bert", messages.AXIS, 0), (b"Late", 2, 0)]
             )
 
     _run(exchange)
@@ -1499,9 +1541,9 @@ def test_player_who_loads_the_map_before_is_dropped() -> None:
             assert dropped == [1002]
             await quick.load()
             assert quick.reliable[0] == messages.settings(
-                next_map, [(b"Anna", False), (b"Quick", False)]
+                next_map, [(b"Anna", 1, 0), (b"Quick", 2, 0)]
             )
-            assert quick.marker == 0x40
+            assert not quick.other_round
 
     _run(exchange)
 
@@ -1521,7 +1563,7 @@ def test_messages_from_the_last_round_do_not_count(monkeypatch: pytest.MonkeyPat
             shooter.score.points = 1
             await anna.wait_for(12)
             await anna.settle()
-            anna.marker = 0x40  # As if the client had not handled the restart yet.
+            anna.other_round = False  # As if the client had not handled the restart yet.
             await anna.say(_again(0))
             await anna.settle()
             assert shooter.awaits_round
@@ -1536,7 +1578,7 @@ def test_messages_from_the_last_round_do_not_count(monkeypatch: pytest.MonkeyPat
             await asyncio.sleep(0.1)
             assert victim.health == 585
             assert shooter.position == start
-            anna.marker = 0xC0
+            anna.other_round = True
             await _shoot(anna, shot)
             assert victim.health == 35
             await asyncio.sleep(0.2)
@@ -1575,10 +1617,10 @@ def test_restart_reaches_clients_that_lost_it(monkeypatch: pytest.MonkeyPatch) -
             await anna.wait_for(12)
             assert messages.round_over() in anna.reliable
             assert messages.round_restart() in anna.reliable
-            assert host._peers[0].marker == anna.marker == 0xC0
+            assert host._peers[0].other_round and anna.other_round
             await chooser.wait_for(12)
-            assert chooser.marker == 0xC0
-            assert host._peers[1].marker == 0x40
+            assert chooser.other_round
+            assert not host._peers[1].other_round
             await loading.say(_for_slot(bytes.fromhex("3401000000d800cc"), 1))
             await loading.wait_for(21)
             assert messages.round_restart() not in loading.reliable
@@ -1598,14 +1640,27 @@ def test_map_without_spawn_points_never_ends_a_round() -> None:
     _run(exchange)
 
 
-def test_unknown_record_markers_are_rejected() -> None:
-    for marker in (0x40, 0xC0):
-        record = gs.Record(2, 8, 1, b"x", marker)
+def test_record_header_has_a_23_bit_number_and_the_round() -> None:
+    for number, other_round, raw in (
+        (1, False, "010040"),
+        (1, True, "0100c0"),
+        (0x10000, False, "000041"),  # After about an hour of play.
+        (0x3FFFFF, True, "ffffff"),
+    ):
+        record = gs.Record(2, 8, number, b"x", other_round)
+        assert gs.encode_record(record)[3:6].hex() == raw
         assert gs.parse_records(gs.decode(gs.encode_datagram(1, (record,)))) == (record,)
-    for marker in (0, 0x80, 0x41, 0xFF):
-        wire = gs.encode_datagram(1, (gs.Record(2, 8, 1, b"x", marker),))
-        with pytest.raises(gs.DecodeError, match="invalid record header"):
-            gs.parse_records(gs.decode(wire))
+    with pytest.raises(gs.DecodeError, match="sequence"):
+        gs.encode_record(gs.Record(2, 8, -1, b"x"))
+
+
+def test_numbers_go_on_from_zero_after_23_bits() -> None:
+    assert gs.encode_record(gs.Record(2, 8, 0x400000, b"x"))[3:6] == bytes(3)
+    for number in (0, 0x3FFFFF, 0x400000, 0x7FFFFF, 0x800000, 0x1234567):
+        decoded = gs.decode(gs.encode_datagram(number - 1, (gs.Record(2, 8, number, b"x"),)))
+        for last in (number - 1, number, number + 70):
+            assert gs.unwrap(gs.parse_records(decoded)[0].sequence, last) == number
+            assert gs.unwrap(gs.extract_ack(decoded), last) == number - 1
 
 
 def test_empty_server_forgets_the_round() -> None:

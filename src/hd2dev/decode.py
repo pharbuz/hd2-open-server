@@ -1,0 +1,953 @@
+"""Show the packets of a recorded game session as named fields.
+
+The tables below are the protocol as docs/reference/message-fields.md describes it. A
+message that they do not cover to its last bit is marked, never guessed. One limit: a client that
+connects again from the same port and gets the same settings looks like a repetition.
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+from struct import error as StructError
+from struct import unpack, unpack_from
+
+from hd2server.game_map import GameFiles, MapModels
+from hd2server.map_objects import ActorType, load_objects
+from hd2server.net import gamesession
+from hd2server.net.bits import BitReader
+from hd2server.net.maps import AFRICA1, SpawnPoints, playable
+from hd2server.net.snapshot import Geometry
+from hd2server.net.world import FIRST_ENTITY, Animation, Car, CarModel, Door, Gun, Switch, World
+
+_SLOTS = 32  # Entities below are players, the others are things on the map.
+_NOBODY = 0xFFFFFFFF
+_END, _PARTS_END, _NO_ITEM, _NO_OBJECT = 19, 24, 0xFFFF, 511
+_BLOCK = 256  # Bits after the equipment that the server only copies.
+_SESSION_PORT = 31568
+_COOPERATIVE = 3  # Style of a game.
+_GAME_TYPES = {0: "deathmatch", 1: "occupation", 2: "objectives", 3: "cooperative"}
+_TEAMS = {0: "axis", 1: "allies", 2: "automatic"}
+_KINDS = {0: "fall", 1: "bullet", 2: "explosion", 3: "knife"}
+_BODY = {0: "trunk", 1: "neck", 11: "head"}
+_PLACES = dict(enumerate("head holsters shoulder hands uniform back backpack anywhere".split()))
+_FIXED = ("head", "uniform", "back", "shoulder", "hands")
+_STANCES = {0: "standing", 1: "lying", 2: "crouching"}
+_THINGS = {0: "end", 2: "mine", 11: "item", 35: "wire"}
+_VOICES = {115: "short death", 116: "long death", 117: "injury"}
+_REASONS = {0: "by the admin", 1: "team kills", 2: "high ping", 3: "inactivity"}
+_ABILITIES = (
+    "stamina strength reactions shooting morale stealth first_aid lock_picking "
+    "constant_1 constant_2 constant_3"
+).split()
+_SETTINGS = (
+    "maxclients pointlimit roundlimit roundcount warmup respawntime allowrespawn friendlyfire "
+    "autoteambalance 3rdpersonview spawnprotection inversedamage fallingdmg floodprotect unnamed "
+    "allowvehicles autorestart coopdifficulty cooplives allowcrosshair spawnonstart teamlives "
+    "maxfreq maxping maxinactivity"
+).split()
+_AIMED_BY_CLIENT = frozenset({*range(2, 10), 16})
+_AIMED_BY_SERVER = frozenset({4, 6, 7, 16})
+
+
+class NotUnderstoodError(ValueError):
+    """A field has a value for which the layout of the rest is not known."""
+
+
+type _Known = tuple[SpawnPoints, frozenset[int]]
+_AFRICA1_BIRDS = frozenset({52})
+_BUILT_IN: dict[str, _Known] = {"africa1_mp": (AFRICA1, _AFRICA1_BIRDS)}
+
+
+@dataclass(slots=True)
+class Session:
+    """What the messages before tell about the present one."""
+
+    game_dir: Path | None = None
+    map_name: str = ""
+    points: SpawnPoints | None = AFRICA1  # None: the map is not known.
+    style: int = 0
+    mines: set[int] = field(default_factory=set)  # Their numbers among the things on the map.
+    birds: frozenset[int] = _AFRICA1_BIRDS  # Entities whose message has no fields.
+    _known: dict[str, _Known] = field(default_factory=lambda: dict(_BUILT_IN))
+
+    def enter(self, directory: str) -> None:
+        """Take the size and the things of the map that a message names."""
+        key = directory.lower()
+        self.map_name, self.points, self.birds = directory, None, frozenset()
+        if key not in self._known:
+            if self.game_dir is None:
+                raise NotUnderstoodError(f"map {directory} needs the game's files (--game-dir)")
+            try:
+                with GameFiles(self.game_dir) as files:
+                    objects = load_objects(MapModels(files, directory))
+                points = playable(objects, directory)
+            except (OSError, ValueError) as error:
+                raise NotUnderstoodError(f"map {directory}: {error}") from error
+            actors = enumerate(objects.actors, FIRST_ENTITY)
+            birds = frozenset(entity for entity, a in actors if a.kind == ActorType.BIRDS)
+            self._known[key] = points, birds
+        self.points, self.birds = self._known[key]
+
+
+class _Fields:
+    """Read fields and note them as ``name=value``."""
+
+    def __init__(self, body: bytes, session: Session, *, from_client: bool) -> None:
+        self.reader = BitReader(body)
+        self.session = session
+        self.from_client = from_client
+        self.notes: list[str] = []
+
+    @property
+    def points(self) -> SpawnPoints:
+        if self.session.points is None:
+            raise NotUnderstoodError(f"map {self.session.map_name} is not known")
+        return self.session.points
+
+    @property
+    def geometry(self) -> Geometry:
+        return self.points.geometry
+
+    @property
+    def world(self) -> World:
+        return self.points.world
+
+    def note(self, name: str, value: object) -> None:
+        self.notes.append(f"{name}={value}")
+
+    def number(self, name: str, width: int, names: dict[int, str] | None = None) -> int:
+        value = self.reader.take(width)
+        self.note(name, names.get(value, value) if names else value)
+        return value
+
+    def signed(self, name: str, width: int) -> int:
+        value = self.reader.take(width)
+        value -= (value >> width - 1) << width
+        self.note(name, value)
+        return value
+
+    def constant(self, name: str, width: int, expected: int) -> None:
+        if self.number(name, width) != expected:
+            raise NotUnderstoodError(name)
+
+    def flag(self, name: str) -> bool:
+        return bool(self.number(name, 1))
+
+    def real(self, name: str) -> float:
+        value = float(unpack("<f", self.reader.take(32).to_bytes(4, "little"))[0])
+        self.note(name, f"{value:g}")
+        return value
+
+    def text(self, name: str) -> str:
+        raw = bytearray()
+        while byte := self.reader.take(8):
+            raw.append(byte)
+        value = raw.decode("cp1250", "replace")
+        self.note(name, repr(value))
+        return value
+
+    def vector(self, widths: tuple[int, int, int]) -> tuple[int, int | None, int]:
+        x = self.reader.take(widths[0])
+        y = self.reader.take(widths[1]) if self.reader.take(1) else None
+        return x, y, self.reader.take(widths[2])
+
+    def position(self, name: str) -> None:
+        place = self.geometry.position(*self.vector(self.geometry.widths))
+        self.note(name, "({:.2f} {:.2f} {:.2f})".format(*place))
+
+    def direction(self, name: str) -> None:
+        yaw = self.reader.take(8)
+        pitch = self.reader.take(8) if self.reader.take(1) else None
+        self.note(name, "/".join(_degrees(v / 127.5 - 1) for v in (yaw, pitch) if v is not None))
+
+    def turned(self, name: str) -> None:
+        """Read the direction of something that lies on the ground."""
+        yaw = self.reader.take(8)
+        pitch = self.reader.take(8) if self.reader.take(1) else None
+        self.note(name, f"({yaw} {pitch} {self.reader.take(8)})")
+
+
+def _degrees(half_turns: float) -> str:
+    return f"{half_turns * 180:.0f}°"
+
+
+# --- Shared structures ---------------------------------------------------------------------------
+
+
+def _score(f: _Fields) -> None:
+    f.signed("points", 11)
+    f.number("kills", 10)
+    f.number("deaths", 10)
+    f.number("ping", 10)
+    f.number("rank", 5)
+
+
+def _entries(f: _Fields, name: str) -> None:
+    for _ in range(f.number(name, 8)):
+        entry = [f.reader.take(width) for width in (16, 16, 8)]
+        f.note("object", "{}:item{}x{}".format(*entry))
+
+
+def _soldier(f: _Fields) -> None:
+    f.text("soldier_name")
+    f.flag("unused_flag")
+    f.number("soldier", 8, {0xFF: "none"})
+    f.number("zone", 10, {0x3FF: "none"})
+    f.flag("zone_flag")
+    f.flag("vip")
+    f.number("health", 10)
+    for place in _FIXED:
+        number, item, count = (f.reader.take(width) for width in (16, 16, 8))
+        f.note(place, "none" if item == _NO_ITEM else f"{number}:item{item}x{count}")
+    _entries(f, "holsters")
+    _entries(f, "backpack")
+    f.reader.take(_BLOCK)
+    f.note("copied_block", f"{_BLOCK}bits")
+
+
+def _abilities(f: _Fields) -> None:
+    f.number("health", 10)
+    for name in _ABILITIES:
+        f.number(name, 7)
+
+
+def _map(f: _Fields) -> None:
+    f.text("map")
+    directory = f.text("directory")
+    for name in ("allies_max", "axis_max", "allies_lives", "axis_lives"):
+        f.number(name, 8, {0xFF: "none"})
+    f.number("mode", 8)
+    f.signed("limit", 16)
+    f.text("presets")
+    for _ in range(f.number("objectives", 8)):
+        for name, width in (("text", 16), ("a", 16), ("b", 16), ("c", 8), ("d", 2), ("e", 16)):
+            f.number(f"objective_{name}", width)
+    items = f.number("items", 8)
+    for _ in range(items):
+        item, count, ammo = (f.reader.take(width) for width in (16, 8, 8))
+        f.note("item", f"{item}x{count}" + ("" if ammo == 0xFF else f"+{ammo}"))
+    f.session.enter(directory)
+
+
+def _temporary(f: _Fields) -> None:
+    f.session.mines.clear()
+    f.signed("next_number", 16)
+    while kind := f.number("kind", 6, _THINGS):
+        number = f.signed("number", 16)
+        if kind == 2:
+            f.session.mines.add(number)
+        if kind == 35:
+            f.flag("cut")
+        elif kind in (2, 11):
+            f.signed("owner", 16)
+            f.signed("item", 16)
+            f.position("position")
+            f.direction("normal")
+        else:
+            raise NotUnderstoodError("kind")
+
+
+def _magazines(f: _Fields) -> None:
+    count = 0
+    while f.reader.take(16) != _NO_ITEM:
+        f.reader.take(8)
+        count += 1
+    f.note("magazines", count)
+
+
+def _world(f: _Fields, soldiers: int) -> None:
+    world = f.world
+    if world.can_fall:
+        f.constant("fallen", 16, 0xFFFF)
+    if f.flag("weather"):
+        f.number("mode_1", 32)
+        f.number("mode_2", 32)
+        f.number("color_in", 32)
+        f.number("color_out", 32)
+        for name in ("speed", "size_1", "size_2", "space_1", "space_2"):
+            f.real(name)
+        f.number("count", 32)
+        for axis in "xyz":
+            f.real(f"direction_{axis}")
+        f.flag("snow")
+    for _ in range(f.number("sounds", 16)):
+        f.text("sound")
+        f.flag("on")
+    if f.signed("versions_end", 16) > -_SLOTS:
+        raise NotUnderstoodError("versions_end")
+    _temporary(f)
+    for _ in range(soldiers):
+        f.constant("in_vehicle", 1, 0)
+    for thing in world.things:
+        f.note("thing", f"{type(thing).__name__.lower()}{thing.entity}")
+        if isinstance(thing, Door):
+            f.flag("locked")
+            f.number("state", 3, {0: "open", 1: "closed"})
+        elif isinstance(thing, Gun):
+            f.constant("gun_state", 2, 1)
+            _magazines(f)
+        elif isinstance(thing, Animation):
+            f.flag("destroyed")
+        elif isinstance(thing, Switch):
+            f.number("state", 8)
+        else:
+            _car(f, thing.model)
+
+
+def _car(f: _Fields, model: CarModel) -> None:
+    for name in ("x", "y", "z", "axis_x", "axis_y", "axis_z", "angle"):
+        f.real(name)
+    _magazines(f)
+    f.real("condition")
+    f.flag("destroyed")
+    f.number("broken_parts", model.parts)
+    f.number("fuel", 16)
+
+
+# --- Session messages (type 20) ------------------------------------------------------------------
+
+
+def _settings(f: _Fields) -> None:
+    f.number("seed", 32)
+    f.number("start_value", 32)
+    _rules(f)
+    _map(f)
+    for _ in range(f.number("players", 8)):
+        f.text("name")
+        f.number("side", 2, _TEAMS)
+        f.number("rank", 5)
+
+
+def _rules(f: _Fields) -> None:
+    f.session.style = f.number("style", 8, _GAME_TYPES)
+    f.number("flags", 8)
+    for name in _SETTINGS:
+        f.signed(name, 16)
+
+
+def _clock(f: _Fields) -> None:
+    while f.number("slot", 6, {33: "end"}) != 33:
+        _score(f)
+    f.number("round_ms", 32)
+    f.number("map_ms", 32)
+    if f.session.style == _COOPERATIVE:
+        raise NotUnderstoodError("lives of a cooperative game")
+    for team in ("total", "second_total"):
+        f.note("score", team)
+        _score(f)
+    f.number("occupation_1", 10)
+    f.number("occupation_2", 10)
+    f.number("occupation_3", 8)
+    f.number("occupation_4", 8)
+
+
+def _team_list(f: _Fields) -> None:
+    while f.number("slot", 6, {33: "end"}) != 33:
+        f.number("team", 2, _TEAMS)
+
+
+def _roster(f: _Fields) -> None:
+    f.constant("same_things_as_client", 1, 1)
+    soldiers = 0
+    for _ in range(f.number("players", 8)):
+        f.number("dpnid", 32)
+        f.text("name")
+        in_game = f.number("slot", 32, {_NOBODY: "none"}) != _NOBODY
+        _score(f)
+        if in_game:
+            soldiers += 1
+            for name in ("x", "y", "z", "direction_x", "direction_y", "direction_z"):
+                f.real(name)
+            _soldier(f)
+    _world(f, soldiers)
+
+
+def _respawn(f: _Fields) -> None:
+    f.number("slot", 32)
+    f.position("position")
+    f.direction("direction")
+    _soldier(f)
+    _abilities(f)
+
+
+def _chat(f: _Fields) -> None:
+    f.number("slot", 32, {_NOBODY: "ADMIN"})
+    f.number("unused", 32)
+    f.flag("to_team")
+    f.text("text")
+
+
+def _request(f: _Fields) -> None:
+    f.number("slot", 32)
+    _soldier(f)
+
+
+def _numbers(*fields: tuple[str, int, dict[int, str] | None]) -> Callable[[_Fields], None]:
+    """Read numbers of these widths; a negative width is a signed number."""
+
+    def read(f: _Fields) -> None:
+        for name, width, names in fields:
+            if width < 0:
+                f.signed(name, -width)
+            else:
+                f.number(name, width, names)
+
+    return read
+
+
+def _name(f: _Fields) -> None:
+    f.text("name")
+
+
+def _slot_and_text(f: _Fields) -> None:
+    f.number("slot", 5)
+    f.text("text")
+
+
+def _command(f: _Fields) -> None:
+    f.text("command")
+
+
+type _Layout = tuple[str, Callable[[_Fields], None]]
+
+_FROM_SERVER: dict[int, _Layout] = {
+    0: ("settings", _settings),
+    1: ("mission finished", _numbers()),
+    2: ("player left", _numbers(("dpnid", 32, None))),
+    3: ("respawn", _respawn),
+    4: ("chat", _chat),
+    6: ("next map", _map),
+    7: ("round restart", _temporary),
+    8: ("clock", _clock),
+    9: ("player joined", _name),
+    10: ("objective", _numbers(("objective", 5, None), ("status", 4, None))),
+    11: ("round started", _numbers()),
+    12: ("teams", _team_list),
+    13: ("round over", _numbers(("winner", 2, _TEAMS))),
+    14: ("team assigned", _numbers(("slot", 5, None), ("team", 2, _TEAMS))),
+    15: ("objective of player", _numbers(("slot", 5, None), ("done", 1, None))),
+    17: ("disconnected", _numbers(("reason", 32, _REASONS), ("slot", 32, None))),
+    18: ("new rules", _rules),
+    19: ("admin password answer", _numbers(("accepted", 32, None))),
+    20: ("things on the map", _temporary),
+    21: ("roster", _roster),
+    22: ("vote started", _numbers(("subject", 7, None), ("value", 10, None))),
+    23: ("vote ended", _numbers(("accepted", 1, None))),
+}
+_FROM_CLIENT: dict[int, _Layout] = {
+    0: ("spawn request", _request),
+    1: ("respawn request", _request),
+    3: ("chat", _chat),
+    4: ("suicide", _numbers(("slot", 32, None))),
+    5: ("team choice", _numbers(("slot", 32, None), ("team", 32, _TEAMS))),
+    6: ("text of player", _slot_and_text),
+    7: ("admin password", _slot_and_text),
+    8: ("admin command", _command),
+    9: ("map loaded", _numbers(("slot", 5, None), ("things", 16, None))),
+    10: ("vote call", _numbers(("subject", 7, None), ("value", 10, None))),
+    11: ("vote yes", _numbers()),
+}
+
+
+# --- Entity messages (type 13) -------------------------------------------------------------------
+
+
+def _hit(f: _Fields) -> None:
+    f.number("health", 10)
+    f.number("cause", 4, _KINDS)
+    f.number("body_part", 4, _BODY)
+    f.signed("by", 16)
+    if f.flag("place"):
+        x, y, z = f.vector((7, 7, 7))
+        f.note("offset", f"({x} {y} {z})")
+        f.number("yaw", 5)
+        if f.flag("has_pitch"):
+            f.number("pitch", 5)
+        f.number("length", 8)
+
+
+def _move(f: _Fields) -> None:
+    f.signed("object", 16)
+    f.number("from", 3, _PLACES)
+    f.number("to", 3, _PLACES)
+    f.number("index", 4)
+    if f.flag("has_other_entity"):
+        f.number("other_entity", 10)
+
+
+def _exchange(f: _Fields) -> None:
+    f.signed("object", 16)
+    f.signed("for_object", 16)
+    f.number("from", 3, _PLACES)
+    f.number("to", 3, _PLACES)
+    if f.flag("has_other_entity"):
+        f.number("other_entity", 10)
+
+
+def _take_from_box(f: _Fields) -> None:
+    f.number("box", 10)
+    f.number("index", 4)
+    if f.flag("has_new_object"):
+        f.number("new_object", 16)
+        f.number("to", 3, _PLACES)
+
+
+def _dropped(f: _Fields) -> None:
+    f.signed("object", 16)
+    f.direction("direction")
+    f.number("force", 4)
+    if f.flag("has_number"):
+        f.number("number", 16)
+
+
+def _equipment_check(f: _Fields) -> None:
+    while f.number("place", 3, {**_PLACES, 7: "end"}) != 7:
+        f.number("object", 32)
+        f.number("item", 32)
+
+
+def _placed(f: _Fields) -> None:
+    f.position("position")
+    f.position("second_position")
+    f.direction("direction")
+    f.number("item", 9)
+
+
+def _new_equipment(f: _Fields) -> None:
+    f.number("object", 16)
+    _soldier(f)
+
+
+def _animation(f: _Fields) -> None:
+    f.text("name")
+    f.signed("a", 16)
+    f.signed("b", 16)
+    f.flag("c")
+
+
+_SOLDIER_PARTS: dict[int, _Layout] = {
+    0: ("appears", _numbers()),
+    1: ("hit", _hit),
+    2: ("uniform", _numbers(("object", 16, None))),
+    3: ("action", _numbers(("action", 6, None), ("target", -16, None), ("parameter", 8, None))),
+    4: ("placed", _placed),
+    6: ("other entity", _numbers(("entity", 10, None))),
+    7: ("move item", _move),
+    8: ("exchange items", _exchange),
+    9: ("pick up", _numbers(("number", -16, None), ("to", 3, _PLACES))),
+    10: ("item dropped", _dropped),
+    11: ("take from box", _take_from_box),
+    13: ("equipment check", _equipment_check),
+    14: (
+        "heal",
+        _numbers(
+            ("patient", 10, None), ("kit", -16, None), ("health", 10, None), ("empty", 1, None)
+        ),
+    ),
+    15: ("animation number", _numbers(("number", 4, None))),
+    16: ("rank", _numbers(("rank", 4, None))),
+    17: (
+        "damage report",
+        _numbers(
+            ("damage", 10, None), ("cause", 4, _KINDS), ("body_part", 4, _BODY), ("by", 10, None)
+        ),
+    ),
+    18: ("animation", _animation),
+    19: ("voice", _numbers(("line", 8, _VOICES), ("always", 1, None))),
+    20: ("new equipment", _new_equipment),
+    21: ("number", _numbers(("value", 16, None))),
+    22: ("hidden", _numbers(("on", 1, None))),
+    23: ("posture", _numbers(("on", 1, None))),
+}
+
+
+def _entity(f: _Fields) -> None:
+    entity = f.number("entity", 10)
+    if entity < _SLOTS:
+        while (part := f.reader.take(5)) != _PARTS_END:
+            if part not in _SOLDIER_PARTS:
+                raise NotUnderstoodError(f"part {part}")
+            name, read = _SOLDIER_PARTS[part]
+            f.notes.append(f"[{name}]")
+            read(f)
+        return
+    thing = next((thing for thing in f.world.things if thing.entity == entity), None)
+    if entity == f.world.first_start:
+        f.constant("appears", 2, 0)
+        f.number("slot", 8)
+        f.number("actor", 8)
+        f.position("position")
+        f.direction("direction")
+        f.number("place_number", 8)
+        f.text("name")
+        f.number("dpnid", 32)
+        _soldier(f)
+        _abilities(f)
+    elif isinstance(thing, Door):
+        f.number("door", 3, {0: "open", 1: "closed", 6: "finished"})
+    elif isinstance(thing, Animation):
+        f.number("destroyed", 1, {0: "yes"})
+    elif isinstance(thing, Gun):
+        f.constant("gun_part", 2, 0)
+        _magazines(f)
+    elif isinstance(thing, Car):
+        f.constant("car_part", 4, 7)
+        _magazines(f)
+    elif entity in f.session.birds:
+        f.notes.append("birds fly up")
+    else:
+        raise NotUnderstoodError("not a thing with messages")
+
+
+# --- The other types -----------------------------------------------------------------------------
+
+
+def _thing(f: _Fields) -> None:
+    what = f.number("what", 2, {0: "change", 1: "new"})
+    if what > 1:
+        raise NotUnderstoodError(f"thing {what}")
+    if what:
+        f.constant("kind", 2, 0)
+        f.session.mines.add(f.signed("number", 16))
+        f.signed("owner", 16)
+        f.signed("item", 16)
+        f.position("position")
+        f.direction("normal")
+    else:
+        number = f.number("number", 10)
+        # The class of the thing reads what changed.
+        width = 2 if number in f.session.mines else 3
+        change = f.number("change", width, {0: "gone", 1: "lies"})
+        if width == 2 and change:
+            raise NotUnderstoodError(f"mine {change}")
+        if change == 1:
+            f.position("position")
+            f.turned("direction")
+        elif change:
+            raise NotUnderstoodError("change")
+
+
+def _colour(f: _Fields) -> None:
+    f.note("rgba", " ".join(str(f.reader.take(8)) for _ in range(4)))
+
+
+def _sound(f: _Fields) -> None:
+    f.text("sound")
+    f.flag("on")
+
+
+def _reals(*names: str) -> Callable[[_Fields], None]:
+    def read(f: _Fields) -> None:
+        for name in names:
+            f.real(name)
+
+    return read
+
+
+_CALLS: dict[int, _Layout] = {
+    95: ("FRM_SetOn", _sound),
+    184: ("WEATHER_SetOn", _numbers(("on", 1, None))),
+    185: ("WEATHER_SetCount", _numbers(("count", 32, None))),
+    186: ("WEATHER_SetSpeed", _reals("speed")),
+    189: ("WEATHER_SetSize", _reals("size_1", "size_2")),
+    190: ("WEATHER_SetColorIn", _colour),
+    191: ("WEATHER_SetColorOut", _colour),
+    193: ("WEATHER_SetMode", _numbers(("snow", 1, None))),
+    194: ("WEATHER_SetSpace", _reals("space_1", "space_2")),
+    195: ("WEATHER_SetDir", _reals("x", "y", "z")),
+}
+
+
+def _call(f: _Fields) -> None:
+    function = f.reader.take(9)
+    if function not in _CALLS:
+        raise NotUnderstoodError(f"function {function}")
+    name, read = _CALLS[function]
+    f.notes.append(f"[{name}]")
+    read(f)
+
+
+def _version(f: _Fields) -> None:
+    f.number("group", 16)
+    f.number("version", 8)
+    f.number("other", 8)
+
+
+_TYPES: dict[int, _Layout] = {
+    4: ("script", _call),
+    7: ("version", _version),
+    12: ("thing", _thing),
+    13: ("entity", _entity),
+}
+
+
+def _messages(f: _Fields) -> str:
+    """Read the messages of a reliable record; return the name of the first."""
+    first = ""
+    while (kind := f.reader.take(5)) != _END:
+        if kind == 20:
+            subtype = f.reader.take(32)
+            table = _FROM_CLIENT if f.from_client else _FROM_SERVER
+            if subtype not in table:
+                raise NotUnderstoodError(f"session message {subtype}")
+            name, read = table[subtype]
+        elif kind in _TYPES:
+            name, read = _TYPES[kind]
+        else:
+            raise NotUnderstoodError(f"message type {kind}")
+        if first:
+            f.notes.append(f"<{name}>")
+        first = first or name
+        read(f)
+    return first
+
+
+# --- Player states -------------------------------------------------------------------------------
+
+
+def _states(f: _Fields) -> None:
+    f.constant("from_client", 1, int(f.from_client))
+    while (number := f.reader.take(9)) != _NO_OBJECT:
+        f.note("object", number)
+        if number >= _SLOTS:
+            raise NotUnderstoodError(f"state of object {number}")
+        _state(f)
+
+
+def _state(f: _Fields) -> None:
+    if f.reader.take(1):
+        if f.reader.take(1):
+            if f.reader.take(1):
+                x, y, z = f.vector((7, 7, 7))
+                f.note("step", f"({x} {y} {z})")
+            else:
+                f.position("position")
+        if f.reader.take(1):
+            x, y, z = f.vector((8, 8, 8))
+            f.note("velocity", f"({x} {y} {z})")
+        if f.reader.take(1):
+            if f.reader.take(1):
+                x, y, z = f.vector((5, 5, 5))
+                f.note("turn", f"({x} {y} {z})")
+            else:
+                f.note("yaw", _degrees(f.vector((10, 10, 10))[0] / 511.5 - 1))
+        f.number("mode", 2)
+    if f.reader.take(1):
+        while (kind := f.reader.take(2)) != 3:
+            if kind == 1:
+                f.notes.append("event")
+            elif kind == 2:
+                f.flag("event_flag")
+            else:
+                _action(f)
+    if f.reader.take(1):
+        item = f.reader.take(9)
+        f.note("holds", item >> 2)
+        f.note("stance", _STANCES.get(item & 3, item & 3))
+
+
+def _action(f: _Fields) -> None:
+    action = f.number("action", 5)
+    if action == 5:
+        f.number("value_1", 16)
+        f.number("value_2", 8)
+    if action in (_AIMED_BY_CLIENT if f.from_client else _AIMED_BY_SERVER):
+        for axis in "xyz":
+            f.real(f"aim_{axis}")
+        f.position("muzzle")
+        f.number("tenths_since_last", 8)
+        if f.reader.take(1):
+            f.number("strength", 4)
+
+
+# --- Datagrams and files -------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class Datagram:
+    time: float
+    who: str
+    from_client: bool
+    wire: bytes
+
+
+@dataclass(frozen=True, slots=True)
+class Line:
+    time: float
+    who: str
+    from_client: bool
+    name: str
+    text: str
+    understood: bool
+
+
+@dataclass(slots=True)
+class _Way:
+    """One direction of a client's connection."""
+
+    parts: dict[int, dict[int, bytes]] = field(default_factory=dict)
+    seen: dict[int, bytes] = field(default_factory=dict)  # Reliable records.
+
+
+def describe(
+    body: bytes, session: Session, *, from_client: bool, state: bool
+) -> tuple[str, str, bool]:
+    """Return the name of a record's body, its fields, and whether all of it was understood."""
+    f = _Fields(body, session, from_client=from_client)
+    name = "state" if state else ""
+    try:
+        if state:
+            _states(f)
+        else:
+            name = _messages(f)
+        problem = f"{f.reader.left // 8} more bytes" if f.reader.left >= 8 else ""
+    except EOFError:
+        problem = "too short"
+    except (NotUnderstoodError, StructError, OverflowError) as error:
+        problem = str(error) or "bad number"
+    if problem:
+        f.notes.append(f"?? {problem}: {body.hex()}")
+    return name or "unknown", " ".join(f.notes), not problem
+
+
+def _whole(wire: bytes, way: _Way) -> bytes | None:
+    """Undo the mask and put the pieces of a split datagram together."""
+    decoded = gamesession.decode(wire)
+    if not decoded[3] & 0x80:
+        return decoded
+    packet = int.from_bytes(decoded[4:8], "little")
+    pieces = way.parts.setdefault(packet & 0x7FFFFFFF, {})
+    pieces[decoded[3] & 0x7F] = decoded[8:]
+    if packet >> 31:
+        pieces[-1] = bytes([decoded[3] & 0x7F])
+    if -1 not in pieces or not pieces.keys() >= set(range(pieces[-1][0] + 1)):
+        return None
+    del way.parts[packet & 0x7FFFFFFF]
+    return bytes(3) + b"".join(pieces[index] for index in range(pieces[-1][0] + 1))
+
+
+def decode(datagrams: Iterator[Datagram], game_dir: Path | None = None) -> Iterator[Line]:
+    """Yield one line per record; a repeated reliable record only once."""
+    ways: dict[tuple[str, bool], _Way] = {}
+    sessions: dict[str, Session] = {}
+    known = dict(_BUILT_IN)
+    for datagram in datagrams:
+        way = ways.setdefault((datagram.who, datagram.from_client), _Way())
+        session = sessions.setdefault(datagram.who, Session(game_dir, _known=known))
+
+        def line(
+            name: str, text: str, *, understood: bool = True, now: Datagram = datagram
+        ) -> Line:
+            return Line(now.time, now.who, now.from_client, name, text, understood)
+
+        try:
+            decoded = _whole(datagram.wire, way)
+            if decoded is None:
+                continue
+            if decoded[3] == 2:
+                probe = gamesession.decode_probe(datagram.wire)
+                yield line(
+                    "probe", f"number={probe.probe_id} tick={probe.tick} state={probe.state}"
+                )
+                continue
+            ack = gamesession.extract_ack(decoded)
+            records = gamesession.parse_records(decoded)
+        except gamesession.DecodeError as error:
+            yield line("datagram", f"?? {error}: {datagram.wire.hex()}", understood=False)
+            continue
+        if not records:
+            yield line("acknowledgement", f"last_received={ack}")
+        for record in records:
+            if record.tag == 2:
+                before = way.seen.get(record.sequence)
+                if before == record.body:
+                    continue
+                if before is not None and record.sequence == 0 and not datagram.from_client:
+                    # Other settings with number 0: a new connection from the same port.
+                    ways[datagram.who, True] = _Way()
+                    way = ways[datagram.who, False] = _Way()
+                way.seen[record.sequence] = record.body
+            state = record.tag == 0 or record.record_class == 4
+            name, text, understood = describe(
+                record.body, session, from_client=datagram.from_client, state=state
+            )
+            number = f"#{record.sequence} " if record.tag == 2 else ""
+            yield line(name, number + text, understood=understood)
+
+
+def read_log(path: Path) -> Iterator[Datagram]:
+    """Read a text log: time, client, direction (``>`` from the client) and hexadecimal bytes."""
+    with path.open(encoding="utf-8") as lines:
+        for line in lines:
+            fields = line.split()
+            if len(fields) == 4 and fields[2] in ("<", ">"):
+                time, who, way, raw = fields
+                try:
+                    yield Datagram(float(time), who, way == ">", bytes.fromhex(raw))
+                except ValueError:
+                    continue  # The recording was stopped in the middle of a line.
+
+
+_ETHERNET, _LINK_HEADERS = 1, {0: 4, 1: 14, 101: 0, 12: 0}
+
+
+def read_pcapng(path: Path, port: int = _SESSION_PORT) -> Iterator[Datagram]:
+    """Read the UDP datagrams (IPv4) of a port out of a pcapng recording."""
+    data = path.read_bytes()
+    offset, link, start = 0, _ETHERNET, None
+    seen: set[tuple[bytes, float]] = set()
+    while offset + 12 <= len(data):
+        kind, size = unpack_from("<II", data, offset)
+        if size < 12 or offset + size > len(data):  # Stopped in the middle of a block.
+            break
+        if kind == 1:
+            (link,) = unpack_from("<H", data, offset + 8)
+        elif kind == 6:
+            high, low, captured = unpack_from("<III", data, offset + 12)
+            packet = data[offset + 28 : offset + 28 + captured][_LINK_HEADERS.get(link, 0) :]
+            header = 4 * (packet[0] & 15) if packet else 0
+            if (
+                header >= 20
+                and len(packet) >= header + 8
+                and packet[0] >> 4 == 4
+                and packet[9] == 17
+            ):
+                source, target, length = unpack_from(">HHH", packet, header)
+                time = (high << 32 | low) / 1e6
+                start = time if start is None else start
+                wire = packet[header + 8 : header + length]
+                if port in (source, target) and (wire, time) not in seen:
+                    from_client = target == port
+                    address = packet[12:16] if from_client else packet[16:20]
+                    who = f"{'.'.join(map(str, address))}:{source if from_client else target}"
+                    yield Datagram(time - start, who, from_client, wire)
+        offset += size
+
+
+def read(path: Path) -> Iterator[Datagram]:
+    return read_pcapng(path) if path.suffix == ".pcapng" else read_log(path)
+
+
+_QUIET = frozenset({"probe", "acknowledgement", "state"})
+
+
+def show(paths: list[Path], game_dir: Path | None, *, everything: bool, summary: bool) -> int:
+    """Print the recordings; return how many records were not understood."""
+    good: Counter[tuple[str, str]] = Counter()
+    bad: Counter[tuple[str, str]] = Counter()
+    for path in paths:
+        for line in decode(read(path), game_dir):
+            way = ">" if line.from_client else "<"
+            (good if line.understood else bad)[way, line.name] += 1
+            if not summary and (everything or not line.understood or line.name not in _QUIET):
+                print(f"{line.time:10.3f} {line.who} {way} {line.name}: {line.text}")
+    if summary:
+        for way, name in sorted({*good, *bad}):
+            print(f"{way} {name:24} {good[way, name]:8} understood {bad[way, name]:6} not")
+    return bad.total()
+
+
+__all__ = ["Datagram", "Line", "Session", "decode", "describe", "read", "show"]

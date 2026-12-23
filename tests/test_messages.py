@@ -13,6 +13,7 @@ import pytest
 import replay_records as replay
 from hd2server.config.default_map import AFRICA1 as DEFAULT_MAP
 from hd2server.net import messages
+from hd2server.net.bits import BitWriter
 from hd2server.net.loadout import Loadout, parse_loadout
 from hd2server.net.maps import AFRICA1
 from hd2server.net.session_config import build_settings
@@ -465,3 +466,26 @@ def test_next_map_has_the_map_part_of_the_settings() -> None:
     )
     assert len(body) == len(whole) - 64 + 6
     assert messages.map_ready() == bytes.fromhex("9402000000000098")
+
+
+def test_rank_is_a_tenth_of_the_points() -> None:
+    """The original server showed rank 1 in 42 of 42 clocks with 11 points, 0 with up to 9."""
+    ranks = {points: messages.Score(points).rank for points in (-3, 0, 9, 10, 11, 69, 70, 500)}
+    assert ranks == {-3: 0, 0: 0, 9: 0, 10: 1, 11: 1, 69: 6, 70: 7, 500: 7}
+    writer = BitWriter()
+    messages.Score(11, 11, 2).write(writer)
+    assert (writer.width, writer.value >> 41) == (46, 1)
+
+
+def test_promotion_matches_recording() -> None:
+    # original-hits-helmets, record 239: a helmet comes to rest, then player 1 gets rank 1.
+    recorded = "8c27a285384982d6fb1055b00500033704943941604fea051000880d00f8afee5e018a9c"
+    assert _bits(bytes.fromhex(recorded), 93, 29) == _bits(messages.promoted(1, 1), 0, 29)
+
+
+def test_total_of_the_clock_has_no_rank() -> None:
+    # original-hits-helmets, records 139, 194 and 242: totals of 13, 20 and 25 points, rank 0.
+    body = messages.clock(0, 0, [(0, messages.Score(11)), (1, messages.Score(9))])
+    total = 37 + 2 * 52 + 6 + 64
+    assert (_bits(body, total, 11), _bits(body, total + 41, 5)) == (20, 0)
+    assert _bits(body, 37 + 6 + 41, 5) == 1

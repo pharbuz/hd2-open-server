@@ -81,6 +81,7 @@ The rotation also advances when the last player has left. Reading a map takes 1 
 uv run python tools/check.py          # Black, Ruff, mypy, pytest, config validation
 uv run python tools/check.py --fix    # apply formatting and autofixes first
 uv run python -m hd2dev doctor        # check the local environment and game setup
+uv run python -m hd2dev decode FILE   # show the packets of a recording with named fields
 ```
 
 ## Local game installation

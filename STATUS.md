@@ -193,6 +193,17 @@ after killing the client: DirectPlay entry dropped after 28.6 s, player slot aft
 warnings: none reported; capture: none
 ```
 
+- The protocol field by field (2026-12-23, Windows): every message has its fields and names in
+  `docs/reference/message-fields.md`, and `python -m hd2dev decode` shows a recording with them. No bytes without a name are left in
+  `src/`. In all text recordings of the original server (41,828 printed lines) only 5 reliable records are not read, all of them
+  cut off or damaged by an experiment or of another map; 1,256 states of mounted guns and cars are not read either.
+  Found on the way and fixed: record numbers have 23 bits, not 16, so the server stopped understanding a player after 65,536
+  records (about an hour); ranks (points / 10) and the side of the uniform were always 0. Independent review: 2 rounds, approved.
+  INTEROP 2026-12-23 windows/native, one HD2.exe and one scripted player, Africa1, operated by the agent: LAN list, join and
+  names; the scripted player kept moving on the screen after record 65,536 and after the last 23-bit number; "Aaxy" was
+  announced as Sergeant with 25 points and as Corporal with 12, also on the scoreboard. Numbers and points were set by a test
+  script, not reached by playing. Capture: captures/live-numbers-and-ranks-2026-12-23.log (local only).
+
 ## In progress
 
 Nothing.

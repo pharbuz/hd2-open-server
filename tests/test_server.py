@@ -258,7 +258,7 @@ def test_player_count_and_rotation(
                         await _until(lambda: session.peer_count == 0)
 
                 def record_zero(index: int, number: int = 0) -> bytes:
-                    body = settings(build_settings(maps[index], seed=7), [(b"Test", False)])
+                    body = settings(build_settings(maps[index], seed=7), [(b"Test", 2, 0)])
                     return gs.encode_datagram(-1, (gs.Record(2, 8, 0, body),), number)
 
                 # A peer that never joins does not rotate the map.

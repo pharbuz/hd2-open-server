@@ -2,14 +2,14 @@
 
 Both messages are LSB-first bit streams that share this part, starting at the preset name:
 
-* the soldier's name, NUL, the team (``u1``, cleared by the server), the soldier's number
+* the soldier's name, NUL, a flag (``u1``, cleared by the server), the soldier's number
   (``u8``), the zone to start in (``u10``), two flags, the second for the VIP, and the health
   (``u10``, only in the roster);
-* five fixed slots (head gear, uniform, [UNKNOWN], shoulder, hands), then a ``u8``
-  count and that many further entries;
+* five fixed slots (head gear, uniform, back, shoulder, hands), then a ``u8`` count and that many
+  entries for the holsters;
 * each entry is ``u16`` network object, ``u16`` item (``0xFFFF``: empty slot), ``u8`` count;
-* a second list of the same form, always empty, and eight ``u32`` [UNKNOWN] that look like the
-  client's memory; the server copies them.
+* a second list of the same form for the backpack, always empty, and a block of eight ``u32`` that
+  the server only copies; it looks like the client's memory.
 
 The client sends stacks without object numbers. The original server gives every item an object
 number of its own and splits stacks: the extra pieces follow the list, last stack first.
@@ -27,7 +27,7 @@ from hd2server.net.bits import BitReader, BitWriter
 _SPAWN_REQUEST, _RESPAWN_REQUEST = 20, 20 | 1 << 5
 _SLOT_BIT = 37
 _NAME_BIT = 69
-_TEAM_BITS, _SOLDIER_BITS, _ZONE_BITS, _FLAGS_BITS, _HEALTH_BITS = 1, 8, 10, 2, 10
+_FLAG_BITS, _SOLDIER_BITS, _ZONE_BITS, _FLAGS_BITS, _HEALTH_BITS = 1, 8, 10, 2, 10
 _FIXED_SLOTS = 5
 _ENTRY_BITS = 40
 _NONE = 0xFFFF
@@ -35,7 +35,10 @@ _MAX_PRESET = 64  # Local policy; the longest name seen has 20 characters.
 _MAX_ITEMS = 64  # Bounds the reply; the captured choices expand to 13 items.
 _COPIED_BITS = 8 * 32
 _END_OF_MESSAGES = 19
-_HEAD, _SHOULDER, _HANDS = 0, 3, 4  # Indices of fixed slots.
+_HEAD, _UNIFORM, _SHOULDER, _HANDS = 0, 1, 3, 4  # Indices of fixed slots.
+# [CONFIRMED: experiment] By the item table, whose field at 0x90 is 0 for these; the original
+# server agreed for 114, 119, 139, 143 and 157.
+_ALLIED_UNIFORMS = frozenset({*range(114, 117), *range(118, 126), *range(167, 170)})
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +60,11 @@ class Loadout:
     @property
     def head_gear(self) -> int:
         return self.slots[_HEAD]
+
+    @property
+    def is_allied(self) -> bool:
+        """Whether the soldier wears an Allied uniform; one without any does not."""
+        return self.slots[_UNIFORM] in _ALLIED_UNIFORMS
 
     def first_held(self, first_object: int) -> int | None:
         """Return the object that is in the hands at the start."""
@@ -107,7 +115,7 @@ class Loadout:
 
     def _write_soldier(self, writer: BitWriter, name: bytes, health: int) -> None:
         writer.text(name)
-        writer.add(0, _TEAM_BITS)
+        writer.add(0, _FLAG_BITS)
         writer.add(self.soldier, _SOLDIER_BITS)
         writer.add(self.zone, _ZONE_BITS)
         writer.add(self.flags, _FLAGS_BITS)
@@ -125,7 +133,7 @@ class Loadout:
         writer = BitWriter()
         self._write_soldier(writer, self.preset, self.health)
         self._write(writer, self.slots, slots, firsts + extras)
-        writer.add(0, 8)  # An empty second list.
+        writer.add(0, 8)  # An empty backpack.
         writer.add(self.copied, _COPIED_BITS)
         return writer.value, writer.width
 
@@ -167,7 +175,7 @@ class Loadout:
         writer = BitWriter()
         self._write_soldier(writer, b"", health)
         self._write(writer, items, slots, pieces)
-        writer.add(0, 8)  # An empty second list.
+        writer.add(0, 8)  # An empty backpack.
         writer.add(0, _COPIED_BITS)
         return writer.value, writer.width
 
@@ -192,13 +200,13 @@ def parse_loadout(body: bytes, slot: int = 0, *, respawn: bool = False) -> Loado
             preset.append(char)
             if len(preset) > _MAX_PRESET:
                 return None
-        reader.take(_TEAM_BITS)
+        reader.take(_FLAG_BITS)
         soldier, zone, flags, health = (
             reader.take(width) for width in (_SOLDIER_BITS, _ZONE_BITS, _FLAGS_BITS, _HEALTH_BITS)
         )
         slots = tuple(entry()[0] for _ in range(_FIXED_SLOTS))
         stacks = tuple(entry() for _ in range(reader.take(8)))
-        if reader.take(8):  # No recorded client has filled the second list.
+        if reader.take(8):  # No recorded client has filled the backpack.
             return None
         copied = reader.take(_COPIED_BITS)
         if reader.take(5) != _END_OF_MESSAGES:

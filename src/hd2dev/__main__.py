@@ -6,6 +6,7 @@ Commands:
   launch PROGRAM [-- ARGS]   start PROGRAM in the background, logging to the log dir
   status PROGRAM             report whether a PROGRAM this harness started is running
   stop PROGRAM               stop a PROGRAM this harness started
+  decode FILE...             show a recording's packets as named fields
 PROGRAM is ``client`` (HD2.exe) or ``original-server`` (HD2DS.exe); ``--sabre`` selects the
 Sabre Squadron executables.
 """
@@ -19,8 +20,9 @@ import shlex
 import subprocess
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 
-from hd2dev import jsonlog
+from hd2dev import decode, jsonlog
 from hd2dev.doctor import Level, run_checks
 from hd2dev.env import (
     EnvironmentProblem,
@@ -73,6 +75,10 @@ def _parser() -> argparse.ArgumentParser:
                 metavar="SECONDS",
                 help="fail (exit 3) if the process exits within SECONDS",
             )
+    p = sub.add_parser("decode", help="show recorded packets as named fields")
+    p.add_argument("files", nargs="+", type=Path, metavar="FILE", help="pcapng or text log")
+    p.add_argument("--all", action="store_true", help="also states, probes, acknowledgements")
+    p.add_argument("--summary", action="store_true", help="only count what is understood")
     for name in ("status", "stop"):
         p = sub.add_parser(name)
         p.add_argument("program", choices=[p.value for p in Program])
@@ -116,6 +122,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         settings = _settings(ns)
         if ns.command == "doctor":
             return _doctor(ns, settings)
+        if ns.command == "decode":
+            try:
+                game_dir: Path | None = resolve_game_dir(settings, ())
+            except EnvironmentProblem:
+                game_dir = None  # Enough for the default map.
+            missed = decode.show(ns.files, game_dir, everything=ns.all, summary=ns.summary)
+            return 1 if missed else 0
         if ns.command == "status":
             pid = recorded_pid(settings.log_dir, ns.program)
             running = pid is not None and is_running(pid)

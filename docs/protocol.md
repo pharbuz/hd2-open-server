@@ -94,8 +94,7 @@ the client insists on the order of frames it would then also miss the answer abo
 own timeout [HYPOTHESIS].
 
 **LAN list** [CONFIRMED: experiment]: the 16 bytes of ApplicationData in the enumeration answer are
-bit fields. Bits 86-91 are the number of slots, 92-97 the number of players, bit 98 is set if there
-is a password; the rest did not change. Checked with 8, 9, 16 and 32 slots and 1 to 17 players on
+bit fields, listed under "LAN list data" below. Checked with 8, 9, 16 and 32 slots and 1 to 17 players on
 the original server, and in the list of a real client. The client shows exactly "0 of 16" as "0 / 33"
 and refuses to join, with the original server too, so an empty server for 16 announces 15.
 
@@ -192,9 +191,10 @@ Captured client↔server enumeration in `domain local` (LAN) mode (loopback capt
 * **Application GUID** (constant, needed for client compatibility):
   `{2AE5B082-CFA0-11D4-9E1D-0050FC213DE6}`, on the wire `82b0e52a a0cfd411 9e1d0050 fc213de6`
   (a version 1 UUID, made on 2000-12-11).
-* **LAN list data**, LSB first: 2 zero bits, the map's name with NUL, `u8` 12, `u8` 1, `u4` 8, `u6` slots,
-  `u6` players, `u1` password, the rest constant. [CONFIRMED: experiment, 2026-12-22]: the original's
-  answers for Africa1, Normandy and Burma1 are rebuilt exactly. 12 and 1 may be version 1.12 [HYPOTHESIS].
+* **LAN list data**, LSB first: 2 zero bits, the map's name with NUL, `u8` 12 and `u8` 1 (version
+  1.12), `u3` style, `u1` dedicated, `u6` slots, `u6` players, `u1` password, `u16` port (31567 in LAN mode, whatever the real
+  one is), `u1` voice chat, `u2` 1; one byte more than needed [CONFIRMED: static]. The original's answers for Africa1,
+  Normandy and Burma1 are rebuilt exactly [CONFIRMED: experiment, 2026-12-22]. The last `u2` is [UNKNOWN].
 * In LAN mode the server binds EPHEMERAL session ports (e.g. `31567`), not the fixed
   `base+1..base+3` layout used in `domain internet` mode. Full enum-response decode
   (offset/size semantics) needs [MC-DPLHP].

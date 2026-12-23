@@ -19,7 +19,7 @@ SEED = 0x16522B62  # Of the captured run of the original server.
 
 def _record_zero(map_settings: bytes) -> bytes:
     """Complete record 0 for the captured player."""
-    return encode_datagram(-1, (Record(2, 8, 0, settings(map_settings, [(b"Test", False)])),))
+    return encode_datagram(-1, (Record(2, 8, 0, settings(map_settings, [(b"Test", 2, 0)])),))
 
 
 def _fields(datagram: bytes) -> bytes:
