@@ -26,7 +26,7 @@ Early development. Implemented and covered by tests:
 Verified with real clients: two Windows clients on one LAN played Africa1 deathmatch together,
 saw each other move and shoot, killed each other, respawned, chatted, and left and rejoined. One client also started and walked on Burma1 and started on Africa5.
 More than two were only tested with scripted clients.
-One real client also drove a truck, fired mounted guns and dropped and took up its weapon. Not verified: public server-list visibility. Not possible yet: other game
+Two real clients sat in one moving truck and in a Tiger, and saw its cannon wreck another tank. One real client also drove a truck, fired mounted guns and dropped and took up its weapon. Not verified: public server-list visibility. Not possible yet: other game
 styles, Sabre Squadron specifics.
 Details: [`STATUS.md`](STATUS.md) and [`PLAN.md`](PLAN.md).
 
