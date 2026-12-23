@@ -5,14 +5,14 @@ unit-tested for, not observed. Update only from real runs.
 
 | Capability | Windows (native) | macOS (CrossOver) | Linux (Wine) |
 |---|---|---|---|
-| Quality gates (`tools/check.py`) | Verified 2026-12-22 (Windows 11, Python 3.15.3) | Verified 2026-12-21 (macOS 27, arm64, Python 3.15.3) | Expected (CI job `ubuntu-latest`) |
+| Quality gates (`tools/check.py`) | Verified 2026-12-22 (Windows 11, Python 3.15.3) | Verified 2026-12-21 (macOS 27, arm64, Python 3.15.3) | Verified 2026-12-23 (CI job `ubuntu-latest`) |
 | `hd2server` runs (asyncio UDP) | Verified 2026-12-18 (real client joined over LAN) | Expected (unit/loopback tests pass) | Expected (unit/loopback tests pass) |
 | `hd2dev doctor` | Verified 2026-12-22 | Verified 2026-12-21 (all checks OK; warns on the copied Windows `.venv`) | Expected |
 | Runner discovery + execution | Verified 2026-12-22 (native; launch, status and stop of `HD2.exe`) | Verified 2026-12-21 (CrossOver 26.3: bottle auto-discovered; `wine --bottle … --no-update --cx-app cmd.exe /c ver` → `Microsoft Windows 10.0.19045`, exit 0) | Expected (`wine` on PATH / `HD2_WINE`) |
 | Original client starts under the runner | Verified 2026-12-18 | Verified 2026-12-21 (CrossOver 26.3, `hd2dev launch client --check-alive 20` → alive; `game/Log.txt`: 1024x768, textures and sound initialized; clean `hd2dev stop`). LAN menu reached by a human 2026-12-22 | Unverified |
 | Original client under runner joins our server | Verified 2026-12-18, again 2026-12-22 with simulated packet loss (LAN, single client) | Verified 2026-12-22 (LAN, Africa1, >=110 s in the HUD; needs the original DirectPlay, see caveats) | Unverified |
 | Original dedicated server `HD2DS.exe` | Verified 2026-12-11 (ran, captured) | Fails 2026-12-22: access violation `0xC0000005` at `0x0079D17F` within 5 s (2 of 2 runs, with and without the virtual desktop) | Unverified |
-| CI | GitHub Actions matrix; up to 2026-12-23 red because of three tests that depended on the machine | same | same |
+| CI | GitHub Actions matrix; green since 2026-12-23; red before because of three tests that depended on the machine | same | same |
 
 ## Configuration (all optional; discovery fills gaps)
 

@@ -28,7 +28,7 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
   `tools/check.py`, workflow validator, CI matrix, `hd2dev` cross-platform harness,
   Hermes project integration. ADRs 0001/0002.
 - Acceptance: gates green on macOS; Hermes loads `AGENTS.md` and `hd2-*` skills; CrossOver
-  runner executes a program in the bottle. CI defined; its last known run failed on Linux and macOS.
+  runner executes a program in the bottle. CI green on Windows, macOS and Linux since 2026-12-23.
 
 ## Backlog (ordered; source: docs/knowledge/history.md §8)
 
@@ -53,6 +53,7 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
 | B18 | ~~Every message field by field, and a decoder for recordings~~ DONE 2026-12-23; states of mounted guns and cars DONE 2026-12-23 | recordings | `docs/reference/message-fields.md`; `hd2dev decode` |
 | B19 | DONE 2026-12-23 (`session/fight.py`). Split `session/host.py` (1065 lines): fighting (shots, grenades, explosions, mines, deaths) into a module of its own. Found by the structure review of 2026-12-23 | before the rest of B15 | same datagrams for recorded input before and after; gates |
 | B20 | Split `tests/session/test_gamesession.py` (2607 lines): packet tests to `test_datagram.py`, the rest to `test_session_host.py` | — | same number of tests, all passing |
+| B21 | DONE 2026-12-23. What B15 left out of the damage to cars: broken windows, parts and tyres for the other players, turning guns, a wreck next to people in another car | B15 | recorded shots replayed; seen by two real clients |
 | B11 | ~~Normalize line endings~~ DONE 2026-12-21 (`.gitattributes`, `* text=auto`) | — | no CRLF-only diffs across Windows/macOS |
 
 ## Cross-cutting risks
