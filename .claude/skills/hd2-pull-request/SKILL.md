@@ -26,8 +26,8 @@ git switch -c feature/<id> origin/develop     # or bugfix/<id>; small letters, d
    A review before the push counts if the commit is the same.
 5. `gh pr checks <number> --watch --fail-fast`, in the background. Red: `gh run view <run> --log-failed`, mend the cause, never the check.
 6. Merge with the script of the *base* branch, because the pull request may have changed its own copy:
-   `git fetch origin`, then `git show origin/develop:tools/merge_pr.py | uv run python - <number> --reviewed <sha>`
-   (`origin/main:` for a release). It merges and deletes the branch, or says what is missing. `--human-approved` only after the human said yes to this pull request in chat.
+   `git fetch origin && git show origin/develop:tools/merge_pr.py > <temporary file> && uv run python <temporary file> <number>
+   --reviewed <sha>` (`origin/main:` for a release). Merged only if it prints `merged:`. It merges and deletes the branch, or says what is missing. `--human-approved` only after the human said yes to this pull request in chat.
 7. `git switch develop`, `git pull --ff-only`.
 
 `develop` moved: `git merge origin/develop` into the branch, gates, push, review of what the merge changed. Do not rebase

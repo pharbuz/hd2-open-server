@@ -26,10 +26,13 @@ REQUIRED_CHECKS = frozenset(
 )
 # What decides whether a merge is allowed, or what counts as green: a change needs the human's yes.
 GUARDS = (
+    ".agents/skills/hd2-pull-request/",
     ".claude/agents/",
     ".claude/settings.json",
+    ".claude/skills/hd2-pull-request/",
     ".github/",
     "AGENTS.md",
+    "docs/workflows/lifecycle.md",
     "pyproject.toml",
     "tests/conftest.py",
     "tests/dev/test_merge_pr.py",
