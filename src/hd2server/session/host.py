@@ -13,7 +13,7 @@ from time import monotonic
 from typing import cast
 
 from hd2server.gamefiles.game_map import GameMap
-from hd2server.session import combat, explosions, messages
+from hd2server.session import combat, messages
 from hd2server.session.datagram import (
     LAST_FRAGMENT,
     MESSAGE_CLASS,
@@ -34,19 +34,16 @@ from hd2server.session.datagram import (
     parse_records,
     split_datagram,
 )
+from hd2server.session.fight import Fight
 from hd2server.session.loadout import Loadout, parse_loadout
 from hd2server.session.maps import AFRICA1, SpawnPoints
 from hd2server.session.peer import Peer, Unacked
 from hd2server.session.snapshot import (
-    Shot,
-    Throw,
-    Vector,
     appeared,
     empty_snapshot,
     encode_snapshot,
     parse_client_snapshot,
 )
-from hd2server.session.world import FIRST_ENTITY
 from hd2server.udp import Address
 
 _PERIODIC_INTERVAL = 5.05  # seconds between clock updates, as recorded
@@ -65,14 +62,6 @@ _MAX_DATAGRAM = 1500
 _MAX_STATE = 128
 _NO_NEWS = empty_snapshot()
 _SPAWN_PROTECTION = 5.0  # seconds; the setting in the session configuration
-_MINE_NUMBERS = 1 << 10
-# Local policy. Every mine is one record for whoever joins, and those may not pile up.
-_MAX_MINES = 64
-_MAX_FLYING = 8  # Grenades of one player.
-# Metres between a shooter and the muzzle: the weapon's height and length, and what the last
-# known position may be behind.
-_MAX_MUZZLE_DISTANCE = 4.0
-_MAX_STAB_DISTANCE = 2.5  # From the feet to the eyes, and the same for the last position.
 _DOOR_MOVE_TIME = 0.75  # seconds; 0.71 to 0.78 in the four captured uses
 # The original server repeats an unacknowledged reliable record behind a fresh update record
 # (frames 214, 218 and 223). The timing here is local policy; the delay doubles up to the maximum.
@@ -118,7 +107,6 @@ class GameSessionHost(asyncio.DatagramProtocol):
         self._next_packet = 0
         self._next_object = 0
         self._round_started_at: float | None = None
-        self._restarts = 0  # How often everything on the map was put back.
         self._phase = _Phase.PLAYING
         self._phase_ends_at = 0.0  # Unless playing.
         self._final_time = 0.0  # Of the round that is over, in seconds.
@@ -130,18 +118,14 @@ class GameSessionHost(asyncio.DatagramProtocol):
         self.on_dropped: Callable[[int], None] | None = None
         self._map_settings = b""
         self._spawn_points: SpawnPoints | None = None
-        self._walls: GameMap | None = None
-        self._used: set[int] = set()  # Opened doors and destroyed tanks, by entity.
-        self._targets: list[explosions.Target] = []
-        self._mines: list[tuple[explosions.Mine, Peer]] = []  # With their owners.
-        self._next_mine = 0
+        self._fight = Fight(self._peers, self._broadcast, lambda: self._phase is _Phase.PLAYING)
         self._round_limit = 0
         self._point_limit = 0
         self._round_count = 0
         self._rounds = 0  # How many ended on this map.
         # Called after the last round on the map, until it selects the next map.
         self.on_map_over: Callable[[], None] | None = None
-        self._random = Random()  # Start positions and helmets.
+        self._random = Random()  # Start positions.
 
     def set_map(
         self,
@@ -161,10 +145,10 @@ class GameSessionHost(asyncio.DatagramProtocol):
         self._spawn_points = spawn_points
         self._round_limit = round_limit
         self._point_limit = point_limit
-        self._walls = walls
+        self._fight.points, self._fight.walls = spawn_points, walls
         self._round_count, self._rounds = round_count, 0
         self._next_object = self._first_object
-        self._clear_map()
+        self._fight.clear()
         if self._round_started_at is not None:
             self._move_players(monotonic())
 
@@ -237,14 +221,6 @@ class GameSessionHost(asyncio.DatagramProtocol):
         if gone:
             self._remove(gone, "player left")
 
-    def _clear_map(self) -> None:
-        """Restore the map; what was timed for flying grenades and mines does nothing."""
-        self._restarts += 1
-        self._used.clear()
-        self._mines.clear()
-        bombs = () if self._spawn_points is None else self._spawn_points.bombs
-        self._targets = [explosions.Target(bomb) for bomb in bombs]
-
     def _remove(self, gone: list[Peer], reason: str) -> None:
         for peer in gone:
             del self._peers[peer.number]
@@ -253,15 +229,12 @@ class GameSessionHost(asyncio.DatagramProtocol):
             for other in self._peers.values():
                 other.announced.pop(peer.number, None)
             self._broadcast(messages.player_left(peer.dpnid))
-            # Local policy: the next player with this number must not own these.
-            for entry in [entry for entry in self._mines if entry[1] is peer]:
-                self._mines.remove(entry)
-                self._broadcast(messages.mine_gone(entry[0].number))
+            self._fight.forget(peer)
         if not self._peers:
             self._round_started_at = None
             self._phase = _Phase.PLAYING
             self._rounds = 0
-            self._clear_map()
+            self._fight.clear()
         self._peers_changed()
 
     def _drop(self, peers: list[Peer], reason: str) -> None:
@@ -300,7 +273,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
             self._transport.close()
             self._transport = None
         self._peers.clear()
-        self._clear_map()
+        self._fight.clear()
         self._round_started_at = None
         self._phase = _Phase.PLAYING
 
@@ -409,7 +382,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         if world is not None:
             self._broadcast_if(world.script_state(new_map=False))
             self._broadcast(world.reset())
-        self._clear_map()
+        self._fight.clear()
         self._send_teams()
         if world is not None:
             self._broadcast_if(world.weather_state())
@@ -487,12 +460,12 @@ class GameSessionHost(asyncio.DatagramProtocol):
         points = self._spawn_points or AFRICA1  # Without a known map nobody can play anyway.
         world = points.world
         peer.loaded = True
-        self._send_reliable(peer, messages.roster(players, world, self._used))
+        self._send_reliable(peer, messages.roster(players, world, self._fight.used))
         for other in self._peers.values():
             if other.in_game:
                 peer.announced[other.number] = peer.last_sent
-        for mine, _ in self._mines:
-            self._send_reliable(peer, self._mine_body(mine))
+        for mine, _ in self._fight.mines:
+            self._send_reliable(peer, self._fight.mine_body(mine))
         _LOG.info("player joined", extra={"peer": peer.address, "slot": peer.number})
         if self._round_started_at is None:
             # Like joining the original server after its warm-up.
@@ -612,29 +585,11 @@ class GameSessionHost(asyncio.DatagramProtocol):
 
     def _handle_report(self, peer: Peer, report: messages.Report) -> None:
         if isinstance(report, messages.Fall):
-            self._fall(peer, report)
+            self._fight.fall(peer, report)
         elif isinstance(report, messages.LayingMine):
-            self._begin_laying(peer)
+            self._fight.begin_laying(peer)
         elif report.item in peer.items and (report.other is None or report.other in peer.items):
             self._move_item(peer, report)
-
-    def _fall(self, peer: Peer, fall: messages.Fall) -> None:
-        factor = combat.PART_FACTORS.get(fall.part)
-        if factor is None or monotonic() < peer.protected_until:
-            return
-        lost = combat.truncated(fall.damage * factor)
-        if lost:
-            peer.lose_health(lost)
-            # The original server does not count such a death.
-            self._broadcast(messages.fallen(peer.number, peer.health, fall.part))
-
-    def _begin_laying(self, peer: Peer) -> None:
-        if peer.held_item in explosions.MINES and peer.laying is None:
-            peer.laying = peer.held
-            self._broadcast(messages.laying_mine(peer.number))
-            asyncio.get_running_loop().call_later(
-                explosions.MINE_LAID_AFTER, self._lay_mine, peer, peer.held, self._restarts
-            )
 
     def _move_item(self, peer: Peer, move: messages.Handling) -> None:
         """Follow a move in the equipment.
@@ -663,15 +618,15 @@ class GameSessionHost(asyncio.DatagramProtocol):
             return
         if not peer.message_allowance.take():
             return
-        self._used.add(door)
+        self._fight.used.add(door)
         _LOG.info("door used", extra={"slot": peer.number, "door": door})
         self._broadcast(body)
         asyncio.get_running_loop().call_later(
-            _DOOR_MOVE_TIME, self._finish_door, door, self._restarts
+            _DOOR_MOVE_TIME, self._finish_door, door, self._fight.restarts
         )
 
     def _finish_door(self, door: int, restarts: int) -> None:
-        if restarts == self._restarts:  # A restart puts the doors back.
+        if restarts == self._fight.restarts:  # A restart puts the doors back.
             self._broadcast(messages.action_finished(door))
 
     def _relay_state(self, peer: Peer, body: bytes, *, newest: bool = True) -> None:
@@ -697,285 +652,11 @@ class GameSessionHost(asyncio.DatagramProtocol):
         # event allowance. A state has at most one shot.
         if not newest:
             for shot in state.shots[:1]:
-                self._shoot(peer, shot)
+                self._fight.shoot(peer, shot)
             for throw in state.throws[:1]:
-                self._throw(peer, throw)
+                self._fight.throw(peer, throw)
         elif state.position is not None or state.step is not None:
-            self._step_on_mine(peer)
-
-    def _shoot(self, shooter: Peer, shot: Shot) -> None:
-        """Let a shot or a knife hurt the first living player in its way."""
-        item = shooter.held_item
-        weapon = None if item is None or shot.stab else combat.WEAPONS.get(item)
-        blow = combat.KNIVES.get(item) if item is not None and shot.stab else None
-        if (weapon is None and blow is None) or not combat.is_plausible(
-            shot, shooter.position, _MAX_STAB_DISTANCE if shot.stab else _MAX_MUZZLE_DISTANCE
-        ):
-            return
-        hits = [
-            (hit, other)
-            for other in self._peers.values()
-            if other is not shooter
-            and other.health
-            and (hit := combat.trace(shot, other.position, other.stance)) is not None
-        ]
-        if not hits:
-            return
-        hit, victim = min(hits, key=lambda found: found[0].reached)
-        if monotonic() < victim.protected_until:
-            return
-        absorbed = (
-            0.0
-            if self._walls is None
-            else self._walls.power_lost(shot.muzzle, shot.direction, hit.reached)
-        )
-        if weapon is not None:
-            self._hit_by_shot(shooter, victim, shot, hit, weapon.damage(hit.distance) - absorbed)
-        # That anything in the way stops a knife is local policy.
-        elif blow is not None and hit.reached <= combat.STAB_REACH and not absorbed:
-            if hit.part.number == combat.HEAD:
-                victim.has_helmet = False
-            lost = combat.truncated(blow * hit.part.factor)
-            victim.lose_health(lost)
-            self._broadcast(
-                messages.stabbed(victim.number, victim.health, hit.part.number, shooter.number)
-            )
-            self._count_death(shooter, victim)
-
-    def _hit_by_shot(
-        self, shooter: Peer, victim: Peer, shot: Shot, hit: combat.Hit, damage: float
-    ) -> None:
-        if damage <= 0:
-            return
-        if (
-            hit.part.number == combat.HEAD
-            and victim.has_helmet
-            and self._random.random() < combat.HELMET_CHANCE
-        ):
-            victim.has_helmet = False
-            lost = combat.through_helmet(damage)
-        else:
-            lost = combat.truncated(damage * hit.part.factor)
-        if not lost:
-            return
-        victim.lose_health(lost)
-        self._broadcast(
-            messages.hurt(
-                victim.number,
-                victim.health,
-                hit.part.number,
-                shooter.number,
-                hit.offset,
-                shot.direction,
-            )
-        )
-        self._count_death(shooter, victim)
-
-    # --- Explosions --------------------------------------------------------
-
-    def _throw(self, peer: Peer, throw: Throw) -> None:
-        """Let a grenade fly that the player really has."""
-        bagged = peer.bagged_grenades()
-        if throw.quick:
-            # Which one the client takes is not known, so none leaves the list: a wrong guess
-            # would make the server ignore the client's next move of that one.
-            left = bagged[: len(bagged) - peer.quick_throws]
-            number = left[-1] if left else None
-        else:
-            number = peer.held if peer.held_item in explosions.GRENADES else None
-        start = Shot(throw.direction, throw.hand)
-        if (
-            number is None
-            or peer.flying >= _MAX_FLYING
-            or not combat.is_plausible(start, peer.position, _MAX_MUZZLE_DISTANCE)
-        ):
-            return
-        explosive = explosions.GRENADES[peer.items[number]]
-        if throw.quick:
-            peer.quick_throws += 1
-        else:
-            peer.use_up(number)
-        peer.flying += 1
-        grenade = explosions.Grenade.thrown(explosive, throw.hand, throw.direction, throw.strength)
-        now = asyncio.get_running_loop().time()
-        self._fly_later(grenade, peer, self._restarts, now)
-
-    def _fly_later(
-        self, grenade: explosions.Grenade, thrower: Peer, restarts: int, now: float
-    ) -> None:
-        asyncio.get_running_loop().call_at(
-            now + explosions.THROW_STEP, self._fly, grenade, thrower, restarts, now
-        )
-
-    def _fly(
-        self, grenade: explosions.Grenade, thrower: Peer, restarts: int, before: float
-    ) -> None:
-        if (
-            restarts != self._restarts
-            or self._peers.get(thrower.number) is not thrower  # Nobody to name as the cause.
-            or grenade.is_lost
-        ):
-            thrower.flying -= 1
-            return
-        touched = grenade.explosive.fuse is None and self._touches_player(grenade, thrower)
-        if touched or grenade.advance(self._walls):
-            thrower.flying -= 1
-            self._explode(grenade.position, grenade.explosive, thrower)
-        else:
-            self._fly_later(grenade, thrower, restarts, before + explosions.THROW_STEP)
-
-    def _touches_player(self, grenade: explosions.Grenade, thrower: Peer) -> bool:
-        """Stop a grenade without a fuse at the first player in its next step."""
-        direction, length = grenade.way(explosions.THROW_STEP)
-        start = Shot(direction, grenade.position)
-        if self._walls is not None:
-            surface = self._walls.first_surface(grenade.position, direction, length)
-            length = length if surface is None else surface.distance
-        reached = [
-            hit.reached
-            for other in self._peers.values()
-            if other.health
-            and (other is not thrower or grenade.age >= explosions.LEAVES_THROWER_AFTER)
-            and (hit := combat.trace(start, other.position, other.stance)) is not None
-            and hit.reached <= length
-        ]
-        if reached:
-            grenade.go(direction, min(reached))
-        return bool(reached)
-
-    def _explode(self, place: Vector, explosive: explosions.Explosive, by: Peer) -> None:
-        """Hurt everybody near an explosion, the one who caused it too, and what can explode.
-
-        Without the one who caused it, who has left, only other things explode.
-        """
-        near = [
-            (peer, explosions.distance_squared(place, peer.position, peer.yaw, peer.held_item))
-            for peer in self._peers.values()
-            if peer.health and explosions.is_within(place, peer.position, explosive.radius)
-        ]
-        things = [
-            (target, squares)
-            for target in self._targets
-            if (squares := target.squares(place, explosive.radius))
-        ]
-        reached = [
-            (target, square)
-            for target, squares in things
-            if (square := target.nearest(self._walls, place, squares)) is not None
-        ]
-        doors = () if self._spawn_points is None else self._spawn_points.doors
-        losses = explosions.damages(
-            explosive,
-            [square for _, square in (*near, *reached)],
-            [
-                *(square for _, squares in things for square in squares),
-                *(
-                    door.distance_squared(place)
-                    for door in doors
-                    if door.is_near(place, explosive.radius)
-                ),
-            ],
-        )
-        self._damage_targets(
-            [
-                (target, loss)
-                for (target, _), loss in zip(reached, losses[len(near) :], strict=True)
-            ],
-            by,
-        )
-        if self._peers.get(by.number) is not by:
-            return
-        now = monotonic()
-        for (victim, _), damage in zip(near, losses[: len(near)], strict=True):
-            lost = combat.truncated(damage)
-            if (
-                lost <= 0
-                or now < victim.protected_until
-                or not explosions.is_open(self._walls, place, victim.position)
-            ):
-                continue
-            victim.lose_health(lost)
-            self._broadcast(messages.blown_up(victim.number, victim.health, by.number))
-            self._count_death(by, victim)
-
-    def _damage_targets(self, hits: list[tuple[explosions.Target, float]], by: Peer) -> None:
-        loop = asyncio.get_running_loop()
-        for target, loss in hits:
-            target.lost += loss
-            if target.is_gone:
-                entity = FIRST_ENTITY + target.bomb.index
-                if target.is_announced:
-                    self._used.add(entity)
-                    self._broadcast(messages.destroyed(entity))
-                loop.call_later(target.delay, self._blow_up, target, by, self._restarts)
-
-    def _blow_up(self, target: explosions.Target, by: Peer, restarts: int) -> None:
-        """Let a destroyed tank or barrel explode; it counts for the one who destroyed it."""
-        if restarts == self._restarts:
-            self._explode(target.bomb.position, target.explosive, by)
-
-    def _mine_body(self, mine: explosions.Mine) -> bytes:
-        geometry = (self._spawn_points or AFRICA1).geometry
-        return messages.mine_laid(
-            mine.number, mine.owner, mine.item, mine.position, mine.normal, geometry
-        )
-
-    def _lay_mine(self, peer: Peer, number: int | None, restarts: int) -> None:
-        """Put the mine from the player's hands on the ground."""
-        if (
-            restarts != self._restarts
-            or self._peers.get(peer.number) is not peer
-            or not peer.health
-            or number is None
-            or not number == peer.laying == peer.held
-            or self._spawn_points is None
-        ):
-            return
-        peer.laying = None
-        position, normal = explosions.mine_place(self._walls, peer.position, peer.yaw)
-        geometry = self._spawn_points.geometry
-        if not geometry.holds(*geometry.quantize(position)) or len(self._mines) >= _MAX_MINES:
-            return
-        mine = explosions.Mine(
-            self._next_mine,
-            peer.number,
-            peer.items[number],
-            position,
-            normal,
-            monotonic() + explosions.MINE_ARMED_AFTER,
-        )
-        self._next_mine = (self._next_mine + 1) % _MINE_NUMBERS
-        peer.use_up(number)
-        self._mines.append((mine, peer))
-        self._broadcast(self._mine_body(mine))
-
-    def _step_on_mine(self, peer: Peer) -> None:
-        now = monotonic()
-        for entry in self._mines:
-            mine, owner = entry
-            if (
-                mine.item == explosions.PLAYER_MINE
-                and owner is not peer
-                and now >= mine.armed_at
-                and mine.is_touched(peer.position)
-            ):
-                self._mines.remove(entry)
-                self._broadcast(messages.mine_gone(mine.number))
-                self._explode(mine.blast, explosions.MINE, owner)
-                return
-
-    def _count_death(self, shooter: Peer, victim: Peer) -> None:
-        if not victim.health and self._phase is _Phase.PLAYING:
-            rank = shooter.score.rank
-            victim.score.deaths += 1
-            if shooter is victim:
-                victim.score.points -= 1
-            else:
-                shooter.score.kills += 1
-                shooter.score.points += 1
-            if shooter.score.rank != rank:
-                self._broadcast(messages.promoted(shooter.number, shooter.score.rank))
-            _LOG.info("player killed", extra={"slot": victim.number, "by": shooter.number})
+            self._fight.step_on_mine(peer)
 
     def _find_peer(self, number: int, addr: Address) -> Peer | None:
         """Return the player with this connection number.

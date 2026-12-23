@@ -129,10 +129,10 @@ def test_game_dir_gives_walls(
 ) -> None:
     session = gs.GameSessionHost()
     _parse_args([])[1].apply(session)
-    assert session._walls is None
+    assert session._fight.walls is None
     # A folder without the game's archives: the server runs, but says that walls are missing.
     _parse_args(["--game-dir", str(tmp_path)])[1].apply(session)
-    assert session._walls is None
+    assert session._fight.walls is None
     assert "walls do not stop shots" in caplog.text
     walls = GameMap(lost=3)
     monkeypatch.setattr(rotation_module, "MapModels", lambda files, directory: directory)
@@ -143,7 +143,7 @@ def test_game_dir_gives_walls(
 
     monkeypatch.setattr(rotation_module, "load_objects", damaged)
     _parse_args(["--game-dir", str(tmp_path)])[1].apply(session)
-    assert session._walls is walls
+    assert session._fight.walls is walls
     assert "part of the map was not found" in caplog.text
     # The map files are damaged, but the default map is also known without them.
     assert "start positions not read" in caplog.text
