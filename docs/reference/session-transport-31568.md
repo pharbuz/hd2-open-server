@@ -485,6 +485,25 @@ at most 12, where size 0 counts 1 and others twice their size. Weight, size and 
 (`docs/reverse-engineering.md` §10.2), so without `--game-dir` nobody can take anything. The backpack is not implemented: its limits
 are [UNKNOWN].
 
+**Vehicles and mounted guns** [CONFIRMED: experiment, scripted clients on the original server 2026-12-23; `session/vehicles.py`].
+
+* *Seats.* Part 3 with action 3 gets in, 5 gets out, 4 is only repeated and moves nobody. A gun on the map is used like a car, with
+  seat 0. The original answers nothing when the seat is taken, asks neither for the team nor the distance, and lets a player go straight from one seat
+  or car to another. The seats are the nodes `SEATnn` of the model; who sits there is at that node (difference below 6 mm). The original
+  also repeats a seat that does not exist; this server refuses it. A tank full of fuel is announced to everybody who gets in; this server never
+  counts what is used up [UNKNOWN who does].
+* *Driving.* The state of the car comes from the driver's client. The original believes it from anybody, this server only from seat 0, and
+  takes everybody along. Without a driver the original simulates the car (it rolls and settles); here it stays where it was
+  left, and its place is repeated once a second. A new round puts it back.
+* *Guns.* The guns are the nodes `BARRELnn_mm`: nn is the seat that fires it and the number in the shot, mm the `u2` after it, always 0.
+  Other numbers were ignored. A hit counts as with any gun; the weapon follows from the ammunition in `items.dat`, which the item table names at 0x148
+  (firearms) or 0x150 (cannons). MG 42 took 239 from a leg and 145 from an arm (725), the Tiger's MG 34 450 from the trunk. A shell of the
+  Flak 38 (1400 within 5 m) or the Tiger (4000 within 5.5 m) goes off at once where the shot ends. Where a car has two kinds of
+  ammunition, the smaller number belongs to seat 1 and the other to seat 2; only the Tiger has two.
+* *Death* in a car: the hit without a dropped weapon. Here the seat is free afterwards.
+* An exploding tank on Africa5 also made the original call a start position 4.7 m away (entity 120) destroyed. [UNKNOWN] what that does; left out.
+* [UNKNOWN] and left out: damage to cars and what destroys them, the heavy mine, reloading as the server sees it.
+
 **The stab from behind** that kills at once (kind 11) is dead code in both programs: the only caller
 (`HD2.exe 0x451230`, `HD2DS.exe 0x46bd30`) never asks for it [CONFIRMED: static]. There is nothing to implement.
 

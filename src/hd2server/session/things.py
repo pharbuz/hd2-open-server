@@ -74,8 +74,14 @@ class Things:
         self._broadcast(messages.dropped(peer.number, dropped))
 
     def drop_at_death(self, peer: Peer) -> messages.Dropped | None:
-        """Let a dead player lose what was in the hands, which flies up and ahead."""
-        if peer.held is None or peer.seat is not None:
+        """Let a dead player lose what was in the hands, which flies up and ahead.
+
+        [CONFIRMED: experiment] Who dies in a car loses nothing, but the seat is free again.
+        """
+        if peer.seat is not None:
+            peer.seat = None
+            return None
+        if peer.held is None:
             return None
         most = 2 * self.random.random()
         ahead = 2 / hypot(1, 1)

@@ -11,7 +11,7 @@ import pytest
 from conftest import GAME_DIR
 from hd2server.bits import BitWriter
 from hd2server.gamefiles.game_map import GameFiles
-from hd2server.session import combat, soldiers
+from hd2server.session import combat, explosions, soldiers
 from hd2server.session.snapshot import Shot
 
 
@@ -126,6 +126,20 @@ def test_numbers_are_those_of_the_games_item_table() -> None:
         assert (weapon.reach, weapon.falloff) == pytest.approx(
             unpack_from("<2f", items[number], 0xBC)
         )
+    # Mounted guns are found by what they fire.
+    for number, weapon in combat.MOUNTED.items():
+        guns = [
+            (*unpack_from("<f", item, 0x94), *unpack_from("<2f", item, 0xBC))
+            for item in items
+            if item and unpack_from("<I", item, 0x84)[0] == 4
+            if unpack_from("<I", item, 0x148)[0] == number
+        ]
+        assert pytest.approx((weapon.power, weapon.reach, weapon.falloff)) in guns
+    for number, name in ((209, "flak 38"), (213, "KwK 40 (Tiger)")):
+        gun = items[names.index(name)]
+        assert unpack_from("<I", gun, 0x150)[0] == number
+        shell = explosions.SHELLS[number]
+        assert (shell.power, shell.radius) == unpack_from("<2f", gun, 0xE0)
 
 
 def _record(number: int) -> int:

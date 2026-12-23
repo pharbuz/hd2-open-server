@@ -16,7 +16,8 @@ _AIMED = bytes.fromhex("0184210000c03f0000204000006040111145443333c8f30cfe03")
 
 
 def _state(body: bytes, slot: int = 0) -> PlayerState:
-    state = parse_client_snapshot(body, slot, _GEOMETRY)
+    state, vehicle = parse_client_snapshot(body, slot, _GEOMETRY)
+    assert vehicle is None
     assert state is not None
     return state
 
@@ -35,7 +36,7 @@ def test_idle_state_is_passed_on_unchanged() -> None:
 
 
 def test_empty_snapshots() -> None:
-    assert parse_client_snapshot(bytes.fromhex("ffcf"), 0, _GEOMETRY) is None
+    assert parse_client_snapshot(bytes.fromhex("ffcf"), 0, _GEOMETRY) == (None, None)
 
 
 @pytest.mark.parametrize(

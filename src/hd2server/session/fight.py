@@ -22,6 +22,9 @@ _MAX_FLYING = 8  # Grenades of one player.
 # Metres between a shooter and the muzzle: the weapon's height and length, and what the last
 # known position may be behind.
 _MAX_MUZZLE_DISTANCE = 4.0
+_MAX_BARREL_DISTANCE = 10.0  # From the seat; a tank's barrel is long.
+_SHELL_REACH = 500.0  # Metres.
+_BEFORE_SURFACE = 0.01  # Metres.
 _MAX_STAB_DISTANCE = 2.5  # From the feet to the eyes, and the same for the last position.
 _LOG = logging.getLogger(__name__)
 
@@ -88,10 +91,44 @@ class Fight:
         item = shooter.held_item
         weapon = None if item is None or shot.stab else combat.WEAPONS.get(item)
         blow = combat.KNIVES.get(item) if item is not None and shot.stab else None
-        if (weapon is None and blow is None) or not combat.is_plausible(
+        if (weapon is not None or blow is not None) and combat.is_plausible(
             shot, shooter.position, _MAX_STAB_DISTANCE if shot.stab else _MAX_MUZZLE_DISTANCE
         ):
+            self._strike(shooter, shot, weapon, blow)
+
+    def fire(self, gunner: Peer, shot: Shot, ammunition: int | None) -> None:
+        """Let a mounted gun or the gun of a car fire."""
+        if ammunition is None or not combat.is_plausible(
+            shot, gunner.position, _MAX_BARREL_DISTANCE
+        ):
             return
+        if ammunition in combat.MOUNTED:
+            self._strike(gunner, shot, combat.MOUNTED[ammunition], None)
+        elif ammunition in explosions.SHELLS:
+            self._hit_by_shell(gunner, shot, explosions.SHELLS[ammunition])
+
+    def _hit_by_shell(self, gunner: Peer, shot: Shot, shell: explosions.Explosive) -> None:
+        """Let a shell go off at the first thing in its way, without the time that it flies."""
+        reached = [
+            hit.reached
+            for other in self.peers.values()
+            if other is not gunner
+            and other.health
+            and (hit := combat.trace(shot, other.position, other.stance)) is not None
+        ]
+        if self.walls is not None:
+            surface = self.walls.first_surface(shot.muzzle, shot.direction, _SHELL_REACH)
+            if surface is not None:
+                reached.append(surface.distance)
+        if reached:
+            # Just before what it hits, which would hide everything otherwise.
+            way = min(reached) - _BEFORE_SURFACE
+            x, y, z = (a + b * way for a, b in zip(shot.muzzle, shot.direction, strict=True))
+            self._explode((x, y, z), shell, gunner)
+
+    def _strike(
+        self, shooter: Peer, shot: Shot, weapon: combat.Weapon | None, blow: float | None
+    ) -> None:
         hits = [
             (hit, other)
             for other in self.peers.values()
@@ -283,7 +320,7 @@ class Fight:
             return
         now = monotonic()
         for (victim, _), damage in zip(near, losses[: len(near)], strict=True):
-            lost = combat.truncated(damage)
+            lost = combat.truncated(damage * explosive.to_people)
             if (
                 lost <= 0
                 or now < victim.protected_until

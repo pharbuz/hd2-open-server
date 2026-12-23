@@ -29,8 +29,8 @@ from hd2server.session import things as things_module
 from hd2server.session.loadout import IN_HANDS, ON_HEAD, ON_SHOULDER
 from hd2server.session.maps import AFRICA1
 from hd2server.session.settings import build_settings
-from hd2server.session.snapshot import empty_snapshot, encode_snapshot
-from hd2server.session.world import Ground, Lying, Weather
+from hd2server.session.snapshot import Shot, empty_snapshot, encode_snapshot
+from hd2server.session.world import Ground, Gun, Lying, Weather, World
 
 # UDP payloads from tshark -r captures/hd2_v4_loopback.pcapng.
 _FRAME_55 = bytes.fromhex("40fffecc05bce8f2fabc2800")
@@ -2481,3 +2481,55 @@ def test_numbers_of_things_skip_those_in_use(monkeypatch: pytest.MonkeyPatch) ->
     place = Lying(3, 29, 1, (0.0, 0.0, 0.0), 0, None)
     things.lying[3] = place
     assert things.new_number() == 4
+
+
+def test_gun_on_the_map_and_shells(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(gs, "_SPAWN_PROTECTION", 0)
+
+    async def exchange() -> None:
+        async with _hosting() as host:
+            anna, bert = await _duel(host)
+            gunner, victim = host._peers[0], host._peers[1]
+            points = host._spawn_points
+            assert points is not None
+            x, y, z = victim.position
+            guns = tuple(
+                Gun(entity, item, (), ((0, (x - 3, y, z)),))
+                for entity, item in ((41, 216), (42, 209))
+            )
+            host._vehicles.set_world(World(guns, 200))
+            fight = host._fight
+
+            async def ride(action: int, gun: int) -> None:
+                report = messages.Riding(action, gun, 0)
+                await anna.say(messages.rode(0, report))
+                await bert.until(lambda: messages.rode(0, report) in bert.reliable)
+
+            shot = gs.VehicleState(
+                41, 0, 0b1100001, 9, shots=(Shot((1.0, 0.0, 0.0), (x - 2, y + 0.5, z)),)
+            )
+            await ride(messages.GET_IN, 41)
+            assert gunner.position == (x - 3, y, z)
+            host._relay_vehicle(gunner, shot, newest=True)
+            # [CONFIRMED: experiment] An MG 42 takes 239 from a leg.
+            assert victim.health == 585 - 239
+            far = replace(shot.shots[0], muzzle=(x - 40, y + 0.5, z))
+            fight.fire(gunner, far, 216)
+            fight.fire(gunner, shot.shots[0], None)
+            fight.fire(gunner, shot.shots[0], 220)  # What nobody knows.
+            assert victim.health == 585 - 239
+            await ride(messages.GET_IN, 42)
+            host._relay_vehicle(gunner, replace(shot, entity=42), newest=True)
+            assert victim.health == 0
+            assert gunner.score.kills == 1
+            victim.health, gunner.health = 585, 585
+            fight.walls = GameMap()
+            fight.fire(gunner, Shot((0.0, 1.0, 0.0), (x - 2, y + 0.5, z)), 209)  # Into the sky.
+            assert victim.health == 585
+            # Who dies behind a gun frees it, and keeps what was in the hands.
+            gunner.health, gunner.seat = 0, (42, 0)
+            things = len(fight.things.lying)
+            assert fight.things.drop_at_death(gunner) is None
+            assert (gunner.seat, len(fight.things.lying)) == (None, things)
+
+    _run(exchange)

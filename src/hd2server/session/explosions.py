@@ -28,6 +28,7 @@ class Explosive:
     power: float
     radius: float
     fuse: float | None = None  # Seconds from the throw; None: goes off when it touches something.
+    to_people: float = 1.0  # Share of the power.
 
 
 # By item number, from ``TABLES\\items.sav``.
@@ -36,6 +37,12 @@ GRENADES = {
     61: Explosive(1999, 10, 3.5),  # Stielhandgranate 39
     62: Explosive(1999, 10, 4.0),  # No. 36
     63: Explosive(1500, 5),  # Type 97
+}
+# What cannons fire goes off where it hits [CONFIRMED: experiment]: Flak 38 and the Tiger's KwK 40.
+# People lose half as much as things on the map.
+SHELLS = {
+    209: Explosive(1400, 5, to_people=0.5),
+    213: Explosive(4000, 5.5, to_people=0.5),
 }
 MINE = Explosive(2500, 5)  # Item 70.
 MINES = {70, 71}  # The second one is for vehicles; players do not set it off.

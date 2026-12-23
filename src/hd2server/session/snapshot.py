@@ -12,9 +12,10 @@ Evidence: docs/reference/session-transport-31568.md, "Player states".
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from math import floor, isfinite, log2, pi
+from dataclasses import dataclass, replace
+from math import asin, atan2, floor, isfinite, log2, pi
 from struct import pack, unpack
+from typing import NamedTuple
 
 from hd2server.bits import BitReader, BitWriter
 
@@ -32,6 +33,12 @@ _RELATIVE_DIRECTION = (5, 5, 5)
 _HALF_TURN = 511.5  # Of an absolute direction.
 _NO_VELOCITY, _NO_DIRECTION = (127, None, 127), (511, None, 511)  # The middle: zero.
 _APPEARED_MODE = 2
+_AT_REST = 2  # The mode of a car that stands.
+_CAR_STEP_SHARES = (0.1, 0.05, 0.1)
+_CAR_STEP_PRECISION = (0.01, 0.013, 0.01)  # Metres.
+_CAR_VELOCITY = (8, 7, 8)
+_GUN_SHOT, _GUN_STOPS, _GUN_VALUE, _GUN_MAGAZINE, _END_OF_GUN_EVENTS = range(5)
+_NO_MAGAZINE = 0xFFFF
 _ITEM_BITS = 9
 _STANCE_BITS = 2  # The lowest bits of the item.
 _ACTION_EVENT, _PLAIN_EVENT, _FLAG_EVENT, _END_OF_EVENTS = range(4)
@@ -145,6 +152,32 @@ class PlayerState:
     yaw: float | None = None  # Radians; set when the state carries an absolute direction.
 
 
+class Form(NamedTuple):
+    """How the client of a player in a car or behind a gun writes its state."""
+
+    entity: int
+    seat: int
+    magazines: frozenset[int]  # Object numbers.
+    top_speed: float = 0.0  # The steps of a car's position follow it; a gun does not move.
+    wheels: int = 0
+    is_driver: bool = False  # Nobody else moves the car.
+
+
+@dataclass(frozen=True, slots=True)
+class VehicleState:
+    """What the client of somebody in a car or behind a gun says about it."""
+
+    entity: int
+    seat: int
+    bits: int  # As the server sends it.
+    width: int
+    position: Vector | None = None
+    step: Vector | None = None
+    # Radians: where the axis of the rotation points, how steep, and the angle around it.
+    turn: Vector | None = None
+    shots: tuple[Shot, ...] = ()
+
+
 class _Copier:
     """Read fields and write them to the outgoing state."""
 
@@ -157,6 +190,7 @@ class _Copier:
         self.shots: list[Shot] = []
         self.throws: list[Throw] = []
         self.yaw: float | None = None
+        self.turn: Vector | None = None
 
     def copy(self, width: int) -> int:
         value = self.reader.take(width)
@@ -221,41 +255,161 @@ def _copy_state(state: _Copier, geometry: Geometry) -> None:
         state.stance = state.copy(_ITEM_BITS) & (1 << _STANCE_BITS) - 1
 
 
-def parse_client_snapshot(body: bytes, slot: int, geometry: Geometry) -> PlayerState | None:
-    """Return the player's own state, or None for an empty snapshot.
+def _copy_car_motion(state: _Copier, geometry: Geometry, top_speed: float) -> None:
+    if not state.copy(1):
+        return
+    if state.copy(1):
+        if state.copy(1):
+            # [CONFIRMED: static, experiment] A tenth of the top speed, half as much for the
+            # height, is the range of the way since the previous state.
+            sizes = [top_speed * share for share in _CAR_STEP_SHARES]
+            x, y, z = (
+                floor(log2(size / step)) + 1
+                for size, step in zip(sizes, _CAR_STEP_PRECISION, strict=True)
+            )
+            ways = zip(state.vector((x, y, z)), sizes, (x, y, z), strict=True)
+            a, b, c = (
+                0.0 if value is None else value * size / ((1 << width) - 1) - size / 2
+                for value, size, width in ways
+            )
+            state.step = a, b, c
+        else:
+            state.position = geometry.position(*state.vector(geometry.widths))
+    if state.copy(1):
+        state.vector(_CAR_VELOCITY)
+    if state.copy(1):
+        if state.copy(1):
+            state.vector(_RELATIVE_DIRECTION)  # [UNKNOWN] its scale; an absolute one follows.
+        else:
+            a, b, c = (
+                0.0 if value is None else (value / _HALF_TURN - 1) * pi
+                for value in state.vector(_ABSOLUTE_DIRECTION)
+            )
+            state.turn = a, b, c
+    state.copy(2)
+
+
+def _copy_gun_events(state: _Copier, geometry: Geometry, form: Form) -> None:
+    if not state.copy(1):
+        return
+    while (kind := state.copy(3)) != _END_OF_GUN_EVENTS:
+        if kind == _GUN_SHOT:
+            # [CONFIRMED: experiment] The number of the gun is that of its seat.
+            if (state.copy(3), state.copy(2)) != (form.seat, 0):
+                raise ValueError("somebody else's gun")
+            # The server leaves out where the shot goes.
+            aim = _Copier(state.reader)
+            x, y, z = unpack("<3f", aim.copy(96).to_bytes(12, "little"))
+            if not all(map(isfinite, (x, y, z))):
+                raise ValueError("a shot has no valid direction")
+            state.shots.append(Shot((x, y, z), geometry.position(*aim.vector(geometry.widths))))
+        elif kind == _GUN_STOPS:
+            state.copy(3)
+        elif kind == _GUN_VALUE:
+            state.copy(3)
+            state.copy(10)
+        elif kind == _GUN_MAGAZINE:
+            if state.copy(16) not in form.magazines | {_NO_MAGAZINE}:
+                raise ValueError("not a magazine of this gun")
+            state.copy(8)
+        else:
+            raise ValueError("unknown event of a gun")
+
+
+def _copy_engine(state: _Copier, wheels: int) -> None:
+    if not state.copy(1) or not state.copy(1):
+        return
+    for _ in range(2):
+        while (wheel := state.copy(wheels.bit_length())) != wheels:
+            if wheel > wheels:
+                raise ValueError("no such wheel")
+    state.copy(4)  # The gear, the wheel in the driver's hands and the speed of the engine.
+    state.copy(6)
+    state.copy(8)
+
+
+def _read_vehicle(reader: BitReader, geometry: Geometry, form: Form) -> VehicleState:
+    motion, events, engine = _Copier(reader), _Copier(reader), _Copier(reader)
+    if form.top_speed:
+        _copy_car_motion(motion, geometry, form.top_speed)
+    elif motion.copy(1):
+        raise ValueError("a mounted gun does not move")
+    _copy_gun_events(events, geometry, form)
+    if form.wheels:
+        _copy_engine(engine, form.wheels)
+    result = BitWriter()
+    for part, counts in ((motion, form.is_driver), (events, True), (engine, form.is_driver)):
+        if counts:
+            result.add(part.writer.value, part.writer.width)
+        elif part.writer.width:
+            result.add(0, 1)  # Nothing new.
+    state = VehicleState(form.entity, form.seat, result.value, result.width)
+    if form.is_driver:
+        state = replace(state, position=motion.position, step=motion.step, turn=motion.turn)
+    return replace(state, shots=tuple(events.shots))
+
+
+def _read_player(reader: BitReader, geometry: Geometry) -> PlayerState:
+    state = _Copier(reader)
+    _copy_state(state, geometry)
+    return PlayerState(
+        state.writer.value,
+        state.writer.width,
+        state.position,
+        state.step,
+        state.stance,
+        tuple(state.shots),
+        tuple(state.throws),
+        state.yaw,
+    )
+
+
+def parse_client_snapshot(
+    body: bytes, slot: int, geometry: Geometry, form: Form | None = None
+) -> tuple[PlayerState | None, VehicleState | None]:
+    """Return the player's own state and that of the car or gun the player sits in, if any.
 
     Raises ``ValueError`` for anything else: the bytes go to other players' games, so every
     field must be understood.
     """
     reader = BitReader(body)
+    player, vehicle = None, None
     try:
         if reader.take(1) != _FROM_CLIENT:
             raise ValueError("not a client snapshot")
-        number = reader.take(_OBJECT_BITS)
-        if number == _END_OF_OBJECTS:
-            result = None
-        else:
-            if number != slot:
-                raise ValueError("a client may only report its own player")
-            state = _Copier(reader)
-            _copy_state(state, geometry)
-            result = PlayerState(
-                state.writer.value,
-                state.writer.width,
-                state.position,
-                state.step,
-                state.stance,
-                tuple(state.shots),
-                tuple(state.throws),
-                state.yaw,
-            )
-            if reader.take(_OBJECT_BITS) != _END_OF_OBJECTS:
-                raise ValueError("more than one object in a client snapshot")
+        while (number := reader.take(_OBJECT_BITS)) != _END_OF_OBJECTS:
+            if number == slot and player is None:
+                player = _read_player(reader, geometry)
+            elif form is not None and number == form.entity and vehicle is None:
+                vehicle = _read_vehicle(reader, geometry, form)
+            else:
+                raise ValueError("a client may only report its own player and car")
     except EOFError:
         raise ValueError("truncated snapshot") from None
     if reader.left >= 8:
         raise ValueError("trailing bytes after a snapshot")
-    return result
+    return player, vehicle
+
+
+def car_at_rest(
+    entity: int, position: Vector, axis: Vector, angle: float, geometry: Geometry
+) -> bytes:
+    """Build a server snapshot with a car that stands still."""
+    x, y, z = axis
+    turn = [
+        int((value / pi + 1) * _HALF_TURN)
+        for value in (atan2(z, x), asin(max(-1.0, min(1.0, y))), angle)
+    ]
+    writer = BitWriter()
+    writer.add(0b011, 3)  # It moved, to an absolute position.
+    geometry.write(writer, *geometry.quantize(position))
+    writer.add(1, 1)
+    _write_vector(writer, _NO_VELOCITY, _CAR_VELOCITY)
+    writer.add(0b01, 2)
+    _write_vector(writer, (turn[0], turn[1], turn[2]), _ABSOLUTE_DIRECTION)
+    writer.add(_AT_REST, 2)
+    writer.add(0, 2)  # No events, and nothing about the engine.
+    return encode_snapshot(entity, writer.value, writer.width)
 
 
 def empty_snapshot() -> bytes:

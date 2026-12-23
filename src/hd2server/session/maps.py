@@ -130,7 +130,9 @@ def _things(objects: MapObjects) -> Iterator[Thing]:
             yield _car(entity, actor, objects)
         elif actor.kind == ActorType.GUN:
             own = [item for item in objects.items if item.owner == actor.name]
-            yield Gun(entity, own[0].item if own else 0, tuple(item.number for item in own))
+            numbers = tuple(item.number for item in own)
+            seats = objects.gunners.get(actor.name, ())
+            yield Gun(entity, own[0].item if own else 0, numbers, seats)
         elif actor.kind == ActorType.ANIMATION:
             yield Animation(entity)
         elif actor.kind not in _WITHOUT_STATE:

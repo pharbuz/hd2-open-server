@@ -1,4 +1,4 @@
-"""What the files of the game say about a car: its engine in the map, its wheels in the model.
+"""What the files of the game say about a car: its engine in the map, wheels and seats in the model.
 
 A car's data in ``actors.bin`` are its definition, packed: ``u32`` 3, ``u32`` size, then ``COMP``,
 the ``u32`` sizes unpacked and packed, a mark and bytes, of which ``mark, value, count`` is a run.
@@ -7,16 +7,19 @@ Places in the definition: docs/reference/map-objects.md, "Cars".
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from math import tau
 from struct import unpack_from
 
-from hd2server.gamefiles.game_map import Node
+from hd2server.gamefiles.game_map import Node, Vector
 
 _VERSION, _HEADER, _PACKED = 3, 8, b"COMP"
 _MAXIMUM_RPM, _GEAR_COUNT, _FIRST_GEAR, _FUEL = 0x10, 0x4C, 0x5C, 0x154
 _GEAR_SIZE = 12  # The ratio and when to change up and down.
+_SEAT = re.compile(r"seat(\d\d)$", re.IGNORECASE)
+_BARREL = re.compile(r"barrel(\d\d)_\d\d$", re.IGNORECASE)  # The number of the seat.
 _WHEELS = ("dwhl", "dwhr")  # Starts of the names of the nodes around the left and right wheels.
 
 
@@ -25,6 +28,8 @@ class CarModel:
     wheels: int  # Also the number of parts that can break off.
     fuel: float
     top_speed: float  # Metres per second; the steps of its position in the messages follow it.
+    seats: tuple[tuple[int, Vector], ...] = ()  # Numbers and places, in the car's coordinates.
+    barrels: frozenset[int] = frozenset()  # Seats with a gun.
 
 
 def read_car(data: bytes, nodes: Sequence[Node]) -> CarModel:
@@ -42,7 +47,32 @@ def read_car(data: bytes, nodes: Sequence[Node]) -> CarModel:
     if not heights or ratio <= 0 or rpm <= 0:
         raise ValueError("a car without wheels or an engine")
     around = tau * max(heights) / 2
-    return CarModel(len(hubs), _real(definition, _FUEL), around * rpm / 60 / ratio)
+    return CarModel(
+        len(hubs),
+        _real(definition, _FUEL),
+        around * rpm / 60 / ratio,
+        read_seats(nodes),
+        frozenset(int(found[1]) for node in nodes if (found := _BARREL.match(node.name))),
+    )
+
+
+def read_seats(nodes: Sequence[Node]) -> tuple[tuple[int, Vector], ...]:
+    """Return the seats of a car or mounted gun and where they are, in the model's coordinates.
+
+    [CONFIRMED: experiment] The original server places who sits there a few millimetres from it.
+    """
+    seats = {}
+    for node in nodes:
+        if found := _SEAT.match(node.name):
+            place = node.place.position
+            parent = node.parent
+            for _ in nodes:  # A damaged model could go round in circles.
+                if not parent:
+                    break
+                place = nodes[parent - 1].place.apply(place)
+                parent = nodes[parent - 1].parent
+            seats[int(found[1])] = place
+    return tuple(sorted(seats.items()))
 
 
 def unpack(data: bytes) -> bytes:

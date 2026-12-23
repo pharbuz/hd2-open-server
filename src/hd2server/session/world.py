@@ -8,12 +8,14 @@ after a round fills the guns again. Layout: docs/reference/map-objects.md.
 from __future__ import annotations
 
 from collections.abc import Collection, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import IntEnum
+from math import cos, sin
 from struct import pack, unpack
 
 from hd2server.bits import BitWriter
 from hd2server.gamefiles.cars import CarModel
+from hd2server.gamefiles.game_map import rotate
 from hd2server.session.snapshot import Geometry, Vector
 
 FIRST_ENTITY = 32  # Smaller numbers are the players' slots.
@@ -66,6 +68,8 @@ class Gun:
     entity: int
     item: int  # What its magazines are.
     magazines: tuple[int, ...]  # Their object numbers.
+    # Where who fires it sits. Without the game's files it is not known and nobody can.
+    seats: tuple[tuple[int, Vector], ...] = field(default=(), compare=False)
 
     def write(self, writer: BitWriter, used: Collection[int]) -> None:
         writer.add(_GUN_READY, 2)
@@ -105,6 +109,13 @@ class Car:
     axis: tuple[float, float, float]
     angle: float  # Radians, around the axis.
     items: tuple[tuple[int, int], ...] = ()  # Object and item numbers of its magazines.
+
+    def locate(self, place: Vector) -> Vector:
+        """Return where a place in the car is on the map."""
+        turn = -self.angle / 2  # The files store the inverse of a rotation.
+        x, y, z = (part * sin(turn) for part in self.axis)
+        a, b, c = rotate((x, y, z, cos(turn)), place)
+        return a + self.position[0], b + self.position[1], c + self.position[2]
 
     def write(self, writer: BitWriter, used: Collection[int]) -> None:
         for value in (*self.position, *self.axis, self.angle):

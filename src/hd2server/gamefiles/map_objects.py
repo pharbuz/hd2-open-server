@@ -16,7 +16,7 @@ from itertools import product
 from math import atan2
 from struct import Struct, unpack, unpack_from
 
-from hd2server.gamefiles.cars import CarModel, read_car
+from hd2server.gamefiles.cars import CarModel, read_car, read_seats
 from hd2server.gamefiles.game_map import (
     CHUNK_HEADER,
     NAME,
@@ -107,6 +107,8 @@ class MapObjects:
     bombs: tuple[MapBomb, ...] = ()  # What explodes when it is destroyed.
     doors: tuple[Part, ...] = ()
     cars: dict[str, CarModel] = field(default_factory=dict)  # By the name of the thing.
+    # The seats behind the mounted guns, by the name of the gun, in map coordinates.
+    gunners: dict[str, tuple[tuple[int, Vector], ...]] = field(default_factory=dict)
 
 
 def load_objects(models: MapModels) -> MapObjects:
@@ -128,6 +130,7 @@ def load_objects(models: MapModels) -> MapObjects:
             tuple(load_bombs(models, actors, places)),
             tuple(load_doors(models, actors, places)),
             dict(_cars(models, actors, places)),
+            dict(_gunners(models, actors, places)),
         )
 
 
@@ -176,6 +179,18 @@ def _cars(
             model = models.model(places[actor.name].model.removesuffix(".i3d"))
             if model is not None:
                 yield actor.name, read_car(actor.data, model.nodes)
+
+
+def _gunners(
+    models: MapModels, actors: tuple[Actor, ...], places: dict[str, SceneObject]
+) -> Iterator[tuple[str, tuple[tuple[int, Vector], ...]]]:
+    for actor in actors:
+        if actor.kind == ActorType.GUN and actor.name in places:
+            gun = places[actor.name]
+            model = models.model(gun.model.removesuffix(".i3d"))
+            if model is not None:
+                seats = read_seats(model.nodes)
+                yield actor.name, tuple((n, gun.place.apply(place)) for n, place in seats)
 
 
 def _number(raw: bytes) -> int:
