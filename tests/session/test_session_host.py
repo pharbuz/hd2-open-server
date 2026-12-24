@@ -959,6 +959,16 @@ def test_doors_open_and_close(monkeypatch: pytest.MonkeyPatch) -> None:
                 await anna.until(lambda end=end: end in anna.reliable)  # type: ignore[misc]
                 assert host._fight.used == others, door
 
+            # A door that somebody closed stands open again in the next round.
+            host._peers[0].message_allowance.left = 5
+            request = action + (33 - 36 << 26) + (1 << 20)
+            await anna.say(request.to_bytes(8, "little"))
+            await anna.until(lambda: host._fight.used == {33})
+            anna.reliable.clear()
+            host._restart_map(0.0)
+            await anna.until(lambda: world.open_doors() in anna.reliable)
+            assert not host._fight.used
+
     run_exchange(exchange)
 
 

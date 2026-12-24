@@ -60,6 +60,7 @@ Damage to a friend comes back: the one who shot gets the same hit with the same 
 
 Who destroys a car with a friend in it dies too: the damage in a wreck is "all that is left", and so is what comes back [CONFIRMED: static, 0x5AE520; experiment,
 Czech4]. One datagram has the one who did it (cause 5, own slot, with the weapon that falls), the friend, then the wreck; the points are -11.
+Here a player whose protection after the start still lasts survives that, as with other damage to a friend; not seen on the original in a car [HYPOTHESIS].
 
 ## Start of a player (0x6DEAB0)
 
