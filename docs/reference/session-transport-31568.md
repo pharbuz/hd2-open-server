@@ -194,10 +194,26 @@ How the client treats `%` in a line is [UNKNOWN].
 **Server probes and the ping** [CONFIRMED: static, a recorded real client]. Both sides send a probe every 2 s (0x7A71C0). After the class
 and the connection come one bit that tells an answer, 8 bits for the number and 32 for the time in ms (0x7A8AB0), so the first byte
 is even in a question; the last 7 bits were `0100000` in every one. The other side returns it with the bit set. The time that this
-took, at least 1 ms, serves the original for repeating lost records and for `maxping`: every 3 s it counts a player above it, and one
-counted three times is removed (0x786320), which this server does not do. The *ping of the score* is something else: half of the round trip
+took, at least 1 ms, serves the original for repeating lost records and for `maxping` (below). The *ping of the score* is something else: half of the round trip
 that DirectPlay reports (0x789B60); a real client on the same computer had 1 to 5. This server shows half of the last
 answered probe's time, not smoothed; an answer that comes after the next question does not count. The totals have ping 0 on both.
+
+**Removing players (17)** [CONFIRMED: static 0x786320, a recorded real client]. Every 3 s the original looks at everybody in the game:
+
+- `maxping` (ms, 0: off): each time the last probe took longer, the player is counted; the count never goes down, and from the third on the
+  notice goes out with reason 2, at every look.
+- `maxinactivity` (s, 0: off, 300 unless set): nothing done for so long, dead or alive, brings reason 3 and starts the time again. What counts:
+  appearing, walking or turning (0x534220), shooting and other actions of a living player (0x53A120), and a line of chat (0x77FA50).
+- Three kills of the own team, 10 points less each, bring reason 1 (0x788E80). In deathmatch there are no such kills. The administrator's
+  command brings reason 0.
+
+The server only sends the notice, to everybody. The client named in it ends its DirectPlay connection itself: recorded 5.7 s later, and
+the notice came 300.3 s after the player's last turn. A client that stays is not removed by force, here neither. This server does the same for
+the ping and for inactivity; it hears of a new direction up to a second late. Differences, or not checked on the original:
+
+- A driver is active while the car moves, and anybody in a car or behind a gun when it fires or the player looks elsewhere.
+- Doors, seats, moves in the equipment and a change of stance do not count by themselves.
+- An answer that comes after the next probe (2 s) is ignored, so the last time in range stays and counts again at the next look.
 
 **Roster (21).** `u1` 1, `u8` count, then per player in the order of joining: `u32` DPNID, name, NUL,
 `u32` slot (`ffffffff` if not in the game), the 46-bit score as in the clock. A player in the game adds three

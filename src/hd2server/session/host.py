@@ -54,6 +54,8 @@ from hd2server.udp import Address
 _PERIODIC_INTERVAL = 5.05  # seconds between clock updates, as recorded
 _HEARTBEAT_INTERVAL = 0.05
 _PROBE_INTERVAL = 2.0  # [CONFIRMED: static, 0x7A71C0]
+# How often the original looks for players who have to go, and how often a ping may be too high.
+_CHECK_INTERVAL, _SLOW_CHECKS = 3.0, 2  # [CONFIRMED: static, 0x786320]
 # The clock of the whole map runs ahead of the round's by the original server's warm-up.
 _WARM_UP = 10.1  # seconds
 # From the end of a round to the restart, and from there to the start of the next round. The
@@ -135,10 +137,17 @@ class GameSessionHost(asyncio.DatagramProtocol):
         # Called after the last round on the map, until it selects the next map.
         self.on_map_over: Callable[[], None] | None = None
         self._random = Random()  # Start positions.
+        self._max_ping = 0  # Milliseconds.
+        self._max_inactivity = 0  # Seconds.
+        self._checked_at = 0.0
 
     def set_items(self, table: Mapping[int, Item]) -> None:
         """Tell what items weigh and where they fit. Without it nobody can take anything."""
         self._fight.things.table = table
+
+    def set_patience(self, max_ping: int, max_inactivity: int) -> None:
+        """Tell when players have to go: milliseconds of ping and seconds of rest (0: never)."""
+        self._max_ping, self._max_inactivity = max_ping, max_inactivity
 
     def set_map(
         self,
@@ -454,6 +463,9 @@ class GameSessionHost(asyncio.DatagramProtocol):
             self._drop(silent, "player timed out")
         self._advance_round(now)
         self._ask_for_answers(now)
+        if now - self._checked_at >= _CHECK_INTERVAL:
+            self._checked_at = now
+            self._send_away(now)
         for peer in self._loaded_peers():
             self._send(peer, (self._next_update(peer),))
             self._resend_oldest(peer, now)
@@ -476,6 +488,24 @@ class GameSessionHost(asyncio.DatagramProtocol):
             peer.asked = question(peer.questions, int(now * 1000), peer.number)
             peer.asked_at = now
             self._transport.sendto(encode_probe(peer.asked), peer.address)
+
+    def _send_away(self, now: float) -> None:
+        """Tell players with a slow connection, and those who do nothing, to go.
+
+        Like the original server, leave the rest to the client, which ends its connection.
+        """
+        for peer in [peer for peer in self._peers.values() if peer.in_game]:
+            if 0 < self._max_ping < peer.answer_time:
+                peer.slow_checks += 1
+            if peer.slow_checks > _SLOW_CHECKS:
+                self._tell_to_go(peer, messages.HIGH_PING)
+            if 0 < self._max_inactivity <= now - peer.active_at:
+                peer.active_at = now
+                self._tell_to_go(peer, messages.INACTIVITY)
+
+    def _tell_to_go(self, peer: Peer, reason: int) -> None:
+        self._broadcast(messages.removed(peer.number, reason))
+        _LOG.info("player told to go", extra={"slot": peer.number, "reason": reason})
 
     # --- Joining -----------------------------------------------------------
 
@@ -572,7 +602,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
             )
         place = points.geometry.position(spawn.x, spawn.y, spawn.z)
         peer.begin_life(spawn, place, loadout, first_object)
-        peer.protected_until = monotonic() + _SPAWN_PROTECTION
+        peer.active_at = monotonic()
+        peer.protected_until = peer.active_at + _SPAWN_PROTECTION
         self._next_object = first_object + loadout.object_count
         state = appeared((spawn.x, spawn.y, spawn.z), points.geometry)
         self._broadcast(body, encode_snapshot(peer.number, *state))
@@ -589,6 +620,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         message = messages.parse_client_message(body)
         if isinstance(message, messages.Chat):
             if peer.loaded and message.slot == peer.number and peer.message_allowance.take():
+                peer.active_at = monotonic()
                 self._broadcast(messages.chat(message))
             return
         if old_round and peer.changed_map:
@@ -704,6 +736,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
             self._relay_vehicle(peer, vehicle, newest=newest)
         if state is None:
             return
+        if peer.is_moved_by(state):
+            peer.active_at = monotonic()
         if newest:
             self._vehicles.before_look(peer)
             peer.follow(state)
@@ -726,6 +760,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
 
     def _relay_vehicle(self, peer: Peer, state: VehicleState, *, newest: bool) -> None:
         """Pass on what a driver or gunner does; everybody knows the things of the map."""
+        if state.step is not None or state.shots:
+            peer.active_at = monotonic()
         steps = self._vehicles.follow(state) if newest else ()
         snapshot = encode_snapshot(state.entity, state.bits, state.width)
         for other in self._loaded_peers():
@@ -787,7 +823,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
             peer.asked = None
             # [CONFIRMED: static, 0x789B60] The original shows half of the time that DirectPlay
             # needs there and back. This server measures that time with the probes instead.
-            peer.score.ping = int((monotonic() - peer.asked_at) * 1000) // 2
+            peer.answer_time = max(1, int((monotonic() - peer.asked_at) * 1000))
+            peer.score.ping = peer.answer_time // 2
 
     def _answer_poll(self, peer: Peer, addr: Address) -> None:
         """Send record 0. A client that acknowledged it has no reason to poll again."""

@@ -35,7 +35,9 @@ _END_OF_MESSAGES = 19
 _SETTINGS, _PLAYER_LEFT, _CLOCK, _PLAYER_JOINED, _ROUND_STARTED = 0, 2, 8, 9, 11
 _TEAM_ASSIGNED, _MAP_READY, _ROSTER = 14, 20, 21
 _NEXT_MAP, _ROUND_RESTART, _TEAMS, _ROUND_OVER = 6, 7, 12, 13
-_RESPAWNED = 3
+_RESPAWNED, _REMOVED = 3, 17
+# Why a client has to leave. The program also knows 0, the administrator, and 1, team kills.
+HIGH_PING, INACTIVITY = 2, 3
 _TEAM_CHOICE, _MAP_LOADED = 5, 9
 _NO_SLOT = 0xFFFFFFFF
 _CHAT_FROM_CLIENT, _CHAT = 3, 4
@@ -277,6 +279,14 @@ def chat(line: Chat) -> bytes:
 def player_left(dpnid: int) -> bytes:
     writer = _message(_PLAYER_LEFT)
     writer.add(dpnid, 32)
+    return _finish(writer)
+
+
+def removed(slot: int, reason: int) -> bytes:
+    """Tell everybody that a player has to go. The client leaves by itself some seconds later."""
+    writer = _message(_REMOVED)
+    writer.add(reason, 32)
+    writer.add(slot, 32)
     return _finish(writer)
 
 

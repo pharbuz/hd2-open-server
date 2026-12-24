@@ -73,6 +73,8 @@ The files are only read. Doors that players open do not stop bullets.
 0 means no limit. The next round begins about 15 seconds later.
 `--round-count ROUNDS` (default 3): after so many rounds the players go to the next map, where they choose team and
 equipment again; 0 means never. Maps that cannot be played are skipped.
+`--max-inactivity SECONDS` (default 300, as in the original) and `--max-ping MILLISECONDS` (default 0): players who do nothing
+for so long, or whose connection is slower, have to leave; 0 means never.
 
 The rotation also advances when the last player has left. Reading a map takes 1 to 3 seconds.
 

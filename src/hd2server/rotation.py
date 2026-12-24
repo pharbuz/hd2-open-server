@@ -68,15 +68,22 @@ class MapRotation:
         point_limit: int = 20,
         game_dir: Path | None = None,
         round_count: int = 3,
+        max_ping: int = 0,
+        max_inactivity: int = 300,
     ) -> None:
         settings = SessionSettings(
-            round_limit=round_limit, point_limit=point_limit, round_count=round_count
+            round_limit=round_limit,
+            point_limit=point_limit,
+            round_count=round_count,
+            max_ping=max_ping,
+            max_inactivity=max_inactivity,
         )
         seed = randrange(1 << 32)
         self._round_limit = round_limit
         self._point_limit = point_limit
         self._game_dir = game_dir
         self._round_count = round_count
+        self._patience = max_ping, max_inactivity
         # Build all settings up front so a bad entry fails at startup.
         self._entries = [
             (game_map, build_settings(game_map, settings, seed))
@@ -125,6 +132,7 @@ class MapRotation:
         if self._items is None:
             self._items = _read_items(self._game_dir)
             session.set_items(self._items)
+        session.set_patience(*self._patience)
         session.set_map(
             settings, points, self._round_limit, self._point_limit, walls, self._round_count
         )

@@ -88,6 +88,8 @@ def _free_port() -> int:
         ["--master", "127.0.0.1:0"],
         ["--map", "Normandy"],
         ["--map-list", "/nonexistent/mpmaplist.txt"],
+        ["--max-ping", "-1"],
+        ["--max-inactivity", "65536"],
         ["--unknown"],
     ],
 )
@@ -114,6 +116,16 @@ def test_round_limit_reaches_the_settings(map_list: Path) -> None:
         assert session._point_limit == 20  # The default.
         assert session._map_settings[18:20] == b"\x14\0"
     assert SessionSettings().round_limit == 0
+
+
+def test_patience_reaches_the_host_and_the_settings() -> None:
+    session = gs.GameSessionHost()
+    _parse_args([])[1].apply(session)
+    assert (session._max_ping, session._max_inactivity) == (0, 300)  # As the original's.
+    assert session._map_settings[60:64] == b"\0\0\x2c\x01"
+    _parse_args(["--max-ping", "150", "--max-inactivity", "60"])[1].apply(session)
+    assert (session._max_ping, session._max_inactivity) == (150, 60)
+    assert session._map_settings[60:64] == b"\x96\0\x3c\0"
 
 
 def test_point_limit_reaches_the_settings(map_list: Path) -> None:
