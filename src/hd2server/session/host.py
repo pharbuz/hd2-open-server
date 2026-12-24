@@ -443,17 +443,12 @@ class GameSessionHost(asyncio.DatagramProtocol):
         self._peers_changed()
 
     def _assign_team(self, peer: Peer, wanted: int) -> None:
-        if wanted == messages.AUTO_TEAM:
-            # The original server gave its first nine clients the teams 1, 0, 1, 0, ...
-            teams = [other.team for other in self._peers.values() if other is not peer]
-            wanted = int(teams.count(1) <= teams.count(0))
-        elif self._occupation.refuses(peer, wanted):
-            # The answer names the side before, or none.
-            before = messages.AUTO_TEAM if peer.team is None else peer.team
-            self._broadcast(messages.team_assigned(peer.number, before))
-            return
-        peer.team = wanted
-        self._broadcast(messages.team_assigned(peer.number, wanted))
+        team = self._occupation.side_for(peer, wanted)
+        if team is not None:
+            peer.team = team
+        # A refusal names the side before, or none.
+        shown = messages.AUTO_TEAM if peer.team is None else peer.team
+        self._broadcast(messages.team_assigned(peer.number, shown))
 
     def _free_objects(self, count: int) -> int | None:
         """Return the first of that many free object numbers, or None if there are none.
@@ -488,19 +483,13 @@ class GameSessionHost(asyncio.DatagramProtocol):
         first_object = self._free_objects(loadout.object_count)
         spawn: messages.Spawn | None = None
         if self._occupation.is_on:
-            # The original believes the side in the equipment. Who changed sides and has no new
-            # equipment yet comes back on the old side once more. Local policy: no other side
-            # than these two, or the balance could be evaded.
             if peer.team is None:
                 return
-            before = peer.loadout.side if peer.in_game and peer.loadout is not None else None
-            if loadout.side != before:
-                loadout = replace(loadout, side=peer.team)
-            start = self._occupation.start(loadout.zone, loadout.side, points.geometry)
+            start = self._occupation.life(peer, peer.team, loadout, points.geometry)
             if start is None:
                 self._broadcast(messages.no_start(peer.number, first=not peer.in_game))
                 return
-            loadout, spawn = replace(loadout, zone=start[0]), start[1]
+            loadout, spawn = start
         else:
             loadout = replace(loadout, side=messages.AXIS)
         if first_object is None:
