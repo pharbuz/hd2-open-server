@@ -9,6 +9,7 @@ import pytest
 
 from hd2server.gamefiles.game_map import Place
 from hd2server.gamefiles.map_objects import Start, ZoneArea
+from hd2server.server import _status
 from hd2server.session import host as gs
 from hd2server.session import messages
 from hd2server.session.loadout import parse_loadout
@@ -363,19 +364,20 @@ async def _enter(host: gs.GameSessionHost, name: str, side: int, zone: int) -> S
 
 
 def _choice(slot: int, side: int, zone: int, *, again: bool = False) -> bytes:
-    """The recorded choice with another side and zone; both follow the name of the soldier."""
+    """The recorded choice with another side, uniform and zone, which follow the soldier's name."""
     loadout = parse_loadout(CHOICE)
     assert loadout is not None
     at = 5 + 32 + 32 + 8 * (len(loadout.preset) + 1)
     value = int.from_bytes(CHOICE, "little")
     value = value & ~(1 << at) | side << at
     value = value & ~(0x3FF << at + 9) | zone << at + 9
+    value = value & ~(0xFFFF << at + 87) | (114 if side == ALLIES else 139) << at + 87
     if again:
         value |= 1 << 5
     body = for_slot(value.to_bytes(len(CHOICE), "little"), slot)
     read = parse_loadout(body, slot, respawn=again)
     assert read is not None
-    assert (read.side, read.zone) == (side, zone)
+    assert (read.side, read.zone, read.is_allied) == (side, zone, side == ALLIES)
     return body
 
 
@@ -404,11 +406,17 @@ def test_a_side_takes_the_zones_and_wins(monkeypatch: pytest.MonkeyPatch) -> Non
             over = await bert.wait_for(13)
             assert over == messages.round_over(ALLIES)
             assert peer.score.points == 7
+            host._occupation._points = [3.0, 8.5]
+            status = _status(host)
+            assert [player.name for player in status.players] == [b"Anna", b"Bert"]
+            assert [player.team for player in status.players] == [ALLIES, AXIS]
+            assert (status.players[0].score, status.team_scores) == (7, (3, 8))
             clock = bert.reliable[-2]
             assert subtype_of(clock) == 8
             await bert.wait_for(12)
             zones = host._occupation.now(host._spawn_points.world).zones  # type: ignore[union-attr]
             assert [zone.owner for zone in zones] == [ALLIES, AXIS]
+            assert [player.team for player in _status(host).players] == [ALLIES, AXIS]
             sides = host._occupation.side_scores
             assert sides is not None
             assert sides.wins == (0, 1)

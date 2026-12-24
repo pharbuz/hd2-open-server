@@ -164,19 +164,27 @@ isdedicated 1
 password 0
 voicechat 0
 expansion 1
-\x00\x00\x00                    (end of fixed fields)
-player_ score_ deaths_ ping_ team_   (player field names; empty for 0 players)
-\x00\x00
-\x01 team_t score_t             (team fields; 0x01 = team marker)
-\x00
+\x00                            (end of the fields)
+\x00\x00                        (0 players)
+player_ score_ deaths_ ping_ team_ \x00
+\x00\x01                        (1 team)
+team_t score_t \x00
 axis 0
-\x00
 ```
 
 Reimplemented byte-for-byte in `src/hd2server/gamespy/query.py` (verified by a
-byte-equality test against the captured response). The per-player/per-team populated
-encodings are not yet captured. `hd2server` reports the live player count in `numplayers` and
-keeps the player section empty.
+byte-equality test against the captured response).
+
+**Players and teams** [CONFIRMED: static, HD2DS.exe 0x795AD0, 0x77A770, 0x77A8F0, 0x77AAA0; the empty answer above fits]: after the fields a
+NUL, then per section `u16` big-endian number of entries, the field names, a NUL, and the values entry after entry, each as text with a NUL.
+A player: name, points, deaths, ping in milliseconds, side (0 Axis, 1 Allies by the uniform, 2 before the player has appeared). Deathmatch has one team, "axis",
+the other styles "axis" and "allied", with the points for zones. An answer has at most 2048 bytes. The original server opens this port only with
+`domain internet`, which announces it to the master; so no answer with players was recorded.
+
+In this server: `numplayers` and the list hold the players who loaded the map, while the original counts everybody connected. The ping is that of the
+clock (one way), which is the original's field too. The side is that of the newest uniform, also between two lives or rounds; the original takes over a newly
+chosen side when a round ends [CONFIRMED: static, 0x6DA600]. Answers are limited to 5 a second per address and 50 in all (local policy). The heartbeat to the
+master has no players or teams; what the original puts there was not looked at.
 
 Game name: the response has no `gamename` field; the query port is base port + 3
 (server binds base+1..base+3).

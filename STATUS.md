@@ -374,6 +374,8 @@ not seen: another real player's view, doors after a new round
 capture: local only
 ```
 
+- B4: the GameSpy answer names the players (points, deaths, ping, side) and the teams (`docs/protocol.md`). Read in the original's program; unit tests; not recorded, and not seen in a real server browser.
+
 ## In progress
 
 Nothing.
@@ -409,7 +411,7 @@ capture: local only
 ## Next actions
 
 1. B25 — the steps of the structure review, before the next style of B5.
-2. B4 — record the original server's GameSpy answer with players in the round.
+2. B4 — needs the human's yes: the original server answers GameSpy only with `domain internet`, which announces it to the public master.
 
 ## Known limitations (honest scope)
 
@@ -430,6 +432,7 @@ capture: local only
   stands 13 cm lower than on the original, so shots just above its side pass. All differences: "Damage to cars" in the
   transport document.
 - Cars, mounted guns and taking things need `--game-dir`. A car without a driver stands still at once; the original lets it roll. The rate of fire of mounted guns is not checked. Things do not go into a backpack, whose limits are unknown.
+- Forged GameSpy requests are answered only 5 times a second per address and 50 times in all; a flood can keep the server out of browsers meanwhile.
 - One address can hold all slots with handshakes for 30 s.
 - The ping on the scoreboard is measured with the game's probes, not by DirectPlay as on the original. More than two real clients at once were not tested.
 - A map that is refused (or any other than Africa1 without `--game-dir`) can be chosen with `--map`; clients then get the
@@ -437,7 +440,7 @@ capture: local only
 - Scripts of the maps do not run: weather and sounds are those of the beginning.
 - Who destroys a car with a friend in it dies too: recorded with scripted clients, not seen with a real one.
 - Requests to lock or unlock a door are ignored; HD2.exe did not offer them on Czech4 (`docs/reference/map-objects.md`, "Locks").
-- Public listing, populated GameSpy records, ISD1 audio,
+- Public listing, GameSpy answers with players against a recording, ISD1 audio,
   the maps and equipment of Sabre Squadron, other maps/styles: not verified.
 - The repeat timing (0.25 s, doubling to 2 s) is local policy; the original server's is not measured.
 - Under CrossOver (macOS) the client needs the original DirectPlay in the bottle; the built-in one

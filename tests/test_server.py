@@ -310,6 +310,8 @@ def test_player_count_and_rotation(
                 await _until(lambda: session.player_count == 1)
                 reply = await ask(QUERY_PACKET, 3, browser)
                 assert b"numplayers\x001\0maxplayers\x0016\0" in reply
+                assert b"\0\0\1player_\0" in reply
+                assert b"team_\0\0Test\x000\x000\x000\x002\0\0\1team_t\0" in reply
 
                 # The silent peer times out, the server empties and moves to the next map.
                 await expire_peers()

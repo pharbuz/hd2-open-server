@@ -25,25 +25,48 @@ testgame -style deathmatch -dedicated 1``), 238 bytes, decoded field order:
     password 0
     voicechat 0
     expansion 1
-    \\x00\\x00\\x00
-    player_ score_ deaths_ ping_ team_        (field names; empty for 0 players)
-    \\x00\\x00
-    \\x01 team_t score_t                         (team fields; 0x01 = team marker)
-    \\x00
+    \\x00                                       (end of the fields)
+    \\x00\\x00 player_ score_ deaths_ ping_ team_ \\x00   (number of players, field names, end)
+    \\x00\\x01 team_t score_t \\x00                      (number of teams, field names, end)
     axis 0
-    \\x00
 
-The per-player / per-team populated encodings are NOT yet captured — reproduce the
-empty-server form byte-for-byte and revisit once a populated capture is available.
+With players the values follow the field names, player after player, each as text with a NUL
+[CONFIRMED: static, HD2DS.exe 0x795AD0, 0x77A770, 0x77A8F0, 0x77AAA0]. The numbers are
+big-endian. Deathmatch has one team, the other styles have "axis" and "allied". No answer with
+players was recorded: in LAN mode the original server does not open this port.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
 
 QUERY_PACKET = bytes((0xFE, 0xFD, 0x00, 0x43, 0x4F, 0x52, 0x59, 0xFF, 0xFF, 0xFF))
 
 GAME_VERSION = "1.12"  # captured from the original server response
+
+NO_SIDE = 2  # Of a player who has not appeared on the map yet; the Axis are 0, the Allies 1.
+_TEAM_NAMES = (b"axis", b"allied")
+_MAX_RESPONSE = 0x800  # The original's buffer; it leaves out what does not fit.
+
+
+@dataclass(frozen=True, slots=True)
+class PlayerInfo:
+    """One line in the server browser's list of players."""
+
+    name: bytes
+    score: int = 0
+    deaths: int = 0
+    ping: int = 0  # Milliseconds.
+    team: int = NO_SIDE
+
+
+@dataclass(frozen=True, slots=True)
+class Status:
+    """What changes during the game."""
+
+    players: Sequence[PlayerInfo] = ()
+    team_scores: Sequence[int] = (0,)  # The Axis first; deathmatch has only one.
 
 
 @dataclass
@@ -60,44 +83,57 @@ class ServerInfo:
     password: bool = False
     voicechat: bool = False
     expansion: int = 1  # Sabre Squadron installed
+    status: Callable[[], Status] = field(default=Status)  # Asked for every answer.
 
 
 def _encode_response(info: ServerInfo, token: bytes) -> bytes:
     out = bytearray(b"\x00" + token)
 
-    def field(key: bytes, value: bytes) -> None:
+    def add(key: bytes, value: bytes) -> None:
         out.extend(key)
         out.extend(b"\x00")
         out.extend(value)
         out.extend(b"\x00")
 
-    field(b"hostname", info.hostname.replace("\0", "?").encode("latin-1", errors="replace"))
-    field(b"gamever", GAME_VERSION.encode("ascii"))
-    field(b"hostport", str(info.host_port).encode("ascii"))
-    field(b"mapname", info.mapname.encode("latin-1"))
-    field(b"numplayers", str(info.numplayers).encode("ascii"))
-    field(b"maxplayers", str(info.maxplayers).encode("ascii"))
-    field(b"gamemode", b"0")
-    field(b"gametype", info.gametype.encode("latin-1"))
-    field(b"isdedicated", b"1" if info.dedicated else b"0")
-    field(b"password", b"1" if info.password else b"0")
-    field(b"voicechat", b"1" if info.voicechat else b"0")
-    field(b"expansion", str(info.expansion).encode("ascii"))
+    add(b"hostname", info.hostname.replace("\0", "?").encode("latin-1", errors="replace"))
+    add(b"gamever", GAME_VERSION.encode("ascii"))
+    add(b"hostport", str(info.host_port).encode("ascii"))
+    add(b"mapname", info.mapname.encode("latin-1"))
+    add(b"numplayers", str(info.numplayers).encode("ascii"))
+    add(b"maxplayers", str(info.maxplayers).encode("ascii"))
+    add(b"gamemode", b"0")
+    add(b"gametype", info.gametype.encode("latin-1"))
+    add(b"isdedicated", b"1" if info.dedicated else b"0")
+    add(b"password", b"1" if info.password else b"0")
+    add(b"voicechat", b"1" if info.voicechat else b"0")
+    add(b"expansion", str(info.expansion).encode("ascii"))
 
-    out += b"\x00\x00\x00"
-    out += b"player_\x00score_\x00deaths_\x00ping_\x00team_\x00"
-    out += b"\x00\x00"
-    out += b"\x01"
-    out += b"team_t\x00score_t\x00"
     out += b"\x00"
-    field(b"axis", b"0")
+    status = info.status()
+    out += len(status.players).to_bytes(2, "big")
+    out += b"player_\x00score_\x00deaths_\x00ping_\x00team_\x00\x00"
+    for player in status.players:
+        add(player.name.replace(b"\0", b"?"), str(player.score).encode("ascii"))
+        add(str(player.deaths).encode("ascii"), str(player.ping).encode("ascii"))
+        out += b"%d\x00" % player.team
+    out += len(status.team_scores).to_bytes(2, "big")
+    out += b"team_t\x00score_t\x00\x00"
+    for name, score in zip(_TEAM_NAMES, status.team_scores, strict=False):
+        add(name, str(score).encode("ascii"))
+    if len(out) > _MAX_RESPONSE:
+        out[_MAX_RESPONSE - 1 :] = b"\x00"
     return bytes(out)
 
 
+def is_query(request: bytes) -> bool:
+    """Tell a full QR2 query, which has any four-byte transaction token."""
+    return (
+        len(request) == len(QUERY_PACKET)
+        and request[:3] == QUERY_PACKET[:3]
+        and request[7:] == QUERY_PACKET[7:]
+    )
+
+
 def build_response(request: bytes, info: ServerInfo) -> bytes | None:
-    """Answer a full QR2 query, echoing its four-byte transaction token."""
-    if len(request) != len(QUERY_PACKET) or request[:3] != QUERY_PACKET[:3]:
-        return None
-    if request[7:] != QUERY_PACKET[7:]:
-        return None
-    return _encode_response(info, request[3:7])
+    """Answer a full QR2 query, echoing its token."""
+    return _encode_response(info, request[3:7]) if is_query(request) else None

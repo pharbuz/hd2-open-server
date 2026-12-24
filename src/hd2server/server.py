@@ -23,7 +23,7 @@ from hd2server.gamespy.master import (
     QUERY_PORT_OFFSET,
     GameSpyMaster,
 )
-from hd2server.gamespy.query import ServerInfo
+from hd2server.gamespy.query import PlayerInfo, ServerInfo, Status
 from hd2server.rotation import MapRotation
 from hd2server.session.host import GameSessionHost
 from hd2server.session.settings import Style
@@ -228,6 +228,23 @@ def _stop_on_signals(stop: asyncio.Event) -> None:
             return
 
 
+def _status(session: GameSessionHost) -> Status:
+    """Tell the server browser who plays and how the sides stand."""
+    return Status(
+        [
+            PlayerInfo(
+                peer.name,
+                peer.score.points,
+                peer.score.deaths,
+                peer.score.ping,
+                peer.last_uniform,
+            )
+            for peer in session.players
+        ],
+        session.zone_points or (0,),
+    )
+
+
 async def _run(
     host: DP8Host,
     session: GameSessionHost,
@@ -258,6 +275,7 @@ async def _run(
             mapname=rotation.map_name,
             maxplayers=session.capacity,
             gametype=rotation.style.name.capitalize(),
+            status=lambda: _status(session),
         )
 
         played = False
