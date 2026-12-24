@@ -308,6 +308,7 @@ def test_connection_number_comes_from_the_game_session() -> None:
                 await loop.sock_sendall(second, bytes.fromhex("3f080202"))
                 SackFrame.decode(await loop.sock_recv(second, 4096))
                 assert await loop.sock_recv(second, 4096) == bytes.fromhex("3f080203")
+                assert released == []  # That player was never let in.
                 await loop.sock_sendall(second, ReliableConnection(8).connect(0))
                 await loop.sock_recv(second, 4096)
                 await loop.sock_sendall(
@@ -348,7 +349,7 @@ def test_other_versions_are_refused(version: tuple[int, int], refused: bool) -> 
     # hd2_v4_loopback.pcapng: a real client of version 1.12 sends 84 bytes that begin like this.
     data = (bytes(20) + pack("<3I", *version, 1)).ljust(84, b"\0")
 
-    async def exchange() -> None:
+    async def exchange(data: bytes, refused: bool) -> None:
         host = DP8Host("127.0.0.1", 0)
         released: list[int] = []
         host.release = released.append
@@ -371,4 +372,5 @@ def test_other_versions_are_refused(version: tuple[int, int], refused: bool) -> 
         finally:
             host.close()
 
-    asyncio.run(asyncio.wait_for(exchange(), timeout=5))
+    asyncio.run(asyncio.wait_for(exchange(data, refused), timeout=5))
+    asyncio.run(asyncio.wait_for(exchange(data[:-1], True), timeout=5))

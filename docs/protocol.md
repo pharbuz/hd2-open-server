@@ -102,8 +102,9 @@ and refuses to join, with the original server too, so an empty server for 16 ann
 "the host application declined"), offset and size of the reply data, and the reply: one byte with the reason [CONFIRMED: static, 0x77E020].
 In the order of the original's checks: 7 the client's version is another one, 3 `maxclients` players are there, 4 the password is wrong. The version is
 two `u32` from byte 20 of the client's 84 bytes of connect data, 1 and 12 (recorded). This server sends 7 and 3; it has no passwords, and it lets
-a client in that sends no connect data, which the original refuses with 7. Such a refusal was seen twice from the original server on `-port 32000`,
-without its reason. That the client then ends the connection by itself is a [HYPOTHESIS]; if not, it is forgotten after 30 s of silence.
+a client in that sends no connect data at all, which the original refuses with 7. Such a refusal was seen twice from the original server on `-port 32000`,
+but the reply byte was not written down then. A real client shows "Za dużo graczy." for 3 and "Niewłaściwa wersja" for 7, and ends the connection by itself with END_STREAM at once
+[CONFIRMED: experiment, this server, 2026-12-24]; a client that does not is forgotten after 30 s of silence.
 
 A repeated connect-info request gets the same reply again, with the same sequence and the RETRY bit
 (unit-tested; not observed with an original client).

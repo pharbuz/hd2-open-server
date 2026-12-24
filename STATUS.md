@@ -34,6 +34,9 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
+- A full server says so, and other versions are refused, part of B17 (2026-12-24): reasons 3 and 7 of the original program (static). A real client (Windows,
+  commit 058a010, the refusal forced by a wrapper): "Za dużo graczy." and "Niewłaściwa wersja", it left by itself and its menu worked. **Not seen:** a server
+  that is really full, a client of another version, and the reason byte in a recording of the original.
 - Slow and idle players are told to go, part of B17 (2026-12-24, pull request 10): `--max-inactivity` (300 s) and `--max-ping` (off). The notice
   is compared with a recorded one, activity with a recorded idle player. A real client (Windows, limit 60 s, commit c056503): active for 92 s without a
   notice; told 61 s after its last input, "Zostałeś odłączony z powodu braku aktywności", and left by itself 5.8 s later into the main menu; joined again;

@@ -348,7 +348,9 @@ class DP8Host(asyncio.DatagramProtocol):
         connection, player_id = client.connection, client.player_id
         info = ConnectInfo.decode(frame.payload)
         data = info.connect_data
-        if len(data) == _CONNECT_DATA_SIZE and _CONNECT_VERSION.unpack_from(data) != _VERSION:
+        if data and (
+            len(data) != _CONNECT_DATA_SIZE or _CONNECT_VERSION.unpack_from(data) != _VERSION
+        ):
             self._refuse(addr, client, frame, _OTHER_VERSION)
             return
         number = self.admit(info.name, player_id, addr[0])
