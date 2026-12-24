@@ -6,6 +6,7 @@ bits after a message's end, so only the bits up to it are compared.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from math import cos, pi, sin
 
 import pytest
@@ -66,7 +67,7 @@ def _same(built: bytes, captured: str | bytes, garbage: int) -> bool:
 def _loadout() -> Loadout:
     loadout = parse_loadout(_CHOICE)
     assert loadout is not None
-    return loadout
+    return replace(loadout, side=0)  # As the server does in a deathmatch.
 
 
 def test_player_messages_match_recordings() -> None:
@@ -131,6 +132,7 @@ def test_spawn_records_match_recordings() -> None:
     ):
         loadout = parse_loadout(choice, slot)
         assert loadout is not None
+        loadout = replace(loadout, side=0)
         spawn = next(s for s in AFRICA1.spawns if s.x == _bits(body, 33, 16))
         built = messages.spawned(
             slot,
@@ -292,6 +294,7 @@ def test_respawn_matches_recording() -> None:
     assert parse_loadout(choice, 1) is None
     loadout = parse_loadout(choice, 1, respawn=True)
     assert loadout is not None
+    loadout = replace(loadout, side=0)
     spawn = messages.Spawn(
         _bits(body, 69, 16), _bits(body, 86, 15), _bits(body, 101, 16), _bits(body, 117, 8)
     )

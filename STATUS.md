@@ -310,10 +310,9 @@ capture: none; server log and screenshots captures/operator-2026-12-23-* (local)
 
 ## In progress
 
-- B5, occupation (`feature/team-style`): a real client joins a `teamplay` map, starts in a zone of its side and takes another one; points and the end of a round as
-  in `docs/reference/occupation.md`. The specification is written (static); **no code yet**. Next: the zones in `gamefiles/`, style 1 in the settings and in
-  `server.py`, then taking zones, points and the round's end. Without recordings of the original it stays a static finding.
-- B22, the windows: does the original also show them cracked after the first and third wreck only? Needs the human's approval to start it.
+- B5, occupation (`feature/team-style`): the code is written and does what the original did in the recorded games (scripted clients on both servers; tests with the recorded
+  bytes). **Open:** a real client joins a `teamplay` map, starts in a zone of its side and takes another one.
+- B22, the windows: does the original also show them cracked after the first and third wreck only? The human allows starting the original server at any time (2026-12-24), LAN mode only.
 
 ## Blockers
 

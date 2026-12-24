@@ -35,9 +35,9 @@ _END_OF_MESSAGES = 19
 _SETTINGS, _PLAYER_LEFT, _CLOCK, _PLAYER_JOINED, _ROUND_STARTED = 0, 2, 8, 9, 11
 _TEAM_ASSIGNED, _MAP_READY, _ROSTER = 14, 20, 21
 _NEXT_MAP, _ROUND_RESTART, _TEAMS, _ROUND_OVER = 6, 7, 12, 13
-_RESPAWNED, _REMOVED = 3, 17
-# Why a client has to leave. The program also knows 0, the administrator, and 1, team kills.
-HIGH_PING, INACTIVITY = 2, 3
+_RESPAWNED, _NO_START, _WAVE, _REMOVED = 3, 15, 16, 17
+# Why a client has to leave. The program also knows 0, the administrator.
+TEAM_KILLS, HIGH_PING, INACTIVITY = 1, 2, 3
 _TEAM_CHOICE, _MAP_LOADED = 5, 9
 _NO_SLOT = 0xFFFFFFFF
 _CHAT_FROM_CLIENT, _CHAT = 3, 4
@@ -112,6 +112,15 @@ class Score:
         writer.add(min(self.deaths, _MAX_COUNT), _COUNT_BITS)
         writer.add(min(self.ping, _MAX_COUNT), _COUNT_BITS)
         writer.add(self.rank if ranked else 0, _RANK_BITS)
+
+
+@dataclass(frozen=True, slots=True)
+class SideScores:
+    """What the clock of an occupation tells of the Axis and the Allies, in this order."""
+
+    scores: tuple[Score, Score]  # Of their fights.
+    points: tuple[int, int]  # For holding zones.
+    wins: tuple[int, int]  # Rounds on this map.
 
 
 @dataclass(frozen=True, slots=True)
@@ -301,17 +310,33 @@ def round_started() -> bytes:
     return _finish(_message(_ROUND_STARTED))
 
 
-def round_over() -> bytes:
-    """Build the message at which clients stop and show the scoreboard."""
+def round_over(winner: int = AXIS) -> bytes:
+    """Build the message at which clients stop and show the scoreboard.
+
+    They show the winner in team styles only.
+    """
     writer = _message(_ROUND_OVER)
-    writer.add(AXIS, 2)  # The winner, which the client shows in team styles only.
+    writer.add(winner, 2)
     return _finish(writer)
 
 
-def round_restart() -> bytes:
-    """Build the message at which clients begin the map again."""
+def no_start(slot: int, *, first: bool) -> bytes:
+    """Tell that a player cannot start in the zone of the choice; ``first`` before any life."""
+    writer = _message(_NO_START)
+    writer.add(slot, 5)
+    writer.add(int(first), 1)
+    return _finish(writer)
+
+
+def wave() -> bytes:
+    """Build the message at which the dead of a team style may start again."""
+    return _finish(_message(_WAVE))
+
+
+def round_restart(ground: Ground | None = None) -> bytes:
+    """Build the message at which clients begin the map again, with what lies there then."""
     writer = _message(_ROUND_RESTART)
-    _add_no_things(writer)
+    _add_things(writer, ground)
     return _finish(writer)
 
 
@@ -326,15 +351,17 @@ def next_map(map_settings: bytes) -> bytes:
     return _finish(writer)
 
 
-def map_ready() -> bytes:
-    """Build the list of what lies on a new map, such as mines: nothing yet."""
+def map_ready(ground: Ground | None = None) -> bytes:
+    """Build the list of what lies on a new map."""
     writer = _message(_MAP_READY)
-    _add_no_things(writer)
+    _add_things(writer, ground)
     return _finish(writer)
 
 
-def _add_no_things(writer: BitWriter) -> None:
-    writer.add(0, 16)  # The number that the next thing gets.
+def _add_things(writer: BitWriter, ground: Ground | None) -> None:
+    writer.add(0 if ground is None else ground.next_number, 16)
+    if ground is not None:
+        ground.write(writer)
     writer.add(0, 6)  # The kind that ends the list.
 
 
@@ -348,8 +375,16 @@ def teams(players: Sequence[tuple[int, int]]) -> bytes:
     return _finish(writer)
 
 
-def clock(round_ms: int, map_ms: int, scores: Sequence[tuple[int, Score]]) -> bytes:
-    """Build the clock update with the slot and score of every player in the game."""
+def clock(
+    round_ms: int,
+    map_ms: int,
+    scores: Sequence[tuple[int, Score]],
+    sides: SideScores | None = None,
+) -> bytes:
+    """Build the clock update with the slot and score of every player in the game.
+
+    ``sides`` only in an occupation.
+    """
     writer = _message(_CLOCK)
     for slot, score in scores:
         writer.add(slot, 6)
@@ -357,6 +392,14 @@ def clock(round_ms: int, map_ms: int, scores: Sequence[tuple[int, Score]]) -> by
     writer.add(_SLOTS_END, 6)
     writer.add(round_ms & 0xFFFFFFFF, 32)
     writer.add(map_ms & 0xFFFFFFFF, 32)
+    if sides is not None:
+        for score in sides.scores:
+            score.write(writer, ranked=False)
+        for number in sides.points:
+            writer.add(min(number, _MAX_COUNT), 10)
+        for number in sides.wins:
+            writer.add(min(number, 0xFF), 8)
+        return _finish(writer)
     # [CONFIRMED: experiment] The sum of all scores, whatever the teams, in a deathmatch.
     total = Score(
         sum(score.points for _, score in scores),
@@ -364,9 +407,8 @@ def clock(round_ms: int, map_ms: int, scores: Sequence[tuple[int, Score]]) -> by
         sum(score.deaths for _, score in scores),
     )
     total.write(writer, ranked=False)  # Rank 0 in the recordings, also with 25 points.
-    Score().write(writer)  # In team styles the second team; the first has the sum above.
-    for width in (10, 10, 8, 8):  # Of the occupation style.
-        writer.add(0, width)
+    Score().write(writer)
+    writer.add(0, 36)  # The zones and the rounds won, of an occupation.
     return _finish(writer)
 
 

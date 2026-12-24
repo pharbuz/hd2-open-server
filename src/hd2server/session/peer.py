@@ -93,6 +93,7 @@ class Peer:
     health: int = 0  # A dead player has none.
     awaits_round: bool = False  # Has no life in this warm-up because the round began again.
     protected_until: float = 0.0
+    team_kills: int = 0  # In this round.
     score: messages.Score = field(default_factory=messages.Score)
     next_update_seq: int = 0
     message_allowance: Allowance = field(

@@ -15,6 +15,7 @@ from time import monotonic
 from hd2server.gamefiles.game_map import GameMap
 from hd2server.session import combat, explosions, messages
 from hd2server.session.maps import AFRICA1, SpawnPoints
+from hd2server.session.occupation import FOR_FRIEND, Occupation
 from hd2server.session.peer import Peer
 from hd2server.session.snapshot import Geometry, Shot, Throw, Vector
 from hd2server.session.things import Things
@@ -24,6 +25,7 @@ from hd2server.session.wrecks import Wrecks, stands_on
 
 # Local policy. Every mine is one record for whoever joins, and those may not pile up.
 _MAX_MINES = 64
+_MAX_TEAM_KILLS = 3  # In a round. [CONFIRMED: static] Then a player has to leave.
 _MAX_FLYING = 8  # Grenades of one player.
 # Metres between a shooter and the muzzle: the weapon's height and length, and what the last
 # known position may be behind.
@@ -57,12 +59,17 @@ class Fight:
         self.random = Random()
         self.things = Things(broadcast, self.random)
         self.wrecks = Wrecks(self, vehicles)
+        self.occupation = Occupation(peers, broadcast)
 
     def clear(self) -> None:
         """Restore the map; what was timed for flying grenades and mines does nothing."""
         self.restarts += 1
         self.used.clear()
-        self.things.clear(0 if self.points is None else self.points.world.wires)
+        if self.points is None:
+            self.things.clear(0)
+        else:
+            world = self.points.world
+            self.things.clear(world.own_things, world.lying)
         bombs = () if self.points is None else self.points.bombs
         self.targets = [explosions.Target(bomb) for bomb in bombs]
         self.wrecks.clear()
@@ -178,7 +185,19 @@ class Fight:
             self._hit_by_shot(shooter, victim, shot, hit, weapon.damage(hit.distance) - absorbed)
         # That anything in the way stops a knife is local policy.
         elif blow is not None and hit.reached <= combat.STAB_REACH and not absorbed:
-            victim.lose_health(combat.truncated(blow * hit.part.factor))
+            lost = combat.truncated(blow * hit.part.factor)
+            if self._comes_back(shooter, victim, lost):
+                self.broadcast(
+                    messages.stabbed(
+                        shooter.number,
+                        shooter.health,
+                        hit.part.number,
+                        shooter.number,
+                        self._lost_weapon(shooter),
+                    )
+                )
+                self.count_death(shooter, shooter)
+            victim.lose_health(lost)
             self.broadcast(
                 messages.stabbed(
                     victim.number,
@@ -219,6 +238,7 @@ class Fight:
         if lost <= 0 or monotonic() < victim.protected_until:
             return
         x, y, z = (a - b for a, b in zip(place, victim.position, strict=True))
+        self._shot_comes_back(by, victim, lost, combat.TRUNK, (x, y, z), direction)
         victim.lose_health(lost)
         self.broadcast(
             messages.hurt(
@@ -256,6 +276,7 @@ class Fight:
             lost = combat.truncated(damage * hit.part.factor)
         if not lost:
             return
+        self._shot_comes_back(shooter, victim, lost, hit.part.number, hit.offset, shot.direction)
         victim.lose_health(lost)
         self.broadcast(
             messages.hurt(
@@ -270,6 +291,50 @@ class Fight:
             )
         )
         self.count_death(shooter, victim)
+
+    def _comes_back(self, shooter: Peer, victim: Peer, lost: int) -> bool:
+        """Take the same health from who hurts the own side; True when that happened.
+
+        [CONFIRMED: experiment] It comes before the damage of the victim.
+        """
+        if (
+            not self.occupation.are_friends(shooter, victim)
+            or lost <= 0
+            or not shooter.health
+            or monotonic() < shooter.protected_until
+        ):
+            return False
+        shooter.lose_health(lost)
+        return True
+
+    def _shot_comes_back(
+        self,
+        shooter: Peer,
+        victim: Peer,
+        lost: int,
+        part: int,
+        offset: Vector,
+        direction: Vector,
+    ) -> None:
+        if not self._comes_back(shooter, victim, lost):
+            return
+        # The message names the same place, seen from the shooter, and the way back.
+        x, y, z = (
+            a + b - c for a, b, c in zip(offset, victim.position, shooter.position, strict=True)
+        )
+        dx, dy, dz = direction
+        self.broadcast(
+            messages.hurt(
+                shooter.number,
+                shooter.health,
+                part,
+                shooter.number,
+                (x, y, z),
+                (-dx, -dy, -dz),
+                self._lost_weapon(shooter),
+            )
+        )
+        self.count_death(shooter, shooter)
 
     def _lost_weapon(self, victim: Peer) -> messages.Dropped | None:
         return None if victim.health else self.things.drop_at_death(victim)
@@ -415,6 +480,11 @@ class Fight:
         lost = combat.truncated(damage)
         if lost <= 0 or not victim.health or monotonic() < victim.protected_until:
             return
+        if by is not None and self._comes_back(by, victim, lost):
+            self.broadcast(
+                messages.blown_up(by.number, by.health, by.number, self._lost_weapon(by))
+            )
+            self.count_death(by, by)
         victim.lose_health(lost)
         cause = victim if by is None else by
         self.broadcast(
@@ -513,6 +583,8 @@ class Fight:
         """Count a death; nobody gains from it when the one who caused it has left."""
         if victim.health or not self._counts():
             return
+        is_friend = shooter is not None and self.occupation.are_friends(shooter, victim)
+        self.occupation.count_death(shooter, victim)
         if shooter is None:
             victim.score.deaths += 1
         else:
@@ -520,6 +592,11 @@ class Fight:
             victim.score.deaths += 1
             if shooter is victim:
                 victim.score.points -= 1
+            elif is_friend:
+                shooter.score.points -= FOR_FRIEND
+                shooter.team_kills += 1
+                if shooter.team_kills == _MAX_TEAM_KILLS:
+                    self.broadcast(messages.removed(shooter.number, messages.TEAM_KILLS))
             else:
                 shooter.score.kills += 1
                 shooter.score.points += 1

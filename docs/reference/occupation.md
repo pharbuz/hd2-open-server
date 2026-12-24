@@ -1,8 +1,11 @@
 # Occupation: zones, points and rounds (2026-12-24)
 
-Specification for B5. `mpmaplist.txt` calls the style `teamplay`, the program and its readme `occupation`; its number in the settings is 1.
-**Evidence:** the original server's program (addresses of `HD2DS.exe`) and the files of all 12 maps (106 zones). Everything here is
-[CONFIRMED: static] unless it says something else. **Nothing was recorded from the original server and nothing is implemented yet.**
+`mpmaplist.txt` calls the style `teamplay`, the program and its readme `occupation`; its number in the settings is 1.
+Code: `session/occupation.py`, `gamefiles/map_objects.py` (zones), `session/settings.py`.
+
+**Evidence.** The program of the original server (addresses of `HD2DS.exe`), the files of all 12 maps (106 zones), and the original server recorded
+with scripted clients: two on each of the 12 maps, and up to six in three longer games on Burma1 and Alps1. Everything here is [CONFIRMED: static] and, where a number
+or an order of messages is given, [CONFIRMED: experiment], unless it says something else.
 
 Sides: 0 Axis, 1 Allied, 2 nobody.
 
@@ -14,51 +17,66 @@ nobody), `s32` objective (-1 none), `u32` seconds, `u8` can be taken back. On al
 
 * **Shape** (0x60D610). The object with the zone's name gives position, rotation and scale. A point is turned into its coordinates; its box is
   from -0.5 to 0.5 (chunk 0x4050). Shape 0: inside the box. Shape 1: nearer to the middle than the corner of the box, 0.866.
-* **Start positions** (0x60E3C0). The children of the object `<zone>spawn` in `scene2.bin`, in their order; each zone goes through its own list and
-  begins again at the end. A place that is taken is passed over, at most 32 times.
+* **Start positions** (0x60E3C0). The children of the object `<zone>spawn` in `scene2.bin`. Each zone goes through its own list, **from the last to
+  the first**, and begins again at the end; a new round begins with the last again. A place that is taken is passed over, at most 32 times. All 29 recorded
+  starts are at these places, bit for bit.
+
+## Settings without other commands
+
+`pointlimit` 0, `roundlimit` 30, `respawntime` 30, `friendlyfire` 1, `autoteambalance` 1; the others as in deathmatch. The `u8` mode of the map is 1 for
+`mode="FRONTLINE"`. Up to 32 players.
 
 ## Taking a zone (0x60CB20, 0x60DA40)
 
-Every second the server counts the living players of each side in the zone.
+Every second the server looks which sides have living players in the zone. How many does not matter.
 
-1. Nothing begins until `warmup` + 5 seconds after the start of the round.
-2. If nobody of the owner is there, and one side has more players there than the other, the taking begins.
-3. It stops when a player of the owner comes back, when both sides are there, or when nobody is.
-4. A zone with an owner belongs to nobody after 7.5 s; every living player there gets 2 points. After another 7.5 s it belongs to the side that is there, and every
-   living player there gets 5 points. A zone that belongs to nobody needs only the second half.
-5. **Front line** (`mode="FRONTLINE"` in `mpmaplist.txt`, 0x60E4E0). The Axis can only take the zone after one of theirs, the Allies only the one before one of
+1. Nothing begins before the clock of the map shows `warmup` + 5 seconds.
+2. If exactly one side is there, and it is not the owner, the taking begins.
+3. It stops when a player of the owner comes back, when both sides are there, or when nobody is. The next time it begins from zero.
+4. A zone with an owner belongs to nobody after half of its seconds (recorded: 7.6 s); every living player there gets 2 points. The second half begins in
+   the same datagram. After it the zone belongs to the side that is there, and every living player there gets 5 points. A zone that belongs to nobody needs only the
+   second half.
+5. **Front line** (0x60E4E0). The Axis can only take the zone after one of theirs, the Allies only the one before one of
    theirs. A side without any zone can take one that belongs to nobody.
 
 [UNKNOWN]: whom the condition in 0x5B3EB0 leaves out of the counting.
 
 ## Points and the end of a round
 
-* Each zone gives its owner 0.0125 points per second (0x60CB20, 0x78ACE0). These points decide the round; they are not the *score* of the side, which adds up what its players get.
-* A kill gives 1 point, also in the side's score. Killing one of the own side: -10 for the player and in the side's score; the third time the
-  player has to leave, reason 1 (0x788E80). This is the same in all styles but deathmatch.
+* Each zone gives its owner 0.0125 points per second (0x60CB20, 0x78ACE0), from the start of the round until the next one. They decide the round.
+* The *score* of a side in the clock is another thing: only fights count. A kill gives 1 point and 1 kill, a friend killed -10, a death 1 death. The points
+  for zones and the -1 for a suicide are not in it.
 * A round ends (0x6DA820, looked at once a second) when a side has `pointlimit` points, after `roundlimit` minutes, when one side has all zones, or when a side has
-  no zone and no living player. The Allies win if they have all zones, or have at least one zone and more points
-  (which of the two numbers is compared with which was read from the order of the code only: [HYPOTHESIS]); otherwise the Axis.
-* 4 seconds later the state changes to the one with which a round of deathmatch ends (0x6DC030). A zone gets back its first owner (0x60E5F0).
+  no zone and no living player. The Allies win if they have all zones, or have at least one zone and more whole points than the Axis; otherwise the Axis,
+  also with 0 to 0.
+* The next round is announced 9.3 s later and begins 10.2 s after that (0x6DC030). A zone gets back its first owner (0x60E5F0); no message says so. The rounds won
+  stay until the next map.
+
+## Friends (0x788E80)
+
+Damage to a friend comes back: the one who shot gets the same hit with the same damage, in the same datagram, before the friend's. The one who kills a friend gets
+-10; the third time that player has to leave, reason 1 [CONFIRMED: static]. This is the same in all styles but deathmatch.
 
 ## Start of a player (0x6DEAB0)
 
-The client names the zone (`u10` in *soldier*, `message-fields.md`). If it does not belong to the player's side, the server takes the only zone of that
-side; if the side has none or more than one, the player is told so (session message 15) and does not start. The player looks along the
-ground towards zone 0 or the last one: the Allies to place 0, the Axis to the highest place (0x6DF350).
-
-Players start in waves when `spawnonstart` is on: every `respawntime` + 1 seconds (session message 16, 0x6DC030).
+* **Choosing the side.** A side can have at most 1.5 players more than the other, the new one included: 2 to 1 is allowed, 2 to 0 is not. The answer to a refused
+  choice is message 14 with the side of before (2 none). Automatic: the Allies if the Axis have as many or more players.
+* The client names the zone (`u10` in *soldier*, `message-fields.md`). If it does not belong to the player's side, the server takes the only zone of that
+  side; if the side has none or more than one, everybody gets message 15 with the player's slot and `u1` 1 (0 when it was a respawn), and the player does not start.
+* The player looks along the ground towards an end of the front line: the Allies to the first zone, the Axis to the last (0x6DF350).
+* Every `respawntime` + 1 seconds of play all get message 16: the clients then let dead players start. The time goes on in the next round where it was. The server
+  itself accepts a respawn at any time.
 
 ## Messages
 
-* **Zone** (record class 13, like the other things: `u10` number), 0x60DEE0: `u2` 0 the taking begins, 1 it stops, 2 the zone has a new owner and `u2` the owner.
+* **Zone** (record class 13, like the other things: `u10` number), 0x60DEE0: `u2` 0 the taking begins, 1 it stops, 2 the zone has a new owner and `u2` the owner. A body can hold
+  several.
 * **Roster**: `u2` owner per zone (0x60DE70).
-* **Clock** (type 8): the two `u10` are the points of the Axis and of the Allies. The two `u8` after them are [UNKNOWN].
-* **Settings** (record 0): style 1; the map's `u8` mode is 1 for `FRONTLINE` [HYPOTHESIS].
-* **Round over** (type 13): the winner.
+* **Clock** (type 8): `u10` and `u10` points of the Axis and of the Allies for zones, `u8` and `u8` rounds they have won.
+* **Round over** (type 13): the winner. A clock stands before it.
 
-## Open before the code
+## What this server does not do yet
 
-1. `items.dat` of `africa2_mp_zone` and `africa5_mp_zone` cannot be read yet: they hold a field more than those of the deathmatch maps.
-2. A thing of kind 28 on `Czech4_mp_zone` is not known.
-3. The two `u8` of the clock, and the mode in the settings: compare the reader in the client.
+* Taking ammunition and grenades out of the boxes, and opening the barrier of Czech4 (`map-objects.md`, kinds 9 and 28). They are shown.
+* Damage to a friend by a shot at the wreck in which the friend sits kills the friend only.
+* Whether a start position is taken is decided by the distance of the players; the original looks with a ray.

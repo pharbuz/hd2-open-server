@@ -8,7 +8,7 @@ only knows where it left the hand, and that is also what players who join later 
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from math import asin, atan2, cos, hypot, pi, sin
 from random import Random
 
@@ -44,9 +44,9 @@ class Things:
         self.mines: list[tuple[explosions.Mine, Peer]] = []  # With their owners.
         self._first_number = self.next_number = 0
 
-    def clear(self, first_number: int) -> None:
-        """Take everything away; the first numbers belong to the map's own things."""
-        self.lying.clear()
+    def clear(self, first_number: int, lying: Iterable[Lying] = ()) -> None:
+        """Leave only what lies there from the start; the map's own things have the first numbers."""
+        self.lying = {thing.number: thing for thing in lying}
         self.mines.clear()
         self._first_number = self.next_number = first_number
 

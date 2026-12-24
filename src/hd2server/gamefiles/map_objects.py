@@ -5,6 +5,7 @@
 * ``scene2.bin`` and then ``actors.bin`` list the things that take part in the game: doors, guns,
   start positions. Their place in the list is their number in the messages.
 * ``items.dat`` holds the items that lie on the map or in its guns.
+* The zones of occupation are things with a place but no model (docs/reference/occupation.md).
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from hd2server.gamefiles.game_map import (
     CHUNK_HEADER,
     NAME,
     POSITION,
+    SCALE,
     MapModels,
     Model,
     Node,
@@ -31,9 +33,11 @@ from hd2server.gamefiles.game_map import (
     chunks,
     damage_reported,
     floats,
+    parent_of,
     read_scene,
     rotate,
     scene_records,
+    stored_quaternion,
     text,
 )
 from hd2server.gamefiles.map_bombs import MapBomb, Part, load_bombs, load_doors
@@ -44,11 +48,20 @@ _START_KIND, _START_TEAM = 1, 2  # Fields of a start position.
 _MULTIPLAYER = 1
 _ANY_TEAM = (0, 2)
 _GLOW_SIZE = 0.05  # Metres; half the side of the box around any lamp's glow. [CONFIRMED: static]
-# [CONFIRMED: experiment] What reaches so far on this map is [UNKNOWN]; the positions in the
-# messages of the original server fit only a border between 14.9776 and 14.9786.
-_MEASURED_LOW_Z = {"missions\\arctic2_mp": 14.978}
+# [CONFIRMED: experiment] What reaches so far on these maps is [UNKNOWN]; the positions in the
+# messages of the original server fit only borders within 0.5 mm of these. None: as in the files.
+_MEASURED: dict[str, tuple[tuple[float | None, ...], tuple[float | None, ...]]] = {
+    "missions\\arctic2_mp": ((None, None, 14.978), (None, None, None)),
+    "missions\\czech5_mp_zone": ((None, -0.00346, -357.777), (290.94855, None, None)),
+}
 _AHEAD: Vector = (0.0, 0.0, 1.0)  # Where a thing that is not turned looks.
-_ITEM = Struct("<IBII12x")  # [UNKNOWN], [UNKNOWN], item number, object number.
+_ITEM = Struct("<IBIII")  # [UNKNOWN], [UNKNOWN], item number, object number, whether it lies.
+_LYING = Struct("<8f")  # Position, 1.0 and the rotation, w last.
+_ITEM_END = 8  # Bytes, always zero.
+_ZONE = Struct("<4I")  # 0x8001, place in the front line, shape and first owner.
+_ZONE_TIME = Struct("<iI")  # Objective and seconds, behind the names of the flags.
+_ZONE_TIME_AT = 68
+_START_PLACES = "spawn"  # A zone's start positions belong to the object with this ending.
 
 
 class ActorType(IntEnum):
@@ -63,9 +76,11 @@ class ActorType(IntEnum):
     SWITCH = 13
     GUN = 21
     ANIMATION = 25
+    BARRIER = 28
     BIRDS = 29
     FISH = 32
     SPECTATOR = 33
+    ZONE = 37
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,17 +96,31 @@ class Actor:
 
 @dataclass(frozen=True, slots=True)
 class MapItem:
-    owner: str  # The actor that holds it.
+    owner: str  # The actor that holds it; none when it lies on the map.
     item: int
     number: int  # Its object number in the messages.
+    place: Place | None = None  # Where it lies.
 
 
 @dataclass(frozen=True, slots=True)
 class Start:
-    """Where players appear in a deathmatch."""
+    """Where players appear."""
 
     position: Vector
     heading: float  # Radians, -pi to pi, like atan2(z, x) of the direction.
+
+
+@dataclass(frozen=True, slots=True)
+class ZoneArea:
+    """A part of the map that the sides of an occupation fight for."""
+
+    name: str
+    order: int  # Its place in the front line; the Axis hold the low end.
+    is_round: bool
+    owner: int  # At the start of a round: 0 Axis, 1 Allied, 2 nobody.
+    seconds: int  # To take it from its owner.
+    place: Place  # Its coordinates reach from -0.5 to 0.5.
+    starts: tuple[Start, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,6 +139,7 @@ class MapObjects:
     cars: dict[str, CarModel] = field(default_factory=dict)  # By the name of the thing.
     # The seats behind the mounted guns, by the name of the gun, in map coordinates.
     gunners: dict[str, tuple[tuple[int, Vector], ...]] = field(default_factory=dict)
+    zones: tuple[ZoneArea, ...] = ()
 
 
 def load_objects(models: MapModels) -> MapObjects:
@@ -132,6 +162,7 @@ def load_objects(models: MapModels) -> MapObjects:
             tuple(load_doors(models, actors, places)),
             dict(_cars(models, actors, places)),
             dict(_gunners(models, actors, places)),
+            tuple(_zones(models, placed, actors)),
         )
 
 
@@ -210,10 +241,34 @@ def _starts(models: MapModels, placed: bytes, actors: tuple[Actor, ...]) -> Iter
             or _number(data[_START_TEAM]) not in _ANY_TEAM
         ):
             continue
-        frame = frames[actor.name]
+        yield _start(models, actor.name, frames[actor.name])
+
+
+def _start(models: MapModels, name: str, frame: dict[int, bytes]) -> Start:
+    x, y, z = floats(frame, POSITION, (0.0, 0.0, 0.0))
+    ahead = rotate(models.turned[name], _AHEAD)
+    return Start((x, y, z), atan2(ahead[2], ahead[0]))
+
+
+def _zones(models: MapModels, placed: bytes, actors: tuple[Actor, ...]) -> Iterator[ZoneArea]:
+    records = [*scene_records(models.scenery), *scene_records(placed)]
+    frames = [(text(fields.get(NAME, b"")), fields) for fields in records]
+    by_name = dict(frames)
+    for actor in actors:
+        if actor.kind != ActorType.ZONE:
+            continue
+        _, order, shape, owner = _ZONE.unpack_from(actor.data)
+        _, seconds = _ZONE_TIME.unpack_from(actor.data, _ZONE_TIME_AT)
+        frame = by_name[actor.name]
         x, y, z = floats(frame, POSITION, (0.0, 0.0, 0.0))
-        ahead = rotate(models.turned[actor.name], _AHEAD)
-        yield Start((x, y, z), atan2(ahead[2], ahead[0]))
+        sx, sy, sz = floats(frame, SCALE, (1.0, 1.0, 1.0))
+        place = Place((x, y, z), models.turned[actor.name], (sx, sy, sz))
+        starts = tuple(
+            _start(models, name, fields)
+            for name, fields in frames
+            if parent_of(fields) == actor.name + _START_PLACES
+        )
+        yield ZoneArea(actor.name, order, bool(shape), owner, seconds, place, starts)
 
 
 def _items(models: MapModels) -> tuple[MapItem, ...]:
@@ -225,16 +280,27 @@ def _items(models: MapModels) -> tuple[MapItem, ...]:
 
 
 def read_items(data: bytes) -> tuple[MapItem, ...]:
-    """Read ``items.dat``: a number [UNKNOWN], then the items with the names of their owners."""
-    found = []
+    """Read ``items.dat``: a number [UNKNOWN], then the items with the names of their owners.
+
+    [CONFIRMED: experiment] The original counts them itself; on two maps with zones the numbers
+    in the file are others.
+    """
+    found: list[MapItem] = []
     at = 4
     while at < len(data):
         (size,) = unpack_from("<I", data, at)
         owner = data[at + 4 : at + 4 + size]
         at += 4 + size
-        _, _, item, number = _ITEM.unpack_from(data, at)
+        _, _, item, _, lies = _ITEM.unpack_from(data, at)
         at += _ITEM.size
-        found.append(MapItem(text(owner), item, number))
+        place = None
+        if lies:
+            x, y, z, scale, *rotation = _LYING.unpack_from(data, at)
+            at += _LYING.size
+            a, b, c, w = rotation
+            place = Place((x, y, z), stored_quaternion(w, a, b, c), (scale, scale, scale))
+        at += _ITEM_END
+        found.append(MapItem(text(owner), item, len(found), place))
     return tuple(found)
 
 
@@ -279,5 +345,12 @@ def _bounds(models: MapModels, placed: bytes) -> tuple[Vector, Vector]:
             ends += (
                 _box(list(corners)) if (corners := list(_model_boxes(model, thing.place))) else ()
             )
-    low, high = _box(ends)
-    return (low[0], low[1], _MEASURED_LOW_Z.get(models.folder, low[2])), high
+    border = _box(ends)
+    measured = _MEASURED.get(models.folder.lower(), ((None,) * 3,) * 2)
+    low, high = (
+        tuple(
+            ours if theirs is None else theirs for ours, theirs in zip(corner, known, strict=True)
+        )
+        for corner, known in zip(border, measured, strict=True)
+    )
+    return (low[0], low[1], low[2]), (high[0], high[1], high[2])

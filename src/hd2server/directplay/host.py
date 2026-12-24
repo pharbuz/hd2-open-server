@@ -68,7 +68,7 @@ _MAX_PLAYERS = 0  # matches the capture (0 = unspecified)
 # the map's name with its NUL, then the fields of _listing [CONFIRMED: static].
 _LISTING = 0
 _VERSION = 1, 12
-_DEATHMATCH, _LISTED_MAX = 0, 63
+_LISTED_MAX = 63
 # The port that the original server names here in LAN mode, whatever its own is.
 _LISTED_PORT = 31567
 _EDITION = 1
@@ -87,7 +87,7 @@ class _Client:
     connect_info: bytes = b""  # The Core reply, repeated if the client asks again.
 
 
-def _listing(map_name: str, players: int, capacity: int) -> bytes:
+def _listing(map_name: str, players: int, capacity: int, style: int = 0) -> bytes:
     """Return the application data of an enumeration answer."""
     if (players, capacity) == (0, 16):
         # The client shows exactly this pair as "0 / 33" and refuses to join, also with the
@@ -100,7 +100,7 @@ def _listing(map_name: str, players: int, capacity: int) -> bytes:
     for value, width in (
         (minor, 8),
         (major, 8),
-        (_DEATHMATCH, 3),
+        (style, 3),
         (1, 1),  # A dedicated server.
         (min(capacity, _LISTED_MAX), 6),
         (min(players, _LISTED_MAX), 6),
@@ -138,7 +138,8 @@ class DP8Host(asyncio.DatagramProtocol):
         self.admit: Callable[[str, int, str], int | None] = lambda name, dpnid, ip: 0
         self.release: Callable[[int], None] = lambda dpnid: None
         self.capacity = 32  # Shown in the client's LAN list.
-        self.map_name = ""  # Also shown there.
+        self.map_name = ""  # Also shown there,
+        self.style = 0  # like the style of the game, by its number in the settings.
 
     async def start(self) -> None:
         """Bind the UDP listener on the running event loop."""
@@ -200,7 +201,7 @@ class DP8Host(asyncio.DatagramProtocol):
         # [MC-DPLHP] §2.2.2: offsets start after the lead, command, and enum token.
         name_offset = _ENUM_RESPONSE_HEADER.size - 4
         players = sum(c.connection.state == "established" for c in self._clients.values())
-        listing = _listing(self.map_name, players, self.capacity)
+        listing = _listing(self.map_name, players, self.capacity, self.style)
         header = _ENUM_RESPONSE_HEADER.pack(
             _ENUM_RESPONSE,
             data[2:4],  # Echo the query token unchanged.

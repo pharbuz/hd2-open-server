@@ -4,7 +4,7 @@ Schema (confirmed against the shipped ``mpmaplist.txt``)::
 
     <MAP_LIST>
         <GAMESTYLE type="deathmatch|hd2multiplayer|teamplay">
-            <MAP name="..." dir="...">
+            <MAP name="..." dir="..." mode="FRONTLINE">
                 <ALLOWEDITEMS version="...">
                     <ITEM item_id=".." item_num=".." ammo_num=".."/>
                     ...
@@ -26,6 +26,8 @@ import xml.etree.ElementTree as ET
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
+
+_FRONT_LINE = "FRONTLINE"
 
 
 @dataclass(frozen=True)
@@ -59,6 +61,7 @@ class Map:
     balanced: tuple[int, int] | None
     objectives: tuple[Objective, ...]
     aircraft_attack: tuple[int, int] | None
+    front_line: bool = False  # The zones can only be taken one after the other.
 
 
 @dataclass(frozen=True)
@@ -128,6 +131,7 @@ def _parse_map(elem: ET.Element) -> Map:
         balanced=_parse_balanced(elem.find("BALANCED")),
         objectives=tuple(_parse_objective(o) for o in elem.findall("OBJECTIVE")),
         aircraft_attack=_parse_balanced(elem.find("AIRCRAFTATACK")),
+        front_line=elem.get("mode") == _FRONT_LINE,
     )
 
 

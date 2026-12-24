@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import dataclass
-from math import acos, cos, sin, sqrt
+from math import acos, atan2, cos, sin, sqrt
 from struct import unpack_from
 
 from hd2server.bits import BitWriter
-from hd2server.gamefiles.game_map import Place, damage_reported
+from hd2server.gamefiles.game_map import Place, damage_reported, rotate
 from hd2server.gamefiles.map_bombs import MapBomb, Part
 from hd2server.gamefiles.map_objects import Actor, ActorType, MapObjects
 from hd2server.session.messages import Spawn
@@ -16,13 +16,18 @@ from hd2server.session.snapshot import Geometry
 from hd2server.session.world import (
     FIRST_ENTITY,
     Animation,
+    Barrier,
     Car,
     Door,
     Gun,
+    Lying,
+    SupplyBox,
     Switch,
     Thing,
     Weather,
     World,
+    Zone,
+    fine_angle,
 )
 
 # Kinds of things about which the roster says nothing.
@@ -39,6 +44,8 @@ _WITHOUT_STATE = frozenset(
 _DOOR_STATE, _DOOR_LOCKED = 4, 32  # Places in the data of a door,
 _OPEN_STATES = (1, 2)  # and the states that mean open.
 _SWITCH_STATE = 0  # The field of a switch that holds its state.
+_BOX = (5, 13)  # The places of the flags and of the number of supplies of a box.
+_BOX_FLAGS = 0b110111  # [CONFIRMED: experiment] The original does not tell the fourth.
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,6 +78,7 @@ _SCRIPTED = {
         ),
     )
 }
+_SCRIPTED["burma1_mp_zone"] = _SCRIPTED["burma1_mp"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,8 +104,8 @@ def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
                 if geometry.holds(x, y, z)
             )
         )
-        if not spawns:
-            raise ValueError("the map has no start positions for a deathmatch")
+        if not spawns and not any(area.starts for area in objects.zones):
+            raise ValueError("the map has no start positions")
         first_start = next(
             entity
             for entity, actor in enumerate(objects.actors, FIRST_ENTITY)
@@ -105,13 +113,14 @@ def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
         )
         scripted = _SCRIPTED.get(directory.lower(), _Scripted())
         world = World(
-            tuple(_things(objects)),
+            tuple(_things(objects, geometry)),
             first_start,
             objects.groups,
             objects.can_fall,
             objects.wires,
             scripted.weather,
             scripted.sounds,
+            tuple(_lying(objects)),
         )
         # Numbers that do not fit the messages show here, not when somebody joins.
         world.write(BitWriter(), ())
@@ -119,7 +128,18 @@ def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
     return SpawnPoints(geometry, spawns, world, objects.bombs, objects.doors)
 
 
-def _things(objects: MapObjects) -> Iterator[Thing]:
+def _lying(objects: MapObjects) -> Iterator[Lying]:
+    """[CONFIRMED: experiment] The three on two maps of the original server's roster."""
+    on_the_map = [item for item in objects.items if item.place is not None]
+    for number, item in enumerate(on_the_map, objects.wires):
+        assert item.place is not None
+        x, _, z = rotate(item.place.rotation, (0.0, 0.0, 1.0))
+        yaw = fine_angle(atan2(z, x))
+        yield Lying(number, item.item, item.number, item.place.position, yaw, None)
+
+
+def _things(objects: MapObjects, geometry: Geometry) -> Iterator[Thing]:
+    zones = {zone.name: zone for zone in objects.zones}
     for entity, actor in enumerate(objects.actors, FIRST_ENTITY):
         if actor.kind == ActorType.DOOR:
             (state,) = unpack_from("<I", actor.data, _DOOR_STATE)
@@ -135,6 +155,15 @@ def _things(objects: MapObjects) -> Iterator[Thing]:
             yield Gun(entity, own[0].item if own else 0, numbers, seats)
         elif actor.kind == ActorType.ANIMATION:
             yield Animation(entity)
+        elif actor.kind == ActorType.BARRIER:
+            yield Barrier(entity)
+        elif actor.kind == ActorType.SUPPLY_BOX:
+            flags, supplies = (unpack_from("<I", actor.data, at)[0] for at in _BOX)
+            place = objects.places[actor.name].place.position
+            yield SupplyBox(entity, flags & _BOX_FLAGS, supplies, place, geometry)
+        elif actor.kind == ActorType.ZONE:
+            area = zones[actor.name]
+            yield Zone(entity, area.owner, area)
         elif actor.kind not in _WITHOUT_STATE:
             raise ValueError(f"the state of {actor.name} (kind {actor.kind}) is not known")
 

@@ -26,8 +26,8 @@ from hd2server.gamespy.master import (
 from hd2server.gamespy.query import ServerInfo
 from hd2server.rotation import MapRotation
 from hd2server.session.host import GameSessionHost
+from hd2server.session.settings import Style
 
-_STYLE = "deathmatch"  # Record 0 is decoded for this style only.
 _MAX_ROUND_LIMIT = 1440
 _MAX_POINT_LIMIT = 1000  # The score field holds up to 1023 here.
 _MAX_ROUND_COUNT = 1000
@@ -88,22 +88,22 @@ def _master(value: str) -> tuple[str, int] | None:
     return result
 
 
-def _load_maps(path: Path, names: Sequence[str]) -> list[Map]:
-    """Return the named deathmatch maps, or all of them, from ``mpmaplist.txt``."""
+def _load_maps(path: Path, names: Sequence[str], style: str) -> list[Map]:
+    """Return the named maps of a style, or all of them, from ``mpmaplist.txt``."""
     try:
         styles = parse_map_list(path).styles
     except (OSError, ValueError, ET.ParseError) as error:
         raise ValueError(f"cannot read map list {path}: {error}") from error
-    available = [game_map for style in styles if style.type == _STYLE for game_map in style.maps]
+    available = [game_map for known in styles if known.type == style for game_map in known.maps]
     if not available:
-        raise ValueError(f"map list {path} has no {_STYLE} maps")
+        raise ValueError(f"map list {path} has no {style} maps")
     if not names:
         return available
     by_name = {key.lower(): m for m in available for key in (m.name, m.directory)}
     missing = [name for name in names if name.lower() not in by_name]
     if missing:
         known = ", ".join(m.name for m in available)
-        raise ValueError(f"unknown {_STYLE} map(s): {', '.join(missing)} (available: {known})")
+        raise ValueError(f"unknown {style} map(s): {', '.join(missing)} (available: {known})")
     return [by_name[name.lower()] for name in names]
 
 
@@ -120,7 +120,7 @@ def _parse_args(argv: Sequence[str] | None = None) -> tuple[argparse.Namespace, 
     parser.add_argument(
         "--game-dir",
         type=Path,
-        help="Folder of your game copy, only read; makes all deathmatch maps playable and lets "
+        help="Folder of your game copy, only read; makes all maps playable and lets "
         "walls stop shots",
     )
     parser.add_argument(
@@ -128,19 +128,25 @@ def _parse_args(argv: Sequence[str] | None = None) -> tuple[argparse.Namespace, 
         action="append",
         default=[],
         dest="maps",
-        help="Deathmatch map from --map-list; repeat for a rotation (default: all)",
+        help="Map of the style from --map-list; repeat for a rotation (default: all)",
+    )
+    parser.add_argument(
+        "--style",
+        choices=[style.name.lower() for style in Style],
+        default=Style.DEATHMATCH.name.lower(),
+        help="What the players fight for (default deathmatch); occupation needs --map-list and "
+        "--game-dir",
     )
     parser.add_argument(
         "--round-limit",
         type=_minutes,
-        default=0,
-        help="Round length in minutes; 0 (default) means no limit",
+        help="Round length in minutes (default 0, in an occupation 30); 0 means no limit",
     )
     parser.add_argument(
         "--point-limit",
         type=_points,
-        default=20,
-        help="Points of one player that end the round (default 20); 0 means no limit",
+        help="Points of one player that end the round (default 20), in an occupation those of a "
+        "side for its zones (default 0); 0 means no limit",
     )
     parser.add_argument(
         "--round-count",
@@ -188,8 +194,15 @@ def _parse_args(argv: Sequence[str] | None = None) -> tuple[argparse.Namespace, 
         parser.error(f"--map-list is required for maps other than {DEFAULT_MAP.name}")
     if args.game_dir is not None and not args.game_dir.is_dir():
         parser.error(f"--game-dir: no such folder: {args.game_dir}")
+    style = Style[args.style.upper()]
+    if style is not Style.DEATHMATCH and None in (args.map_list, args.game_dir):
+        parser.error(f"--style {args.style} needs --map-list and --game-dir")
     try:
-        maps = _load_maps(args.map_list, args.maps) if args.map_list is not None else []
+        maps = (
+            _load_maps(args.map_list, args.maps, style.map_type)
+            if args.map_list is not None
+            else []
+        )
         rotation = MapRotation(
             maps,
             args.round_limit,
@@ -198,6 +211,7 @@ def _parse_args(argv: Sequence[str] | None = None) -> tuple[argparse.Namespace, 
             args.round_count,
             args.max_ping,
             args.max_inactivity,
+            style,
         )
     except ValueError as error:
         parser.error(str(error))
@@ -234,6 +248,7 @@ async def _run(
         session.on_dropped = host.drop
         host.capacity = session.capacity
         host.map_name = rotation.map_name
+        host.style = rotation.style
         await host.start()
         await session.start()
         ip, port = host.address[:2]
@@ -242,6 +257,7 @@ async def _run(
             host_port=port,
             mapname=rotation.map_name,
             maxplayers=session.capacity,
+            gametype=rotation.style.name.capitalize(),
         )
 
         played = False
