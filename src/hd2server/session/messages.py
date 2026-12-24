@@ -24,7 +24,7 @@ from hd2server.session.loadout import (
 )
 from hd2server.session.settings import MAP_PART
 from hd2server.session.snapshot import Geometry, Vector
-from hd2server.session.world import FIRST_ENTITY, Ground, World, write_mine
+from hd2server.session.world import FIRST_ENTITY, FUEL_SCALE, Ground, World, write_mine
 
 AXIS, ALLIES, AUTO_TEAM = range(3)
 # Places of the equipment. The original server moved a gun that was to go anywhere to the shoulder.
@@ -45,7 +45,7 @@ _MAX_COUNT = 1023  # Of points, kills and deaths.
 _POINTS_PER_RANK, _MAX_RANK = 10, 7
 _SLOTS_END = 33  # Ends a list of slots, u6 each.
 # Parts of an entity message, u5 each.
-_CAR_LOST_PART = 8  # The parts of cars have numbers of their own, in 4 bits.
+_CAR_LOST_PART, _CAR_FUEL_PART = 8, 10  # The parts of cars have numbers of their own, in 4 bits.
 _HIT_PART, _RANK_PART, _VOICE_PART, _END_OF_PARTS = 1, 16, 19, 24
 _PLAYER_APPEARS_PART = 0  # u2, of a message to a start position.
 _FALL, _BULLET, _EXPLOSION, _KNIFE = range(4)  # Kinds of hits.
@@ -218,7 +218,15 @@ class LostCar:
     entity: int
 
 
-type Report = Riding | Fall | Handling | LayingMine | Dropping | Taking | LostCar
+@dataclass(frozen=True, slots=True)
+class FuelLeft:
+    """The driver's client says what is in the tank."""
+
+    entity: int
+    litres: float
+
+
+type Report = Riding | Fall | Handling | LayingMine | Dropping | Taking | LostCar | FuelLeft
 
 
 def _message(subtype: int) -> BitWriter:
@@ -675,9 +683,13 @@ def parse_reports(body: bytes, slot: int) -> tuple[Report, ...]:
             found: list[Report] = []
             entity = reader.take(10)
             if entity >= FIRST_ENTITY:
-                if reader.take(4) != _CAR_LOST_PART:
+                part = reader.take(4)
+                if part == _CAR_LOST_PART:
+                    found.append(LostCar(entity))
+                elif part == _CAR_FUEL_PART:
+                    found.append(FuelLeft(entity, reader.take(16) / FUEL_SCALE))
+                else:
                     break
-                found.append(LostCar(entity))
             elif entity != slot:
                 break
             while entity == slot and (part := reader.take(5)) != _END_OF_PARTS:

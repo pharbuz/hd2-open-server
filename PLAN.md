@@ -54,7 +54,8 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
 | B19 | DONE 2026-12-23 (`session/fight.py`). Split `session/host.py` (1065 lines): fighting (shots, grenades, explosions, mines, deaths) into a module of its own. Found by the structure review of 2026-12-23 | before the rest of B15 | same datagrams for recorded input before and after; gates |
 | B20 | Split `tests/session/test_gamesession.py` (2607 lines): packet tests to `test_datagram.py`, the rest to `test_session_host.py` | — | same number of tests, all passing |
 | B21 | DONE 2026-12-23. What B15 left out of the damage to cars: broken windows, parts and tyres for the other players, turning guns, a wreck next to people in another car | B15 | recorded shots replayed; seen by two real clients |
-| B22 | What a late joiner learns of broken parts and mines, mines that wheels miss, cracked windows after a new round, a tank's cannon at the truck | B21 | recorded on the original server; seen by a real client |
+| B22 | DONE 2026-12-24 except the windows on the original. What a late joiner learns of broken parts and mines, mines that wheels miss, cracked windows after a new round, a tank's cannon at the truck | B21 | recorded on the original server; seen by a real client |
+| B23 | The fuel in cars: the driver's client counts it, the server keeps and tells it | — | bytes of real clients; seen by a real client |
 | B11 | ~~Normalize line endings~~ DONE 2026-12-21 (`.gitattributes`, `* text=auto`) | — | no CRLF-only diffs across Windows/macOS |
 
 ## Cross-cutting risks

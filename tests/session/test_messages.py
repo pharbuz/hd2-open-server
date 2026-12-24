@@ -18,7 +18,7 @@ from hd2server.session.explosions import Mine
 from hd2server.session.loadout import Loadout, parse_loadout
 from hd2server.session.maps import AFRICA1
 from hd2server.session.settings import build_settings
-from hd2server.session.world import Ground, Lying
+from hd2server.session.world import FUEL_SCALE, Ground, Lying, car_fuel
 from replay_records import ROSTER
 
 # "two-clients-actions": what both clients chose, both spawn records and the second roster.
@@ -418,6 +418,18 @@ def test_car_lost_on_deadly_ground() -> None:
     both = int.from_bytes(sent, "little") & (1 << 19) - 1 | int.from_bytes(fall, "little") << 19
     data = both.to_bytes((both.bit_length() + 7) // 8, "little")
     assert messages.parse_reports(data, 1) == (lost, messages.Fall(40, 8))
+
+
+def test_fuel_that_the_driver_leaves() -> None:
+    # A real driver who got out of a Tiger on Africa5, 2026-12-24.
+    (left,) = messages.parse_reports(bytes.fromhex("2d114db898"), 1)
+    assert isinstance(left, messages.FuelLeft) and left.entity == 137
+    assert left.litres == pytest.approx(449.912, abs=0.001)
+    for size in range(5):
+        assert messages.parse_reports(bytes.fromhex("2d114db898")[:size], 1) == ()
+    for units in range(0, 1 << 16, 7):  # Passed on as it came.
+        (left,) = messages.parse_reports(car_fuel(137, units / FUEL_SCALE), 1)
+        assert left == messages.FuelLeft(137, units / FUEL_SCALE)
 
 
 def test_reported_falls() -> None:
