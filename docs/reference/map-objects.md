@@ -96,9 +96,11 @@ of the other one: from byte 39 chunks (`u16` number, `u32` size with this header
 
 **Locks.** Action 0 locks a closed door and 1 unlocks a door, both wings at once; `u3` 4 or 3 comes in the same datagram before the action [CONFIRMED: experiment, Czech4],
 5 for the wrong key [CONFIRMED: static, 0x624EA0, 0x624E20]. The door names its key: `i32` at 28, an item, -1 none. Action 14 picks a lock, for a time that depends on the player's ability,
-if `u8` at 33 allows it; the end is 3 [CONFIRMED: static, 0x624F30]. No door of the 20 maps of the map list allows it, 647 of 648 have no key, and the one of
-box143 on Africa1 (item 240) lies on no map [CONFIRMED: static]. HD2.exe shows these entries of the menu grey (seen on doors of Czech4). So players cannot work a lock
-in the multiplayer game, and this server leaves these actions out. The original obeys a changed client even without a key: -1 fits -1.
+if `u8` at 33 allows it; the end is 3 [CONFIRMED: static, 0x624F30]. The files of the 30 maps in `mpmaplist.txt` (deathmatch, occupation, objectives) have 790 doors: none
+can be picked, and only box143 of Africa1 (both versions) names a key, item 240. That item is not among the things of any of these maps, not in the data of any object of the two
+Africa1 maps, supply boxes included, and not among the allowed items of the list [CONFIRMED: static]. For all other doors only the menu of the client stands in the way,
+since the original obeys actions 0 and 1 without a key: -1 fits -1. HD2.exe had the entries grey at the doors of Czech4 that were tried; other maps were not looked at.
+So this server leaves the actions out. Cooperative maps and those of Sabre Squadron: [UNKNOWN].
 
 **After a round** guns and cars are filled: per gun `u5` 13, `u10` number, `u2` 0, its magazines, per car
 `u5` 13, `u10` number, `u4` 7, its magazines, at the end `u5` 19 [CONFIRMED: experiment]; rebuilt exactly for Africa1,

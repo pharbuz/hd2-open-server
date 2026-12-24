@@ -479,8 +479,9 @@ class World:
     def end_of_use(self, entity: int, *, opening: bool) -> bytes:
         """Build the message for when the player's hand has moved.
 
-        [CONFIRMED: experiment] It names the doors that moved. A locked door and the barrier
-        stay as they are when somebody opens them, and are called closed otherwise.
+        It names both wings, each with its own result. A locked door and the barrier stay as
+        they are when somebody opens them, and are called closed otherwise [CONFIRMED:
+        experiment; static for a pair with one lock].
         """
         writer = BitWriter()
         wings = [(door.entity, door.locked) for door in self._wings(entity)]
