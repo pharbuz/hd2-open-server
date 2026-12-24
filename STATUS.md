@@ -321,9 +321,19 @@ warnings: change of side during the game was ignored (mended, seen at 18bf684: a
 capture: none; server log and screenshots (local)
 ```
 
+- B22, the windows (2026-12-24): the original shows the same, nothing to change:
+
+```text
+INTEROP B22 2026-12-24 windows/native, HD2.exe on the original HD2DS.exe, Africa5 deathmatch, -domain local -pointlimit 1 -roundlimit 15 -roundcount 20; operated by
+  the game-operator
+reached: 3 wrecks of one truck, 4 round restarts; its windows clear / cracked / clear / cracked
+not seen: the windows after a change of the map
+capture: local only
+```
+
 ## In progress
 
-- B22, the windows: does the original also show them cracked after the first and third wreck only? The human allows starting the original server at any time (2026-12-24), LAN mode only.
+- B24, supplies out of the boxes of the occupation maps.
 
 ## Blockers
 

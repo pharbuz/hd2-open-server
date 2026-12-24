@@ -142,7 +142,7 @@ Entities 0-31 are the players. The parts of a soldier follow, each with a `u5` n
 | 8 | exchanges items | `s16`, `s16` objects, `u3` from, `u3` to, `u1` + `u10` | yes |
 | 9 | picks up | `s16` number on the map, `u3` to | no |
 | 10 | drops an item | `s16` object, direction, `u4` force, `u1` + `u16` number on the map | yes |
-| 11 | takes from a box | `u10` box, `u4` which, `u1`, and if it is 1: `u16` new object, `u3` to | no |
+| 11 | takes from a box | `u10` box, `u4` which, `u1`, and if it is 1: `u16` new object, `u3` to | yes |
 | 12 | effect of a shot | `f32` values and `u6` kind, not read completely | no |
 | 13 | check of the whole equipment | `u3` place, `u32` object, `u32` item; place 7 ends | no |
 | 14 | heals | `u10` patient, `s16` kit, `u10` health, `u1` kit used up | no |

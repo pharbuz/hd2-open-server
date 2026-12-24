@@ -98,6 +98,11 @@ class Geometry:
             (steps[0], steps[1], steps[2]),
         )
 
+    @property
+    def top(self) -> float:
+        """The height of the map's upper corner."""
+        return self.origin[1] + self.step[1] * ((1 << self.widths[1]) - 1) - _MARGIN
+
     def quantize(self, position: Vector) -> tuple[int, int | None, int]:
         """Return the numbers for a place on the map; a height of about zero is not sent."""
         x, y, z = (

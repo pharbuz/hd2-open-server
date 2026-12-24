@@ -73,6 +73,24 @@ Damage to a friend comes back: the one who shot gets the same hit with the same 
 * Every `respawntime` + 1 seconds of play all get message 16: the clients then let dead players start. The time goes on in the next round where it was. The server
   itself accepts a respawn at any time.
 
+## Boxes with supplies
+
+Code: `session/supplies.py`, `session/maps.py`. Recorded on Burma1 with two scripted players, who emptied a box while others joined every 1.2 seconds.
+
+* **Data** (kind 9 in `actors.bin`, 105 bytes): `u8`, `u32` 1 if it has lists, `u32` flags, `u32` [UNKNOWN] (2 to 10), `u32` supplies, `u32` seconds until the next box, 10 `u32`
+  items for the Axis, 10 for the Allies (-1 none), `u32` text. The boxes with grenades have lists (54 the medical kit, 60 to 62 grenades), those with ammunition do not.
+* **Taking** (0x5B0440). The client sends part 11 with the box and the place in the list. The server gives the item at that place of the list of the player's
+  side, or without lists one piece of ammunition for the weapon in the hands (`items.sav`), whatever place the client names. It goes where a thing from the ground would go, with the same limits of weight
+  and room (`session-transport-31568.md`, "Dropped things"); if it does not fit nothing happens and nothing is said. Everybody gets the same part with `u1` 1, the number of the new object (the next
+  free one) and its place. The server does not ask how far away the box is.
+* Every piece takes 1 of the supplies. **An empty box** (0x40BCB2, 0x621550) vanishes in 2.4 s, stays away for its seconds, falls on a parachute with 5 m/s, and can be used 4 s
+  after it has landed. It begins at 85 m above its place, or at the height of the map's upper corner less 0.1 m if that is less (0x61DEB0; Burma1: 57.07 m, recorded). No message tells
+  about it: every program works it out. Its clock goes in steps of 0.1 s, and is up to 0.3 s behind a real one after 40 s.
+* A new round fills the boxes and puts them back (0x620DE0).
+* **Roster**: `u6` flags (1 usable, 4 away), `u32` supplies left, `u32` 6000, `u1` 1 while the aeroplane is heard (from 5 s before the drop until the landing), 64 bits 0, `u4` what
+  moves (1 it opens, 2 it vanishes, 3 the parachute folds, 5 nothing), `u4` phase (0 usable, 1 vanishes, 2 away, 3 falls, 4 parachute folds, 2 s, 5 parachute vanishes, 1 s, 6 opens, 1 s), `u32` ms left (-1 none), two
+  positions (the box and none; while it falls the parachute and the box, 3 m below), `u32` ms of the movement. Phase 1 is [CONFIRMED: static] only.
+
 ## Messages
 
 * **Zone** (record class 13, like the other things: `u10` number), 0x60DEE0: `u2` 0 the taking begins, 1 it stops, 2 the zone has a new owner and `u2` the owner. A body can hold
@@ -83,7 +101,9 @@ Damage to a friend comes back: the one who shot gets the same hit with the same 
 
 ## What this server does not do yet
 
-* Taking ammunition and grenades out of the boxes, and opening the barrier of Czech4 (`map-objects.md`, kinds 9 and 28). They are shown.
+* Opening the barrier of Czech4 (`map-objects.md`, kind 28). It is shown.
+* A box swings on its parachute: on the original it landed 0.43 m beside its place, both times. Who joins later sees it at its place here; the others see it where their own program let it land.
+  A roof or a hill in the way would stop it earlier; this server counts the time to its place.
 * Damage to a friend by a shot at the wreck in which the friend sits kills the friend only.
 * Who changes sides and goes on sending the old equipment stays on the old side, while the balance counts that player on the new one. A client that is modified to do so for
   ever could let one player more join the old side; accepted, because the original does the same.

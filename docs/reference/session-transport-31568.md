@@ -592,9 +592,9 @@ are [UNKNOWN].
   So a wreck shows all its wheels on the original too; the bytes are the same.
 * *Who joins later* is told nothing about broken parts, windows and tyres, and sees them whole: so does the original
   [CONFIRMED: experiment, 2026-12-24: a lamp, a window and a tyre were hit, the late joiner spawned and stayed for 7 s].
-* [UNKNOWN] and left out: why the windows of a
-  repaired car look cracked after the first and third wreck of a map and clear after the second (a real client on this server, 2026-12-24;
-  the client breaks them, no server message does; not yet looked at on the original); whether a shell that
+* *Windows of a repaired car* look cracked after the first and third wreck of a map and clear after the second, on the original server and on this one
+  [CONFIRMED: experiment, 2026-12-24, one real client on each]. No server message does it, so the client does it itself.
+* [UNKNOWN] and left out: whether a shell that
   meets no plate stops at what is seen of the car (here it flies on); shots at a gunner who sits in the open (here his seat's box, trunk only).
 
 **The stab from behind** that kills at once (kind 11) is dead code in both programs: the only caller

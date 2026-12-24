@@ -181,6 +181,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         self._fight.clear()
         world = None if spawn_points is None else spawn_points.world
         self._vehicles.set_world(world)
+        self._fight.supplies.set_world(world)
         self._occupation.set_world(world, front_line=front_line, respawn_time=respawn_time)
         if self._round_started_at is not None:
             self._move_players(monotonic())
@@ -569,6 +570,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
             things.next_number, tuple(things.lying.values()), points.geometry, tuple(mines)
         )
         world = self._occupation.now(self._vehicles.now(world))
+        world = self._fight.supplies.now(world, monotonic())
         self._send_reliable(peer, messages.roster(players, world, self._fight.used, ground))
         for other in self._peers.values():
             if other.in_game:
@@ -736,6 +738,10 @@ class GameSessionHost(asyncio.DatagramProtocol):
             self._fight.things.drop(peer, report)
         elif isinstance(report, messages.Taking):
             self._fight.things.take(peer, report.number)
+        elif isinstance(report, messages.TakingSupplies):
+            number = self._free_objects(1)
+            if number is not None and self._fight.supplies.take(peer, report, number, monotonic()):
+                self._next_object = number + 1
         elif isinstance(report, messages.LostCar):
             self._fight.wrecks.lose(report.entity, peer)
         elif isinstance(report, messages.FuelLeft):

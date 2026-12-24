@@ -53,7 +53,7 @@ _PLAYER_APPEARS_PART = 0  # u2, of a message to a start position.
 _FALL, _BULLET, _EXPLOSION, _KNIFE = range(4)  # Kinds of hits.
 _WRECKED_CAR = 5  # Another one: the car around the player was destroyed.
 _ACTION_PART, _ITEM_MOVED, _ITEMS_SWAPPED, _DAMAGE_REPORT = 3, 7, 8, 17  # From clients.
-_TAKEN_PART, _DROPPED_PART = 9, 10
+_TAKEN_PART, _DROPPED_PART, _SUPPLIES_PART = 9, 10, 11
 GET_IN, CHANGE_SEAT, GET_OUT = 3, 4, 5  # Numbers of actions. The second one moves nobody.
 _LAY_MINE, _USE_DOOR_ACTION = 17, 27
 _DOOR_REQUEST_SIZE = 8  # See session-transport-31568.md, "Player action requests".
@@ -238,7 +238,17 @@ class FuelLeft:
     litres: float
 
 
-type Report = Riding | Fall | Handling | LayingMine | Dropping | Taking | LostCar | FuelLeft
+@dataclass(frozen=True, slots=True)
+class TakingSupplies:
+    """The client's wish to take something out of a box."""
+
+    box: int
+    index: int  # What of the things in it.
+
+
+type Report = (
+    Riding | Fall | Handling | LayingMine | Dropping | Taking | TakingSupplies | LostCar | FuelLeft
+)
 
 
 def _message(subtype: int) -> BitWriter:
@@ -701,6 +711,24 @@ def taken(slot: int, number: int, place: int) -> bytes:
     return _finish(writer)
 
 
+def took_supplies(slot: int, what: TakingSupplies, number: int, place: int) -> bytes:
+    """Build the record of a player who gets the object ``number`` out of a box."""
+    writer = BitWriter()
+    for value, width in (
+        (_ENTITY_MESSAGE, 5),
+        (slot, 10),
+        (_SUPPLIES_PART, 5),
+        (what.box, 10),
+        (what.index, 4),
+        (1, 1),
+        (number, 16),
+        (place, 3),
+        (_END_OF_PARTS, 5),
+    ):
+        writer.add(value, width)
+    return _finish(writer)
+
+
 def used_door(body: bytes, slot: int) -> int | None:
     """Return the object number if the player in this slot asks to use a door."""
     if len(body) != _DOOR_REQUEST_SIZE:
@@ -780,6 +808,10 @@ def _read_part(reader: BitReader, part: int, slot: int) -> Report | None:
         number = reader.take(16)
         reader.take(3)  # The place that the client would like.
         return Taking(number)
+    if part == _SUPPLIES_PART:
+        box, index = reader.take(10), reader.take(4)
+        # A client does not know the number of the object.
+        return None if reader.take(1) else TakingSupplies(box, index)
     if part == _ACTION_PART:
         action, target, parameter = reader.take(6), reader.take(16), reader.take(8)
         if action in (GET_IN, CHANGE_SEAT, GET_OUT):

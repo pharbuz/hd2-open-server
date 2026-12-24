@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from dataclasses import dataclass
 from math import acos, atan2, cos, sin, sqrt
-from struct import unpack_from
+from struct import Struct, unpack_from
 
 from hd2server.bits import BitWriter
 from hd2server.gamefiles.game_map import Place, damage_reported, rotate
@@ -44,7 +44,9 @@ _WITHOUT_STATE = frozenset(
 _DOOR_STATE, _DOOR_LOCKED = 4, 32  # Places in the data of a door,
 _OPEN_STATES = (1, 2)  # and the states that mean open.
 _SWITCH_STATE = 0  # The field of a switch that holds its state.
-_BOX = (5, 13)  # The places of the flags and of the number of supplies of a box.
+# The data of a box: whether it has lists of items, flags, unknown, supplies, seconds until the next
+# box, and what the Axis and the Allies find there, -1 for nothing.
+_BOX, _BOX_LIST = Struct("<x5I10i10i"), 10
 _BOX_FLAGS = 0b110111  # [CONFIRMED: experiment] The original does not tell the fourth.
 
 
@@ -158,14 +160,24 @@ def _things(objects: MapObjects, geometry: Geometry) -> Iterator[Thing]:
         elif actor.kind == ActorType.BARRIER:
             yield Barrier(entity)
         elif actor.kind == ActorType.SUPPLY_BOX:
-            flags, supplies = (unpack_from("<I", actor.data, at)[0] for at in _BOX)
-            place = objects.places[actor.name].place.position
-            yield SupplyBox(entity, flags & _BOX_FLAGS, supplies, place, geometry)
+            yield _supply_box(entity, actor, objects, geometry)
         elif actor.kind == ActorType.ZONE:
             area = zones[actor.name]
             yield Zone(entity, area.owner, area)
         elif actor.kind not in _WITHOUT_STATE:
             raise ValueError(f"the state of {actor.name} (kind {actor.kind}) is not known")
+
+
+def _supply_box(entity: int, actor: Actor, objects: MapObjects, geometry: Geometry) -> SupplyBox:
+    has_items, flags, _, supplies, seconds, *items = _BOX.unpack_from(actor.data)
+    axis, allies = (
+        tuple(item for item in own if item >= 0) for own in (items[:_BOX_LIST], items[_BOX_LIST:])
+    )
+    place = objects.places[actor.name].place.position
+    lists = (axis, allies) if has_items else None
+    return SupplyBox(
+        entity, flags & _BOX_FLAGS, supplies, place, geometry, seconds=seconds, items=lists
+    )
 
 
 def _car(entity: int, actor: Actor, objects: MapObjects) -> Car:

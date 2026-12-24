@@ -14,6 +14,9 @@ ITEM_TABLE = "tables\\items.sav"
 _FLAG, _RECORD = 4, 504
 _FILLING = 0xCDCDCDCD
 _WEIGHT, _SIZE, _KIND = 0x6C, 0x70, 0x84
+# A weapon's record: a number that tells where the item is with which it is loaded.
+_WEAPON_FORM = {3: 0x110, 4: 0x108}  # By the kind.
+_AMMUNITION = {0: 0x30, 5: 0x40}  # From there, by that number.
 
 
 class Kind(IntEnum):
@@ -35,6 +38,7 @@ class Item:
     weight: float  # Kilograms.
     size: int  # 0 to 2.
     kind: int  # A ``Kind``, or a number without a name.
+    ammunition: int | None = None  # The number of the item with which it is loaded.
 
     @property
     def volume(self) -> int:
@@ -56,12 +60,25 @@ def read_items(data: bytes) -> dict[int, Item]:
             record = data[at + _FLAG : at + _FLAG + _RECORD]
             if len(record) < _RECORD:
                 raise ValueError("invalid table of items")
+            kind = unpack_from("<I", record, _KIND)[0]
             items[number] = Item(
                 unpack_from("<f", record, _WEIGHT)[0],
                 unpack_from("<I", record, _SIZE)[0],
-                unpack_from("<I", record, _KIND)[0],
+                kind,
+                _ammunition(record, kind),
             )
             at += _RECORD
         at += _FLAG
         number += 1
     return items
+
+
+def _ammunition(record: bytes, kind: int) -> int | None:
+    form = _WEAPON_FORM.get(kind)
+    if form is None:
+        return None
+    after = _AMMUNITION.get(unpack_from("<I", record, form)[0])
+    if after is None:
+        return None
+    item = int(unpack_from("<i", record, form + after)[0])
+    return item if item >= 0 else None

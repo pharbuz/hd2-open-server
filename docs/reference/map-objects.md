@@ -47,8 +47,8 @@ the map; the original server ignores a client with another number.
   `u32` object number, `u32` 1 if it lies on the map, 8 bytes. One that lies has 32 bytes more: 3 `f32` position, `f32` scale, 4 `f32` rotation. The players' objects
   begin behind these numbers. The original numbers the items by their order: on `africa2_mp_zone` and `africa5_mp_zone` the numbers in the file are others
   [CONFIRMED: experiment]. What lies on the map is a dropped item (kind 11) of the roster and of session message 20.
-* **Boxes with supplies** [CONFIRMED: experiment]. In the first second after the map has loaded the original sends other values (6 for 5, 500 or 800 for -1, 200 or 500 for 1000), later
-  these; this server always sends these. What the flags and numbers mean is [UNKNOWN].
+* **Boxes with supplies** [CONFIRMED: experiment]: `occupation.md`. In the first second after the map has loaded the original sends other values (6 for 5, 500 or 800 for -1, 200 or 500 for 1000), later
+  these; this server always sends these.
 * **Barrier.** What a client sends for it: 0 moves it to 1, 1 to 0 [CONFIRMED: static]; this server leaves it as it is.
 
 ## Scale of the positions [CONFIRMED: experiment]
