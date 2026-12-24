@@ -331,6 +331,17 @@ not seen: the windows after a change of the map
 capture: local only
 ```
 
+- B24, first part: supplies out of the boxes (`docs/reference/occupation.md`). Recorded on the original with scripted clients, unit tests with its bytes, and:
+
+```text
+INTEROP B24 2026-12-24 windows/native, HD2.exe on this server at bfaf706, Burma1 occupation, --master none; operated by the game-operator
+reached: grenade box, ammunition box (loaded and fired), full bags (nothing is said), an empty box and the next one on its parachute, taking from that one
+failed: ammunition after shooting was refused; mended after this record
+seen: who joins while a box is away sees it stand there full, though the roster holds what the original sent; not yet looked at on the original
+not seen: the Allied side, other maps, the aeroplane and the upper part of the fall
+capture: local only
+```
+
 ## In progress
 
 - B24, supplies out of the boxes of the occupation maps.

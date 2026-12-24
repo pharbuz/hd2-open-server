@@ -54,7 +54,15 @@ _RECORDED = [
 ]
 
 
-_LOADED = bytes.fromhex("014899002800000000000000000000000048f02340a47006ffcd")
+def _loaded(slot: int, magazine: int) -> bytes:
+    """What a real client sends when it has loaded its gun, with the scale of Africa1."""
+    writer = BitWriter()
+    fields = [(1, 1), (slot, 9), (0, 1), (1, 1), (0, 2), (5, 5), (magazine, 16), (5, 8), (0, 96)]
+    x, _, z = AFRICA1.geometry.widths
+    fields += [(0, x), (0, 1), (0, z), (20, 8), (0, 1), (3, 2), (1, 1), (3 << 2, 9), (511, 9)]
+    for value, width in fields:
+        writer.add(value, width)
+    return writer.to_bytes()
 
 
 def _light() -> bytes:
@@ -208,7 +216,7 @@ def test_supplies_over_the_network() -> None:
     async def exchange() -> None:
         world = replace(AFRICA1.world, things=(*AFRICA1.world.things, _GRENADES))
         async with hosting() as host:
-            host.set_map(SETTINGS, replace(AFRICA1, geometry=_BURMA, world=world))
+            host.set_map(SETTINGS, replace(AFRICA1, world=world))
             host.set_items(_TABLE)
             client = ScriptedClient(host)
             await client.join()
@@ -225,13 +233,12 @@ def test_supplies_over_the_network() -> None:
             assert peer.items[before] == 54
             assert host._next_object == before + 1
 
-            # A recorded message about loading the gun, after which the magazine is gone.
+            # The message about loading the gun, after which the magazine is gone.
             gun, helmet = peer.worn[IN_HANDS], peer.worn[ON_HEAD]
             peer.items[before] = 198
             for number in (0xFFFF, gun, helmet, before + 1, before):
                 assert before in peer.items
-                value = int.from_bytes(_LOADED, "little") & ~(0xFFFF << 19) | number << 19
-                body = (value | client.number << 1).to_bytes(len(_LOADED), "little")
+                body = _loaded(client.number, number)
                 client.sent += 1
                 record = datagram.Record(2, 4, client.sent, body, client.other_round)
                 await client.send(
