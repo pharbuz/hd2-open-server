@@ -119,7 +119,8 @@ def _write_game(
         )
         + _chunk(
             0xAE20,
-            _actor(_DOOR, "door1", _door(1, 0, "Door2")) + _actor(_DOOR, "door2", _door(3, 1)),
+            _actor(_DOOR, "door1", _door(1, 0, "Door2"))
+            + _actor(_DOOR, "door2", _door(3, 1, "door2")),
         ),
         "MISSIONS\\SMALL_MP\\actors.bin": bytes(6)
         + _chunk(

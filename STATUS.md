@@ -353,11 +353,20 @@ capture: local only
 ```
 
 - B24, second part: the barrier of Czech4 does not move for players, as on the original; both wings of a double door open; a locked door is said to stay shut
-  (`docs/reference/map-objects.md`). Recorded on the original with scripted clients, unit tests with its bytes; not yet seen with a real client.
+  (`docs/reference/map-objects.md`). Recorded on the original with scripted clients, unit tests with its bytes:
+
+```text
+INTEROP B24-doors 2026-12-24 windows/native, HD2.exe on this server at 8dec9dd, Czech4 occupation, --master none; operated by the game-operator
+reached: double doors 36/37 and 62/63 open whole; locked door 51 stays shut (the client sends nothing); nothing is offered at the barrier
+failed: closing a door (action 28 was ignored); mended after this record
+capture: local only
+```
+
+- B24, last part: who destroys a car with a friend in it dies too (`docs/reference/occupation.md`); and B26: doors can be closed. Recorded on the original, unit tests with its bytes.
 
 ## In progress
 
-- B24, what is left: damage to a friend in a wreck.
+- B26, closing doors: the check with a real client.
 
 ## Blockers
 
@@ -389,7 +398,7 @@ capture: local only
 
 ## Next actions
 
-1. B24 — what occupation still lacks: damage to a friend in a wreck.
+1. B25 — the steps of the structure review.
 2. B4 — record the original server's GameSpy answer with players in the round.
 
 ## Known limitations (honest scope)
@@ -416,7 +425,7 @@ capture: local only
 - A map that is refused (or any other than Africa1 without `--game-dir`) can be chosen with `--map`; clients then get the
   world state of Africa1 and cannot start.
 - Scripts of the maps do not run: weather and sounds are those of the beginning.
-- Doors: every use opens; how later players see a door that somebody closed is not known.
+- Locks of doors are not picked, locked or unlocked (actions 29 to 32, `docs/reference/map-objects.md`).
 - Public listing, populated GameSpy records, ISD1 audio,
   the maps and equipment of Sabre Squadron, other maps/styles: not verified.
 - The repeat timing (0.25 s, doubling to 2 s) is local policy; the original server's is not measured.

@@ -827,21 +827,23 @@ def test_what_a_use_does_matches_the_original() -> None:
         first_start=95,
     )
     assert world.usable == {36, 37, 70, 71, 73, 74}
-    for used, opened, recorded, left_out in (
-        (36, (37, 36), "ad0434123001", 7),
-        (37, (36, 37), "8d04b4123001", 7),
-        (70, (71, 70), "ed0834233005", 7),
-        (71, (70, 71), "cd08b4233001", 7),
-        (73, (), "2d09cd", 1),
-        (74, (), "4d09cd", 1),
+    for used, moved, opened, closed in (
+        (36, [37, 36], "ad0434123001", "ad8434123201"),
+        (37, [36, 37], "8d04b4123001", "8d84b4123201"),
+        (70, [71, 70], "ed0834233005", ""),
+        (71, [70, 71], "cd08b4233001", ""),
+        (73, [], "2d09cd", "2d89cc"),
+        (74, [], "4d09cd", ""),
     ):
-        assert world.opened_by(used) == opened
-        assert _same_but_the_last_bits(world.end_of_use(used), recorded, left_out), used
+        assert [door.entity for door in world.moved_by(used)] == moved
+        for opening, recorded in ((True, opened), (False, closed)):
+            end = world.end_of_use(used, opening=opening)
+            assert not recorded or _same_but_the_last_bits(end, recorded, 7 if moved else 1)
 
 
 def test_a_locked_wing_stays_shut() -> None:
     world = World((Door(36, other_wing=37), Door(37, locked=True, other_wing=36)), first_start=95)
-    assert world.opened_by(36) == (36,)
+    assert world.moved_by(36) == (world.things[0],)
 
 
 def test_door_records_match_captures() -> None:
@@ -851,9 +853,9 @@ def test_door_records_match_captures() -> None:
         ("0d80b1910000e009", "8d04cc", 36),
         ("0d80b1850000e009", "2d04cc", 33),
     ):
-        assert messages.used_door(bytes.fromhex(request), 0) == door
+        assert messages.used_door(bytes.fromhex(request), 0) == (door, True)
         assert messages.used_door(bytes.fromhex(request), 1) is None  # Somebody else's door.
-        assert _same_but_the_last_bits(AFRICA1.world.end_of_use(door), finished)
+        assert _same_but_the_last_bits(AFRICA1.world.end_of_use(door, opening=True), finished)
     for other in (
         "",
         "0148f536bc",
@@ -921,14 +923,18 @@ def test_door_use_is_shown_once_to_everybody(monkeypatch: pytest.MonkeyPatch) ->
     run_exchange(exchange)
 
 
-def test_a_double_door_opens_whole_and_a_locked_one_not(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_doors_open_and_close(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(gs, "_DOOR_MOVE_TIME", 0.01)
 
     async def exchange() -> None:
         async with hosting() as host:
             things = tuple(
                 (
-                    replace(thing, other_wing=36 if thing.entity == 35 else None)
+                    replace(
+                        thing,
+                        is_open=thing.entity == 33,
+                        other_wing={35: 36, 36: 35}.get(thing.entity),
+                    )
                     if isinstance(thing, Door)
                     else thing
                 )
@@ -939,11 +945,19 @@ def test_a_double_door_opens_whole_and_a_locked_one_not(monkeypatch: pytest.Monk
             anna = ScriptedClient(host, "Anna", 1001)
             await anna.join()
             action = int.from_bytes(bytes.fromhex("0d80b1910000e009"), "little")
-            for door in (32, 35):
-                await anna.say((action + (door - 36 << 26)).to_bytes(8, "little"))
-                end = world.end_of_use(door)
+            for door, opening, others in (
+                (32, True, set()),  # Locked.
+                (35, True, {35, 36}),
+                (36, False, set()),
+                (33, False, {33}),  # Stands open when the map begins.
+                (33, True, set()),
+            ):
+                anna.reliable.clear()
+                request = action + (door - 36 << 26) + (0 if opening else 1 << 20)
+                await anna.say(request.to_bytes(8, "little"))
+                end = world.end_of_use(door, opening=opening)
                 await anna.until(lambda end=end: end in anna.reliable)  # type: ignore[misc]
-            assert host._fight.used == {35, 36}
+                assert host._fight.used == others, door
 
     run_exchange(exchange)
 

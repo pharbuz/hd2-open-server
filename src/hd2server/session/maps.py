@@ -151,14 +151,21 @@ def _other_wing(data: bytes) -> str:
 
 def _things(objects: MapObjects, geometry: Geometry) -> Iterator[Thing]:
     zones = {zone.name: zone for zone in objects.zones}
-    entities = {
-        actor.name.lower(): entity for entity, actor in enumerate(objects.actors, FIRST_ENTITY)
+    doors = {
+        actor.name.lower(): entity
+        for entity, actor in enumerate(objects.actors, FIRST_ENTITY)
+        if actor.kind == ActorType.DOOR
     }
     for entity, actor in enumerate(objects.actors, FIRST_ENTITY):
         if actor.kind == ActorType.DOOR:
             (state,) = unpack_from("<I", actor.data, _DOOR_STATE)
-            wing = entities.get(_other_wing(actor.data))
-            yield Door(entity, bool(actor.data[_DOOR_LOCKED]), state in _OPEN_STATES, wing)
+            wing = doors.get(_other_wing(actor.data))
+            yield Door(
+                entity,
+                bool(actor.data[_DOOR_LOCKED]),
+                state in _OPEN_STATES,
+                None if wing == entity else wing,
+            )
         elif actor.kind == ActorType.SWITCH:
             yield Switch(entity, unpack_from("<I", actor.fields()[_SWITCH_STATE])[0])
         elif actor.kind == ActorType.CAR:

@@ -55,7 +55,7 @@ class Fight:
         self.points: SpawnPoints | None = None
         self.walls: GameMap | None = None
         self.restarts = 0  # How often everything on the map was put back.
-        self.used: set[int] = set()  # Opened doors and destroyed tanks, by entity.
+        self.used: set[int] = set()  # Doors not as at the start and destroyed tanks, by entity.
         self.targets: list[explosions.Target] = []
         self.random = Random()
         self.things = Things(broadcast, self.random)
@@ -257,7 +257,15 @@ class Fight:
         self.count_death(by, victim)
 
     def kill_in_wreck(self, victim: Peer, by: Peer | None) -> None:
-        """Let somebody die in a car that is destroyed."""
+        """Let somebody die in a car that is destroyed.
+
+        [CONFIRMED: static, 0x5AE520; experiment] The damage is "whatever is left", and so is what comes
+        back to who did that to a friend.
+        """
+        if by is not None and self._comes_back(by, victim, by.health):
+            weapon = self._lost_weapon(by)
+            self.broadcast(messages.killed_in_wreck(by.number, by.number, weapon))
+            self.count_death(by, by)
         victim.lose_health(victim.health)
         self._lost_weapon(victim)  # Nothing in a car, but the seat is free again.
         cause = victim if by is None else by

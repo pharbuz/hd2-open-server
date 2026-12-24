@@ -99,6 +99,8 @@ At most 25 lessons (checked by the gates): merge or drop the least useful one in
 - 2026-12-24 windows: on the start map of an occupation the pointer goes 2.5 times as far, as in the inventory: 482,128 needs `at:193,51` — screenshots.
 - 2026-12-24 windows: after a change of side (Esc, player settings) only a new preset and AKCEPTUJ leave the screen; while dead do it right after a wave, 31 s are barely enough — screenshots.
 - 2026-12-24 windows: a box with supplies is used from about 1.5 m with its name under the cross: right click opens the menu, digits choose; bags must have room (drop things first) — seen.
+- 2026-12-24 windows: a door is used from about 1.5 m with "Drzwi" under the cross: right click, then 1 opens and 2 closes; `MapModels.named(<name>)` gives its place on the map — seen.
+- 2026-12-24 windows: aim at the near end of a supply box until its name appears — seen.
 - 2026-12-24 windows: from joining to standing on the map takes about 21 s — seen.
 - 2026-12-24 windows: on the original server `-roundcount 0` changes the map after every round; `-pointlimit 1 -roundcount 20` gives a new round about 15 s after a death — recording.
 - 2026-12-24 windows: a script that turns and walks by the server's player position crosses Burma1 from zone 5 to 4 in 32 s — server state.

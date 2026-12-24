@@ -354,7 +354,7 @@ The other parts are in `message-fields.md`.
 Entity message, LSB-first: `u5` 13, `u10` entity, then parts that each start with a `u5` kind;
 kind 24 ends the list. Part 3 is an action: `u6` action, `s16` object number, `u8` parameter.
 Field widths come from the client's reader at `0x5b1230` [CONFIRMED: static]. Bits after the last
-field are not cleared by the game. Action 27 is using a door [CONFIRMED: experiment].
+field are not cleared by the game. Action 27 opens a door, 28 closes it [CONFIRMED: experiment]: `map-objects.md`, "Doors".
 
 | Capture | Request, and reply with the same body | Finished record |
 |---|---|---|

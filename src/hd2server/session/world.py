@@ -63,11 +63,8 @@ class Door:
     other_wing: int | None = None  # Of a double door: its entity.
 
     def write(self, writer: BitWriter, used: Collection[int]) -> None:
-        """Write the state. A door that was used stays open, a locked one stays shut.
-
-        [CONFIRMED: experiment] That was so after one to four uses of the doors of Africa1.
-        """
-        is_open = self.is_open or (self.entity in used and not self.locked)
+        """Write the state. ``used`` has the doors that are not as when the map began."""
+        is_open = self.is_open != (self.entity in used and not self.locked)
         writer.add(int(self.locked), 1)
         writer.add(_OPEN if is_open else _CLOSED, 3)
 
@@ -158,7 +155,7 @@ class Car:
 
 @dataclass(frozen=True, slots=True)
 class Barrier:
-    """A turnpike. Only a script could move it, and no script of the game's maps does."""
+    """A turnpike. Only a script could move it; Czech4, the only map with one, has none."""
 
     entity: int
 
@@ -466,27 +463,27 @@ class World:
         """What a player can use: doors and barriers, also those that do not move."""
         return frozenset(thing.entity for thing in self.things if isinstance(thing, Door | Barrier))
 
-    def opened_by(self, entity: int) -> tuple[int, ...]:
-        """Return the doors that open when this one is used, in the order of the message."""
+    def moved_by(self, entity: int) -> tuple[Door, ...]:
+        """Return the doors that move when this one is used, in the order of the message."""
         doors = {thing.entity: thing for thing in self.things if isinstance(thing, Door)}
         door = doors.get(entity)
         if door is None or door.locked:
             return ()
         other = None if door.other_wing is None else doors.get(door.other_wing)
-        return (entity,) if other is None or other.locked else (other.entity, entity)
+        return (door,) if other is None or other.locked else (other, door)
 
-    def end_of_use(self, entity: int) -> bytes:
+    def end_of_use(self, entity: int, *, opening: bool) -> bytes:
         """Build the message for when the player's hand has moved.
 
-        [CONFIRMED: experiment] It names the doors that open, or says that the thing stays
-        as it is: a locked door, the barrier.
+        [CONFIRMED: experiment] It names the doors that moved. A locked door and the barrier
+        stay as they are when somebody opens them, and are called closed otherwise.
         """
         writer = BitWriter()
-        opened = self.opened_by(entity)
-        for number in opened or (entity,):
+        moved = [door.entity for door in self.moved_by(entity)]
+        for number in moved or (entity,):
             writer.add(_ENTITY_MESSAGE, 5)
             writer.add(number, 10)
-            writer.add(_OPEN if opened else _STAYS, 3)
+            writer.add(_CLOSED if not opening else _OPEN if moved else _STAYS, 3)
         return _finish(writer)
 
     @property
@@ -515,7 +512,7 @@ class World:
         """Write the end of the roster.
 
         ``seats`` has the car and the place in it for every player on the map, ``used`` are
-        opened doors and destroyed tanks.
+        doors that are not as at the start, and destroyed tanks.
         """
         if self.can_fall:
             writer.add(_END_OF_FALLEN, 16)  # Nothing has fallen.

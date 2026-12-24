@@ -49,8 +49,9 @@ the map; the original server ignores a client with another number.
   [CONFIRMED: experiment]. What lies on the map is a dropped item (kind 11) of the roster and of session message 20.
 * **Boxes with supplies** [CONFIRMED: experiment]: `occupation.md`. In the first second after the map has loaded the original sends other values (6 for 5, 500 or 800 for -1, 200 or 500 for 1000), later
   these; this server always sends these.
-* **Barrier.** Players cannot move it: whatever parameter an action 27 on it has (0 to 4 tried), the original answers that it stays and shows it unmoved
-  to who joins later [CONFIRMED: experiment, Czech4, 2026-12-24]. Only a script could move it [CONFIRMED: static], and Czech4 has none for it.
+* **Barrier.** Players cannot move it: the original answers action 27 with "stays" (parameters 0 to 4, and a player 1 m away on either side) and shows it unmoved
+  to who joins later [CONFIRMED: experiment, Czech4, 2026-12-24]; HD2.exe offers no action at it. The two moves in the program (0 up, 1 down) are only for scripts
+  [CONFIRMED: static, 0x436AFA], and Czech4, the only map with a barrier, has none for it.
 
 ## Scale of the positions [CONFIRMED: experiment]
 
@@ -85,13 +86,14 @@ In this order [CONFIRMED: experiment, all eight maps; meaning of the parts: stat
 Weather and sounds are set by scripts, which this server does not run; `session/maps.py` holds the values of
 Burma1. Normandy has a weather script too, but no weather when it was recorded.
 
-**Doors.** A door that was used is sent as open to players who join later, also after two, three and four uses;
-the locked door 32 of Africa1 stays closed (scripted clients that did not stand at the door)
-[CONFIRMED: experiment]. When the hand has moved (0.65 to 0.78 s) an entity message names the door with `u3` 0 open, or 2 when it stays as it is:
-a locked door, the barrier. **Double doors** open together, whichever wing is used: the message names the other wing first. A wing's data hold the name
+**Doors.** Action 27 opens and action 28 closes a door; the menu of the Polish client offers both ("Otwórz", "Zamknij"). When the hand has moved
+(0.65 to 0.78 s) an entity message names the door with `u3` 0 open or 1 closed. A locked door and the barrier get 2 (stays as it is) for 27 and 1 for 28.
+Who joins later gets the state after the last action, for a locked door closed. The distance of the player does not matter to the server
+[CONFIRMED: experiment, Africa1 and Czech4]. The real client sends nothing for a locked door. Actions 29 to 32 are passed on to everybody and did nothing within 3 s to
+an ordinary and a locked door; they probably lock, unlock and force a lock [HYPOTHESIS], which needs a tool. This server leaves them out. **Double doors** open together, whichever wing is used: the message names the other wing first. A wing's data hold the name
 of the other one: from byte 39 chunks (`u16` number, `u32` size with this header), number 0x67; letters may differ in case
 [CONFIRMED: experiment, five pairs of Czech4; the files of Arctic2, Czech5 and Africa5 have such pairs too]. [UNKNOWN] what happens if only one wing
-is locked; here that one stays shut. How a real player closes a door for later players is [UNKNOWN].
+is locked; here that one stays shut.
 
 **After a round** guns and cars are filled: per gun `u5` 13, `u10` number, `u2` 0, its magazines, per car
 `u5` 13, `u10` number, `u4` 7, its magazines, at the end `u5` 19 [CONFIRMED: experiment]; rebuilt exactly for Africa1,
