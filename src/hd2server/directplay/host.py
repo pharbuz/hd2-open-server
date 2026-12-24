@@ -23,6 +23,7 @@ from hd2server.directplay.core import (
     ConnectInfo,
     NameTableEntry,
     SendConnectInfo,
+    connect_failed,
     decode_packet_type,
 )
 from hd2server.directplay.reliable import (
@@ -71,6 +72,11 @@ _DEATHMATCH, _LISTED_MAX = 0, 63
 # The port that the original server names here in LAN mode, whatever its own is.
 _LISTED_PORT = 31567
 _EDITION = 1
+# Why the host declines a client [CONFIRMED: static, 0x77E020]; 4 is a wrong password.
+_FULL, _OTHER_VERSION = 3, 7
+# The client tells its version in its connect data: 84 bytes, the two numbers from byte 20 on.
+_CONNECT_DATA_SIZE = 0x54
+_CONNECT_VERSION = Struct("<20x2I")
 
 
 @dataclass(slots=True)
@@ -312,7 +318,7 @@ class DP8Host(asyncio.DatagramProtocol):
             self._answer_connect_info(addr, client, frame)
         elif (
             packet_type == DN_MSG_INTERNAL_PLAYER_CONNECT_INFO
-            and connection.state == "awaiting_ack"
+            and connection.state in ("awaiting_ack", "refused")
             and frame.seq == (connection.next_receive - 1) & 0xFF
         ):
             # The client repeats its request because our reply was lost: repeat the same frame.
@@ -341,9 +347,15 @@ class DP8Host(asyncio.DatagramProtocol):
         """Let the player into the game session and tell the client its number."""
         connection, player_id = client.connection, client.player_id
         info = ConnectInfo.decode(frame.payload)
+        data = info.connect_data
+        if data and (
+            len(data) != _CONNECT_DATA_SIZE or _CONNECT_VERSION.unpack_from(data) != _VERSION
+        ):
+            self._refuse(addr, client, frame, _OTHER_VERSION)
+            return
         number = self.admit(info.name, player_id, addr[0])
         if number is None:
-            self._forget(addr)
+            self._refuse(addr, client, frame, _FULL)
             return
         response = SendConnectInfo(
             current_players=2,
@@ -367,12 +379,22 @@ class DP8Host(asyncio.DatagramProtocol):
                 ),
             ),
         ).encode()
+        self._reply(addr, client, frame, response)
+        connection.state = "awaiting_ack"
+
+    def _refuse(self, addr: Address, client: _Client, frame: DataFrame, reason: int) -> None:
+        """Tell the client why it cannot play. It ends the connection itself, or goes silent."""
+        self._reply(addr, client, frame, connect_failed(bytes((reason,))))
+        client.connection.state = "refused"
+        _LOG.info("client refused", extra={"peer": addr, "reason": reason})
+
+    def _reply(self, addr: Address, client: _Client, frame: DataFrame, payload: bytes) -> None:
+        connection = client.connection
         connection.next_receive = (frame.seq + 1) & 0xFF
         # A client can proceed directly to Core without exchanging seq=0 KeepAlives.
         connection.next_send = 1
-        client.connect_info = response
-        self._send_data(addr, connection, _CORE_COMMAND, payload=response)
-        connection.state = "awaiting_ack"
+        client.connect_info = payload
+        self._send_data(addr, connection, _CORE_COMMAND, payload=payload)
 
     def _end_stream(self, addr: Address, client: _Client, seq: int) -> None:
         """Answer a client that leaves; it waits for this before it returns to its menu."""
@@ -380,8 +402,9 @@ class DP8Host(asyncio.DatagramProtocol):
         control = ControlFlag.END_STREAM
         if connection.state != "closing" and seq == connection.next_receive:
             connection.next_receive = (seq + 1) & 0xFF
+            if connection.state != "refused":
+                self.release(client.player_id)
             connection.state = "closing"
-            self.release(client.player_id)
         elif connection.state == "closing" and seq == (connection.next_receive - 1) & 0xFF:
             # The client repeats its frame because our answer was lost: repeat that, too.
             connection.next_send = (connection.next_send - 1) & 0xFF
@@ -457,7 +480,7 @@ class DP8Host(asyncio.DatagramProtocol):
 
     def _forget(self, addr: Address) -> None:
         client = self._clients.pop(addr, None)
-        if client is not None and client.connection.state != "closing":
+        if client is not None and client.connection.state not in ("closing", "refused"):
             self.release(client.player_id)
 
     def _drop_silent_clients(self) -> None:

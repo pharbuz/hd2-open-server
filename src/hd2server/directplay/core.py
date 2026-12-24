@@ -29,6 +29,8 @@ from dataclasses import dataclass, field
 DN_MSG_INTERNAL_PLAYER_CONNECT_INFO = 0x000000C1
 DN_MSG_INTERNAL_SEND_CONNECT_INFO = 0x000000C2
 DN_MSG_INTERNAL_ACK_CONNECT_INFO = 0x000000C3  # 4-byte packet type only, no payload
+_DN_MSG_INTERNAL_CONNECT_FAILED = 0x000000C5
+_DPNERR_HOSTREJECTEDCONNECTION = 0x80158260
 
 # The ACK is a bare dwPacketType with no further data (§2.2.1.8).
 ACK_CONNECT_INFO = struct.pack("<I", DN_MSG_INTERNAL_ACK_CONNECT_INFO)
@@ -400,6 +402,12 @@ class SendConnectInfo:
             reply=read_var(reply_offset, reply_size, "reply"),
             reply_offset=reply_offset,
         )
+
+
+def connect_failed(reply: bytes) -> bytes:
+    """Build ``DN_CONNECT_FAILED`` (§2.2.1.3): the application declines, for the reason in ``reply``."""
+    fields = _DPNERR_HOSTREJECTEDCONNECTION, 12, len(reply)  # The offset counts as in 0xC1.
+    return struct.pack("<4I", _DN_MSG_INTERNAL_CONNECT_FAILED, *fields) + reply
 
 
 def decode_packet_type(data: bytes) -> int:
