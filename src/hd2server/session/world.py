@@ -465,25 +465,30 @@ class World:
 
     def moved_by(self, entity: int) -> tuple[Door, ...]:
         """Return the doors that move when this one is used, in the order of the message."""
+        return tuple(door for door in self._wings(entity) if not door.locked)
+
+    def _wings(self, entity: int) -> tuple[Door, ...]:
+        """Return a door after its other wing. Each obeys its own lock [CONFIRMED: static]."""
         doors = {thing.entity: thing for thing in self.things if isinstance(thing, Door)}
         door = doors.get(entity)
-        if door is None or door.locked:
+        if door is None:
             return ()
         other = None if door.other_wing is None else doors.get(door.other_wing)
-        return (door,) if other is None or other.locked else (other, door)
+        return (door,) if other is None else (other, door)
 
     def end_of_use(self, entity: int, *, opening: bool) -> bytes:
         """Build the message for when the player's hand has moved.
 
-        [CONFIRMED: experiment] It names the doors that moved. A locked door and the barrier
-        stay as they are when somebody opens them, and are called closed otherwise.
+        It names both wings, each with its own result. A locked door and the barrier stay as
+        they are when somebody opens them, and are called closed otherwise [CONFIRMED:
+        experiment; static for a pair with one lock].
         """
         writer = BitWriter()
-        moved = [door.entity for door in self.moved_by(entity)]
-        for number in moved or (entity,):
+        wings = [(door.entity, door.locked) for door in self._wings(entity)]
+        for number, stays in wings or [(entity, True)]:
             writer.add(_ENTITY_MESSAGE, 5)
             writer.add(number, 10)
-            writer.add(_CLOSED if not opening else _OPEN if moved else _STAYS, 3)
+            writer.add(_CLOSED if not opening else _STAYS if stays else _OPEN, 3)
         return _finish(writer)
 
     @property

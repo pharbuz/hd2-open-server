@@ -89,11 +89,18 @@ Burma1. Normandy has a weather script too, but no weather when it was recorded.
 **Doors.** Action 27 opens and action 28 closes a door; the menu of the Polish client offers both ("Otwórz", "Zamknij"). When the hand has moved
 (0.65 to 0.78 s) an entity message names the door with `u3` 0 open or 1 closed. A locked door and the barrier get 2 (stays as it is) for 27 and 1 for 28.
 Who joins later gets the state after the last action, for a locked door closed. The distance of the player does not matter to the server
-[CONFIRMED: experiment, Africa1 and Czech4]. The real client sends nothing for a locked door. Actions 29 to 32 are passed on to everybody and did nothing within 3 s to
-an ordinary and a locked door; they probably lock, unlock and force a lock [HYPOTHESIS], which needs a tool. This server leaves them out. **Double doors** open together, whichever wing is used: the message names the other wing first. A wing's data hold the name
+[CONFIRMED: experiment, Africa1 and Czech4]. The real client sends nothing for a locked door. **Double doors** open together, whichever wing is used: the message names the other wing first. A wing's data hold the name
 of the other one: from byte 39 chunks (`u16` number, `u32` size with this header), number 0x67; letters may differ in case
-[CONFIRMED: experiment, five pairs of Czech4; the files of Arctic2, Czech5 and Africa5 have such pairs too]. [UNKNOWN] what happens if only one wing
-is locked; here that one stays shut.
+[CONFIRMED: experiment, five pairs of Czech4; the files of Arctic2, Czech5 and Africa5 have such pairs too]. Each wing obeys its own lock
+[CONFIRMED: static, 0x624CC0]; with both locked the message names both with 2 [CONFIRMED: experiment].
+
+**Locks.** Action 0 locks a closed door and 1 unlocks a door, both wings at once; `u3` 4 or 3 comes in the same datagram before the action [CONFIRMED: experiment, Czech4],
+5 for the wrong key [CONFIRMED: static, 0x624EA0, 0x624E20]. The door names its key: `i32` at 28, an item, -1 none. Action 14 picks a lock, for a time that depends on the player's ability,
+if `u8` at 33 allows it; the end is 3 [CONFIRMED: static, 0x624F30]. The files of the 30 maps in `mpmaplist.txt` (deathmatch, occupation, objectives) have 790 doors: none
+can be picked, and only box143 of Africa1 (both versions) names a key, item 240. That item is not among the things of any of these maps, not in the data of any object of the two
+Africa1 maps, supply boxes included, and not among the allowed items of the list [CONFIRMED: static]. For all other doors only the menu of the client stands in the way,
+since the original obeys actions 0 and 1 without a key: -1 fits -1. HD2.exe had the entries grey at the doors of Czech4 that were tried; other maps were not looked at.
+So this server leaves the actions out. Cooperative maps and those of Sabre Squadron: [UNKNOWN].
 
 **After a round** guns and cars are filled: per gun `u5` 13, `u10` number, `u2` 0, its magazines, per car
 `u5` 13, `u10` number, `u4` 7, its magazines, at the end `u5` 19 [CONFIRMED: experiment]; rebuilt exactly for Africa1,
