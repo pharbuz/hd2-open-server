@@ -23,7 +23,7 @@ from hd2server.gamefiles.maplist import Map
 from hd2server.gamespy.query import QUERY_PACKET
 from hd2server.rotation import MapRotation
 from hd2server.server import _load_maps, _parse_args, _run
-from hd2server.session import datagram
+from hd2server.session import datagram, rounds
 from hd2server.session import host as gs
 from hd2server.session.maps import AFRICA1, SpawnPoints
 from hd2server.session.messages import settings
@@ -112,8 +112,8 @@ def test_round_limit_reaches_the_settings(map_list: Path) -> None:
     for extra in ([], ["--map-list", str(map_list)]):
         session = gs.GameSessionHost()
         _parse_args(["--round-limit", "20", *extra])[1].apply(session)
-        assert session._round_limit == 20
-        assert session._point_limit == 20  # The default.
+        assert session.rounds.minutes == 20
+        assert session.rounds.points == 20  # The default.
         assert session._map_settings[18:20] == b"\x14\0"
     assert SessionSettings().round_limit == 0
 
@@ -133,7 +133,7 @@ def test_style_brings_its_maps_and_limits(tmp_path: Path) -> None:
         _, rotation = _parse_args([*common, "--game-dir", str(tmp_path), *extra])
         rotation.apply(session)
         assert (rotation.map_name, rotation.style) == ("Alps1", Style.OCCUPATION)
-        assert (session._round_limit, session._point_limit) == limits
+        assert (session.rounds.minutes, session.rounds.points) == limits
         assert session._map_settings[13] == 1
         assert session._occupation._front_line
 
@@ -152,7 +152,7 @@ def test_point_limit_reaches_the_settings(map_list: Path) -> None:
     for extra in ([], ["--map-list", str(map_list)]):
         session = gs.GameSessionHost()
         _parse_args(["--point-limit", "7", *extra])[1].apply(session)
-        assert session._point_limit == 7
+        assert session.rounds.points == 7
         assert session._map_settings[16:18] == b"\x07\0"
 
 
@@ -202,7 +202,7 @@ def test_round_count_reaches_the_session() -> None:
     for argv, count in (([], 3), (["--round-count", "0"], 0), (["--round-count", "1000"], 1000)):
         session = gs.GameSessionHost()
         _parse_args(argv)[1].apply(session)
-        assert session._round_count == count
+        assert session.rounds.count == count
 
 
 def test_server_takes_players_to_the_next_map(
@@ -215,7 +215,7 @@ def test_server_takes_players_to_the_next_map(
         "_read_map",
         lambda game_dir, game_map: (AFRICA1 if game_map.name == "Africa1" else small, None),
     )
-    monkeypatch.setattr(gs, "_BREAK", 0)
+    monkeypatch.setattr(rounds, "_BREAK", 0)
 
     async def exercise() -> None:
         port = _free_port()
@@ -230,8 +230,8 @@ def test_server_takes_players_to_the_next_map(
         try:
             await _until(lambda: "listening" in caplog.messages)
             assert host.admit("Test", 2, "127.0.0.1") == 0
-            session._round_started_at = 0.0
-            session._end_round(gs.monotonic())
+            session.rounds.started_at = 0.0
+            session.rounds._end_round(gs.monotonic())
             await _until(lambda: rotation.map_name == "Normandy")
             assert (host.map_name, host.capacity) == ("Normandy", 5)
             assert session.peer_count == 1

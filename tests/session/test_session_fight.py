@@ -10,7 +10,7 @@ import pytest
 
 from client_messages import fall_report
 from hd2server.gamefiles.game_map import GameMap
-from hd2server.session import fight, messages
+from hd2server.session import fight, messages, rounds
 from hd2server.session import host as gs
 from hd2server.session.loadout import IN_HANDS, ON_SHOULDER
 from hd2server.session.maps import AFRICA1
@@ -496,7 +496,7 @@ def test_quick_moves_are_not_lost_and_the_dead_move_nothing() -> None:
 
 
 def test_hands_after_a_restart_and_for_late_players(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(gs, "_BREAK", 0)
+    monkeypatch.setattr(rounds, "_BREAK", 0)
 
     async def exchange() -> None:
         async with hosting(point_limit=1) as host:

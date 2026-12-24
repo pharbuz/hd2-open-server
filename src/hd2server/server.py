@@ -298,7 +298,7 @@ async def _run(
                 show_map()
 
         session.on_peers_changed = peers_changed
-        session.on_map_over = map_over
+        session.rounds.on_map_over = map_over
         rotation.prepare()
         master = GameSpyMaster(
             ip, info, master_address=master_address, heartbeat_interval=heartbeat_interval

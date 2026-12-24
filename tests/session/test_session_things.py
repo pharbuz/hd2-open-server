@@ -646,7 +646,7 @@ def test_driver_on_the_wire() -> None:
             await bert.until(lambda: len(host._fight.things.lying) == 1)
             host._send_roster(host._peers[1])
             # Another round: everybody is on foot and the car is back.
-            host._restart_map(0.0)
+            host.rounds._restart_map(0.0)
             assert driver.seat is None
             assert host._vehicles.now(World((car,), 200)) == World((car,), 200)
 

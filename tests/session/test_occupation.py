@@ -11,7 +11,7 @@ from hd2server.gamefiles.game_map import Place
 from hd2server.gamefiles.map_objects import Start, ZoneArea
 from hd2server.server import _status
 from hd2server.session import host as gs
-from hd2server.session import messages
+from hd2server.session import messages, rounds
 from hd2server.session.loadout import parse_loadout
 from hd2server.session.maps import AFRICA1, SpawnPoints, quantize_angle
 from hd2server.session.messages import ALLIES, AUTO_TEAM, AXIS, Score, SideScores
@@ -386,9 +386,9 @@ def _open(host: gs.GameSessionHost, points: SpawnPoints, point_limit: int = 0) -
 
 
 def test_a_side_takes_the_zones_and_wins(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(gs, "_WARM_UP", 20.0)
-    monkeypatch.setattr(gs, "_OCCUPATION_BREAK", 0.3)
-    monkeypatch.setattr(gs, "_RESTART_WARM_UP", 0.3)
+    monkeypatch.setattr(rounds, "_WARM_UP", 20.0)
+    monkeypatch.setattr(rounds, "_OCCUPATION_BREAK", 0.3)
+    monkeypatch.setattr(rounds, "_RESTART_WARM_UP", 0.3)
     monkeypatch.setattr("hd2server.session.occupation._CHECK_INTERVAL", 0.1)
 
     async def exchange() -> None:
