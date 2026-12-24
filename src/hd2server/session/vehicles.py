@@ -22,6 +22,7 @@ _DRIVER = 0  # The driver's seat.
 _NOTHING = 0xFFFF  # The target that the game names when a player gets out.
 # [CONFIRMED: experiment] The original looks where the wheels of a car are ten times a second.
 _STEP = 0.1
+_LONGEST_WAY = 1.0  # Local policy: seconds between two states in which steps are counted.
 _POSE_INTERVAL = 1.0  # Seconds; the original server repeats where a car is about that often.
 
 
@@ -190,13 +191,18 @@ class Vehicles:
         self._moved.add(car.entity)
         self.carry_all()
         now = monotonic()
-        before = max(self._followed_at.get(car.entity, now), now - 1)  # Older ones are forgotten.
+        before = max(self._followed_at.get(car.entity, now), now - _LONGEST_WAY)
         self._followed_at[car.entity] = now
         return tuple(
             replace(after, position=_between(car.position, after.position, share))
             for step in range(floor(before / _STEP) + 1, floor(now / _STEP) + 1)
             for share in ((step * _STEP - before) / (now - before),)
         )
+
+    def put(self, car: Car) -> None:
+        """Let a car be where it was a moment ago, when a mine went off under it."""
+        self._cars[car.entity] = car
+        self.carry_all()
 
     def carry_all(self) -> None:
         """Keep everybody who sits in something in the seat."""

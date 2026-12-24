@@ -710,7 +710,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
             if not newest or peer.event_allowance.take():
                 self._fight.fire(peer, shot, self._vehicles.ammunition(state))
         for car in steps:
-            self._fight.drive_over_mine(peer, car)
+            if self._fight.drive_over_mine(peer, car):
+                break
 
     def _find_peer(self, number: int, addr: Address) -> Peer | None:
         """Return the player with this connection number.

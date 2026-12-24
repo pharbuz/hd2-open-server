@@ -303,12 +303,10 @@ def _lay(stage: _Stage, item: int, x: float, owner: int = 2) -> explosions.Mine:
 def _drive(stage: _Stage, driver: Peer) -> None:
     before = stage.vehicles.car(130)
     assert before is not None
+    stage.vehicles._cars[130] = replace(before, position=(0.0, 0.0, 90.0))
     for way in range(37):
-        if not stage.fight.things.mines:
+        if stage.fight.drive_over_mine(driver, replace(before, position=(0.0, 0.0, way / 4))):
             break
-        after = replace(before, position=(0.0, 0.0, way / 4))
-        stage.vehicles._cars[130] = after
-        stage.fight.drive_over_mine(driver, after)
 
 
 def test_heavy_mine_destroys_a_car() -> None:
@@ -323,6 +321,19 @@ def test_heavy_mine_destroys_a_car() -> None:
         assert stage.sent[:2] == [messages.mine_gone(9), messages.killed_in_wreck(0, 2)]
         assert stage.is_wrecked and not stage.fight.things.mines
         assert (driver.health, owner.score.kills) == (0, 1)
+
+    _run(action)
+
+
+def test_car_stays_at_the_mine_that_destroys_it() -> None:
+    def action() -> None:
+        stage = _Stage()
+        driver = stage.ride(0, 0)
+        _lay(stage, 71, -1.0)
+        _drive(stage, driver)
+        car = stage.vehicles.car(130)
+        assert car is not None and car.is_wrecked and car.position[2] < 6
+        assert stage.vehicles.now(World((_CAR,), 200)).things == (car,)
 
     _run(action)
 

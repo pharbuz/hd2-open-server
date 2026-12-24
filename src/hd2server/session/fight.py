@@ -47,6 +47,7 @@ class Fight:
     ) -> None:
         self.peers = peers  # The host's own, by connection number.
         self.broadcast = broadcast
+        self._vehicles = vehicles
         self._counts = counts  # Whether a death changes the score now.
         self.points: SpawnPoints | None = None
         self.walls: GameMap | None = None
@@ -481,8 +482,11 @@ class Fight:
                 self._set_off(mine, owner)
                 return
 
-    def drive_over_mine(self, driver: Peer, car: Car) -> None:
-        """Let a heavy mine go off under a wheel of a car that anybody but the owner drives."""
+    def drive_over_mine(self, driver: Peer, car: Car) -> bool:
+        """Let a heavy mine go off under a wheel of a car that anybody but the owner drives.
+
+        The car can be a moment older than where the driver has it now; it stays there then.
+        """
         now = monotonic()
         for mine, owner in self.things.mines:
             if (
@@ -491,8 +495,10 @@ class Fight:
                 and now >= mine.armed_at
                 and stands_on(car, mine.position)
             ):
+                self._vehicles.put(car)
                 self._set_off(mine, owner)
-                return
+                return True
+        return False
 
     def _set_off(self, mine: explosions.Mine, owner: Peer) -> None:
         self.things.mines.remove((mine, owner))

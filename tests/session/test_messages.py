@@ -18,7 +18,7 @@ from hd2server.session.explosions import Mine
 from hd2server.session.loadout import Loadout, parse_loadout
 from hd2server.session.maps import AFRICA1
 from hd2server.session.settings import build_settings
-from hd2server.session.world import Ground
+from hd2server.session.world import Ground, Lying
 from replay_records import ROSTER
 
 # "two-clients-actions": what both clients chose, both spawn records and the second roster.
@@ -435,6 +435,18 @@ def test_a_record_may_hold_several_reports() -> None:
         assert messages.parse_reports(joined, 3) == expected
         assert messages.parse_reports(joined[: len(records[0])], 3) == (move,)
         assert messages.parse_reports(joined, 2) == ()
+
+
+def test_things_in_the_roster_follow_their_numbers() -> None:
+    # The original server, Africa5, 2026-12-24: item 0, mine 1, item 2, mine 3.
+    items = [Lying(n, 29, 102 + n, (float(n), 0.6, 0.0), 127, None) for n in (0, 2)]
+    mines = [Mine(n, 2, 71, (float(n), 0.0, 5.0), (0.0, 1.0, 0.0), 0.0) for n in (3, 1)]
+    alone, together = BitWriter(), BitWriter()
+    for item, mine in ((items[0], mines[1]), (items[1], mines[0])):
+        Ground(4, (item,), AFRICA1.geometry).write(alone)
+        Ground(4, (), AFRICA1.geometry, (mine,)).write(alone)
+    Ground(4, items, AFRICA1.geometry, mines).write(together)
+    assert (together.value, together.width) == (alone.value, alone.width)
 
 
 def test_mine_records_match_captures() -> None:

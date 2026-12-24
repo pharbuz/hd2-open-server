@@ -55,7 +55,6 @@ GET_IN, CHANGE_SEAT, GET_OUT = 3, 4, 5  # Numbers of actions. The second one mov
 _LAY_MINE, _USE_DOOR_ACTION = 17, 27
 _DOOR_REQUEST_SIZE = 8  # See session-transport-31568.md, "Player action requests".
 _ITEM_ON_MAP, _NEW_ITEM = 12, 1  # A message, and what it is about; 0 is an item already there.
-_FINE_HALF_TURN = 127.5  # Of an angle in 8 bits.
 # Lines of the soldier's voice: "injury" and "short death" in the program's list. The original
 # server let them be heard at 187 of 235 and 15 of 29 recorded hits.
 _INJURY_VOICE, _DEATH_VOICE = 117, 115

@@ -469,8 +469,8 @@ Message of type 12:
 
 Examples: `2c000002008c00b4f5623402f9fefe4e` is mine 0 of player 1 on level ground;
 `0c006803282780bf9f3300200020100060cec113` is its end together with the death of player 3. Local policy: 64 mines at once; a
-leaving owner's mines go. Who joins later finds the mines among the things on the map in the roster, in the order of their numbers with
-what others dropped, and gets no message of its own [CONFIRMED: experiment, two late joiners on the original server, 2026-12-24]. One of three
+leaving owner's mines go. Who joins later finds the mines among the things on the map in the roster, in the order of their numbers (or
+of their making, the same until the numbers wrap) with what others dropped, and gets no message of its own [CONFIRMED: experiment, two late joiners on the original server, 2026-12-24]. One of three
 mines stood 0.12 m higher there than in its message ([UNKNOWN] why; the place of the message is used).
 
 **Dropped things** [CONFIRMED: static and experiment, scripted clients on both servers 2026-12-23; `session/things.py`]. Messages:
@@ -552,7 +552,8 @@ are [UNKNOWN].
   original looks on a line from the hub down to 0.2 m below the wheel for a ball of 0.4 m around a place 0.2 m above the mine, and only
   every 0.1 s, at the place where the wheel is then [CONFIRMED: static 0x501B20, experiment with a debugger, 2026-12-24]. A quick car can
   jump over it: with 8 m/s its wheels were 0.45 and 0.60 m from a mine and nothing happened, on the way back 0.37 m, and it
-  went off; another time at 0.38 m. This server looks at the same steps, on the way between two states of the driver.
+  went off; another time at 0.38 m. This server looks at the same steps, on the straight way
+  between two states of the driver, at most 1 s of it (local policy); the car stays where the mine went off.
   Scripted states without a velocity do not count: the original moves such a car only after 3 m.
 * *Messages*: `message-fields.md`, "Damage to cars".
 * Different here: wheels do not lean on their springs, so a grenade took 722 instead of 739 from the truck 1.6 m away. Parked cars stand where the file puts them; the original lets them settle (the truck

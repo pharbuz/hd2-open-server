@@ -2592,6 +2592,8 @@ def test_only_the_driver_sets_off_a_heavy_mine(monkeypatch: pytest.MonkeyPatch) 
             host._vehicles.set_world(World((car,), 200))
             driver.seat, other.seat = (130, 0), (130, 1)
             mine = Mine(5, 0, 71, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), 0.0)
+            now += 0.1
+            host._relay_vehicle(driver, VehicleState(130, 0, 0, 1), newest=True)
             for owner, seat, goes_off in ((driver, 1, False), (driver, 0, False), (other, 0, True)):
                 host._fight.things.mines[:] = [(mine, owner)]
                 sender = driver if seat == 0 else other
