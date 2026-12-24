@@ -165,10 +165,10 @@ def test_roster_with_a_player_in_the_game_matches_recording() -> None:
         0, position, _loadout(), 37, 585, _loadout().objects(37), _loadout().worn(37)
     )
     built = messages.roster(
-        [
-            (_bits(raw, 46, 32), b"Anna", messages.Score(), anna),
-            (_bits(raw, 1299, 32), b"Bert", messages.Score(), None),
-        ],
+        {
+            0: (_bits(raw, 46, 32), b"Anna", messages.Score(), anna),
+            1: (_bits(raw, 1299, 32), b"Bert", messages.Score(), None),
+        },
         AFRICA1.world,
     )
     # The position is a float computed from the quantized one: equal to 5 mm, not in all bits.
@@ -179,9 +179,27 @@ def test_roster_with_a_player_in_the_game_matches_recording() -> None:
     assert len(built) == len(raw)
 
 
+def test_who_has_left_keeps_an_entry_in_the_roster() -> None:
+    # Original server, 2026-12-24: player 0 has left, 1 and 2 play, 3 has just loaded the map.
+    raw = bytes.fromhex(
+        "b4020000200100000000c0ffffff3f0000000000f01a92d12e84878707100000" "0000000000000038"
+    )
+    worn = _loadout().worn(13)
+    bert = messages.Soldier(1, (0, 0, 0), _loadout(), 13, 585, _loadout().objects(13), worn)
+    built = messages.roster(
+        {
+            1: (_bits(raw, 164, 32), b"Bxxx", messages.Score(), bert),
+            3: (0, b"Dxxx", messages.Score(), None),
+        },
+        AFRICA1.world,
+    )
+    end = 164 + 32 + 40 + 32 + 46
+    assert _bits(built, 0, end) == _bits(raw, 0, end)
+
+
 def test_roster_without_soldiers_matches_recording() -> None:
     built = messages.roster(
-        [(_bits(ROSTER, 46, 32), b"Anna", messages.Score(), None)], AFRICA1.world
+        {0: (_bits(ROSTER, 46, 32), b"Anna", messages.Score(), None)}, AFRICA1.world
     )
     assert _same(built, ROSTER, 2)
 
@@ -366,7 +384,7 @@ def test_roster_with_wounded_and_dead_players_matches_recording() -> None:
         soldier = messages.Soldier(
             (first - 37) // 13, (0.0, 0.0, 0.0), _loadout(), first, health, items, worn
         )
-        built = messages.roster([(_bits(raw, bit, 32), name, score, soldier)], AFRICA1.world)
+        built = messages.roster({0: (_bits(raw, bit, 32), name, score, soldier)}, AFRICA1.world)
         # Compared up to the position and after the direction, to the end of the equipment.
         before = 32 + 40 + 32 + 46
         assert _bits(built, 46, before) == _bits(raw, bit, before)

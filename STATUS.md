@@ -393,7 +393,7 @@ capture: local only
 
 ## In progress
 
-Nothing.
+B27, players who left — the roster has an empty entry for each — acceptance: recorded bytes in unit tests (done); a real client that joins after a gap sees the right names, sides, points and numbers (open).
 
 ## Blockers
 
@@ -444,7 +444,7 @@ capture: local only
 - When the last player leaves within seconds after a map change, reading the next map can stop all answers for 1-3 s.
 - The script calls of Normandy (lighthouse, weather that stays off) are not sent.
 - Without `--game-dir` Africa1 has room for 16 players and the other maps cannot be played.
-- Only Burma1 and Africa5 were tried with a real client besides Africa1.
+- Of the maps besides Africa1 only some were tried with a real client, among them Burma1, Africa5, Czech4 and Czech1 (objectives).
 - After a map change a client that still loads the next map can get the states of its cars; the effect is not known.
 - Damage to cars: a player who joins late sees no broken windows or parts (as on the original), and a parked truck
   stands 13 cm lower than on the original, so shots just above its side pass. All differences: "Damage to cars" in the

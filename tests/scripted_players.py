@@ -268,6 +268,12 @@ def hits_seen(client: ScriptedClient) -> list[tuple[int, int, int, int]]:
     return hits
 
 
+def roster_entries(
+    host: gs.GameSessionHost,
+) -> dict[int, tuple[int, bytes, messages.Score, messages.Soldier | None]]:
+    return {p.number: (p.dpnid, p.name, p.score, p.soldier()) for p in host._peers.values()}
+
+
 async def duel(host: gs.GameSessionHost) -> tuple[ScriptedClient, ScriptedClient]:
     anna = ScriptedClient(host, "Anna", 1001)
     await anna.join()

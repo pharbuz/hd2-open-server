@@ -78,7 +78,7 @@ modules:
 | 18 | new rules | *rules* | yes |
 | 19 | answer to the administrator's password | `u32` 0 wrong | no |
 | 20 | things on the map | *things* | yes |
-| 21 | roster | `u1` the client has as many things as the server, `u8` players: `u32` DPNID, name, `u32` slot, *score*, in the game also 6 `f32` and *soldier*; then the world (`map-objects.md`) | yes |
+| 21 | roster | `u1` the client has as many things as the server, `u8` slots up to the highest in use, for each: `u32` DPNID, name, `u32` slot (`ffffffff` not in the game), *score*, in the game also 6 `f32` and *soldier*; who has left leaves an empty entry (DPNID 0, no name) because the client counts them [CONFIRMED: experiment], unlike the list in the settings; then the world (`map-objects.md`) | yes |
 | 22 | vote | `u7` what, `u10` value | no |
 | 23 | end of a vote | `u1` accepted | no |
 

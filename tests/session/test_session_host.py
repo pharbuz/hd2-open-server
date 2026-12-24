@@ -30,6 +30,7 @@ from scripted_players import (
     for_slot,
     hosting,
     idle_state,
+    roster_entries,
     run_exchange,
     state_at,
     subtype_of,
@@ -107,10 +108,10 @@ def test_second_player_sees_the_first_and_both_see_the_second() -> None:
             soldier = host._peers[0].soldier()
             assert soldier is not None
             assert bert.reliable[1] == messages.roster(
-                [
-                    (1001, b"Anna", messages.Score(), soldier),
-                    (1002, b"Bert", messages.Score(), None),
-                ],
+                {
+                    0: (1001, b"Anna", messages.Score(), soldier),
+                    1: (1002, b"Bert", messages.Score(), None),
+                },
                 AFRICA1.world,
             )
             team = messages.team_assigned(1, 0)
@@ -337,10 +338,10 @@ def test_joining_while_another_player_loads() -> None:
             await anna.say(bytes.fromhex("3401000000d800cc"))
             await anna.wait_for(21)
             everybody = messages.roster(
-                [
-                    (dpnid, name, messages.Score(), None)
-                    for dpnid, name in ((1001, b"Anna"), (1002, b"Bert"), (1003, b"Carl"))
-                ],
+                {
+                    slot: (1001 + slot, name, messages.Score(), None)
+                    for slot, name in enumerate((b"Anna", b"Bert", b"Carl"))
+                },
                 AFRICA1.world,
             )
             assert anna.reliable[1] == bert.reliable[1] == everybody
@@ -710,7 +711,7 @@ def test_door_use_is_shown_once_to_everybody(monkeypatch: pytest.MonkeyPatch) ->
             # The door stands open for whoever joins now, and is closed again when all have left.
             late = ScriptedClient(host, "Late", 1003)
             await late.load()
-            players = [(p.dpnid, p.name, p.score, p.soldier()) for p in host._peers.values()]
+            players = roster_entries(host)
             assert late.reliable[1] == messages.roster(players, AFRICA1.world, {36})
             assert late.reliable[1] != messages.roster(players, AFRICA1.world)
             for client in (anna, bert, late):

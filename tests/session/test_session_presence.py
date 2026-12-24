@@ -11,6 +11,7 @@ import pytest
 from hd2server.bits import BitWriter
 from hd2server.session import datagram, messages, rounds
 from hd2server.session import host as gs
+from hd2server.session.maps import AFRICA1
 from hd2server.session.snapshot import (
     PlayerState,
     Shot,
@@ -22,6 +23,7 @@ from scripted_players import (
     duel,
     hosting,
     idle_state,
+    roster_entries,
     run_exchange,
     state_at,
 )
@@ -234,5 +236,19 @@ def test_peer_that_acknowledges_nothing_is_dropped(monkeypatch: pytest.MonkeyPat
             await ScriptedClient(host).join()
             while host.peer_count:
                 await asyncio.sleep(0.01)
+
+    run_exchange(exchange)
+
+
+def test_who_joins_after_others_left_gets_empty_entries_for_them() -> None:
+    async def exchange() -> None:
+        async with hosting() as host:
+            anna, _ = await duel(host)
+            host.release(anna.dpnid)
+            late = ScriptedClient(host, "Late", 1003)
+            await late.load()
+            assert list(roster_entries(host)) == [1, 2]
+            assert late.reliable[1] == messages.roster(roster_entries(host), AFRICA1.world)
+            assert int.from_bytes(late.reliable[1][:6], "little") >> 38 & 255 == 3
 
     run_exchange(exchange)
