@@ -492,6 +492,11 @@ def test_a_player_changes_sides_during_the_game() -> None:
             await anna.until(lambda: peer.team == AXIS)
             assert peer.loadout is not None
             assert (peer.health, peer.loadout.side) == (585, ALLIES)
+            # As recorded: with the old equipment on the old side once more.
+            peer.health = 0
+            await anna.say(_choice(anna.number, ALLIES, _FIRST, again=True))
+            await anna.until(lambda: peer.health > 0)
+            assert (peer.loadout.side, peer.loadout.zone, peer.team) == (ALLIES, _FIRST, AXIS)
             peer.health = 0
             await anna.say(_choice(anna.number, AXIS, _FIRST + 1, again=True))
             await anna.until(lambda: peer.health > 0)

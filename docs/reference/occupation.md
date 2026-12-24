@@ -64,8 +64,9 @@ Damage to a friend comes back: the one who shot gets the same hit with the same 
   (0x78A6F0): at 4 to 0 the choice of the smaller side is refused too, and only the automatic choice helps. The answer to a refused
   choice is message 14 with the side of before (2 none). Automatic: the Allies if the Axis have as many or more players.
 * A player can choose again at any time, dead or alive ("Ustawienia gracza" in the menu of the Polish client). The answer comes at once by the same rule; the other side counts
-  from the next life on [CONFIRMED: experiment].
-* The original takes the side from the equipment, also when the player was given the other one [CONFIRMED: experiment]. This server takes the one that was given (local policy).
+  from the next life with new equipment on [CONFIRMED: experiment]. A real client was seen to do so, 2026-12-24.
+* The original takes the side from the equipment, also when the player was given the other one [CONFIRMED: experiment]: who changes sides and has not accepted new
+  equipment before the wave comes back on the old side. This server does the same, but takes no side that is neither the given one nor that of the life before (local policy).
 * The client names the zone (`u10` in *soldier*, `message-fields.md`). If it does not belong to the player's side, the server takes the only zone of that
   side; if the side has none or more than one, everybody gets message 15 with the player's slot and `u1` 1 (0 when it was a respawn), and the player does not start.
 * The player looks along the ground towards an end of the front line: the Allies to the first zone, the Axis to the last (0x6DF350).

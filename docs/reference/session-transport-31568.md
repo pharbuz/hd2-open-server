@@ -173,6 +173,7 @@ The tables of all types, subtypes and parts are in `message-fields.md`.
 
 **Order.** First client: record 0, roster, round started, team, spawn. Later clients get no "round
 started"; the clock tells them the round's time. Automatic teams: the smaller team, team 1 if equal.
+A choice of the team during the game is answered too, with message 14 (recorded in occupation; in the program it does not depend on the style [CONFIRMED: static]).
 
 **Clock (8).** Per player in the game `u6` slot and the 46-bit score; `u6` 33; `u32` round time and
 `u32` map time in ms; the sum of all scores in the same form; 82 zero bits, which are the

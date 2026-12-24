@@ -624,11 +624,14 @@ class GameSessionHost(asyncio.DatagramProtocol):
         first_object = self._free_objects(loadout.object_count)
         spawn: messages.Spawn | None = None
         if self._occupation.is_on:
-            # Local policy: the original believes the side in the equipment, also when it is not
-            # the one that the player was given.
+            # The original believes the side in the equipment. Who changed sides and has no new
+            # equipment yet comes back on the old side once more. Local policy: no other side
+            # than these two, or the balance could be evaded.
             if peer.team is None:
                 return
-            loadout = replace(loadout, side=peer.team)
+            before = peer.loadout.side if peer.in_game and peer.loadout is not None else None
+            if loadout.side != before:
+                loadout = replace(loadout, side=peer.team)
             start = self._occupation.start(loadout.zone, loadout.side, points.geometry)
             if start is None:
                 self._broadcast(messages.no_start(peer.number, first=not peer.in_game))
