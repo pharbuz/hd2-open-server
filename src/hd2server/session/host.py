@@ -480,14 +480,15 @@ class GameSessionHost(asyncio.DatagramProtocol):
         world = points.world
         peer.loaded = True
         things = self._fight.things
-        ground = Ground(things.next_number, tuple(things.lying.values()), points.geometry)
+        mines = [mine for mine, _ in things.mines]
+        ground = Ground(
+            things.next_number, tuple(things.lying.values()), points.geometry, tuple(mines)
+        )
         world = self._vehicles.now(world)
         self._send_reliable(peer, messages.roster(players, world, self._fight.used, ground))
         for other in self._peers.values():
             if other.in_game:
                 peer.announced[other.number] = peer.last_sent
-        for mine, _ in self._fight.things.mines:
-            self._send_reliable(peer, self._fight.mine_body(mine))
         _LOG.info("player joined", extra={"peer": peer.address, "slot": peer.number})
         if self._round_started_at is None:
             # Like joining the original server after its warm-up.
@@ -699,7 +700,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
 
     def _relay_vehicle(self, peer: Peer, state: VehicleState, *, newest: bool) -> None:
         """Pass on what a driver or gunner does; everybody knows the things of the map."""
-        moved = self._vehicles.follow(state) if newest else None
+        steps = self._vehicles.follow(state) if newest else ()
         snapshot = encode_snapshot(state.entity, state.bits, state.width)
         for other in self._loaded_peers():
             if other is not peer:
@@ -708,8 +709,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
             # Reliable states have counted against the allowance already.
             if not newest or peer.event_allowance.take():
                 self._fight.fire(peer, shot, self._vehicles.ammunition(state))
-        if moved is not None:
-            self._fight.drive_over_mine(peer, *moved)
+        for car in steps:
+            self._fight.drive_over_mine(peer, car)
 
     def _find_peer(self, number: int, addr: Address) -> Peer | None:
         """Return the player with this connection number.

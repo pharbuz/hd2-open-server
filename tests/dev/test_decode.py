@@ -16,6 +16,7 @@ from hd2server.bits import BitWriter
 from hd2server.gamefiles.cars import CarModel
 from hd2server.gamefiles.default_map import AFRICA1
 from hd2server.session import datagram, messages
+from hd2server.session.explosions import Mine
 from hd2server.session.maps import AFRICA1 as AFRICA1_POINTS
 from hd2server.session.settings import build_settings
 from hd2server.session.snapshot import Geometry, empty_snapshot
@@ -87,7 +88,7 @@ def test_record_with_several_messages() -> None:
 def test_width_of_a_change_depends_on_the_thing() -> None:
     session = decode.Session()
     geometry = AFRICA1_POINTS.geometry
-    laid = messages.mine_laid(5, 0, 70, (0.0, 1.0, 0.0), (0.0, 1.0, 0.0), geometry)
+    laid = messages.mine_laid(Mine(5, 0, 70, (0.0, 1.0, 0.0), (0.0, 1.0, 0.0), 0.0), geometry)
     for body in (laid, messages.mine_gone(5)):
         _, text, understood = decode.describe(body, session, from_client=False, state=False)
         assert understood, text
@@ -220,7 +221,9 @@ def test_map_that_cannot_be_read_does_not_end_the_command(tmp_path: Path) -> Non
     session = decode.Session()
     with pytest.raises(decode.NotUnderstoodError):
         session.enter("Nowhere")
-    laid = messages.mine_laid(5, 0, 70, (0.0, 1.0, 0.0), (0.0, 1.0, 0.0), AFRICA1_POINTS.geometry)
+    laid = messages.mine_laid(
+        Mine(5, 0, 70, (0.0, 1.0, 0.0), (0.0, 1.0, 0.0), 0.0), AFRICA1_POINTS.geometry
+    )
     _, text, understood = decode.describe(laid, session, from_client=False, state=False)
     assert not understood and "map Nowhere is not known" in text  # Not read with another's size.
 

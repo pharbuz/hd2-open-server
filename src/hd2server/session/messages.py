@@ -10,11 +10,12 @@ from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
-from math import asin, atan2, pi
+from math import asin, atan2
 from struct import pack
 
 from hd2server.bits import BitReader, BitWriter
 from hd2server.session import soldiers
+from hd2server.session.explosions import Mine
 from hd2server.session.loadout import (
     IN_BAGS,
     IN_HANDS,
@@ -23,7 +24,7 @@ from hd2server.session.loadout import (
 )
 from hd2server.session.settings import MAP_PART
 from hd2server.session.snapshot import Geometry, Vector
-from hd2server.session.world import FIRST_ENTITY, Ground, World
+from hd2server.session.world import FIRST_ENTITY, Ground, World, write_mine
 
 AXIS, ALLIES, AUTO_TEAM = range(3)
 # Places of the equipment. The original server moved a gun that was to go anywhere to the shoulder.
@@ -554,21 +555,13 @@ def rode(slot: int, report: Riding) -> bytes:
     return _acted(slot, report.action, report.target, report.seat)
 
 
-def mine_laid(
-    number: int, owner: int, item: int, position: Vector, normal: Vector, geometry: Geometry
-) -> bytes:
+def mine_laid(mine: Mine, geometry: Geometry) -> bytes:
     """Build the record that puts a mine on the ground."""
     writer = BitWriter()
     writer.add(_ITEM_ON_MAP, 5)
     writer.add(_NEW_ITEM, 2)
     writer.add(0, 2)  # The only kind there is.
-    for value in (number, owner, item):
-        writer.add(value, 16)
-    geometry.write(writer, *geometry.quantize(position))
-    x, y, z = normal
-    writer.add(int((atan2(z, x) / pi + 1) * _FINE_HALF_TURN), 8)
-    writer.add(1, 1)
-    writer.add(int((asin(max(-1.0, min(1.0, y))) / pi + 1) * _FINE_HALF_TURN), 8)
+    write_mine(writer, mine, geometry)
     return _finish(writer)
 
 

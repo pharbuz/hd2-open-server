@@ -15,7 +15,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Iterator
 from dataclasses import dataclass
-from math import hypot
+from math import dist, hypot
 from typing import TYPE_CHECKING
 
 from hd2server.gamefiles.armour import Armour
@@ -320,25 +320,13 @@ class Wrecks:
                 self._fight.hurt_by_blast(victim, damage, cause)
 
 
-def runs_over(before: Car, after: Car, mine: Vector) -> bool:
-    """Tell whether a wheel of a car that moved came over a mine.
-
-    The original tests the wheels in steps of its physics and misses some; here none is missed.
-    """
-    armour = after.model.armour
-    if armour is None:
-        return False
+def stands_on(car: Car, mine: Vector) -> bool:
+    """Tell whether a wheel of a car is on a mine, seen straight down from the hub."""
     x, y, z = mine[0], mine[1] + explosions.MINE_CENTRE, mine[2]
-    for wheel in armour.wheels:
-        ax, ay, az = before.locate(wheel.hub)
-        bx, by, bz = after.locate(wheel.hub)
-        length = (bx - ax) ** 2 + (bz - az) ** 2
-        along = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / length if length else 0.0
-        along = max(0.0, min(1.0, along))
-        beside = hypot(ax + along * (bx - ax) - x, az + along * (bz - az) - z)
-        hub = ay + along * (by - ay)
-        below = max(0.0, hub - wheel.radius - _BELOW_WHEEL - y, y - hub)
-        if hypot(beside, below) <= _MINE_REACH:
+    for wheel in car.model.armour.wheels if car.model.armour else ():
+        hub_x, hub_y, hub_z = car.locate(wheel.hub)
+        above = max(0.0, hub_y - wheel.radius - _BELOW_WHEEL - y, y - hub_y)
+        if dist((hub_x, above, hub_z), (x, 0.0, z)) <= _MINE_REACH:
             return True
     return False
 

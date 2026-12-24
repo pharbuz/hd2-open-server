@@ -469,7 +469,9 @@ Message of type 12:
 
 Examples: `2c000002008c00b4f5623402f9fefe4e` is mine 0 of player 1 on level ground;
 `0c006803282780bf9f3300200020100060cec113` is its end together with the death of player 3. Local policy: 64 mines at once; a
-leaving owner's mines go; who joins later gets the messages of all mines (what the original does then is [UNKNOWN]).
+leaving owner's mines go. Who joins later finds the mines among the things on the map in the roster, in the order of their numbers with
+what others dropped, and gets no message of its own [CONFIRMED: experiment, two late joiners on the original server, 2026-12-24]. One of three
+mines stood 0.12 m higher there than in its message ([UNKNOWN] why; the place of the message is used).
 
 **Dropped things** [CONFIRMED: static and experiment, scripted clients on both servers 2026-12-23; `session/things.py`]. Messages:
 `message-fields.md`, "Dropped things". A thing leaves the hand 1.2 m above the feet, 0.12 m ahead and 0.21 m aside in every stance; the
@@ -547,17 +549,19 @@ are [UNKNOWN].
   133 beside an exploding tank. Other cars are not in the way.
   Nobody gets into a wreck. In the roster it has condition 0, the flag, a bit for each lost wheel and no fuel. A new round repairs it.
 * *Heavy mine 71* (power 25000, radius 8, from `items.sav`, 0.2 m above the mine). Only wheels set it off, not those of its owner. The
-  original looks on a line from the hub down to 0.2 m below the wheel for a ball of 0.4 m around a place 0.2 m above the mine. It
-  destroyed the truck 0.02 and 0.2 m beside the wheel's middle.
+  original looks on a line from the hub down to 0.2 m below the wheel for a ball of 0.4 m around a place 0.2 m above the mine, and only
+  every 0.1 s, at the place where the wheel is then [CONFIRMED: static 0x501B20, experiment with a debugger, 2026-12-24]. A quick car can
+  jump over it: with 8 m/s its wheels were 0.45 and 0.60 m from a mine and nothing happened, on the way back 0.37 m, and it
+  went off; another time at 0.38 m. This server looks at the same steps, on the way between two states of the driver.
+  Scripted states without a velocity do not count: the original moves such a car only after 3 m.
 * *Messages*: `message-fields.md`, "Damage to cars".
-* Different here: the original tests the wheels in steps of its physics and misses some mines (one of two at 0.02 m, both at
-  0.32 and 0.35 m, with a scripted car that jumped 0.2 m every 50 ms), here none within 0.4 m is missed. The test (0x501B20) depends on the
-  springs of the wheels; [UNKNOWN] when it misses. Wheels do not lean on their springs here, so a grenade took 722 instead of 739 from the
-  truck 1.6 m away. Parked cars stand where the file puts them; the original lets them settle (the truck
+* Different here: wheels do not lean on their springs, so a grenade took 722 instead of 739 from the truck 1.6 m away. Parked cars stand where the file puts them; the original lets them settle (the truck
   13 cm higher). Grenades without a fuse go off at a plate they fly into [HYPOTHESIS: as at anything else]; others fly through.
 * *Wheels on a wreck.* The wheels that fly off have health 100 in the message and the client takes one away only at 0 [CONFIRMED: static].
   So a wreck shows all its wheels on the original too; the bytes are the same.
-* [UNKNOWN] and left out: what a player who joins should be told about broken parts (the roster has only the wheels); why windows of a
+* *Who joins later* is told nothing about broken parts, windows and tyres, and sees them whole: so does the original
+  [CONFIRMED: experiment, 2026-12-24: a lamp, a window and a tyre were hit, the late joiner spawned and stayed for 7 s].
+* [UNKNOWN] and left out: why windows of a
   repaired car can look cracked in the next round (the client breaks them on a wreck, no server message does); whether a shell that
   meets no plate stops at what is seen of the car (here it flies on); shots at a gunner who sits in the open (here his seat's box, trunk only).
 

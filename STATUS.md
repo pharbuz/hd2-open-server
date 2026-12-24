@@ -286,7 +286,10 @@ capture: none; server log and screenshots captures/operator-2026-12-23-* (local)
 
 ## In progress
 
-Nothing.
+- B22 (branch `feature/late-joiners-and-mines`) — what B21 left open. Done: who joins later finds the mines in the roster as on the
+  original (bit by bit; it tells nothing about broken parts, so this server does not either), and wheels meet mines only every 0.1 s,
+  as on the original. Recorded with scripted players and a debugger on the original server, unit tests. **Left:** a real client on both
+  servers (cracked windows after a new round, a tank's cannon at the truck, a mine under a wheel), then the review.
 
 ## Blockers
 
@@ -330,7 +333,7 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6, `
 - Without `--game-dir` Africa1 has room for 16 players and the other maps cannot be played.
 - Only Burma1 and Africa5 were tried with a real client besides Africa1.
 - After a map change a client that still loads the next map can get the states of its cars; the effect is not known.
-- Damage to cars: a player who joins late sees no broken windows or parts, no mine under a wheel is missed, and a parked truck
+- Damage to cars: a player who joins late sees no broken windows or parts (as on the original), and a parked truck
   stands 13 cm lower than on the original, so shots just above its side pass. All differences: "Damage to cars" in the
   transport document.
 - Cars, mounted guns and taking things need `--game-dir`. A car without a driver stands still at once; the original lets it roll. The tank

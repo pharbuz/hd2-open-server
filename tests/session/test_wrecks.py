@@ -23,10 +23,10 @@ from hd2server.session.fight import Fight
 from hd2server.session.loadout import IN_HANDS
 from hd2server.session.maps import AFRICA1
 from hd2server.session.peer import Peer
-from hd2server.session.snapshot import Shot
+from hd2server.session.snapshot import Shot, VehicleState
 from hd2server.session.vehicles import Vehicles
 from hd2server.session.world import Car, World, car_burns, car_wrecked
-from hd2server.session.wrecks import runs_over
+from hd2server.session.wrecks import stands_on
 
 _BREN, _FLAK, _GRENADE = 29, 209, 60
 _AT, _AXIS, _ANGLE = (68.0808, -0.568297, -85.0101), (0.0, -1.0, 0.0), 1.60204
@@ -303,9 +303,12 @@ def _lay(stage: _Stage, item: int, x: float, owner: int = 2) -> explosions.Mine:
 def _drive(stage: _Stage, driver: Peer) -> None:
     before = stage.vehicles.car(130)
     assert before is not None
-    after = replace(before, position=(0.0, 0.0, 9.0))
-    stage.vehicles._cars[130] = after
-    stage.fight.drive_over_mine(driver, before, after)
+    for way in range(37):
+        if not stage.fight.things.mines:
+            break
+        after = replace(before, position=(0.0, 0.0, way / 4))
+        stage.vehicles._cars[130] = after
+        stage.fight.drive_over_mine(driver, after)
 
 
 def test_heavy_mine_destroys_a_car() -> None:
@@ -341,15 +344,33 @@ def test_what_a_wheel_does_not_set_off() -> None:
     _run(action)
 
 
-def test_wheels_meet_mines_on_their_whole_way() -> None:
-    far = replace(_CAR, position=(0.0, 0.0, 30.0))
-    assert runs_over(_CAR, far, (1.0, 0.0, 17.0))
-    assert not runs_over(_CAR, far, (1.0, 0.0, 33.0))
-    assert not runs_over(_CAR, far, (1.0, 1.5, 17.0))  # On a bridge above.
-    assert not runs_over(_CAR, far, (1.0, -2.0, 17.0))
-    assert runs_over(_CAR, _CAR, (1.0, 0.0, 2.0))  # Put under a wheel that stands.
-    bare = replace(_CAR, model=replace(_MODEL, armour=None))
-    assert not runs_over(bare, bare, (1.0, 0.0, 2.0))
+def test_wheels_that_stand_on_mines() -> None:
+    assert stands_on(_CAR, (1.0, 0.0, 2.0))
+    assert stands_on(_CAR, (1.0, 0.0, 2.39)) and not stands_on(_CAR, (1.0, 0.0, 2.41))
+    assert not stands_on(_CAR, (1.0, 1.5, 2.0))  # On a bridge above.
+    assert not stands_on(_CAR, (1.0, -2.0, 2.0))
+    assert not stands_on(replace(_CAR, model=replace(_MODEL, armour=None)), (1.0, 0.0, 2.0))
+
+
+def test_wheels_meet_mines_ten_times_a_second(monkeypatch: pytest.MonkeyPatch) -> None:
+    now = 50.0
+    monkeypatch.setattr("hd2server.session.vehicles.monotonic", lambda: now)
+    stage = _Stage()
+    start = stage.vehicles.car(130)
+    assert start is not None
+    x, y, z = start.position
+
+    def follow(after: float, way: float) -> list[float]:
+        nonlocal now
+        now += after
+        state = VehicleState(130, 0, 0, 1, position=(x, y, z + way))
+        return [round(car.position[2] - z, 3) for car in stage.vehicles.follow(state)]
+
+    assert follow(0.0, 0.0) == []
+    assert follow(0.06, 0.6) == []
+    assert follow(0.06, 1.2) == [1.0]  # Between two states.
+    assert follow(0.28, 4.0) == [2.0, 3.0, 4.0]
+    assert len(follow(30.0, 5.0)) == 10  # Not all steps of a long silence.
 
 
 # --- The recordings ---------------------------------------------------------------------------

@@ -2285,7 +2285,11 @@ def test_mine_kills_whoever_steps_on_it_but_not_its_owner(monkeypatch: pytest.Mo
             await anna.until(lambda: messages.laying_mine(0) in anna.reliable)
             late = _Client(host, "Carl", 1003)
             await late.load()
-            await late.until(lambda: host._fight.mine_body(mine) in late.reliable)
+            players = [(p.dpnid, p.name, p.score, p.soldier()) for p in host._peers.values()]
+            assert AFRICA1.world is not None
+            ground = Ground(mine.number + 1, (), AFRICA1.geometry, (mine,))
+            assert messages.roster(players, AFRICA1.world, (), ground) in late.reliable
+            assert messages.mine_laid(mine, AFRICA1.geometry) not in late.reliable
             for peer in (owner, victim):
                 peer.position = (mine.position[0] + 3, *mine.position[1:])
             owner.position = mine.position
@@ -2563,10 +2567,13 @@ def test_gun_on_the_map_and_shells(monkeypatch: pytest.MonkeyPatch) -> None:
     _run(exchange)
 
 
-def test_only_the_driver_sets_off_a_heavy_mine() -> None:
+def test_only_the_driver_sets_off_a_heavy_mine(monkeypatch: pytest.MonkeyPatch) -> None:
     """The states of a gunner in the same car do not count against the driver's own mine."""
+    now = 100.0
+    monkeypatch.setattr("hd2server.session.vehicles.monotonic", lambda: now)
 
     async def exchange() -> None:
+        nonlocal now
         async with _hosting() as host:
             await _duel(host)
             driver, other = host._peers[0], host._peers[1]
@@ -2588,6 +2595,7 @@ def test_only_the_driver_sets_off_a_heavy_mine() -> None:
             for owner, seat, goes_off in ((driver, 1, False), (driver, 0, False), (other, 0, True)):
                 host._fight.things.mines[:] = [(mine, owner)]
                 sender = driver if seat == 0 else other
+                now += 0.1
                 state = VehicleState(130, seat, 0, 1)
                 host._relay_vehicle(sender, state, newest=True)
                 assert host._vehicles.cars and bool(host._fight.things.mines) is not goes_off

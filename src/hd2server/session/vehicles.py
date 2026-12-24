@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import replace
-from math import cos, pi, sin
+from math import cos, floor, pi, sin
 from time import monotonic
 
 from hd2server.gamefiles.turrets import Turns
@@ -20,6 +20,8 @@ from hd2server.session.world import Car, Gun, World, car_fuel
 
 _DRIVER = 0  # The driver's seat.
 _NOTHING = 0xFFFF  # The target that the game names when a player gets out.
+# [CONFIRMED: experiment] The original looks where the wheels of a car are ten times a second.
+_STEP = 0.1
 _POSE_INTERVAL = 1.0  # Seconds; the original server repeats where a car is about that often.
 
 
@@ -36,6 +38,7 @@ class Vehicles:
         self._next_poses_at = 0.0
         self._turns: dict[int, dict[int, tuple[float, float]]] = {}  # Of the guns, by car and seat.
         self._turned_at: dict[int, float] = {}
+        self._followed_at: dict[int, float] = {}  # When the last state of a driver came, by car.
 
     def set_world(self, world: World | None) -> None:
         """Take the cars and guns of another map."""
@@ -50,6 +53,7 @@ class Vehicles:
         self._cars = {thing.entity: thing for thing in things if isinstance(thing, Car)}
         self._turns.clear()
         self._turned_at.clear()
+        self._followed_at.clear()
 
     def now(self, world: World) -> World:
         """Return the map with the cars where they are, for a player who joins."""
@@ -165,14 +169,15 @@ class Vehicles:
             car.model.barrels,
         )
 
-    def follow(self, state: VehicleState) -> tuple[Car, Car] | None:
+    def follow(self, state: VehicleState) -> tuple[Car, ...]:
         """Remember where the driver has taken the car, and take everybody along.
 
-        Return the car before and after that. The state of a gunner moves nothing.
+        Return the car at every step of the original's physics since the previous state: only
+        there its wheels meet mines. The state of a gunner moves nothing.
         """
         car = self._cars.get(state.entity)
         if car is None or state.seat != _DRIVER:
-            return None
+            return ()
         x, y, z = state.position or car.position
         if state.step is not None:
             x, y, z = (a + b for a, b in zip((x, y, z), state.step, strict=True))
@@ -184,7 +189,14 @@ class Vehicles:
         self._cars[car.entity] = after
         self._moved.add(car.entity)
         self.carry_all()
-        return car, after
+        now = monotonic()
+        before = max(self._followed_at.get(car.entity, now), now - 1)  # Older ones are forgotten.
+        self._followed_at[car.entity] = now
+        return tuple(
+            replace(after, position=_between(car.position, after.position, share))
+            for step in range(floor(before / _STEP) + 1, floor(now / _STEP) + 1)
+            for share in ((step * _STEP - before) / (now - before),)
+        )
 
     def carry_all(self) -> None:
         """Keep everybody who sits in something in the seat."""
@@ -217,6 +229,11 @@ class Vehicles:
             for car in self._cars.values()
             if car.entity in self._moved - driven
         ]
+
+
+def _between(start: Vector, end: Vector, share: float) -> Vector:
+    x, y, z = (a + (b - a) * share for a, b in zip(start, end, strict=True))
+    return x, y, z
 
 
 def _turn(angle: float) -> float:

@@ -20,7 +20,7 @@ from hd2server.session.snapshot import Geometry, Shot, Throw, Vector
 from hd2server.session.things import Things
 from hd2server.session.vehicles import Vehicles
 from hd2server.session.world import FIRST_ENTITY, Car
-from hd2server.session.wrecks import Wrecks, runs_over
+from hd2server.session.wrecks import Wrecks, stands_on
 
 # Local policy. Every mine is one record for whoever joins, and those may not pile up.
 _MAX_MINES = 64
@@ -441,11 +441,6 @@ class Fight:
     def geometry(self) -> Geometry:
         return (self.points or AFRICA1).geometry
 
-    def mine_body(self, mine: explosions.Mine) -> bytes:
-        return messages.mine_laid(
-            mine.number, mine.owner, mine.item, mine.position, mine.normal, self.geometry
-        )
-
     def _lay_mine(self, peer: Peer, number: int | None, restarts: int) -> None:
         """Put the mine from the player's hands on the ground."""
         if (
@@ -472,7 +467,7 @@ class Fight:
         )
         peer.use_up(number)
         self.things.mines.append((mine, peer))
-        self.broadcast(self.mine_body(mine))
+        self.broadcast(messages.mine_laid(mine, geometry))
 
     def step_on_mine(self, peer: Peer) -> None:
         now = monotonic()
@@ -486,7 +481,7 @@ class Fight:
                 self._set_off(mine, owner)
                 return
 
-    def drive_over_mine(self, driver: Peer, before: Car, after: Car) -> None:
+    def drive_over_mine(self, driver: Peer, car: Car) -> None:
         """Let a heavy mine go off under a wheel of a car that anybody but the owner drives."""
         now = monotonic()
         for mine, owner in self.things.mines:
@@ -494,7 +489,7 @@ class Fight:
                 mine.item == explosions.CAR_MINE
                 and owner is not driver
                 and now >= mine.armed_at
-                and runs_over(before, after, mine.position)
+                and stands_on(car, mine.position)
             ):
                 self._set_off(mine, owner)
                 return

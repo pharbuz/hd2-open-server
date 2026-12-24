@@ -14,9 +14,11 @@ from client_messages import fall_report
 from hd2server.bits import BitWriter
 from hd2server.gamefiles.default_map import AFRICA1 as DEFAULT_MAP
 from hd2server.session import messages
+from hd2server.session.explosions import Mine
 from hd2server.session.loadout import Loadout, parse_loadout
 from hd2server.session.maps import AFRICA1
 from hd2server.session.settings import build_settings
+from hd2server.session.world import Ground
 from replay_records import ROSTER
 
 # "two-clients-actions": what both clients chose, both spawn records and the second roster.
@@ -443,8 +445,13 @@ def test_mine_records_match_captures() -> None:
     x, y, z = value >> 57 & 0xFFFF, value >> 74 & 0x7FFF, value >> 89 & 0xFFFF
     place = AFRICA1.geometry.position(x, y, z)
     middle = tuple(p + s / 2 for p, s in zip(place, AFRICA1.geometry.step, strict=True))
-    built = messages.mine_laid(0, 1, 70, middle, (0, 1, 0), AFRICA1.geometry)  # type: ignore[arg-type]
+    mine = Mine(0, 1, 70, (middle[0], middle[1], middle[2]), (0, 1, 0), 0.0)
+    built = messages.mine_laid(mine, AFRICA1.geometry)
     assert built == laid
+    # A player who joins finds the same bits behind the kind of the thing in the roster.
+    writer = BitWriter()
+    Ground(1, (), AFRICA1.geometry, (mine,)).write(writer)
+    assert writer.value == 2 | ((value >> 9) & (1 << writer.width - 6) - 1) << 6
     gone = int.from_bytes(bytes.fromhex("0c006803282780bf9f3300200020100060cec113"), "little")
     assert int.from_bytes(messages.mine_gone(0), "little") == gone & (1 << 19) - 1 | 19 << 19
     parts = int.from_bytes(messages.blown_up(3, 0, 1), "little") >> 15

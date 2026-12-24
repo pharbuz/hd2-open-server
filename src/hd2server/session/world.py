@@ -16,6 +16,7 @@ from struct import pack, unpack
 from hd2server.bits import BitWriter
 from hd2server.gamefiles.cars import CarModel
 from hd2server.gamefiles.game_map import Place
+from hd2server.session.explosions import Mine
 from hd2server.session.snapshot import Geometry, Vector
 
 FIRST_ENTITY = 32  # Smaller numbers are the players' slots.
@@ -23,7 +24,7 @@ _SCRIPT_MESSAGE, _ENTITY_MESSAGE, _END_OF_MESSAGES = 4, 13, 19
 _FUNCTION_BITS = 9
 _END_OF_ITEMS = 0xFFFF
 _END_OF_FALLEN = 0xFFFF
-_DROPPED_THING, _WIRE = 11, 35  # Kinds of things that change; a wire can be cut.
+_MINE, _DROPPED_THING, _WIRE = 2, 11, 35  # Kinds of things that change; a wire can be cut.
 _WHOLE = 100.0  # The condition of a car.
 _FUEL_SCALE = 65535 / 5000
 _NO_GROUPS = -32  # The end of the list of groups, less one for each group on the map.
@@ -296,9 +297,15 @@ class Ground:
     next_number: int
     things: Collection[Lying]
     geometry: Geometry
+    mines: Collection[Mine] = ()
 
     def write(self, writer: BitWriter) -> None:
-        for thing in self.things:
+        everything: list[Lying | Mine] = [*self.things, *self.mines]
+        for thing in sorted(everything, key=lambda thing: thing.number):
+            if isinstance(thing, Mine):
+                writer.add(_MINE, 6)
+                write_mine(writer, thing, self.geometry)
+                continue
             writer.add(_DROPPED_THING, 6)
             for value in (thing.number, thing.item, thing.object):
                 writer.add(value, 16)
@@ -307,6 +314,17 @@ class Ground:
             writer.add(int(thing.pitch is not None), 1)
             if thing.pitch is not None:
                 writer.add(thing.pitch, 8)
+
+
+def write_mine(writer: BitWriter, mine: Mine, geometry: Geometry) -> None:
+    """Write a mine as the original does, for everybody when it is laid and for who joins later."""
+    for value in (mine.number, mine.owner, mine.item):
+        writer.add(value, 16)
+    geometry.write(writer, *geometry.quantize(mine.position))
+    x, y, z = mine.normal
+    writer.add(_fine_angle(atan2(z, x)), 8)
+    writer.add(1, 1)
+    writer.add(_fine_angle(asin(max(-1.0, min(1.0, y)))), 8)
 
 
 type Thing = Door | Gun | Animation | Switch | Car
