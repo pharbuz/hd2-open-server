@@ -18,6 +18,7 @@ from hd2server.session.maps import AFRICA1, SpawnPoints
 from hd2server.session.occupation import FOR_FRIEND, Occupation
 from hd2server.session.peer import Peer
 from hd2server.session.snapshot import Geometry, Shot, Throw, Vector
+from hd2server.session.supplies import Supplies
 from hd2server.session.things import Things
 from hd2server.session.vehicles import Vehicles
 from hd2server.session.world import FIRST_ENTITY, Car
@@ -58,6 +59,7 @@ class Fight:
         self.targets: list[explosions.Target] = []
         self.random = Random()
         self.things = Things(broadcast, self.random)
+        self.supplies = Supplies(self.things)
         self.wrecks = Wrecks(self, vehicles)
         self.occupation = Occupation(peers, broadcast)
 
@@ -73,6 +75,7 @@ class Fight:
         bombs = () if self.points is None else self.points.bombs
         self.targets = [explosions.Target(bomb) for bomb in bombs]
         self.wrecks.clear()
+        self.supplies.clear()
 
     def forget(self, peer: Peer) -> None:
         """Take away the mines of a player who left.

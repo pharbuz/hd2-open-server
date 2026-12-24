@@ -32,9 +32,9 @@ _NO_GROUPS = -32  # The end of the list of groups, less one for each group on th
 _CLOSED, _OPEN = 1, 0
 _GUN_READY = 1
 _BARRIER_READY = 1
-# Of a supply box; in the first second the original has other numbers of how it stands.
-_BOX_CONDITION, _BOX_STANDS, _BOX_TIME = 6000, 5, 0xFFFFFFFF
-_BOX_MOVED = 1000
+_BOX_CONDITION, _NO_TIME = 6000, 0xFFFFFFFF
+_NOTHING_MOVES = 5  # Of a supply box.
+_CHUTE_HEIGHT = 3.0  # Metres from a supply box up to its parachute.
 _ITEMS_PART = 0
 # Parts of a message to a car.
 _CAR_GLASS, _CAR_PIECE, _CAR_WHEEL_OFF, _CAR_TYRE, _CAR_WRECKED, _CAR_BURNS = range(6)
@@ -166,30 +166,62 @@ class Barrier:
 
 
 @dataclass(frozen=True, slots=True)
+class BoxStand:
+    """What a supply box does: 0 is standing open, for the rest see ``supplies.py``.
+
+    In the first second on a map the original has other numbers for a box that stands open.
+    """
+
+    phase: int = 0
+    left: float | None = None  # Seconds to the next phase, if that is known.
+    moved: float = 1.0  # Seconds since something began to move, until it stopped.
+    moves: int = _NOTHING_MOVES
+    engine: bool = False  # The aeroplane that brings the next box is heard.
+    height: float | None = None  # Metres above its place, on a parachute.
+
+
+@dataclass(frozen=True, slots=True)
 class SupplyBox:
-    """A box with ammunition or grenades, which nobody can take yet."""
+    """A box with ammunition or grenades."""
 
     entity: int
     flags: int
     supplies: int  # How many are left.
     position: Vector
     geometry: Geometry
+    seconds: int = 0  # Until the next box drops.
+    # What the Axis and the Allies find, -1 for nothing; None: ammunition for the weapon in the hands.
+    items: tuple[tuple[int, ...], tuple[int, ...]] | None = None
+    stand: BoxStand = BoxStand()
 
     def write(self, writer: BitWriter, used: Collection[int]) -> None:
+        stand = self.stand
         for value, width in (
             (self.flags, 6),
             (self.supplies, 32),
             (_BOX_CONDITION, 32),
-            (0, 65),  # [UNKNOWN], always 0 in the recordings, like the last number.
-            (_BOX_STANDS, 8),
-            (_BOX_TIME, 32),
+            (int(stand.engine), 1),
+            (0, 64),  # [UNKNOWN], always 0 in the recordings.
+            (stand.moves, 4),
+            (stand.phase, 4),
+            (_NO_TIME if stand.left is None else _tenths(stand.left), 32),
         ):
             writer.add(value, width)
-        self.geometry.write(writer, *self.geometry.quantize(self.position))
-        # The middle of the map, or the height of its floor if that is above it.
-        nowhere = (0.0, max(0.0, self.geometry.origin[1]), 0.0)
-        self.geometry.write(writer, *self.geometry.quantize(nowhere))
-        writer.add(_BOX_MOVED, 32)
+        x, y, z = self.position
+        if stand.height is None:
+            # The middle of the map, or the height of its floor if that is above it.
+            places = self.position, (0.0, max(0.0, self.geometry.origin[1]), 0.0)
+        else:
+            y += stand.height
+            places = (x, y + _CHUTE_HEIGHT, z), (x, y, z)
+        for place in places:
+            self.geometry.write(writer, *self.geometry.nearest(place))
+        writer.add(_tenths(stand.moved), 32)
+
+
+def _tenths(seconds: float) -> int:
+    """Return milliseconds in the steps of the original's clock."""
+    return round(10 * seconds) * 100
 
 
 @dataclass(frozen=True, slots=True)

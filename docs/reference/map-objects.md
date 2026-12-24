@@ -23,7 +23,7 @@ the map; the original server ignores a client with another number.
 |---|---|---|---|
 | 4 | car | — | 3 `f32` position, 4 `f32` axis and angle, magazines like a gun, `f32` condition (100, a wreck 0), `u1` destroyed, `u1` lost per wheel, `u16` fuel x 65535 / 5000 (a wreck 0) |
 | 6 | door | `u32` at 4: 0 or 3 closed, 1 or 2 open; `u8` at 32: locked | `u1` locked, `u3` 1 closed, 0 open |
-| 9 | box with supplies | — | `u6` flags `110111`, `u32` supplies, `u32` 6000, 65 zero bits, `u8` 5, `u32` -1, two positions, `u32` 1000 |
+| 9 | box with supplies | — | see "Roster" in `occupation.md`, "Boxes with supplies" |
 | 10 | start | sub-chunks 1: kind (1 multiplayer), 2: team (0 any, 1, 2) | — |
 | 13 | switch | sub-chunk 0: state | `u8` state |
 | 21 | gun | `items.dat` | `u2` 1, per magazine `u16` object and `u8` item, `ffff` |
@@ -47,8 +47,8 @@ the map; the original server ignores a client with another number.
   `u32` object number, `u32` 1 if it lies on the map, 8 bytes. One that lies has 32 bytes more: 3 `f32` position, `f32` scale, 4 `f32` rotation. The players' objects
   begin behind these numbers. The original numbers the items by their order: on `africa2_mp_zone` and `africa5_mp_zone` the numbers in the file are others
   [CONFIRMED: experiment]. What lies on the map is a dropped item (kind 11) of the roster and of session message 20.
-* **Boxes with supplies** [CONFIRMED: experiment]. In the first second after the map has loaded the original sends other values (6 for 5, 500 or 800 for -1, 200 or 500 for 1000), later
-  these; this server always sends these. What the flags and numbers mean is [UNKNOWN].
+* **Boxes with supplies** [CONFIRMED: experiment]: `occupation.md`. In the first second after the map has loaded the original sends other values (6 for 5, 500 or 800 for -1, 200 or 500 for 1000), later
+  these; this server always sends these.
 * **Barrier.** What a client sends for it: 0 moves it to 1, 1 to 0 [CONFIRMED: static]; this server leaves it as it is.
 
 ## Scale of the positions [CONFIRMED: experiment]

@@ -293,7 +293,9 @@ state, -0.3 to 0.3 m in 7 bits, fitted to 141 stretches between absolute positio
 
 A client sends three `f32` for the direction of a shot (length one, spread included), the position of
 the muzzle in map coordinates, a `u8` time since the previous shot in 0.1 s and an
-optional `u4` (the strength of a throw) after the actions 2-9 and 16, and `u16`, `u8` after action 5. The original server
+optional `u4` (the strength of a throw) after the actions 2-9 and 16, and `u16`, `u8` after action 5 (a weapon was loaded: the magazine that is used up and gone from the bags, 65535 if
+none is, and the rounds now in the weapon; the server takes it out of the equipment too, and ignores one the player does not have
+[CONFIRMED: experiment, 2026-12-24, `docs/reference/occupation.md`, "Boxes with supplies"]). The original server
 passes the aim on for 4, 6, 7 and 16 only. All 25,748 recorded bodies parse, except two about object
 41 of the map.
 
@@ -531,7 +533,7 @@ are [UNKNOWN].
 * An exploding tank on Africa5 also made the original call a start position 4.7 m away (entity 120) destroyed. [UNKNOWN] what that does; left out.
 * The game itself names 0xFFFF when a player gets out, and reports the shots of the gun in reliable states (HD2.exe on this server, 2026-12-23).
 * [UNKNOWN] whether a seated player can drop something or fall on the original; here both work. Mines cannot be laid from a seat.
-* [UNKNOWN] and left out: reloading as the server sees it.
+* [UNKNOWN] and left out: reloading of guns on cars and of mounted guns as the server sees it.
 
 **Damage to cars** [CONFIRMED: static, experiment with scripted clients and a debugger on the original server, 2026-12-23;
 `gamefiles/armour.py`, `bodywork.py`, `turrets.py`, `session/wrecks.py`]. Only Africa5 and Normandy3 have cars.
@@ -592,9 +594,9 @@ are [UNKNOWN].
   So a wreck shows all its wheels on the original too; the bytes are the same.
 * *Who joins later* is told nothing about broken parts, windows and tyres, and sees them whole: so does the original
   [CONFIRMED: experiment, 2026-12-24: a lamp, a window and a tyre were hit, the late joiner spawned and stayed for 7 s].
-* [UNKNOWN] and left out: why the windows of a
-  repaired car look cracked after the first and third wreck of a map and clear after the second (a real client on this server, 2026-12-24;
-  the client breaks them, no server message does; not yet looked at on the original); whether a shell that
+* *Windows of a repaired car* look cracked after the first and third wreck of a map and clear after the second, on the original server and on this one
+  [CONFIRMED: experiment, 2026-12-24, one real client on each]. No server message does it, so the client does it itself.
+* [UNKNOWN] and left out: whether a shell that
   meets no plate stops at what is seen of the car (here it flies on); shots at a gunner who sits in the open (here his seat's box, trunk only).
 
 **The stab from behind** that kills at once (kind 11) is dead code in both programs: the only caller

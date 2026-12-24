@@ -1,6 +1,6 @@
 # STATUS.md — current state
 
-Updated: 2026-12-23
+Updated: 2026-12-24
 
 ## Operating model
 
@@ -321,9 +321,30 @@ warnings: change of side during the game was ignored (mended, seen at 18bf684: a
 capture: none; server log and screenshots (local)
 ```
 
+- B22, the windows (2026-12-24): the original shows the same, nothing to change:
+
+```text
+INTEROP B22 2026-12-24 windows/native, HD2.exe on the original HD2DS.exe, Africa5 deathmatch, -domain local -pointlimit 1 -roundlimit 15 -roundcount 20; operated by
+  the game-operator
+reached: 3 wrecks of one truck, 4 round restarts; its windows clear / cracked / clear / cracked
+not seen: the windows after a change of the map
+capture: local only
+```
+
+- B24, first part: supplies out of the boxes (`docs/reference/occupation.md`). Recorded on the original with scripted clients, unit tests with its bytes, and:
+
+```text
+INTEROP B24 2026-12-24 windows/native, HD2.exe on this server at bfaf706, Burma1 occupation, --master none; operated by the game-operator
+reached: grenade box, ammunition box (loaded and fired), full bags (nothing is said), an empty box and the next one on its parachute, taking from that one
+failed: ammunition after shooting was refused; mended after this record
+seen: who joins while a box is away sees it stand there full, though the roster holds what the original sent; not yet looked at on the original
+not seen: the Allied side, other maps, the aeroplane and the upper part of the fall
+capture: local only
+```
+
 ## In progress
 
-- B22, the windows: does the original also show them cracked after the first and third wreck only? The human allows starting the original server at any time (2026-12-24), LAN mode only.
+- B24, supplies out of the boxes of the occupation maps.
 
 ## Blockers
 
@@ -355,7 +376,8 @@ capture: local only
 
 ## Next actions
 
-1. B4 — record the original server's GameSpy answer with players in the round.
+1. B24 — what occupation still lacks: supplies out of the boxes, then the barrier of Czech4 and a friend in a wreck.
+2. B4 — record the original server's GameSpy answer with players in the round.
 
 ## Known limitations (honest scope)
 

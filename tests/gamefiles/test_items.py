@@ -13,7 +13,7 @@ from hd2server.session import combat, explosions
 
 
 def _entry(weight: float, size: int, kind: int) -> bytes:
-    record = bytearray(508)
+    record = bytearray(b"\xcc" * 508)
     pack_into("<I", record, 0, 1)
     pack_into("<fI", record, 4 + 0x6C, weight, size)
     pack_into("<I", record, 4 + 0x84, kind)
@@ -30,6 +30,17 @@ def test_unused_numbers_are_left_out() -> None:
             read_items(broken)
 
 
+@pytest.mark.parametrize(
+    ("kind", "form", "at"), [(4, (0x108, 0), 0x138), (4, (0x108, 5), 0x148), (3, (0x110, 5), 0x150)]
+)
+def test_ammunition_of_a_weapon(kind: int, form: tuple[int, int], at: int) -> None:
+    record = bytearray(_entry(1.5, 2, kind))
+    pack_into("<I", record, 4 + form[0], form[1])
+    for number, expected in ((198, 198), (-1, None)):
+        pack_into("<i", record, 4 + at, number)
+        assert read_items(bytes(record))[0].ammunition == expected
+
+
 def test_volume_grows_with_the_size() -> None:
     assert [Item(1.0, size, 0).volume for size in range(3)] == [1, 2, 4]
 
@@ -38,7 +49,9 @@ def test_volume_grows_with_the_size() -> None:
 def test_items_of_the_game() -> None:
     with GameFiles(GAME_DIR) as files:
         items = read_items(files.read(ITEM_TABLE))
-    assert items[29] == Item(pytest.approx(10.13), 2, Kind.WEAPON)
+    assert items[29] == Item(pytest.approx(10.13), 2, Kind.WEAPON, ammunition=198)
+    loaded = {item.ammunition for item in items.values() if item.ammunition is not None}
+    assert {items[number].kind for number in loaded} == {Kind.OTHER}
     assert items[69] == Item(2.0, 2, Kind.HEAD_GEAR)
     kinds = {
         Kind.WEAPON: combat.WEAPONS,

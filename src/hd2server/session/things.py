@@ -37,7 +37,7 @@ class Things:
     """What lies on one map. Dropped things and mines share their numbers."""
 
     def __init__(self, broadcast: Callable[[bytes], None], random: Random) -> None:
-        self._broadcast = broadcast
+        self.broadcast = broadcast
         self.random = random
         self.table: Mapping[int, Item] = {}  # Without the game's files nobody can take anything.
         self.lying: dict[int, Lying] = {}  # By number.
@@ -71,7 +71,7 @@ class Things:
         # [CONFIRMED: experiment] The original server repeats a turn of -180 degrees as 179.
         yaw = report.yaw or _HALF_TURN
         dropped = self._drop(peer, report.object, yaw, pitch, _same_force(report.force))
-        self._broadcast(messages.dropped(peer.number, dropped))
+        self.broadcast(messages.dropped(peer.number, dropped))
 
     def drop_at_death(self, peer: Peer) -> messages.Dropped | None:
         """Let a dead player lose what was in the hands, which flies up and ahead.
@@ -128,7 +128,7 @@ class Things:
         # A restart takes everything away, and then the number can be another thing's.
         if self.lying.get(thing.number) is thing:
             del self.lying[thing.number]
-            self._broadcast(messages.thing_gone(thing.number))
+            self.broadcast(messages.thing_gone(thing.number))
 
     # --- Taking ------------------------------------------------------------
 
@@ -138,16 +138,19 @@ class Things:
         Like the original, the server chooses the place and does not ask how far away it is.
         """
         thing = self.lying.get(number)
-        if thing is None or peer.seat is not None:
-            return
-        place = self._place(peer, thing.item)
-        if place is None:
-            return
-        del self.lying[number]
-        peer.items[thing.object] = thing.item
-        if place != IN_BAGS:
-            peer.worn[place] = thing.object
-        self._broadcast(messages.taken(peer.number, number, place))
+        place = None if thing is None else self.give(peer, thing.item, thing.object)
+        if place is not None:
+            del self.lying[number]
+            self.broadcast(messages.taken(peer.number, number, place))
+
+    def give(self, peer: Peer, item: int, number: int) -> int | None:
+        """Put an object into the equipment and return its place, or None if it does not fit."""
+        place = None if peer.seat is not None else self._place(peer, item)
+        if place is not None:
+            peer.items[number] = item
+            if place != IN_BAGS:
+                peer.worn[place] = number
+        return place
 
     def _place(self, peer: Peer, number: int) -> int | None:
         """Return the place of the equipment for an item, or None if there is none."""
