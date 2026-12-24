@@ -25,7 +25,7 @@ Code: `session/datagram.py`; the messages are built and read in `session/message
 | Datagram | 3 bytes checksum, `u8` 1, `u8` connection number, two acknowledgements of `u23` number + `u1`, `u8` number of records |
 | Acknowledgements | the first is always "nothing received" (`0x3fffff`), the second is that of the reliable records; numbers begin at `0x400000` |
 | Record | `u2` channel (0 state, 2 reliable), `u16` length in bytes, `u6` class (1 states, 2 messages), `u23` number from `0x400000`, `u1` round, then the body |
-| Probe | `u8` 2, `u8` connection number, `u8` number, `u32` tick, `u8` state |
+| Probe | `u8` 2, `u8` connection number, `u1` answer, `u8` number, `u32` time in ms, 7 bits `0100000` |
 | Fragment | `u8` `0x80` + index, `u31` packet number, `u1` last fragment, up to 500 bytes |
 
 After number `0x7fffff` comes 0: the reader takes the number nearest to the last one [CONFIRMED: static] 0x7450c0. An

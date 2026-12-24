@@ -33,6 +33,7 @@ from hd2server.session.datagram import (
     extract_ack,
     extract_connection,
     parse_records,
+    question,
     split_datagram,
 )
 from hd2server.session.fight import Fight
@@ -52,6 +53,7 @@ from hd2server.udp import Address
 
 _PERIODIC_INTERVAL = 5.05  # seconds between clock updates, as recorded
 _HEARTBEAT_INTERVAL = 0.05
+_PROBE_INTERVAL = 2.0  # [CONFIRMED: static, 0x7A71C0]
 # The clock of the whole map runs ahead of the round's by the original server's warm-up.
 _WARM_UP = 10.1  # seconds
 # From the end of a round to the restart, and from there to the start of the next round. The
@@ -428,7 +430,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
     def _start_round(self, now: float) -> None:
         self._phase, self._round_started_at = _Phase.PLAYING, now
         for peer in self._peers.values():
-            peer.score = messages.Score()
+            peer.score = messages.Score(ping=peer.score.ping)
             peer.awaits_round = False
         self._broadcast(messages.round_started())
         _LOG.info("round started")
@@ -451,6 +453,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         if silent:
             self._drop(silent, "player timed out")
         self._advance_round(now)
+        self._ask_for_answers(now)
         for peer in self._loaded_peers():
             self._send(peer, (self._next_update(peer),))
             self._resend_oldest(peer, now)
@@ -459,10 +462,26 @@ class GameSessionHost(asyncio.DatagramProtocol):
                 for peer in self._loaded_peers():
                     self._send(peer, (self._next_update(peer, pose),))
 
+    def _ask_for_answers(self, now: float) -> None:
+        """Send every player a probe from time to time; the answers tell the ping."""
+        for peer in self._peers.values():
+            if (
+                self._transport is None
+                or peer.address is None
+                or peer.record_zero is None
+                or now - peer.asked_at <= _PROBE_INTERVAL
+            ):
+                continue
+            peer.questions += 1
+            peer.asked = question(peer.questions, int(now * 1000), peer.number)
+            peer.asked_at = now
+            self._transport.sendto(encode_probe(peer.asked), peer.address)
+
     # --- Joining -----------------------------------------------------------
 
     def _send_record_zero(self, peer: Peer, now: float) -> None:
         if peer.record_zero is None:
+            peer.asked_at = now  # The first probe follows an interval later.
             players = [
                 (other.name, other.side, other.score.rank)
                 for other in self._peers.values()
@@ -764,6 +783,11 @@ class GameSessionHost(asyncio.DatagramProtocol):
         if probe.probe_id % 2 == 0 and self._transport is not None:
             reply = Probe(probe.probe_id + 1, probe.tick, probe.state, peer.number)
             self._transport.sendto(encode_probe(reply), addr)
+        elif peer.asked == replace(probe, probe_id=probe.probe_id - 1, connection=peer.number):
+            peer.asked = None
+            # [CONFIRMED: static, 0x789B60] The original shows half of the time that DirectPlay
+            # needs there and back. This server measures that time with the probes instead.
+            peer.score.ping = int((monotonic() - peer.asked_at) * 1000) // 2
 
     def _answer_poll(self, peer: Peer, addr: Address) -> None:
         """Send record 0. A client that acknowledged it has no reason to poll again."""

@@ -48,14 +48,14 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
 | B13 | ~~Walls stop bullets: read the map's collision shape from the game copy~~ DONE 2026-12-22 | — | unit tests; INTEROP record in `STATUS.md` |
 | B14 | ~~End of the round by time or points, and the restart~~ DONE 2026-12-22 | — | byte-exact tests; INTEROP record in `STATUS.md` |
 | B16 | Next map with players connected (subtype 6 after `roundcount` rounds). DONE 2026-12-23 | B5; recordings of B14 | byte-exact tests; real clients load the next map |
-| B17 | Small gaps found in the program: ping in the scores, notice before a player is removed (type 20 subtype 17: `u32`, `u32` reason 0 administrator, 1 team killing, 2 ping, 3 inactivity), answer of a full server | recordings | byte-exact tests; real client |
+| B17 | Small gaps found in the program: ping in the scores DONE 2026-12-24 (one above 0 not yet seen on a real client's scoreboard); **open:** notice before a player is removed (type 20 subtype 17: `u32`, `u32` reason 0 administrator, 1 team killing, 2 ping, 3 inactivity), answer of a full server | recordings | byte-exact tests; real client |
 | B15 | Knives, falls and the item in the hands DONE 2026-12-22; grenades, mines and the gun on the shoulder DONE 2026-12-22 (the stab from behind is dead code); exploding tanks, plane and barrels DONE 2026-12-23 (laid explosives do nothing on the original either); dropped things, cars and mounted guns DONE 2026-12-23; heavy mine and damage to cars DONE 2026-12-23 | original server in LAN mode | byte-exact tests; real client |
 | B18 | ~~Every message field by field, and a decoder for recordings~~ DONE 2026-12-23; states of mounted guns and cars DONE 2026-12-23 | recordings | `docs/reference/message-fields.md`; `hd2dev decode` |
 | B19 | DONE 2026-12-23 (`session/fight.py`). Split `session/host.py` (1065 lines): fighting (shots, grenades, explosions, mines, deaths) into a module of its own. Found by the structure review of 2026-12-23 | before the rest of B15 | same datagrams for recorded input before and after; gates |
 | B20 | Split `tests/session/test_gamesession.py` (2607 lines): packet tests to `test_datagram.py`, the rest to `test_session_host.py` | — | same number of tests, all passing |
 | B21 | DONE 2026-12-23. What B15 left out of the damage to cars: broken windows, parts and tyres for the other players, turning guns, a wreck next to people in another car | B15 | recorded shots replayed; seen by two real clients |
 | B22 | DONE 2026-12-24 except the windows on the original. What a late joiner learns of broken parts and mines, mines that wheels miss, cracked windows after a new round, a tank's cannon at the truck | B21 | recorded on the original server; seen by a real client |
-| B23 | The fuel in cars: the driver's client counts it, the server keeps and tells it | — | bytes of real clients; seen by a real client |
+| B23 | DONE 2026-12-24. The fuel in cars: the driver's client counts it, the server keeps and tells it | — | bytes of real clients; seen by a real client |
 | B11 | ~~Normalize line endings~~ DONE 2026-12-21 (`.gitattributes`, `* text=auto`) | — | no CRLF-only diffs across Windows/macOS |
 
 ## Cross-cutting risks

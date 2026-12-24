@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from time import monotonic
 
 from hd2server.session import combat, explosions, messages, soldiers
-from hd2server.session.datagram import Record, unwrap
+from hd2server.session.datagram import Probe, Record, unwrap
 from hd2server.session.loadout import FIXED_PLACES, IN_HANDS, ON_HEAD, ON_SHOULDER, Loadout
 from hd2server.session.snapshot import PlayerState, Vector
 from hd2server.udp import Address
@@ -63,6 +63,9 @@ class Peer:
     address: Address | None = None  # Unknown until the first game-session datagram.
     record_zero: bytes | None = None  # Built once; a repetition must not change it.
     record_zero_sent_at: float = 0.0
+    questions: int = 0  # Probes sent to measure the ping.
+    asked: Probe | None = None  # The last of them, if it has no answer.
+    asked_at: float = 0.0
     last_received: int = -1
     last_sent: int = 0  # Reliable record 0 opens the session.
     acked: int = -1

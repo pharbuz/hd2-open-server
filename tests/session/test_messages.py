@@ -301,6 +301,19 @@ def test_respawn_matches_recording() -> None:
     assert len(built) == len(body)
 
 
+def test_clock_with_a_ping_matches_recordings() -> None:
+    # hd2_v4_loopback.pcapng: a real client on the original; the totals have no ping.
+    for ping, captured in (
+        (1, "140100000000000000040042ae92000068a6000000000000000000000000000000000080b9"),
+        (5, "14010000000000000014004286690100407d010000000000000000000000000000000080b9"),
+    ):
+        raw = bytes.fromhex(captured)
+        round_ms, map_ms = _bits(raw, 95, 32), _bits(raw, 127, 32)
+        assert _same(messages.clock(round_ms, map_ms, [(0, messages.Score(ping=ping))]), raw, 4)
+    most = messages.clock(0, 0, [(0, messages.Score(ping=5000))])
+    assert _bits(most, 37 + 6 + 31, 10) == 1023
+
+
 def test_clock_with_scores_matches_recording() -> None:
     # original-hits-late-join: player 0 killed player 2.
     raw = bytes.fromhex(
