@@ -489,7 +489,6 @@ class GameSessionHost(asyncio.DatagramProtocol):
         points = self._spawn_points
         if points is None:
             return
-        first_object = self._free_objects(loadout.object_count)
         spawn: messages.Spawn | None = None
         if self._occupation.is_on:
             if peer.team is None:
@@ -502,6 +501,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
             loadout, spawn = start
         else:
             loadout = replace(loadout, side=messages.AXIS)
+        first_object = self._free_objects(loadout.object_count)
         if first_object is None:
             _LOG.warning("no object numbers left", extra={"slot": peer.number})
             return

@@ -113,10 +113,24 @@ class Objectives(Occupation):
                 self._vip = None
             return loadout
         uniform = next((o.vip_uniform_id for o in self._objectives if o.type == VIP), None)
+        if uniform is not None and peer.health and peer.loadout and peer.loadout.is_vip:
+            return loadout.as_vip(uniform)  # Local policy: a new life does not shed the role.
         if uniform is None or is_warm_up or self._had_vip or self._vip not in (None, peer.number):
             return loadout
         self._vip, self._had_vip = peer.number, True
         return loadout.as_vip(uniform)
+
+    def died(self, peer: Peer) -> None:
+        """Decide the objective when it was the VIP, whatever the cause.
+
+        [CONFIRMED: static, 0x52FBC0] The team counts here, not the side.
+        """
+        if peer.loadout is None or not peer.loadout.is_vip:
+            return
+        status = FAILED if peer.team == self._attackers else DONE
+        for number, objective in enumerate(self._objectives, 1):
+            if objective.type == VIP:
+                self.set_objective(number, status)
 
     def forget(self, peer: Peer) -> None:
         if self._vip == peer.number:
@@ -149,12 +163,6 @@ class Objectives(Occupation):
 
     def count_death(self, shooter: Peer | None, victim: Peer) -> None:
         super().count_death(shooter, victim)
-        if victim.loadout is not None and victim.loadout.is_vip:
-            # [CONFIRMED: static, 0x52FC61] Whoever did it. The team counts, not the side.
-            status = FAILED if victim.team == self._attackers else DONE
-            for number, objective in enumerate(self._objectives, 1):
-                if objective.type == VIP:
-                    self.set_objective(number, status)
         if shooter is None or shooter is victim or shooter.loadout is None:
             return
         if self.is_on and victim.loadout is not None and not self.are_friends(shooter, victim):

@@ -124,6 +124,9 @@ class Occupation:
     def draw_vip(self) -> None:
         """Choose at the start of a round whose life is an objective."""
 
+    def died(self, peer: Peer) -> None:
+        """Somebody has died, whatever the cause."""
+
     def forget(self, peer: Peer) -> None:
         """Somebody has left."""
 

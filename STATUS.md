@@ -401,9 +401,20 @@ not tried: a change of the map during the equipment screen
 capture: local only
 ```
 
+- B5, the VIP (Czech2, `docs/reference/objectives.md`), and a fall during a round costs a point and counts as a death in every style, which was wrong here before. One scripted game gave the same deaths, objectives,
+  winners and points on the original and here. With a real client:
+
+```text
+INTEROP B5-vip/B28 2026-12-24 windows/native, HD2.exe 1.12.0 on this server at 65795e7, Czech2 objectives, --round-limit 10 --round-count 0 --master none, one real client and up to three scripted players; operated by the game-operator
+reached: the real player as the VIP (badge, uniform) and as an attacker (uniform of the VIP, red mark on the map); the VIP objective decided on both sides, the round goes on while other defenders live
+reached: five restarts during the equipment screen without a hang (B28); this does not prove the cause, the old code did not hang in two tries either
+not tried: the draw between several candidates; a fall of the VIP with a real client (scripted only)
+capture: local only
+```
+
 ## In progress
 
-B5, the VIP (Czech2) — acceptance: the same scripted game on the original and here (done); a real client sees the VIP and the objective decided by its death (open). With it B28: no empty record after a restart.
+Nothing.
 
 ## Blockers
 

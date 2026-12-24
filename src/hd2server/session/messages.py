@@ -433,13 +433,12 @@ def _add_dropped(writer: BitWriter, what: Dropped) -> None:
     writer.add(what.number, 16)
 
 
-def _finish_hit(writer: BitWriter, voice: int | None, helmet: Dropped | None = None) -> bytes:
+def _finish_hit(writer: BitWriter, voice: int, helmet: Dropped | None = None) -> bytes:
     if helmet is not None:
         _add_dropped(writer, helmet)
-    if voice is not None:
-        writer.add(_VOICE_PART, 5)
-        writer.add(voice, 8)
-        writer.add(0, 1)  # Heard near the soldier only.
+    writer.add(_VOICE_PART, 5)
+    writer.add(voice, 8)
+    writer.add(0, 1)  # Heard near the soldier only.
     writer.add(END_OF_PARTS, 5)
     return _finish(writer)
 
@@ -490,10 +489,10 @@ def stabbed(
 
 
 def fallen(slot: int, health: int, part: int, weapon: Dropped | None = None) -> bytes:
-    """Build the record of a fall; the original server gives no sound for a deadly one."""
+    """Build the record of a fall."""
     writer = _hit(slot, health, FALL, part, slot, weapon)
     writer.add(0, 1)
-    return _finish_hit(writer, _INJURY_VOICE if health else None)
+    return _finish_hit(writer, _INJURY_VOICE if health else _DEATH_VOICE)
 
 
 def blown_up(slot: int, health: int, by: int, weapon: Dropped | None = None) -> bytes:

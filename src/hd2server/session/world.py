@@ -606,7 +606,7 @@ class World:
         """Build the message that fills guns and cars when a round begins again.
 
         Nothing on a map without any: the original sends no empty record there [CONFIRMED:
-        experiment], and a client was seen to hang on one (B28).
+        experiment], and it may be what a client once hung on (B28).
         """
         writer = BitWriter()
         for thing in self.things:

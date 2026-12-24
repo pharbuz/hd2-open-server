@@ -62,7 +62,7 @@ was not recorded.
 
 ## The VIP
 
-An objective of the type `VIP` is the life of a player of the side that prevents. Recorded on Czech2 (2026-12-24, four games); the program: 0x6DEAB0, 0x6DF640 (a life),
+An objective of the type `VIP` is the life of a player of the side that prevents. Recorded on Czech2 (2026-12-24, six games of scripted players); the program: 0x6DEAB0, 0x6DF640 (a life),
 0x6DA380 (the draw), 0x6DFAF0 (leaving), 0x52FBC0 (death).
 
 * **Who.** The first defender who comes after a round has started, if nobody is drawn. In the spawn record the second flag is set and the uniform is the one of the map list
@@ -71,9 +71,14 @@ An objective of the type `VIP` is the life of a player of the side that prevents
   slot. Only this player then becomes the VIP, with the next life in the round. The clients are not told. Without any candidate the one drawn before stays.
 * **None at all.** Who has been drawn but came during the warm-up already has a soldier and does not become it; nobody else does either. So such a round has no VIP and the
   objective is only decided at its end. Recorded three times; this server does the same.
-* **Death.** Whoever caused it, also the VIP or a friend: message 10 with status 1, before the hit in the same record [this server: after it]. If the team of the VIP
+* **Death.** Whoever caused it, an enemy, a friend or a fall: message 10 with status 1, before the hit in the same record [this server: after it]. If the team of the VIP
   is the attacking one by then, status 2 [static only].
-* **Leaving.** Nothing happens to the objective, and this round gets no other VIP. A drawn player who leaves or comes back as an attacker frees the place.
+* **Leaving.** Nothing happens to the objective, and this round gets no other VIP. A drawn player who leaves or comes back as an attacker frees the place [static only].
+* **Looking on.** The program does not keep apart who only looks on and who is the VIP: a defender who comes after 30 s can be both [static only]; the same here.
+* **Compared.** One game (three rounds: a fall, twice a friend) was played on both servers with the same script: the same deaths, objectives,
+  winners and points; the VIPs of the first two rounds were the same, that of the third was drawn differently.
+  The other five were not compared as a whole: in three of them the original killed players (kind 12, own slot, one point) about 0.5 s after a new life, because the script
+  still gave the place of the life before [HYPOTHESIS: without that, in the sixth game, nobody died so]. This server has no such deaths, and what kind 12 is, is [UNKNOWN].
 
 ## Zones with an objective
 

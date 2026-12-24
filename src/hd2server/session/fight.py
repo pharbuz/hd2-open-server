@@ -98,10 +98,10 @@ class Fight:
         lost = combat.truncated(fall.damage * factor)
         if lost:
             peer.lose_health(lost)
-            # The original server does not count such a death.
             self.broadcast(
                 messages.fallen(peer.number, peer.health, fall.part, self._lost_weapon(peer))
             )
+            self.count_death(peer, peer)
 
     def begin_laying(self, peer: Peer) -> None:
         if peer.held_item in explosions.MINES and peer.laying is None and peer.seat is None:
@@ -599,7 +599,10 @@ class Fight:
 
     def count_death(self, shooter: Peer | None, victim: Peer) -> None:
         """Count a death; nobody gains from it when the one who caused it has left."""
-        if victim.health or not self._counts():
+        if victim.health:
+            return
+        self.occupation.died(victim)
+        if not self._counts():
             return
         is_friend = shooter is not None and self.occupation.are_friends(shooter, victim)
         self.occupation.count_death(shooter, victim)
