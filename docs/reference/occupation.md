@@ -14,7 +14,7 @@ Sides: 0 Axis, 1 Allied, 2 nobody.
 
 A zone is a thing of kind 37 (`actors.bin`), so it has a number like every thing (`map-objects.md`). Data, 77 bytes: `u32` 0x8001, `u32` place in
 the front line, `u32` shape, `u32` owner at the start, `u32` text with its name, 3 x 16 bytes names of the three flags (Axis, Allied,
-nobody), `s32` objective (-1 none), `u32` seconds, `u8` can be taken back. On all 12 maps: no objective, 15 seconds, 1.
+nobody), `s32` objective (-1 none; `objectives.md`), `u32` seconds, `u8` a player of the owner there keeps it. On all 12 maps: no objective, 15 seconds, 1.
 
 * **Shape** (0x60D610). The object with the zone's name gives position, rotation and scale. A point is turned into its coordinates; its box is
   from -0.5 to 0.5 (chunk 0x4050). Shape 0: inside the box. Shape 1: nearer to the middle than the corner of the box, 0.866.

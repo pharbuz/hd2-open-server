@@ -112,7 +112,7 @@ def test_what_is_not_understood_is_marked(body: bytes, problem: str) -> None:
 
 
 def test_unknown_map_needs_the_game() -> None:
-    settings = build_settings(AFRICA1).replace(b"Africa1_mp", b"Nowhere_mp")
+    settings = build_settings(replace(AFRICA1, directory="Nowhere_mp"))
     _, text, understood = decode.describe(
         messages.settings(settings, []), decode.Session(), from_client=False, state=False
     )

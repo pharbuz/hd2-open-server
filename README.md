@@ -20,6 +20,7 @@ Early development. Implemented and covered by tests:
 - Grenades and mines (with `--game-dir`), and the gun that a player hangs on the shoulder.
 - Walls and other things that weaken or stop bullets, read from your own copy of the game (`--game-dir`).
 - Deathmatch and occupation: zones that a side takes and holds, points of the sides, no way to hurt a friend without being hurt.
+- Objectives on Czech1, Arctic1, Africa3 and Africa4: charges that players lay and defuse, zones, points and rounds.
 - All eight deathmatch maps and all twelve occupation maps with their own start positions, doors, guns, cars and weather, read from your copy of the game.
 - Driving cars and firing mounted guns, cars that can be shot and blown up, also by heavy mines (with `--game-dir`); weapons that players drop, lose and take up.
 - Rounds that end by time or points and begin again after a warm-up; the next map after some rounds.
@@ -27,8 +28,8 @@ Early development. Implemented and covered by tests:
 Verified with real clients: two Windows clients on one LAN played Africa1 deathmatch together,
 saw each other move and shoot, killed each other, respawned, chatted, and left and rejoined. One client also started and walked on Burma1 and started on Africa5.
 More than two were only tested with scripted clients.
-Two real clients sat in one moving truck and in a Tiger, and saw its cannon wreck another tank. One real client also drove a truck, fired mounted guns and dropped and took up its weapon, and took grenades and ammunition out of the boxes of Burma1. Not verified: public server-list visibility. Not possible yet: the styles
-"objectives" and cooperative. The Sabre Squadron client was tried once on Africa1 (Windows); the maps and equipment of Sabre Squadron were not.
+Two real clients sat in one moving truck and in a Tiger, and saw its cannon wreck another tank. One real client also drove a truck, fired mounted guns and dropped and took up its weapon, and took grenades and ammunition out of the boxes of Burma1. Not verified: public server-list visibility. Not possible yet: the maps
+with objectives that need a VIP or documents, and cooperative. One real client laid both charges of Czech1; the other three maps with objectives were only tested with scripted clients or not at all. The Sabre Squadron client was tried once on Africa1 (Windows); the maps and equipment of Sabre Squadron were not.
 Details: [`STATUS.md`](STATUS.md) and [`PLAN.md`](PLAN.md).
 
 ## Platforms
@@ -74,10 +75,12 @@ uv run python -m hd2server.server --game-dir "game"
 uv run python -m hd2server.server --game-dir "game" --map-list "game/mpmaplist.txt" --style occupation --map Burma1
 ```
 
+`--style objectives` works the same way; maps that this server cannot play yet are left out, and the log says why.
+
 The files are only read. Doors that players open do not stop bullets.
 
-`--round-limit MINUTES` (default 0, in occupation 30) and `--point-limit POINTS` of one player (default 20; in occupation of a side for its zones, default 0)
-end a round; 0 means no limit. The next round begins about 15 seconds later, in occupation 20.
+`--round-limit MINUTES` (default 0, in occupation 30, with objectives 5) and `--point-limit POINTS` of one player (default 20; in occupation of a side for its zones, default 0)
+end a round; 0 means no limit. The next round begins about 15 seconds later, in occupation and with objectives 20.
 `--round-count ROUNDS` (default 3): after so many rounds the players go to the next map, where they choose team and
 equipment again; 0 means never. Maps that cannot be played are skipped.
 `--max-inactivity SECONDS` (default 300, as in the original) and `--max-ping MILLISECONDS` (default 0): players who do nothing

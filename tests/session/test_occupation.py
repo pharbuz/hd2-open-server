@@ -390,7 +390,7 @@ def test_a_side_takes_the_zones_and_wins(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setattr(rounds, "_WARM_UP", 20.0)
     monkeypatch.setattr(rounds, "_OCCUPATION_BREAK", 0.3)
     monkeypatch.setattr(rounds, "_RESTART_WARM_UP", 0.3)
-    monkeypatch.setattr("hd2server.session.occupation._CHECK_INTERVAL", 0.1)
+    monkeypatch.setattr("hd2server.session.occupation.CHECK_INTERVAL", 0.1)
 
     async def exchange() -> None:
         async with hosting() as host:

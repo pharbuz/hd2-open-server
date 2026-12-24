@@ -37,6 +37,7 @@ _COPIED_BITS = 8 * 32
 _END_OF_MESSAGES = 19
 _UNIFORM = 1  # Index of a fixed slot; 0 is the head's.
 ON_HEAD, IN_BAGS, ON_SHOULDER, IN_HANDS, IN_UNIFORM, ON_BACK = range(6)  # Numbers of places.
+ONLY_WATCHES = 1  # The first of the flags.
 FIXED_PLACES = (ON_HEAD, IN_UNIFORM, ON_BACK, ON_SHOULDER, IN_HANDS)
 # [CONFIRMED: experiment] By the item table, whose field at 0x90 is 0 for these; the original
 # server agreed for 114, 119, 139, 143 and 157.
@@ -56,6 +57,11 @@ class Loadout:
     side: int = 0  # The player fights for the Allies (1); 0 for the Axis and in a deathmatch.
 
     @property
+    def only_watches(self) -> bool:
+        """The player looks on until the next round."""
+        return bool(self.flags & ONLY_WATCHES)
+
+    @property
     def object_count(self) -> int:
         """Number of network objects the spawned player's equipment takes."""
         return sum(item != _NONE for item in self.slots) + sum(n for _, n in self.stacks)
@@ -72,7 +78,9 @@ class Loadout:
 
     def emptied(self) -> Loadout:
         """Return the same soldier without equipment."""
-        return replace(self, slots=(_NONE,) * _FIXED_SLOTS, stacks=())
+        return replace(
+            self, flags=self.flags & ~ONLY_WATCHES, slots=(_NONE,) * _FIXED_SLOTS, stacks=()
+        )
 
     def objects(self, first_object: int) -> dict[int, int]:
         """Return the item number of every network object."""
@@ -193,6 +201,7 @@ def parse_loadout(body: bytes, slot: int = 0, *, respawn: bool = False) -> Loado
         return None
     if not preset:
         return None
+    flags &= ~ONLY_WATCHES  # Local policy: only the server decides that.
     loadout = Loadout(bytes(preset), soldier, zone, flags, health, slots, stacks, copied, side)
     if reader.left >= 8 or any(item == _NONE or count == 0 for item, count in stacks):
         return None

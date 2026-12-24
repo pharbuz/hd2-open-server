@@ -134,13 +134,13 @@ def _parse_args(argv: Sequence[str] | None = None) -> tuple[argparse.Namespace, 
         "--style",
         choices=[style.name.lower() for style in Style],
         default=Style.DEATHMATCH.name.lower(),
-        help="What the players fight for (default deathmatch); occupation needs --map-list and "
+        help="What the players fight for (default deathmatch); the others need --map-list and "
         "--game-dir",
     )
     parser.add_argument(
         "--round-limit",
         type=_minutes,
-        help="Round length in minutes (default 0, in an occupation 30); 0 means no limit",
+        help="Round length in minutes (default 0, in an occupation 30, with objectives 5); 0 means no limit",
     )
     parser.add_argument(
         "--point-limit",
@@ -331,7 +331,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     jsonlog.configure()
     args, rotation = _parse_args(argv)
     host = DP8Host(args.host, args.port, session_name=args.name, keepalive_interval=args.keepalive)
-    session = GameSessionHost(args.host, args.port + 1)
+    session = GameSessionHost(args.host, args.port + 1, style=rotation.style)
     try:
         asyncio.run(
             _run(

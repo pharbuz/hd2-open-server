@@ -27,6 +27,8 @@ from hd2server.session.world import (
     Animation,
     Barrier,
     Car,
+    Charge,
+    ChargeState,
     Door,
     Gun,
     SupplyBox,
@@ -99,6 +101,7 @@ class Session:
     map_name: str = ""
     points: SpawnPoints | None = AFRICA1  # None: the map is not known.
     style: int = 0
+    objectives: int = 0  # Of the map.
     mines: set[int] = field(default_factory=set)  # Their numbers among the things on the map.
     birds: frozenset[int] = _AFRICA1_BIRDS  # Entities whose message has no fields.
     _known: dict[str, _Known] = field(default_factory=lambda: dict(_BUILT_IN))
@@ -247,13 +250,21 @@ def _abilities(f: _Fields) -> None:
 def _map(f: _Fields) -> None:
     f.text("map")
     directory = f.text("directory")
-    for name in ("unused_1", "unused_2", "share_1", "share_2"):
+    for name in ("axis_planes", "allies_planes", "axis_share", "allies_share"):
         f.number(name, 8, {0xFF: "none"})
     f.number("mode", 8)
     f.signed("limit", 16)
     f.text("presets")
-    for _ in range(f.number("objectives", 8)):
-        for name, width in (("text", 16), ("a", 16), ("b", 16), ("c", 8), ("d", 2), ("e", 16)):
+    f.session.objectives = f.number("objectives", 8)
+    for _ in range(f.session.objectives):
+        for name, width in (
+            ("allied_text", 16),
+            ("axis_text", 16),
+            ("value", 16),
+            ("vip", 8),
+            ("side", 2),
+            ("vip_uniform", 16),
+        ):
             f.number(f"objective_{name}", width)
     items = f.number("items", 8)
     for _ in range(items):
@@ -328,6 +339,8 @@ def _world(f: _Fields, soldiers: int) -> None:
             f.number("state", 8)
         elif isinstance(thing, Zone):
             f.number("owner", 2, _OWNERS)
+        elif isinstance(thing, Charge):
+            f.number("charge", 2, _CHARGES)
         elif isinstance(thing, Barrier):
             f.number("state", 2)
         elif isinstance(thing, SupplyBox):
@@ -411,6 +424,8 @@ def _roster(f: _Fields) -> None:
                 f.real(name)
             _soldier(f)
     _world(f, soldiers)
+    for _ in range(f.session.objectives):
+        f.number("objective", 4)
 
 
 def _respawn(f: _Fields) -> None:
@@ -651,6 +666,9 @@ _DOORS = {
 }
 
 
+_CHARGES = {state.value: state.name.lower() for state in ChargeState}
+
+
 def _entity(f: _Fields) -> None:
     entity = f.number("entity", 10)
     if entity < _SLOTS:
@@ -685,6 +703,13 @@ def _entity(f: _Fields) -> None:
     elif isinstance(thing, Zone):
         if f.number("zone", 2, _ZONE_NEWS) == ZoneNews.OWNER:
             f.number("owner", 2, _OWNERS)
+    elif isinstance(thing, Charge):
+        news = f.number("charge", 2, {0: "explodes", 1: "taken away", 2: "laid", 3: "state"})
+        if news == 2:
+            f.number("slot", 10)
+            f.signed("object", 16)
+        elif news == 3:
+            f.number("state", 2, _CHARGES)
     elif isinstance(thing, Car):
         _car_part(f)
     elif entity in f.session.birds:

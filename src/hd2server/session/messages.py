@@ -14,11 +14,10 @@ from math import asin, atan2
 from struct import pack
 
 from hd2server.bits import BitWriter
+from hd2server.gamefiles import maplist
 from hd2server.session import soldiers
 from hd2server.session.explosions import Mine
-from hd2server.session.loadout import (
-    Loadout,
-)
+from hd2server.session.loadout import Loadout
 from hd2server.session.reports import (
     ACTION_PART,
     DROPPED_PART,
@@ -37,11 +36,11 @@ from hd2server.session.reports import (
     Riding,
     TakingSupplies,
 )
-from hd2server.session.settings import MAP_PART
+from hd2server.session.settings import MAP_PART, MapSettings
 from hd2server.session.snapshot import Geometry, Vector
 from hd2server.session.world import Ground, World, write_mine
 
-AXIS, ALLIES = range(2)  # AUTO_TEAM, the next number, stands for no side.
+AXIS, ALLIES = maplist.AXIS, maplist.ALLIES  # AUTO_TEAM, the next number, stands for no side.
 # Places of the equipment. The original server moved a gun that was to go anywhere to the shoulder.
 # IN_BAGS are the holsters; the backpack, 6, is a place of its own that no player has used yet.
 ANYWHERE = 7
@@ -52,7 +51,7 @@ _RESPAWNED, _NO_START, _WAVE, _REMOVED = 3, 15, 16, 17
 # Why a client has to leave. The program also knows 0, the administrator.
 TEAM_KILLS, HIGH_PING, INACTIVITY = 1, 2, 3
 _NO_SLOT = 0xFFFFFFFF
-_CHAT = 4
+_CHAT, _OBJECTIVE = 4, 10
 _POINTS_BITS, _COUNT_BITS, _RANK_BITS = 11, 10, 5
 _MAX_COUNT = 1023  # Of points, kills and deaths.
 _POINTS_PER_RANK, _MAX_RANK = 10, 7
@@ -151,7 +150,7 @@ def _finish(writer: BitWriter) -> bytes:
     return writer.to_bytes()
 
 
-def settings(map_settings: bytes, players: Sequence[tuple[bytes, int, int]]) -> bytes:
+def settings(map_settings: MapSettings, players: Sequence[tuple[bytes, int, int]]) -> bytes:
     """Build record 0: the map's settings, then every player's name, side and rank.
 
     The side is that of the uniform, before that the chosen team or ``AUTO_TEAM``. With the
@@ -159,7 +158,7 @@ def settings(map_settings: bytes, players: Sequence[tuple[bytes, int, int]]) -> 
     """
     writer = BitWriter()
     writer.add(SESSION_MESSAGE, 5)
-    writer.add(int.from_bytes(map_settings, "little"), 8 * len(map_settings))
+    writer.add(map_settings.value, map_settings.width)
     writer.add(len(players), 8)
     for name, side, rank in players:
         writer.text(name)
@@ -231,6 +230,14 @@ def wave() -> bytes:
     return _finish(_message(_WAVE))
 
 
+def objective(number: int, status: int) -> bytes:
+    """Build the message about an objective: 0 to be done, 1 done, 2 failed."""
+    writer = _message(_OBJECTIVE)
+    writer.add(number, 5)
+    writer.add(status, 4)
+    return _finish(writer)
+
+
 def round_restart(ground: Ground | None = None) -> bytes:
     """Build the message at which clients begin the map again, with what lies there then."""
     writer = _message(_ROUND_RESTART)
@@ -238,14 +245,13 @@ def round_restart(ground: Ground | None = None) -> bytes:
     return _finish(writer)
 
 
-def next_map(map_settings: bytes) -> bytes:
+def next_map(map_settings: MapSettings) -> bytes:
     """Build the message at which clients load a map and choose their teams again.
 
     It has the map's part of the settings, the same bytes as in record 0.
     """
     writer = _message(_NEXT_MAP)
-    part = map_settings[MAP_PART:]
-    writer.add(int.from_bytes(part, "little"), 8 * len(part))
+    writer.add(map_settings.value >> 8 * MAP_PART, map_settings.width - 8 * MAP_PART)
     return _finish(writer)
 
 
@@ -496,7 +502,8 @@ def killed_in_wreck(slot: int, by: int, weapon: Dropped | None = None) -> bytes:
     return _finish_hit(writer, _DEATH_VOICE)
 
 
-def _acted(slot: int, action: int, target: int, parameter: int) -> bytes:
+def acted(slot: int, action: int, target: int, parameter: int) -> bytes:
+    """Build the record that shows everybody what a player does."""
     writer = BitWriter()
     for value, width in (
         (ENTITY_MESSAGE, 5),
@@ -513,12 +520,12 @@ def _acted(slot: int, action: int, target: int, parameter: int) -> bytes:
 
 def laying_mine(slot: int) -> bytes:
     """Build the record that shows everybody that a player lays a mine."""
-    return _acted(slot, LAY_MINE, 0, 0)
+    return acted(slot, LAY_MINE, 0, 0)
 
 
 def rode(slot: int, report: Riding) -> bytes:
     """Build the record of a player who gets in, changes the seat or gets out."""
-    return _acted(slot, report.action, report.target, report.seat)
+    return acted(slot, report.action, report.target, report.seat)
 
 
 def mine_laid(mine: Mine, geometry: Geometry) -> bytes:

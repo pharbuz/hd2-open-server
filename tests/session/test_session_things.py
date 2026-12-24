@@ -135,7 +135,7 @@ def test_wall_protects_from_a_grenade_and_a_restart_removes_it(
             side = tuple(p + q for p, q in zip(wall.corner, wall.edge1, strict=True))
             host._fight.walls.add(wall, [wall.corner, side, top])  # type: ignore[list-item]
             mighty = fight.explosions.Explosive(1999, 10)
-            host._fight._explode((x, y + 0.2, z), mighty, thrower)
+            host._fight.explode((x, y + 0.2, z), mighty, thrower)
             assert victim.health == 585
             host._fight.walls = _ground(y)
 
@@ -156,7 +156,7 @@ def test_wall_protects_from_a_grenade_and_a_restart_removes_it(
             victim.health, victim.worn, thrower.score = 585, worn, messages.Score()
             victim.items = victim.loadout.objects(victim.first_object) if victim.loadout else {}
             host._fight.walls = None
-            host._fight._explode((x, y + 0.2, z), mighty, thrower)
+            host._fight.explode((x, y + 0.2, z), mighty, thrower)
             assert victim.health == 0
             assert thrower.score == messages.Score(points=1, kills=1)
 
@@ -186,9 +186,9 @@ def test_destroyed_tank_explodes_and_takes_others_along(monkeypatch: pytest.Monk
             thrower.position, victim.position = (300.0, 0.0, 0.0), (-6.5, 0.0, 0.0)
             victim.worn = {}
             grenade = fight.explosions.Explosive(1000, 5)
-            host._fight._explode((2.0, 0.0, 0.0), grenade, thrower)
+            host._fight.explode((2.0, 0.0, 0.0), grenade, thrower)
             assert not host._fight.used  # One such grenade is not enough.
-            host._fight._explode((2.0, 0.0, 0.0), grenade, thrower)
+            host._fight.explode((2.0, 0.0, 0.0), grenade, thrower)
             assert host._fight.used == {48}
             assert victim.health == 585  # The farthest one from the tank, but near the barrel.
             await bert.until(lambda: victim.health == 0)

@@ -16,18 +16,28 @@ from hd2server.gamefiles.map_objects import load_objects
 from hd2server.gamefiles.maplist import Map
 from hd2server.session.host import GameSessionHost
 from hd2server.session.maps import AFRICA1, SpawnPoints, playable
-from hd2server.session.settings import (
-    OCCUPATION_SETTINGS,
-    SessionSettings,
-    Style,
-    build_settings,
-)
+from hd2server.session.settings import USUAL_SETTINGS, Style, build_settings
 
 _LOG = logging.getLogger(__name__)
 
 
 def _is_default(game_map: Map) -> bool:
     return game_map.directory.lower() == DEFAULT_MAP.directory.lower()
+
+
+def _numbers(game_map: Map) -> set[int]:
+    return set(range(1, len(game_map.objectives) + 1))
+
+
+def _with_known_objectives(maps: Sequence[Map]) -> list[Map]:
+    """Leave out the maps where the life of one player is an objective."""
+    known = []
+    for game_map in maps:
+        if any(objective.type is not None for objective in game_map.objectives):
+            _LOG.warning("map left out: it needs a VIP", extra={"map": game_map.name})
+        else:
+            known.append(game_map)
+    return known
 
 
 def _read_map(game_dir: Path | None, game_map: Map) -> tuple[SpawnPoints | None, GameMap | None]:
@@ -43,6 +53,9 @@ def _read_map(game_dir: Path | None, game_map: Map) -> tuple[SpawnPoints | None,
                 models = MapModels(files, game_map.directory)
                 try:
                     points = playable(load_objects(models), game_map.directory)
+                    if missing := _numbers(game_map) - points.objectives:
+                        points = None
+                        raise ValueError(f"objectives not supported: {sorted(missing)}")
                 except (OSError, ValueError) as error:
                     _LOG.warning("start positions not read", extra=extra | {"error": str(error)})
                 walls = load_map(models)
@@ -79,7 +92,7 @@ class MapRotation:
         style: Style = Style.DEATHMATCH,
     ) -> None:
         """Without limits of the rounds those of the original server for the style count."""
-        usual = OCCUPATION_SETTINGS if style is Style.OCCUPATION else SessionSettings()
+        usual = USUAL_SETTINGS[style]
         settings = replace(
             usual,
             round_limit=usual.round_limit if round_limit is None else round_limit,
@@ -96,13 +109,18 @@ class MapRotation:
         # Build all settings up front so a bad entry fails at startup.
         self._entries = [
             (game_map, build_settings(game_map, settings, seed, style))
-            for game_map in maps or (DEFAULT_MAP,)
+            for game_map in _with_known_objectives(maps or (DEFAULT_MAP,))
         ]
         self._items: dict[int, Item] | None = None
         self._index = 0
         self._read: dict[int, tuple[SpawnPoints | None, GameMap | None]] = {}
         self._next: asyncio.Future[int] | None = None
         self._closed = False
+        if style is Style.OBJECTIVES:
+            # Without the objectives a map is no use here, not even while nobody plays.
+            self._index = self._next_playable(-1)
+            if self._index < 0:
+                raise ValueError("no map whose objectives this server supports")
 
     @property
     def map_name(self) -> str:
@@ -116,7 +134,7 @@ class MapRotation:
 
     def _next_playable(self, present: int) -> int:
         """Read maps until one can be played; without any, stay on the present one."""
-        for step in range(1, len(self._entries)):
+        for step in range(1, len(self._entries) + 1):
             if self._closed:
                 break
             index = (present + step) % len(self._entries)
@@ -151,6 +169,7 @@ class MapRotation:
             self._settings.round_count,
             front_line=game_map.front_line,
             respawn_time=self._settings.respawn_time,
+            objectives=game_map.objectives,
         )
         if points is not None:
             _LOG.info(
@@ -173,7 +192,10 @@ class MapRotation:
         A map that is not read yet is read here, and the server answers nobody for that time.
         """
         if len(self._entries) > 1:
-            self._index = (self._index + 1) % len(self._entries)
+            if self.style is Style.OBJECTIVES:
+                self._index = self._next_playable(self._index)
+            else:
+                self._index = (self._index + 1) % len(self._entries)
             self.apply(session)
             self.prepare()
 

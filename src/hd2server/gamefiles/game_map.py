@@ -361,7 +361,8 @@ def read_scene(data: bytes, turned: dict[str, Quaternion]) -> dict[str, SceneObj
         parent = parent_of(fields)
         if (above := turned.get(parent)) is not None:
             rotation = _combined(above, rotation)
-        turned[name] = rotation
+        if _ROTATION in fields or name not in turned:
+            turned[name] = rotation  # Otherwise it only adds to a node of the map's model.
         if model := fields.get(_MODEL):
             place = Place((x, y, z), rotation, (sx, sy, sz))
             found.setdefault(name, SceneObject(text(model), place, parent))

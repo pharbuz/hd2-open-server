@@ -533,7 +533,7 @@ def test_next_map_has_the_map_part_of_the_settings() -> None:
     assert body.startswith(
         bytes.fromhex("d400000020c84c2e6d2c2c0620c84c2e6d2c2ce6ab0d0ee0ffffff1fe0ff")
     )
-    assert len(body) == len(whole) - 64 + 6
+    assert len(body) == whole.width // 8 - 64 + 6
     assert messages.map_ready() == bytes.fromhex("9402000000000098")
 
 

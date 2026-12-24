@@ -15,7 +15,7 @@ from hd2server.gamefiles.game_map import _Triangle
 from hd2server.session import datagram, messages, reports
 from hd2server.session import host as gs
 from hd2server.session.maps import AFRICA1
-from hd2server.session.settings import build_settings
+from hd2server.session.settings import Style, build_settings
 
 # UDP payloads from tshark -r captures/hd2_v4_loopback.pcapng.
 FRAME_55 = bytes.fromhex("40fffecc05bce8f2fabc2800")
@@ -145,9 +145,18 @@ class ScriptedClient:
     def spawns(self) -> list[bytes]:
         return [body for body in self.reliable if body[:2] == b"\x4d\x05"]
 
+    async def _poll(self) -> None:
+        """Ask for the first record until it comes, like the real client: one can be lost."""
+        while True:
+            await self.ack()
+            await asyncio.sleep(0.5)
+
     async def load(self) -> None:
-        await self.ack()
-        await self.wait_for(0)
+        polls = asyncio.create_task(self._poll())
+        try:
+            await self.wait_for(0)
+        finally:
+            polls.cancel()
         await self.say(for_slot(bytes.fromhex("3401000000d800cc"), self.number))
         await self.wait_for(21)
 
@@ -177,8 +186,11 @@ async def hosting(
     points: bool = True,
     round_limit: int = 0,
     point_limit: int = 0,
+    style: Style = Style.DEATHMATCH,
 ) -> AsyncIterator[gs.GameSessionHost]:
-    host = gs.GameSessionHost("127.0.0.1", 0, retry_interval=0, periodic_interval=periodic_interval)
+    host = gs.GameSessionHost(
+        "127.0.0.1", 0, retry_interval=0, periodic_interval=periodic_interval, style=style
+    )
     host.set_map(
         SETTINGS,
         AFRICA1 if points else None,

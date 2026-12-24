@@ -362,7 +362,7 @@ failed: closing a door (action 28 was ignored); mended after this record
 capture: local only
 ```
 
-- B25, structure of the session: `session/rounds.py` (rounds and their clock), `session/reports.py` (what clients say), side and place of a start in `session/occupation.py`. No change of behaviour: a scripted run of a deathmatch, a change of map and an occupation gave the same reliable bodies to every client before and after each step.
+- B25, structure of the session: `session/rounds.py` (rounds and their clock), `session/reports.py` (what clients say), side and place of a start in `session/occupation.py`. No change of behaviour: a scripted run of a deathmatch, a change of map and an occupation gave the same reliable bodies to every client before and after each step. That run had no drops, doors or rides; these rest on the unit tests.
 - B24, last part: who destroys a car with a friend in it dies too (`docs/reference/occupation.md`); and B26: doors can be closed. Recorded on the original, unit tests with its bytes.
 
 - B26, locks of doors: the maps in `mpmaplist.txt` give a real player no way to lock, unlock or pick them, so the server leaves that out (`docs/reference/map-objects.md`, "Locks"). Doors that close, seen by a real client:
@@ -376,6 +376,20 @@ capture: local only
 ```
 
 - B4: the GameSpy answer names the players (points, deaths, ping, side) and the teams (`docs/protocol.md`). Read in the original's program; unit tests; not recorded, and not seen in a real server browser.
+
+- B5, objectives: `--style objectives` on Czech1, Arctic1, Africa3 and Africa4 (`docs/reference/objectives.md`). Three recorded games of the original give the same messages, points and winners here
+  (scripted players; Czech1 twice, Arctic1); Africa3 and Africa4 rest on unit tests with their files. With a real client on Czech1:
+
+```text
+INTEROP B5-objectives 2026-12-24 windows/native, HD2.exe 1.12.0 on this server at 44ef598, --round-limit 10 --master none, one real client and scripted players; operated by the game-operator
+reached: LAN list, map, both charges laid by the real player, explosions, objectives SUKCES, points, "ALIANCI WYGRYWAJA", next round with everything whole
+failed: joining a running round (frozen), list of objectives blank; mended after this record
+INTEROP B5-late-join 2026-12-24, same setup, at 243924e; the original server was seen with the same client before
+reached: start map, soldier for the first player; after 30 s of a round only looks on, list right (SUKCES / NIE UKONCZONO); soldier and open objectives in the next round
+failed: B27 and B28 below
+not tried: defusing, the Axis, the time limit, a change of map in time, joining within 30 s, two real clients, other maps
+capture: local only
+```
 
 ## In progress
 
@@ -411,8 +425,9 @@ capture: local only
 
 ## Next actions
 
-1. B5 — the style with objectives (`hd2multiplayer`): specification from the program and the map files, then recordings in LAN mode.
-2. B4 — needs the human's yes: the original server answers GameSpy only with `domain internet`, which announces it to the public master.
+1. B27 — names and numbers of players after somebody has left; then B28, B29.
+2. B5 — the maps with objectives that are left out (VIP, documents), then cooperative.
+3. B4 — needs the human's yes: the original server answers GameSpy only with `domain internet`, which announces it to the public master.
 
 ## Known limitations (honest scope)
 
@@ -420,7 +435,9 @@ capture: local only
   the static shape of the map is known. The body is approximated by cylinders; a crouching or lying player's
   head counts as trunk. Rate of fire and ammunition are not checked. A client tells itself how hard it fell.
   Items that a player moves to the back or the head are not shown to others (nor by the original).
-- Laid explosives (items 66-68) do nothing, as on the original; Tanks and
+- Laid explosives (items 67 and 68) work only at the places for charges of the maps with objectives, as on the original.
+- Objectives: maps that need a VIP (Africa1, Arctic3, Czech2, Czech3) or documents (Burma1, Burma2) are left out.
+- Tanks and
   barrels explode only with `--game-dir`. A grenade ends about where the clients see it, not exactly, and
   without `--game-dir` there is no ground, so grenades do no damage on contact and those with a fuse go off far below.
 - A client that is still loading when the map changes is dropped once it reports the old map (the original leaves it waiting).

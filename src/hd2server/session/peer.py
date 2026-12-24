@@ -92,6 +92,7 @@ class Peer:
     position: Vector = (0.0, 0.0, 0.0)
     stance: int = 0
     health: int = 0  # A dead player has none.
+    has_soldier: bool = False  # Alive or dead, from the first life of the round on.
     awaits_round: bool = False  # Has no life in this warm-up because the round began again.
     protected_until: float = 0.0
     team_kills: int = 0  # In this round.
@@ -115,6 +116,7 @@ class Peer:
         if self.loaded:
             self.other_round = not self.other_round
         self.changed_map = new_map
+        self.has_soldier = False
         if self.loadout is not None:
             # The client asks for a new life when the round starts.
             self.health, self.awaits_round = 0, True
@@ -148,7 +150,9 @@ class Peer:
         if self.loadout is None:
             return None
         # The original server does not show the players of the last round as dead.
-        health = soldiers.health(self.loadout.soldier) if self.awaits_round else self.health
+        # [HYPOTHESIS] So does who only looks on, with the flag; not recorded.
+        looks_well = self.awaits_round or self.loadout.only_watches
+        health = soldiers.health(self.loadout.soldier) if looks_well else self.health
         thrown = self.bagged_grenades()[-self.quick_throws or len(self.items) :]
         return messages.Soldier(
             self.number,
@@ -205,8 +209,8 @@ class Peer:
         self.items = loadout.objects(first_object)
         self.worn = loadout.worn(first_object)
         self.quick_throws, self.laying, self.seat = 0, None, None
-        self.health = soldiers.health(loadout.soldier)
-        self.awaits_round = False
+        self.health = 0 if loadout.only_watches else soldiers.health(loadout.soldier)
+        self.has_soldier, self.awaits_round = True, False
 
     def is_moved_by(self, state: PlayerState) -> bool:
         """Tell whether the player does something. A client at rest repeats its place too.

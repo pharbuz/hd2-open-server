@@ -8,7 +8,7 @@ from dataclasses import replace
 import pytest
 
 from hd2server.gamefiles.default_map import AFRICA1 as AFRICA1_ENTRY
-from hd2server.session import datagram, messages, rounds
+from hd2server.session import datagram, doors, messages, rounds
 from hd2server.session import host as gs
 from hd2server.session.maps import AFRICA1
 from hd2server.session.settings import build_settings
@@ -265,7 +265,7 @@ def test_player_who_loads_the_map_before_is_dropped() -> None:
 
 def test_messages_from_the_last_round_do_not_count(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(rounds, "_BREAK", 0)
-    monkeypatch.setattr(gs, "_DOOR_MOVE_TIME", 0.3)
+    monkeypatch.setattr(doors, "_MOVE_TIME", 0.3)
 
     async def exchange() -> None:
         async with hosting(point_limit=1) as host:

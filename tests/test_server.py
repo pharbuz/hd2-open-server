@@ -9,7 +9,7 @@ import socket
 import subprocess
 import sys
 from collections.abc import Callable
-from contextlib import suppress
+from contextlib import nullcontext, suppress
 from dataclasses import replace
 from pathlib import Path
 
@@ -17,13 +17,14 @@ import pytest
 
 from hd2server import rotation as rotation_module
 from hd2server.directplay.host import DP8Host
+from hd2server.gamefiles.default_map import AFRICA1 as DEFAULT_MAP
 from hd2server.gamefiles.game_map import GameMap
 from hd2server.gamefiles.map_objects import MapObjects
-from hd2server.gamefiles.maplist import Map
+from hd2server.gamefiles.maplist import Map, Objective
 from hd2server.gamespy.query import QUERY_PACKET
 from hd2server.rotation import MapRotation
 from hd2server.server import _load_maps, _parse_args, _run
-from hd2server.session import datagram, rounds
+from hd2server.session import datagram, messages, rounds
 from hd2server.session import host as gs
 from hd2server.session.maps import AFRICA1, SpawnPoints
 from hd2server.session.messages import settings
@@ -114,7 +115,7 @@ def test_round_limit_reaches_the_settings(map_list: Path) -> None:
         _parse_args(["--round-limit", "20", *extra])[1].apply(session)
         assert session.rounds.minutes == 20
         assert session.rounds.points == 20  # The default.
-        assert session._map_settings[18:20] == b"\x14\0"
+        assert session._map_settings.to_bytes()[18:20] == b"\x14\0"
     assert SessionSettings().round_limit == 0
 
 
@@ -134,18 +135,63 @@ def test_style_brings_its_maps_and_limits(tmp_path: Path) -> None:
         rotation.apply(session)
         assert (rotation.map_name, rotation.style) == ("Alps1", Style.OCCUPATION)
         assert (session.rounds.minutes, session.rounds.points) == limits
-        assert session._map_settings[13] == 1
+        assert session._map_settings.to_bytes()[13] == 1
         assert session._occupation._front_line
+
+
+def _with_objectives(name: str, **changes: object) -> Map:
+    objective = Objective(None, 1, 2, 3, None, messages.ALLIES)
+    changed = replace(objective, **changes)  # type: ignore[arg-type]
+    return replace(DEFAULT_MAP, name=name, objectives=(changed,))
+
+
+def test_objectives_style_plays_only_maps_that_can_be_won(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def read(game_dir: Path | None, game_map: Map) -> tuple[SpawnPoints | None, GameMap | None]:
+        return (None if game_map.name == "Papers" else AFRICA1), None
+
+    monkeypatch.setattr(rotation_module, "_read_map", read)
+    vip = _with_objectives("Person", type="VIP")
+    papers, good, other = (_with_objectives(name) for name in ("Papers", "Good", "Other"))
+    rotation = MapRotation((vip, papers, good, other), style=Style.OBJECTIVES)
+    assert "it needs a VIP" in caplog.text
+
+    async def exercise() -> list[str]:
+        session = gs.GameSessionHost(style=Style.OBJECTIVES)
+        names = [rotation.map_name]
+        for _ in range(2):
+            rotation.advance(session)
+            names.append(rotation.map_name)
+        return names
+
+    assert asyncio.run(exercise()) == ["Good", "Other", "Good"]
+    for maps in ((vip,), (papers,)):
+        with pytest.raises(ValueError, match="no map whose objectives"):
+            MapRotation(maps, style=Style.OBJECTIVES)
+
+
+def test_a_map_with_an_objective_out_of_reach_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(rotation_module, "GameFiles", lambda path: nullcontext())
+    monkeypatch.setattr(rotation_module, "MapModels", lambda files, directory: directory)
+    monkeypatch.setattr(rotation_module, "load_objects", lambda models: None)
+    monkeypatch.setattr(rotation_module, "playable", lambda objects, directory: AFRICA1)
+    monkeypatch.setattr(rotation_module, "load_map", lambda models: None)
+    points, _ = rotation_module._read_map(tmp_path, _with_objectives("Papers"))
+    assert points is None
+    assert "start positions not read" in caplog.text
 
 
 def test_patience_reaches_the_host_and_the_settings() -> None:
     session = gs.GameSessionHost()
     _parse_args([])[1].apply(session)
     assert (session._max_ping, session._max_inactivity) == (0, 300)  # As the original's.
-    assert session._map_settings[60:64] == b"\0\0\x2c\x01"
+    assert session._map_settings.to_bytes()[60:64] == b"\0\0\x2c\x01"
     _parse_args(["--max-ping", "150", "--max-inactivity", "60"])[1].apply(session)
     assert (session._max_ping, session._max_inactivity) == (150, 60)
-    assert session._map_settings[60:64] == b"\x96\0\x3c\0"
+    assert session._map_settings.to_bytes()[60:64] == b"\x96\0\x3c\0"
 
 
 def test_point_limit_reaches_the_settings(map_list: Path) -> None:
@@ -153,7 +199,7 @@ def test_point_limit_reaches_the_settings(map_list: Path) -> None:
         session = gs.GameSessionHost()
         _parse_args(["--point-limit", "7", *extra])[1].apply(session)
         assert session.rounds.points == 7
-        assert session._map_settings[16:18] == b"\x07\0"
+        assert session._map_settings.to_bytes()[16:18] == b"\x07\0"
 
 
 def test_game_dir_gives_walls(

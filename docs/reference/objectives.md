@@ -1,0 +1,110 @@
+# Objectives: charges, scripts and rounds (2026-12-24)
+
+`mpmaplist.txt` calls the style `hd2multiplayer`, the program `objectives`; its number in the settings is 2. One side has something to do on
+the map, the other has to prevent it. Code: `session/objectives.py` (objectives, points, rounds), `session/charges.py` (charges, what scripts do),
+`session/mission.py` and `gamefiles/scripts.py` (reading the scripts), `session/occupation.py` (sides, starts).
+
+**Evidence.** The program of the original server (addresses of `HD2DS.exe`), the files of all ten maps, and fourteen recordings of the original server in LAN mode with
+up to six scripted clients (Czech1, Arctic1, Burma2, Africa1). Everything here is [CONFIRMED: static] and, where a number or an order is given, [CONFIRMED: experiment], unless it says something else.
+Three of the recorded games were played again with the same scripted clients against this server: the same messages in the same order, the same points
+and winners, times within 0.3 s but for what is said about delays below.
+
+## Which maps this server plays
+
+| Map | Objectives | Played |
+|---|---|---|
+| Czech1 | rails, locomotive: charges | yes |
+| Arctic1 | five charges to be taken away | yes |
+| Africa3, Africa4 | a zone, a radio: charge | yes; not recorded, rules of the other maps |
+| Burma1, Burma2 | the last ones need documents (item 254) | no |
+| Africa1, Arctic3, Czech2, Czech3 | one needs a VIP | no |
+
+[UNKNOWN]: how the VIP is chosen and followed, how documents are brought, and the place where something is photographed (Czech3). Without these an objective could never be
+reached, so `rotation.py` leaves such a map out and says so in the log.
+
+## The map list and record 0
+
+`<OBJECTIVE type side allied_text axis_text value vip_uniform_id>`; `side` is the side that has to do it, Allied when it is missing. In record 0 after the
+presets: `u8` how many, then for each `u16` text of the Allies, `u16` text of the Axis, `u16` value, `u8` VIP (255 none, 1 on Africa1), `u2` side, `u16` uniform of the
+VIP (65535 none). What follows is no longer at whole bytes. The records of Czech1, Arctic1 and Burma2 are the same as recorded, bit for bit.
+
+Settings without other commands: `pointlimit` 0, `roundlimit` 5, `respawntime` 0, `allowrespawn` 0, `friendlyfire` 1, `autoteambalance` 1; the others as in deathmatch. The program does not look at
+`pointlimit` in this style.
+Four bytes before the mode of the map: who can call planes and the percent of players per side (`<AIRCRAFTATACK>`, `<BALANCED>`), **each time the Axis first**: 1, 0 on
+Burma2 (`allied="0" axis="1"`), 40, 60 on Africa1 (`allied="60" axis="40"`); 255 when the element is missing.
+
+## Scripts
+
+`MISSIONS\<MAP>_OBJ\mpscripts.dta` pairs the name of a thing with a file in `SCRIPTS\<MAP>_OBJ\`; files that no thing has do not run. This server reads two kinds
+of blocks: `OnDeath`, and `Whenever` with the state of a charge as its condition; in them `SetActorState(charge, state)`, `SetObjectiveStatus(number, status)` and `MakeExplosion`.
+Not read: signals and saved values (Africa1, Arctic3), documents, everything that only the clients show.
+
+**Order of the messages.** The original runs scripts in steps: 0.2 to 0.4 s after a thing is destroyed its charge is hidden, 0.2 s later the objective is reached.
+This server sends both 0.3 s after. It does not send the message about parts that are exchanged (type 7, group 166) that the original sends after some explosions.
+
+## Charges
+
+A place for a charge is a thing of kind 22. Its fields: 100 `u32` text, 101 `u32` item (68, on Arctic1 also 67), 102 `u32` fuse in milliseconds, 103 four `s32` (two effects, power, radius
+in metres), 104 `u8` laid from the start (only Arctic1), 105 hidden model. State, `u2` in the roster: 0 free, 1 laid, 2 exploded, 3 hidden by a script.
+
+* **Laying.** The client sends action 4 with the entity (`message-fields.md`, "Entity messages"); everybody gets it back. 3.0 s later, if the place is free and the player lives and has the
+  item, the charge is laid and the player has one object less, the last one of its kind (0x6367F0). Otherwise nothing follows. The fuse is 15 or 20 s.
+* **Defusing.** Action 38; 4.0 s later the charge is taken away (0x636BA0). Both sides can do it. On Arctic1 this reaches the objective, whoever does it.
+* **Explosion.** `u2` 0, then an explosion like any other (`session-transport-31568.md`, "Explosions"). What it destroys has a health in its fields. On Czech1, Africa3 and Africa4 each
+  charge reaches exactly the thing that belongs to it. Fuse 0, on Arctic1: it never goes off.
+
+The entity message has `u2`: 0 explodes, 1 taken away, 2 laid with `u10` slot and `s16` object, 3 with `u2` state.
+
+[UNKNOWN]: whether the original asks how far away the player is; this server does not. A player who dies or begins other work during these seconds lays and defuses nothing here; that
+was not recorded.
+
+## Zones with an objective
+
+The zone names its objective (`s32`, see `occupation.md`); the other zones are only starts. The rules differ from an occupation (0x60CB20): after the **full** time the enemy of the
+owner has the zone (recorded: 15.1 s), with nothing in between, the objective is reached 0.04 s later, and the zone stays theirs for the round. The last byte
+of the data, 1 on Burma1, Burma2 and Czech2: a living player of the owner there prevents or stops it. 0 on Africa3 and Africa4 (1 second): one enemy is enough
+[static only]. There the program only asks whether anybody is in the zone, so once begun the taking goes on
+with the owner alone in it. Players start where the zone says and look where the start position looks, not towards the enemy.
+
+## Points
+
+* An objective pays its value to its side and to every living player of it (0x6DC550). Message 10: `u5` number from 1, `u4` status 0 to be done, 1 done, 2 failed.
+* A killed enemy gives 1 point to the player and 1 to the side. A killed friend costs the player 10 and the side nothing but in the score of its fights.
+* Points and scores go on in the next round; a new map begins with none.
+* What is reached in the warm-up counts and pays too (Arctic1, a charge taken away before the first round: the player still has the points when it has begun).
+
+## The end of a round (0x6DA820, looked at once a second)
+
+It ends when no objective is open, after `roundlimit` minutes, or when a side has soldiers and none of them lives (0x78A2A0, 0x78A760). Who has not
+asked for a life since the restart has no soldier: the second round went on for 24 s with one side in that state.
+
+| End | Winner |
+|---|---|
+| all objectives done | the side of the first objective |
+| the time is over | the other side |
+| a side has nobody who lives | the other one of the two |
+
+The last line comes before the one about the time, also for a side without players: a lone attacker wins when the time is over. If nobody lives at all, the Axis win [static only].
+
+If the side of the first objective wins and one of the sides has nobody who lives, it gets 2 more points and all open objectives are done, each paying its value. If the other side wins, the
+open ones fail and the winner gets their values, for the side and for its living players. Then come the clock, with one more round won, and the message that the round is over.
+Recorded: kill, 2 more and two objectives of 3 make 9; for the Axis 1 + 3 + 3 = 7; at the time limit 3 for the one still open; both done 6.
+
+The next round is announced 9.3 s later and begins 10.2 s after that, as in an occupation. Behind the teams every objective is announced as to be done, after a change of the map too. The place for a charge
+goes back to its first state; no message says so.
+
+A dead player who asks for a new life gets it at once: the setting `allowrespawn` 0 is for the client.
+
+## Who joins (seen with a real client on the original, 2026-12-24)
+
+* **Objectives in the roster.** Behind the state of all things, before the end mark: `u4` per objective, as in message 10. Without it the list of the client is blank or wrong.
+* **The start place.** The first choice of equipment names no zone. The answer is "cannot start there" (message 15, first start), the client opens the map, and asks again with the zone that the
+  player chose there; only a zone of the player's side counts (0x6DF640). In an occupation the server takes the only zone of the side instead.
+* **Late.** More than 30 s after the round began, if somebody of the side lives, the first flag behind the zone is 1 in the message about the new player. The client says that the round is running and lets the player look
+  on; the next round gives a soldier. Who only looks on does not count as living (0x78A760), but as one who had a soldier (0x78A2A0): if the others of the side die or leave, it
+  is beaten [static only]. Without the flag the client stood still behind the scoreboard until the next round.
+  [UNKNOWN]: what the original answers if somebody who looks on asks for a new life; the program has no check in that place (0x6DEAB0), and this server gives it. How the roster
+  shows somebody who looks on was not recorded; this server writes full health and the flag [HYPOTHESIS].
+
+After an explosion that exchanged the rails (group 166) the roster also has `s16` -167, that is `-1 - 166`, before the number of groups with versions
+(`map-objects.md`). This server does not send it: who joins later may see whole rails.

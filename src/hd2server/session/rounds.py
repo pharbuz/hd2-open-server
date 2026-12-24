@@ -11,6 +11,7 @@ from hd2server.session import messages
 from hd2server.session.fight import Fight
 from hd2server.session.occupation import Occupation
 from hd2server.session.peer import Peer
+from hd2server.session.settings import MapSettings
 from hd2server.session.vehicles import Vehicles
 from hd2server.session.world import Ground, World
 
@@ -58,7 +59,7 @@ class Rounds:
         # Called after the last round on the map, until it selects the next map.
         self.on_map_over: Callable[[], None] | None = None
 
-    def set_map(self, map_settings: bytes, minutes: int, points: int, count: int) -> None:
+    def set_map(self, map_settings: MapSettings, minutes: int, points: int, count: int) -> None:
         """Begin the map just given to the others; connected players go there at once."""
         self.minutes, self.points = minutes, points
         self.count, self.over = count, 0
@@ -92,9 +93,10 @@ class Rounds:
     @property
     def elapsed(self) -> float | None:
         """The clock in seconds, or None while nobody plays."""
-        return None if self.started_at is None else self._time(monotonic())
+        return None if self.started_at is None else self.time(monotonic())
 
-    def _time(self, now: float) -> float:
+    def time(self, now: float) -> float:
+        """Return the seconds of this round, none in the warm-up."""
         if self.phase is Phase.OVER:
             return self._final_time
         if self.phase is Phase.WARM_UP or self.started_at is None:
@@ -106,7 +108,7 @@ class Rounds:
         """The message with both clocks and all scores."""
         started = now if self.started_at is None else self.started_at
         return messages.clock(
-            int(1000 * self._time(now)),
+            int(1000 * self.time(now)),
             int(1000 * (now - started + _WARM_UP)),
             [(peer.number, peer.score) for peer in self._peers.values() if peer.in_game],
             self._occupation.side_scores,
@@ -136,7 +138,7 @@ class Rounds:
                 self._restart_map(now)
 
     def _end_round(self, now: float) -> None:
-        self._final_time = self._time(now)
+        self._final_time = self.time(now)
         self.over += 1
         winner, pause = messages.AXIS, _BREAK
         if self._occupation.is_on:
@@ -163,6 +165,7 @@ class Rounds:
         self._fight.clear()
         self._vehicles.clear()
         self._send_teams()
+        self._occupation.announce()
         if world is not None:
             self._broadcast_if(world.weather_state())
 
@@ -170,18 +173,21 @@ class Rounds:
         teams = [(p.number, p.team) for p in self._peers.values() if p.team is not None]
         self._broadcast(messages.teams(teams))
 
-    def _move_players(self, now: float, map_settings: bytes) -> None:
+    def _move_players(self, now: float, map_settings: MapSettings) -> None:
         """Let the clients load the map just selected; they choose team and equipment again."""
         self.phase, self._phase_ends_at = Phase.WARM_UP, now + _RESTART_WARM_UP
         self._broadcast(messages.next_map(map_settings))
         for peer in self._peers.values():
             peer.begin_round(new_map=True)
+            if self._occupation.keeps_scores:
+                peer.score = messages.Score(ping=peer.score.ping)
         world = self._world
         if world is not None:
             self._broadcast_if(world.script_state(new_map=True))
             self._broadcast(world.reset())
         self._broadcast(messages.map_ready(self._first_ground))
         self._send_teams()
+        self._occupation.announce()
         if world is not None:
             self._broadcast_if(world.weather_state())
 
@@ -200,7 +206,8 @@ class Rounds:
     def _start_round(self, now: float) -> None:
         self.phase, self.started_at = Phase.PLAYING, now
         for peer in self._peers.values():
-            peer.score = messages.Score(ping=peer.score.ping)
+            if not self._occupation.keeps_scores:
+                peer.score = messages.Score(ping=peer.score.ping)
             peer.awaits_round = False
             peer.team_kills = 0
         self._occupation.begin_round(now)

@@ -23,7 +23,8 @@ TAKEN_PART, DROPPED_PART, SUPPLIES_PART, END_OF_PARTS = 9, 10, 11, 24
 _CAR_LOST_PART, _CAR_FUEL_PART = 8, 10  # The parts of cars have numbers of their own, in 4 bits.
 FALL = 0  # A kind of hit.
 GET_IN, CHANGE_SEAT, GET_OUT = 3, 4, 5  # Numbers of actions. The second one moves nobody.
-LAY_MINE, _OPEN_DOOR, _CLOSE_DOOR = 17, 27, 28
+LAY_CHARGE = CHANGE_SEAT  # The same number, at a place for a charge.
+LAY_MINE, _OPEN_DOOR, _CLOSE_DOOR, DEFUSE = 17, 27, 28, 38
 _DOOR_REQUEST_SIZE = 8  # See session-transport-31568.md, "Player action requests".
 
 
@@ -117,6 +118,13 @@ class Riding:
 
 
 @dataclass(frozen=True, slots=True)
+class Defusing:
+    """The client's report that its player begins to take a charge away."""
+
+    target: int  # The entity of the place.
+
+
+@dataclass(frozen=True, slots=True)
 class LostCar:
     """A car touched ground that destroys it."""
 
@@ -140,7 +148,16 @@ class TakingSupplies:
 
 
 type Report = (
-    Riding | Fall | Handling | LayingMine | Dropping | Taking | TakingSupplies | LostCar | FuelLeft
+    Riding
+    | Defusing
+    | Fall
+    | Handling
+    | LayingMine
+    | Dropping
+    | Taking
+    | TakingSupplies
+    | LostCar
+    | FuelLeft
 )
 
 
@@ -225,6 +242,8 @@ def _read_part(reader: BitReader, part: int, slot: int) -> Report | None:
         action, target, parameter = reader.take(6), reader.take(16), reader.take(8)
         if action in (GET_IN, CHANGE_SEAT, GET_OUT):
             return Riding(action, target, parameter)
+        if (action, parameter) == (DEFUSE, 0):
+            return Defusing(target)
         if (action, target, parameter) == (LAY_MINE, 0, 0):
             return LayingMine()
     return None

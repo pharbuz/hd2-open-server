@@ -11,7 +11,7 @@ Schema (confirmed against the shipped ``mpmaplist.txt``)::
                 </ALLOWEDITEMS>
                 <ALLOWEDPRESETS>"Allied gunner" "Axis gunner" ...</ALLOWEDPRESETS>
                 <BALANCED allied=".." axis=".."/>
-                <OBJECTIVE type="VIP" allied_text=".." axis_text=".."
+                <OBJECTIVE type="VIP" side="AXIS" allied_text=".." axis_text=".."
                            value=".." vip_uniform_id=".."/>
                 <AIRCRAFTATACK allied=".." axis=".."/>
             </MAP>
@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 _FRONT_LINE = "FRONTLINE"
+AXIS, ALLIES = 0, 1  # The numbers of the sides in the messages.
 
 
 @dataclass(frozen=True)
@@ -45,11 +46,12 @@ class AllowedItems:
 
 @dataclass(frozen=True)
 class Objective:
-    type: str | None
+    type: str | None  # "VIP" when somebody has to live or die for it.
     allied_text: int
     axis_text: int
     value: int
     vip_uniform_id: int | None
+    side: int = ALLIES  # Who has to reach it.
 
 
 @dataclass(frozen=True)
@@ -119,6 +121,7 @@ def _parse_objective(elem: ET.Element) -> Objective:
         axis_text=int(elem.get("axis_text", "0")),
         value=int(elem.get("value", "0")),
         vip_uniform_id=_int(elem.get("vip_uniform_id")),
+        side=AXIS if elem.get("side") == "AXIS" else ALLIES,
     )
 
 

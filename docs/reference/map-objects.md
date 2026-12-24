@@ -30,6 +30,8 @@ the map; the original server ignores a client with another number.
 | 25 | animation | — | `u1` runs |
 | 28 | barrier ("Pike" in the program) | — | `u2` 1 closed |
 | 37 | zone | `occupation.md` | `u2` owner |
+| 22 | place for a charge | `objectives.md` | `u2` state |
+| 7, 15 | place, place for a photograph (objectives) | — | nothing |
 | 5, 8, 29, 32, 33 | barrel, ladder, birds, fish, spectator | — | — |
 
 * Deathmatch starts are those of kind 1 with team 0 or 2: 32 on every map. The original server chooses at random
@@ -68,6 +70,9 @@ direction in which the start looks, the rotation of its parent included.
 Arctic2 reaches 0.64 m farther to low z than its models; the reason is [UNKNOWN]. The value, 14.978, was
 measured from the recorded positions (all fit only between 14.9776 and 14.9786). `czech5_mp_zone` reaches 1.65 m farther to high x and a little farther to low y and
 z; the values, 290.94855, -0.00346 and -357.777, were measured in the same way from the places of its boxes (fit within 0.5 mm).
+`Czech1_obj` reaches down to -49.105167; the reason is [UNKNOWN]. The value, like the corners of all ten maps with objectives, was read from the memory of the running
+original server (six floats at 0x9D6280), and the other nine are computed right. For that a record of `scene2.bin` without a rotation must leave a node of the map's model as it is
+turned (`Africa1_obj`).
 
 ## State of the map in the roster
 
@@ -81,7 +86,7 @@ In this order [CONFIRMED: experiment, all eight maps; meaning of the parts: stat
    `-32 - count`; before it, those that changed.
 5. Things that change: `u16` count, each `u6` kind and its data, `u6` 0. At the start only wires that can be cut
    (kind 35: `u16` number, `u1` cut): nodes with `phobj`, `break` and `plotdir`; 114 on Arctic1, 59 on Czech3.
-6. `u1` 0 per player in the game, then the things of the table above in the order of their numbers, `u5` 19.
+6. `u1` 0 per player in the game, then the things of the table above in the order of their numbers, with objectives `u4` for each (`objectives.md`), `u5` 19.
 
 Weather and sounds are set by scripts, which this server does not run; `session/maps.py` holds the values of
 Burma1. Normandy has a weather script too, but no weather when it was recorded.

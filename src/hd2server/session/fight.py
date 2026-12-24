@@ -14,6 +14,7 @@ from time import monotonic
 
 from hd2server.gamefiles.game_map import GameMap
 from hd2server.session import combat, explosions, messages, reports
+from hd2server.session.charges import Charges
 from hd2server.session.maps import AFRICA1, SpawnPoints
 from hd2server.session.occupation import FOR_FRIEND, Occupation
 from hd2server.session.peer import Peer
@@ -52,7 +53,7 @@ class Fight:
         self.peers = peers  # The host's own, by connection number.
         self.broadcast = broadcast
         self._vehicles = vehicles
-        self._occupation = occupation
+        self.occupation = occupation
         self._counts = counts  # Whether a death changes the score now.
         self.points: SpawnPoints | None = None
         self.walls: GameMap | None = None
@@ -63,6 +64,7 @@ class Fight:
         self.things = Things(broadcast, self.random)
         self.supplies = Supplies(self.things)
         self.wrecks = Wrecks(self, vehicles)
+        self.charges = Charges(self)
 
     def clear(self) -> None:
         """Restore the map; what was timed for flying grenades and mines does nothing."""
@@ -77,12 +79,14 @@ class Fight:
         self.targets = [explosions.Target(bomb) for bomb in bombs]
         self.wrecks.clear()
         self.supplies.clear()
+        self.charges.clear()
 
     def forget(self, peer: Peer) -> None:
         """Take away the mines of a player who left.
 
         Local policy: the next player with this number must not own these.
         """
+        self.charges.forget(peer)
         for entry in [entry for entry in self.things.mines if entry[1] is peer]:
             self.things.mines.remove(entry)
             self.broadcast(messages.mine_gone(entry[0].number))
@@ -144,7 +148,7 @@ class Fight:
             # Just before what it hits, which would hide everything otherwise.
             way = min(reached) - _BEFORE_SURFACE
             x, y, z = (a + b * way for a, b in zip(shot.muzzle, shot.direction, strict=True))
-            self._explode((x, y, z), shell, gunner)
+            self.explode((x, y, z), shell, gunner)
 
     def _strike(
         self, shooter: Peer, shot: Shot, weapon: combat.Weapon | None, blow: float | None
@@ -310,7 +314,7 @@ class Fight:
         [CONFIRMED: experiment] It comes before the damage of the victim.
         """
         if (
-            not self._occupation.are_friends(shooter, victim)
+            not self.occupation.are_friends(shooter, victim)
             or lost <= 0
             or not shooter.health
             or monotonic() < shooter.protected_until
@@ -408,7 +412,7 @@ class Fight:
         touched = grenade.explosive.fuse is None and self._touches_player(grenade, thrower)
         if touched or grenade.advance(self.walls):
             thrower.flying -= 1
-            self._explode(grenade.position, grenade.explosive, thrower)
+            self.explode(grenade.position, grenade.explosive, thrower)
         else:
             self._fly_later(grenade, thrower, restarts, before + explosions.THROW_STEP)
 
@@ -435,7 +439,7 @@ class Fight:
             grenade.go(direction, min(reached))
         return bool(reached)
 
-    def _explode(self, place: Vector, explosive: explosions.Explosive, by: Peer) -> None:
+    def explode(self, place: Vector, explosive: explosions.Explosive, by: Peer) -> None:
         """Hurt everybody near an explosion, the one who caused it too, and what can explode.
 
         Without the one who caused it, who has left, only other things explode.
@@ -516,9 +520,11 @@ class Fight:
                 loop.call_later(target.delay, self._blow_up, target, by, self.restarts)
 
     def _blow_up(self, target: explosions.Target, by: Peer, restarts: int) -> None:
-        """Let a destroyed tank or barrel explode; it counts for the one who destroyed it."""
+        """Let the script of a destroyed thing run; it counts for the one who destroyed it."""
         if restarts == self.restarts:
-            self._explode(target.bomb.position, target.explosive, by)
+            self.charges.thing_destroyed(FIRST_ENTITY + target.bomb.index, by)
+            if target.bomb.power:
+                self.explode(target.bomb.position, target.explosive, by)
 
     @property
     def geometry(self) -> Geometry:
@@ -589,14 +595,14 @@ class Fight:
     def _set_off(self, mine: explosions.Mine, owner: Peer) -> None:
         self.things.mines.remove((mine, owner))
         self.broadcast(messages.mine_gone(mine.number))
-        self._explode(mine.blast, explosions.MINES[mine.item], owner)
+        self.explode(mine.blast, explosions.MINES[mine.item], owner)
 
     def count_death(self, shooter: Peer | None, victim: Peer) -> None:
         """Count a death; nobody gains from it when the one who caused it has left."""
         if victim.health or not self._counts():
             return
-        is_friend = shooter is not None and self._occupation.are_friends(shooter, victim)
-        self._occupation.count_death(shooter, victim)
+        is_friend = shooter is not None and self.occupation.are_friends(shooter, victim)
+        self.occupation.count_death(shooter, victim)
         if shooter is None:
             victim.score.deaths += 1
         else:
