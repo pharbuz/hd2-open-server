@@ -127,7 +127,7 @@ def _add_objective(writer: BitWriter, objective: Objective) -> None:
         (objective.allied_text, 16),
         (objective.axis_text, 16),
         (objective.value, 16),
-        (_NO_LIMIT, 8),  # [UNKNOWN]
+        (_NO_LIMIT, 8),  # No VIP.
         (objective.side, 2),
         (_NO_VIP, 16),
     ):

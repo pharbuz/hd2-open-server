@@ -184,6 +184,7 @@ class Rounds:
             self._broadcast(world.reset())
         self._broadcast(messages.map_ready(self._first_ground))
         self._send_teams()
+        self._occupation.announce()
         if world is not None:
             self._broadcast_if(world.weather_state())
 

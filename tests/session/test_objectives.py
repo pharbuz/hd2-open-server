@@ -61,6 +61,7 @@ def _peer(number: int, side: int, position: Vector = _FAR) -> Peer:
     assert loadout is not None
     peer = Peer(number, 1000 + number, b"Test", "127.0.0.1", 0.0, health=585, position=position)
     peer.loadout, peer.team = replace(loadout, side=side), side
+    peer.has_soldier = True
     peer.spawn = messages.Spawn(0, 0, 0, 0)
     return peer
 
@@ -168,11 +169,31 @@ def test_the_time_is_with_those_who_prevent() -> None:
     assert game.sent[-1] == messages.objective(2, FAILED)
 
 
-def test_who_waits_for_the_round_is_not_beaten() -> None:
+def test_time_is_with_the_attackers_if_nobody_prevents() -> None:
     game = _Game(_objective())
-    game.axis.health, game.axis.awaits_round = 0, True
+    game.axis.loadout = None  # Only looks on.
+    game.axis.has_soldier = False
     assert not game.play(2)
-    game.axis.awaits_round = False
+    assert game.style.end_round() == ALLIES
+    assert game.points == (0, 5)
+
+
+def test_the_axis_win_if_nobody_lives() -> None:
+    game = _Game(_objective())
+    game.axis.health = game.allied.health = 0
+    assert game.play(2)
+    assert game.style.end_round() == AXIS
+    assert game.points == (3, 0)
+
+
+def test_who_had_no_life_in_this_round_is_not_beaten() -> None:
+    """Recorded: with one side still without a life the second round went on."""
+    game = _Game(_objective())
+    game.axis.health = 0
+    game.axis.begin_round(new_map=False)
+    game.axis.awaits_round = False  # The round has started.
+    assert not game.play(2)
+    game.axis.has_soldier = True
     assert game.play(2)
 
 
@@ -222,6 +243,30 @@ def test_its_owner_keeps_a_zone_by_being_there(is_defended: bool, expected: int)
     game.allied.position = game.axis.position = (0.0, 0.0, 0.0)
     game.play(7)
     assert len(game.sent) == expected
+
+
+def test_a_zone_without_defence_is_taken_with_only_its_owner_there() -> None:
+    game = _Game(_objective(), area=_area(1, is_defended=False))
+    game.allied.position = game.axis.position = (0.0, 0.0, 0.0)
+    game.play(7)
+    game.allied.position = _FAR
+    game.play(16)
+    assert game.sent[-1] == messages.objective(1, DONE)
+
+
+def test_objectives_are_announced_on_a_new_map() -> None:
+    async def exchange() -> None:
+        async with hosting(style=Style.OBJECTIVES) as host:
+            host.set_map(SETTINGS, AFRICA1, objectives=(_objective(), _objective()))
+            anna = ScriptedClient(host, "Anna", 1001)
+            await anna.join()
+            host.rounds._move_players(0.0, SETTINGS)
+            await anna.wait_for(10, 2)
+            kinds = [subtype_of(body) for body in anna.reliable]
+            after = [kind for kind in kinds[kinds.index(6) :] if kind is not None]
+            assert after[:5] == [6, 20, 12, 10, 10]
+
+    run_exchange(exchange)
 
 
 def _start(side: int) -> Start:

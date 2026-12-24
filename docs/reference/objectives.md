@@ -63,17 +63,20 @@ was not recorded.
 The zone names its objective (`s32`, see `occupation.md`); the other zones are only starts. The rules differ from an occupation (0x60CB20): after the **full** time the enemy of the
 owner has the zone (recorded: 15.1 s), with nothing in between, the objective is reached 0.04 s later, and the zone stays theirs for the round. The last byte
 of the data, 1 on Burma1, Burma2 and Czech2: a living player of the owner there prevents or stops it. 0 on Africa3 and Africa4 (1 second): one enemy is enough
-[static only]. Players start where the zone says and look where the start position looks, not towards the enemy.
+[static only]. There the program only asks whether anybody is in the zone, so once begun the taking goes on
+with the owner alone in it. Players start where the zone says and look where the start position looks, not towards the enemy.
 
 ## Points
 
 * An objective pays its value to its side and to every living player of it (0x6DC550). Message 10: `u5` number from 1, `u4` status 0 to be done, 1 done, 2 failed.
 * A killed enemy gives 1 point to the player and 1 to the side. A killed friend costs the player 10 and the side nothing but in the score of its fights.
-* Points and scores go on in the next round; a new map begins with none [HYPOTHESIS: seen only for rounds].
+* Points and scores go on in the next round; a new map begins with none.
+* What is reached in the warm-up counts and pays too (Arctic1, a charge taken away 6 s before the round).
 
 ## The end of a round (0x6DA820, looked at once a second)
 
-It ends when no objective is open, after `roundlimit` minutes, or when a side that has players has nobody who lives.
+It ends when no objective is open, after `roundlimit` minutes, or when a side has soldiers and none of them lives (0x78A2A0, 0x78A760). Who has not
+asked for a life since the restart has no soldier: the second round went on for 24 s with one side in that state.
 
 | End | Winner |
 |---|---|
@@ -81,11 +84,13 @@ It ends when no objective is open, after `roundlimit` minutes, or when a side th
 | the time is over | the other side |
 | a side has nobody who lives | the other one of the two |
 
+The last line comes before the one about the time, also for a side without players: a lone attacker wins when the time is over. If nobody lives at all, the Axis win [static only].
+
 If the side of the first objective wins and one of the sides has nobody who lives, it gets 2 more points and all open objectives are done, each paying its value. If the other side wins, the
 open ones fail and the winner gets their values, for the side and for its living players. Then come the clock, with one more round won, and the message that the round is over.
 Recorded: kill, 2 more and two objectives of 3 make 9; for the Axis 1 + 3 + 3 = 7; at the time limit 3 for the one still open; both done 6.
 
-The next round is announced 9.3 s later and begins 10.2 s after that, as in an occupation. Behind the teams every objective is announced as to be done. The place for a charge
+The next round is announced 9.3 s later and begins 10.2 s after that, as in an occupation. Behind the teams every objective is announced as to be done, after a change of the map too. The place for a charge
 goes back to its first state; no message says so.
 
 A dead player who asks for a new life gets it at once: the setting `allowrespawn` 0 is for the client. Who joins during a round gets the state of the charges in the roster, but nothing

@@ -92,6 +92,7 @@ class Peer:
     position: Vector = (0.0, 0.0, 0.0)
     stance: int = 0
     health: int = 0  # A dead player has none.
+    has_soldier: bool = False  # Alive or dead, from the first life of the round on.
     awaits_round: bool = False  # Has no life in this warm-up because the round began again.
     protected_until: float = 0.0
     team_kills: int = 0  # In this round.
@@ -115,6 +116,7 @@ class Peer:
         if self.loaded:
             self.other_round = not self.other_round
         self.changed_map = new_map
+        self.has_soldier = False
         if self.loadout is not None:
             # The client asks for a new life when the round starts.
             self.health, self.awaits_round = 0, True
@@ -206,7 +208,7 @@ class Peer:
         self.worn = loadout.worn(first_object)
         self.quick_throws, self.laying, self.seat = 0, None, None
         self.health = soldiers.health(loadout.soldier)
-        self.awaits_round = False
+        self.has_soldier, self.awaits_round = True, False
 
     def is_moved_by(self, state: PlayerState) -> bool:
         """Tell whether the player does something. A client at rest repeats its place too.

@@ -130,6 +130,7 @@ class Objectives(Occupation):
 
     def _take(self, zone: ZoneState) -> tuple[ZoneNews, ZoneState]:
         zone.taken_since = None
+        # [CONFIRMED: static] Whoever is there, even the owner alone.
         if not any(self._sides_in(zone)):
             return ZoneNews.STOPPED, zone
         zone.owner = _enemy(zone.owner)
@@ -142,18 +143,19 @@ class Objectives(Occupation):
         )
 
     def _is_beaten(self, side: int) -> bool:
-        """Tell whether a side has players in this round, but nobody who lives."""
+        """Tell whether a side had soldiers in this round and nobody of it lives.
+
+        [CONFIRMED: experiment] Who has not asked for a life since the restart does not count.
+        """
         return not self._lives(side) and any(
-            peer.in_game
-            and not peer.awaits_round
-            and peer.loadout is not None
-            and peer.loadout.side == side
+            peer.has_soldier and peer.loadout is not None and peer.loadout.side == side
             for peer in self._peers.values()
         )
 
     def end_round(self) -> int:
         """Decide what is still open, count the round for the side that won and return it."""
         attackers = self._objectives[0].side if self._objectives else ALLIES
+        # [CONFIRMED: static] A side without players loses too, and the Axis win if nobody lives.
         lives = self._lives(AXIS), self._lives(ALLIES)
         if OPEN not in self._statuses:
             winner = attackers if set(self._statuses) == {DONE} else _enemy(attackers)
