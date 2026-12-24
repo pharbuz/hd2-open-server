@@ -99,6 +99,10 @@ class Peer:
     message_allowance: Allowance = field(
         default_factory=lambda: Allowance(_MESSAGE_RATE, _MESSAGE_BURST)
     )
+    # For the side and the first equipment, so that they do not count against the chat.
+    choice_allowance: Allowance = field(
+        default_factory=lambda: Allowance(_MESSAGE_RATE, _MESSAGE_BURST)
+    )
     event_allowance: Allowance = field(default_factory=lambda: Allowance(_EVENT_RATE, _EVENT_BURST))
     last_state: int = -1  # Sequence of the newest state from the client.
     unacked: deque[Unacked] = field(default_factory=deque)

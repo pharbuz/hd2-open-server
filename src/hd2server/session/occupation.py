@@ -44,6 +44,7 @@ class _Zone:
     area: ZoneArea
     owner: int
     taken_since: float | None = None  # None: nobody is taking it.
+    seen: tuple[bool, bool] = (False, False)  # Axis and Allies there at the last look.
     used_starts: int = 0  # The last start position of the files is the first one.
 
     @property
@@ -72,7 +73,12 @@ class Occupation:
         """Take the zones of another map."""
         self._first = () if world is None else world.zones
         self._front_line = front_line
-        self._wave_interval = self._next_wave = respawn_time + 1.0
+        self._wave_interval = respawn_time + 1.0
+        self.begin_map()
+
+    def begin_map(self) -> None:
+        """Forget the rounds before."""
+        self._next_wave = self._wave_interval
         self._wins = [0, 0]
         self.clear()
 
@@ -133,7 +139,11 @@ class Occupation:
     # --- Players -----------------------------------------------------------
 
     def refuses(self, peer: Peer, team: int) -> bool:
-        """Tell whether a side has too many players for one more."""
+        """Tell whether the sides would differ too much.
+
+        The original compares without looking which side is the larger one: at 4 to 0 it refuses
+        both, and only the automatic choice helps.
+        """
         teams = [other.team for other in self._peers.values() if other is not peer]
         teams.append(team)
         return self.is_on and abs(teams.count(AXIS) - teams.count(ALLIES)) > _MAX_DIFFERENCE
@@ -217,7 +227,7 @@ class Occupation:
 
     def _look(self, zone: _Zone, now: float, map_time: float) -> Iterable[tuple[ZoneNews, Zone]]:
         """Begin or stop to take a zone, by who is there."""
-        axis, allies = self._sides_in(zone)
+        axis, allies = zone.seen = self._sides_in(zone)
         side = AXIS if axis else ALLIES
         has_one_enemy = axis != allies and zone.owner != side
         if zone.taken_since is None:
@@ -238,9 +248,13 @@ class Occupation:
         return zone.area.order + (1 if side == ALLIES else -1) in own
 
     def _change_owner(self, zone: _Zone, now: float) -> Iterable[tuple[ZoneNews, Zone]]:
-        """Free a zone after half of the time, or give it to those who are there."""
+        """Free a zone after half of the time, or give it to those who are there.
+
+        Like the original: the first half goes by the last look, up to a second ago; the second
+        looks again, and if both sides have just met there, the Axis get the zone.
+        """
         inside = self._inside(zone)
-        axis, allies = self._sides_in(zone)
+        axis, allies = self._sides_in(zone) if zone.owner == NOBODY else zone.seen
         side = AXIS if axis else ALLIES
         if not (axis or allies) or not self._may_take(zone, side):
             zone.taken_since = None

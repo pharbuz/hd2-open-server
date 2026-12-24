@@ -207,6 +207,27 @@ def test_an_enemy_in_the_zone_stops_it() -> None:
     assert game.owners()[1] == NOBODY
 
 
+def test_who_comes_between_two_looks() -> None:
+    """[CONFIRMED: static] The first half goes by the last look, the second looks again."""
+    game = _Game(ALLIES, NOBODY, AXIS)
+    ally = game.add(ALLIES, (40.0, 0.0, 0.0))
+    axis = game.add(AXIS)
+    game.play(12.4)
+    axis.position = (40.0, 0.0, 0.0)
+    game.play(0.4)
+    assert game.owners()[1] == AXIS
+    game = _Game(ALLIES, ALLIES, AXIS)
+    axis = game.add(AXIS, (40.0, 0.0, 0.0))
+    ally = game.add(ALLIES)
+    game.play(12.4)
+    ally.position = (40.0, 0.0, 0.0)
+    game.play(0.4)
+    assert game.owners()[1] == NOBODY
+    assert axis.score.points == ally.score.points == 2
+    game.play(1)
+    assert game.news()[-1] == zones_changed([(ZoneNews.STOPPED, _zone(1))])
+
+
 def test_a_front_line_moves_step_by_step() -> None:
     game = _Game(AXIS, AXIS, NOBODY, ALLIES, ALLIES, front_line=True)
     first = game.add(ALLIES, (0.0, 0.0, 0.0))
@@ -300,6 +321,10 @@ def test_sides_are_balanced() -> None:
     fourth = game.add(ALLIES)
     assert game.occupation.refuses(fourth, ALLIES)
     assert not game.occupation.refuses(fourth, AXIS)
+    # The original compares the difference only [CONFIRMED: static].
+    for _ in range(2):
+        game.add(ALLIES)
+    assert game.occupation.refuses(game.add(AXIS), AXIS)
 
 
 def test_scores_of_the_sides() -> None:
@@ -421,6 +446,60 @@ def test_full_side_is_refused() -> None:
             await bert.choose(AXIS)
             await bert.settle()
             assert host._peers[bert.number].team == AXIS
+
+    run_exchange(exchange)
+
+
+def test_the_side_is_the_one_that_was_given() -> None:
+    async def exchange() -> None:
+        async with hosting() as host:
+            _open(host, _points(ALLIES, AXIS))
+            anna = ScriptedClient(host, "Anna", 1001)
+            await anna.load()
+            await anna.say(_choice(anna.number, ALLIES, _FIRST))
+            await anna.settle()
+            peer = host._peers[anna.number]
+            assert not peer.in_game  # No side yet.
+            await anna.choose(ALLIES)
+            await anna.say(_choice(anna.number, AXIS, _FIRST + 1))
+            await anna.until(lambda: peer.in_game)
+            assert peer.loadout is not None
+            assert (peer.loadout.side, peer.loadout.zone) == (ALLIES, _FIRST)
+            peer.health = 0
+            await anna.say(_choice(anna.number, AXIS, _FIRST + 1, again=True))
+            await anna.until(lambda: peer.health > 0)
+            assert (peer.loadout.side, peer.loadout.zone) == (ALLIES, _FIRST)
+
+    run_exchange(exchange)
+
+
+def test_refused_starts_are_not_sent_without_end() -> None:
+    async def exchange() -> None:
+        async with hosting() as host:
+            _open(host, _points(ALLIES, AXIS, AXIS))
+            anna = ScriptedClient(host, "Anna", 1001)
+            await anna.load()
+            await anna.choose(AXIS)
+            for _ in range(60):
+                await anna.say(_choice(anna.number, AXIS, _FIRST))
+            await anna.settle()
+            await anna.wait_for(15)
+            await anna.settle()
+            assert 0 < len([b for b in anna.reliable if subtype_of(b) == 15]) < 30
+
+    run_exchange(exchange)
+
+
+def test_an_empty_server_forgets_who_won() -> None:
+    async def exchange() -> None:
+        async with hosting() as host:
+            _open(host, _points(ALLIES, AXIS))
+            anna = await _enter(host, "Anna", ALLIES, _FIRST)
+            host._occupation.end_round()
+            host._remove([host._peers[anna.number]], "test")
+            sides = host._occupation.side_scores
+            assert sides is not None
+            assert sides.wins == (0, 0)
 
     run_exchange(exchange)
 

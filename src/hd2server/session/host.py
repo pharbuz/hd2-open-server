@@ -269,6 +269,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
             self._round_started_at = None
             self._phase = _Phase.PLAYING
             self._rounds = 0
+            self._occupation.begin_map()
             self._fight.clear()
             self._vehicles.clear()
         self._peers_changed()
@@ -623,6 +624,11 @@ class GameSessionHost(asyncio.DatagramProtocol):
         first_object = self._free_objects(loadout.object_count)
         spawn: messages.Spawn | None = None
         if self._occupation.is_on:
+            # Local policy: the original believes the side in the equipment, also when it is not
+            # the one that the player was given.
+            if peer.team is None:
+                return
+            loadout = replace(loadout, side=peer.team)
             start = self._occupation.start(loadout.zone, loadout.side, points.geometry)
             if start is None:
                 self._broadcast(messages.no_start(peer.number, first=not peer.in_game))
@@ -687,13 +693,13 @@ class GameSessionHost(asyncio.DatagramProtocol):
             else:
                 self._send_roster(peer)
         elif isinstance(message, messages.TeamChoice):
-            if peer.loaded and message.slot == peer.number:
+            if peer.loaded and message.slot == peer.number and peer.choice_allowance.take():
                 self._assign_team(peer, message.team)
         elif peer.loaded:
             # A first choice counts also when the round began again on its way: players may
             # spawn in the warm-up.
             loadout = parse_loadout(body, peer.number)
-            if loadout is not None:
+            if loadout is not None and peer.choice_allowance.take():
                 self._spawn(peer, loadout)
 
     def _handle_in_game(self, peer: Peer, body: bytes, *, old_round: bool) -> None:

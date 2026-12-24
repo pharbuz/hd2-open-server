@@ -262,6 +262,8 @@ def _zones(models: MapModels, placed: bytes, actors: tuple[Actor, ...]) -> Itera
         frame = by_name[actor.name]
         x, y, z = floats(frame, POSITION, (0.0, 0.0, 0.0))
         sx, sy, sz = floats(frame, SCALE, (1.0, 1.0, 1.0))
+        if not sx * sy * sz:
+            raise ValueError(f"zone {actor.name} has no size")
         place = Place((x, y, z), models.turned[actor.name], (sx, sy, sz))
         starts = tuple(
             _start(models, name, fields)

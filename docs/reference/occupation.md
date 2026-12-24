@@ -35,7 +35,8 @@ Every second the server looks which sides have living players in the zone. How m
 3. It stops when a player of the owner comes back, when both sides are there, or when nobody is. The next time it begins from zero.
 4. A zone with an owner belongs to nobody after half of its seconds (recorded: 7.6 s); every living player there gets 2 points. The second half begins in
    the same datagram. After it the zone belongs to the side that is there, and every living player there gets 5 points. A zone that belongs to nobody needs only the
-   second half.
+   second half. The end of the first half goes by the last look, up to a second ago. At the end of the second the server looks again, and gives the zone to the Axis if both
+   sides are there: possible only if one came since the last look.
 5. **Front line** (0x60E4E0). The Axis can only take the zone after one of theirs, the Allies only the one before one of
    theirs. A side without any zone can take one that belongs to nobody.
 
@@ -50,7 +51,7 @@ Every second the server looks which sides have living players in the zone. How m
   no zone and no living player. The Allies win if they have all zones, or have at least one zone and more whole points than the Axis; otherwise the Axis,
   also with 0 to 0.
 * The next round is announced 9.3 s later and begins 10.2 s after that (0x6DC030). A zone gets back its first owner (0x60E5F0); no message says so. The rounds won
-  stay until the next map.
+  stay until the next map. This server also forgets them when the last player leaves; the original was not looked at.
 
 ## Friends (0x788E80)
 
@@ -59,8 +60,10 @@ Damage to a friend comes back: the one who shot gets the same hit with the same 
 
 ## Start of a player (0x6DEAB0)
 
-* **Choosing the side.** A side can have at most 1.5 players more than the other, the new one included: 2 to 1 is allowed, 2 to 0 is not. The answer to a refused
+* **Choosing the side.** The numbers of players, the new one included, can differ by at most 1.5: 2 to 1 is allowed, 2 to 0 is not. Only the difference counts
+  (0x78A6F0): at 4 to 0 the choice of the smaller side is refused too, and only the automatic choice helps. The answer to a refused
   choice is message 14 with the side of before (2 none). Automatic: the Allies if the Axis have as many or more players.
+* The original takes the side from the equipment, also when the player was given the other one [CONFIRMED: experiment]. This server takes the one that was given (local policy).
 * The client names the zone (`u10` in *soldier*, `message-fields.md`). If it does not belong to the player's side, the server takes the only zone of that
   side; if the side has none or more than one, everybody gets message 15 with the player's slot and `u1` 1 (0 when it was a respawn), and the player does not start.
 * The player looks along the ground towards an end of the front line: the Allies to the first zone, the Axis to the last (0x6DF350).
