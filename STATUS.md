@@ -34,6 +34,8 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
+- WF: the role `continuation-judge` and stage 10 of the lifecycle (2026-12-24, ADR 0005): after each task a fresh agent says whether the work goes
+  on and with what; going on is normal while something can be done without the human.
 - The ping in the score, part of B17 (2026-12-24, pull request 8): a probe to every client every 2 s, half of the answer's time in the score.
   Unit tests with recorded probes and clocks. A real client (Windows) answered 66 of 66 probes within about 1 ms and played on for 94 s; its
   scoreboard showed 0, as the clock said. **Not seen:** a ping above 0 on the scoreboard, for which the clients must be on another computer.

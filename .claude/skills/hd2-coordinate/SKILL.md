@@ -7,7 +7,7 @@ description: Coordinate the HD2 server agent team - choose roles, delegate bound
 
 You are the coordinator (main session). Roles are defined once in `.claude/agents/*.md`
 (architect, implementer, qa-engineer, reviewer, platform-engineer, knowledge-manager,
-structure-reviewer, game-operator).
+structure-reviewer, game-operator, continuation-judge).
 
 ## Delegating
 
@@ -42,6 +42,12 @@ never two game operators. Several sessions or runtimes at once: `docs/workflows/
 
 Max 6 delegations per task, max 2 review rounds, max 3 fix attempts per failing check.
 On exhaustion: blocker report in `STATUS.md`, then move to the next unblocked task.
+
+## Go on or stop
+
+After every merged or blocked task ask the `continuation-judge` (lifecycle §2, stage 10), a new one each time. Give it the human's latest
+instructions word for word, unanswered questions, the results of the last two tasks, what is running and limits that were reported; not your wish.
+Check that the task it names exists and needs no approval that is missing, then start it. Tell the human in one line what is done and what comes next.
 
 ## End of session
 

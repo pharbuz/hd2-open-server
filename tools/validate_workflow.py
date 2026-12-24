@@ -26,8 +26,9 @@ REQUIRED_ROLES = {
     "knowledge-manager",
     "structure-reviewer",
     "game-operator",
+    "continuation-judge",
 }
-READ_ONLY_ROLES = {"reviewer", "structure-reviewer"}
+READ_ONLY_ROLES = {"reviewer", "structure-reviewer", "continuation-judge"}
 WRITE_TOOLS = {"Write", "Edit", "NotebookEdit"}
 KNOWN_TOOLS = {
     "Read",

@@ -65,6 +65,10 @@ delegations per task, 2 review rounds, subagent depth 1, 60 min unattended per t
 exhaustion or a safety boundary: write a blocker report (`docs/workflows/lifecycle.md` §6) in
 `STATUS.md`, keep completed work committed, continue with the next unblocked task.
 
+**Go on by default** (user decision, 2026-12-24): after each task the `continuation-judge` decides (lifecycle §2, stage 10). While the application is
+unfinished and a task can be done without the human, the next one starts; a question holds up only what depends on it.
+Its verdict is never an approval for anything under "Safety boundaries".
+
 ## Workflow
 
 - Process, roles, stage acceptance, resume and recovery: `docs/workflows/lifecycle.md`.
