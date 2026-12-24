@@ -211,6 +211,17 @@ class GameSessionHost(asyncio.DatagramProtocol):
         return sum(peer.loaded for peer in self._peers.values())
 
     @property
+    def players(self) -> list[Peer]:
+        """The players who loaded the map, by slot."""
+        return sorted((p for p in self._peers.values() if p.loaded), key=lambda p: p.number)
+
+    @property
+    def zone_points(self) -> tuple[int, int] | None:
+        """What the Axis and the Allies got for holding zones; None in a deathmatch."""
+        scores = self._occupation.side_scores
+        return None if scores is None else scores.points
+
+    @property
     def round_elapsed(self) -> float | None:
         """Return the round clock in seconds, or None while nobody has joined."""
         if self._round_started_at is None:

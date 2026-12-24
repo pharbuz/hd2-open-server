@@ -374,6 +374,8 @@ not seen: another real player's view, doors after a new round
 capture: local only
 ```
 
+- B4: the GameSpy answer names the players (points, deaths, ping, side) and the teams (`docs/protocol.md`). Read in the original's program; unit tests; not recorded, and not seen in a real server browser.
+
 ## In progress
 
 Nothing.
@@ -409,7 +411,7 @@ capture: local only
 ## Next actions
 
 1. B25 — the steps of the structure review, before the next style of B5.
-2. B4 — record the original server's GameSpy answer with players in the round.
+2. B4 — needs the human's yes: the original server answers GameSpy only with `domain internet`, which announces it to the public master.
 
 ## Known limitations (honest scope)
 
@@ -437,7 +439,7 @@ capture: local only
 - Scripts of the maps do not run: weather and sounds are those of the beginning.
 - Who destroys a car with a friend in it dies too: recorded with scripted clients, not seen with a real one.
 - Requests to lock or unlock a door are ignored; HD2.exe did not offer them on Czech4 (`docs/reference/map-objects.md`, "Locks").
-- Public listing, populated GameSpy records, ISD1 audio,
+- Public listing, GameSpy answers with players against a recording, ISD1 audio,
   the maps and equipment of Sabre Squadron, other maps/styles: not verified.
 - The repeat timing (0.25 s, doubling to 2 s) is local policy; the original server's is not measured.
 - Under CrossOver (macOS) the client needs the original DirectPlay in the bottle; the built-in one

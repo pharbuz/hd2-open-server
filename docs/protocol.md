@@ -174,9 +174,13 @@ axis 0
 ```
 
 Reimplemented byte-for-byte in `src/hd2server/gamespy/query.py` (verified by a
-byte-equality test against the captured response). The per-player/per-team populated
-encodings are not yet captured. `hd2server` reports the live player count in `numplayers` and
-keeps the player section empty.
+byte-equality test against the captured response).
+
+**Players and teams** [CONFIRMED: static, HD2DS.exe 0x795AD0, 0x77A770, 0x77A8F0, 0x77AAA0; the empty answer above fits]: after the fields a
+NUL, then per section `u16` big-endian number of entries, the field names, a NUL, and the values entry after entry, each as text with a NUL.
+A player: name, points, deaths, ping in milliseconds, side (0 Axis, 1 Allies by the uniform, 2 before the player has appeared). Deathmatch has one team, "axis",
+the other styles "axis" and "allied", with the points for zones. An answer has at most 2048 bytes. The original server opens this port only with
+`domain internet`, which announces it to the master; so no answer with players was recorded.
 
 Game name: the response has no `gamename` field; the query port is base port + 3
 (server binds base+1..base+3).
