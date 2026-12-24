@@ -161,7 +161,7 @@ class Rounds:
         self.next_object = self.first_object
         if world is not None:
             self._broadcast_if(world.script_state(new_map=False))
-            self._broadcast(world.reset())
+            self._broadcast_if(world.reset())
         self._fight.clear()
         self._vehicles.clear()
         self._send_teams()
@@ -184,7 +184,7 @@ class Rounds:
         world = self._world
         if world is not None:
             self._broadcast_if(world.script_state(new_map=True))
-            self._broadcast(world.reset())
+            self._broadcast_if(world.reset())
         self._broadcast(messages.map_ready(self._first_ground))
         self._send_teams()
         self._occupation.announce()
@@ -211,5 +211,6 @@ class Rounds:
             peer.awaits_round = False
             peer.team_kills = 0
         self._occupation.begin_round(now)
+        self._occupation.draw_vip()
         self._broadcast(messages.round_started())
         _LOG.info("round started")

@@ -13,7 +13,7 @@ from hd2server.gamefiles.default_map import AFRICA1 as DEFAULT_MAP
 from hd2server.gamefiles.game_map import GameFiles, GameMap, MapModels, load_map
 from hd2server.gamefiles.items import ITEM_TABLE, Item, read_items
 from hd2server.gamefiles.map_objects import load_objects
-from hd2server.gamefiles.maplist import Map
+from hd2server.gamefiles.maplist import VIP, Map
 from hd2server.session.host import GameSessionHost
 from hd2server.session.maps import AFRICA1, SpawnPoints, playable
 from hd2server.session.settings import USUAL_SETTINGS, Style, build_settings
@@ -26,18 +26,8 @@ def _is_default(game_map: Map) -> bool:
 
 
 def _numbers(game_map: Map) -> set[int]:
-    return set(range(1, len(game_map.objectives) + 1))
-
-
-def _with_known_objectives(maps: Sequence[Map]) -> list[Map]:
-    """Leave out the maps where the life of one player is an objective."""
-    known = []
-    for game_map in maps:
-        if any(objective.type is not None for objective in game_map.objectives):
-            _LOG.warning("map left out: it needs a VIP", extra={"map": game_map.name})
-        else:
-            known.append(game_map)
-    return known
+    """Return the objectives that something on the map has to make possible; a VIP is a player."""
+    return {n for n, objective in enumerate(game_map.objectives, 1) if objective.type != VIP}
 
 
 def _read_map(game_dir: Path | None, game_map: Map) -> tuple[SpawnPoints | None, GameMap | None]:
@@ -109,7 +99,7 @@ class MapRotation:
         # Build all settings up front so a bad entry fails at startup.
         self._entries = [
             (game_map, build_settings(game_map, settings, seed, style))
-            for game_map in _with_known_objectives(maps or (DEFAULT_MAP,))
+            for game_map in maps or (DEFAULT_MAP,)
         ]
         self._items: dict[int, Item] | None = None
         self._index = 0

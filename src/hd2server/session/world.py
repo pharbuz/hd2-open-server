@@ -602,8 +602,12 @@ class World:
             writer.add(status, 4)
         writer.add(_END_OF_MESSAGES, 5)
 
-    def reset(self) -> bytes:
-        """Build the message that fills guns and cars when a round begins again."""
+    def reset(self) -> bytes | None:
+        """Build the message that fills guns and cars when a round begins again.
+
+        Nothing on a map without any: the original sends no empty record there [CONFIRMED:
+        experiment], and it may be what a client once hung on (B28).
+        """
         writer = BitWriter()
         for thing in self.things:
             if isinstance(thing, Gun):
@@ -616,7 +620,7 @@ class World:
                 writer.add(thing.entity, 10)
                 writer.add(_CAR_ITEMS_PART, 4)
                 thing.write_items(writer)
-        return _finish(writer)
+        return _finish(writer) if writer.width else None
 
     def open_doors(self) -> bytes | None:
         """Build the message about the doors that stand open when the map begins again."""

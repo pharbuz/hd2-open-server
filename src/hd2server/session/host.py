@@ -247,6 +247,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
                 other.announced.pop(peer.number, None)
             self._broadcast(messages.player_left(peer.dpnid))
             self._fight.forget(peer)
+            self._occupation.forget(peer)
         if not self._peers:
             self.rounds.forget()
         self._peers_changed()
@@ -488,7 +489,6 @@ class GameSessionHost(asyncio.DatagramProtocol):
         points = self._spawn_points
         if points is None:
             return
-        first_object = self._free_objects(loadout.object_count)
         spawn: messages.Spawn | None = None
         if self._occupation.is_on:
             if peer.team is None:
@@ -501,6 +501,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
             loadout, spawn = start
         else:
             loadout = replace(loadout, side=messages.AXIS)
+        first_object = self._free_objects(loadout.object_count)
         if first_object is None:
             _LOG.warning("no object numbers left", extra={"slot": peer.number})
             return

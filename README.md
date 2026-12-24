@@ -20,7 +20,7 @@ Early development. Implemented and covered by tests:
 - Grenades and mines (with `--game-dir`), and the gun that a player hangs on the shoulder.
 - Walls and other things that weaken or stop bullets, read from your own copy of the game (`--game-dir`).
 - Deathmatch and occupation: zones that a side takes and holds, points of the sides, no way to hurt a friend without being hurt.
-- Objectives on Czech1, Arctic1, Africa3 and Africa4: charges that players lay and defuse, zones, points and rounds.
+- Objectives on Czech1, Czech2, Arctic1, Africa3 and Africa4: charges that players lay and defuse, a VIP, zones, points and rounds.
 - All eight deathmatch maps and all twelve occupation maps with their own start positions, doors, guns, cars and weather, read from your copy of the game.
 - Driving cars and firing mounted guns, cars that can be shot and blown up, also by heavy mines (with `--game-dir`); weapons that players drop, lose and take up.
 - Rounds that end by time or points and begin again after a warm-up; the next map after some rounds.
@@ -28,8 +28,8 @@ Early development. Implemented and covered by tests:
 Verified with real clients: two Windows clients on one LAN played Africa1 deathmatch together,
 saw each other move and shoot, killed each other, respawned, chatted, and left and rejoined. One client also started and walked on Burma1 and started on Africa5.
 More than two were only tested with scripted clients.
-Two real clients sat in one moving truck and in a Tiger, and saw its cannon wreck another tank. One real client also drove a truck, fired mounted guns and dropped and took up its weapon, and took grenades and ammunition out of the boxes of Burma1. Not verified: public server-list visibility. Not possible yet: the maps
-with objectives that need a VIP or documents, and cooperative. One real client laid both charges of Czech1; the other three maps with objectives were only tested with scripted clients or not at all. The Sabre Squadron client was tried once on Africa1 (Windows); the maps and equipment of Sabre Squadron were not.
+Two real clients sat in one moving truck and in a Tiger, and saw its cannon wreck another tank. One real client also drove a truck, fired mounted guns and dropped and took up its weapon, and took grenades and ammunition out of the boxes of Burma1. Not verified: public server-list visibility. Not possible yet: five of the ten maps
+with objectives (signals between scripts, a photograph, documents), and cooperative. One real client laid both charges of Czech1; one was the VIP of Czech2 and saw it from the other side; the other three maps with objectives were only tested with scripted clients or not at all. The Sabre Squadron client was tried once on Africa1 (Windows); the maps and equipment of Sabre Squadron were not.
 Details: [`STATUS.md`](STATUS.md) and [`PLAN.md`](PLAN.md).
 
 ## Platforms

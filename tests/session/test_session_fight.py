@@ -382,7 +382,7 @@ def test_gun_follows_the_hands(monkeypatch: pytest.MonkeyPatch) -> None:
     run_exchange(exchange)
 
 
-def test_falls_hurt_but_do_not_count(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_falls_hurt_and_count(monkeypatch: pytest.MonkeyPatch) -> None:
     async def exchange() -> None:
         async with hosting() as host:
             anna, bert = await duel(host)
@@ -407,7 +407,7 @@ def test_falls_hurt_but_do_not_count(monkeypatch: pytest.MonkeyPatch) -> None:
             await fall(100)
             assert victim.health == 0
             assert anna.reliable.count(deadly) == 1
-            assert victim.score == messages.Score()
+            assert victim.score == messages.Score(points=-1, deaths=1)  # As recorded.
 
     run_exchange(exchange)
 

@@ -558,9 +558,10 @@ def test_change_to_africa5_fills_guns_and_cars() -> None:
     with GameFiles(GAME_DIR) as files:
         world = playable(load_objects(MapModels(files, "africa5_mp")), "africa5_mp").world
     # Recorded from the original server on 2026-12-23: four cars and four guns.
-    assert len(world.reset()) == 335
-    assert world.reset().hex().startswith("4d900300880e00881600881e0088")
-    assert sha256(world.reset()).hexdigest()[:16] == "c51c91bd5ef6f64c"
+    reset = world.reset()
+    assert reset is not None and len(reset) == 335
+    assert reset.hex().startswith("4d900300880e00881600881e0088")
+    assert sha256(reset).hexdigest()[:16] == "c51c91bd5ef6f64c"
 
 
 @pytest.mark.skipif(not (GAME_DIR / "Missions.dta").exists(), reason="game dir not present")
@@ -598,3 +599,4 @@ def test_change_to_burma1_matches_the_recording() -> None:
     assert AFRICA1.world.open_doors() is None
     assert AFRICA1.world.script_state(new_map=True) is None
     assert AFRICA1.world.weather_state() is None
+    assert replace(AFRICA1.world, things=()).reset() is None  # Never an empty record.

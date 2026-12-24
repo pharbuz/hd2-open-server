@@ -396,8 +396,19 @@ capture: local only
 ```text
 INTEROP B27/B28 2026-12-24 windows/native, HD2.exe 1.12.0 on this server at 0a7fc7f, Czech1 objectives, --round-limit 10 --round-count 0 --master none, one real client and three scripted players; operated by the game-operator
 reached: with one, two and three empty slots names, sides, points, numbers in the corner and the line about a kill are right, also in the next round; a join within 30 s of a round gives a soldier at once
-not reproduced in 2 tries: B28, the hang after a restart during the equipment screen
+not reproduced in 2 tries: B28, the hang after a restart during the equipment screen; nor in 2 tries with the code before B27 (f38c952), so B27 is not shown to be its cause
 not tried: a change of the map during the equipment screen
+capture: local only
+```
+
+- B5, the VIP (Czech2, `docs/reference/objectives.md`), and a fall during a round costs a point and counts as a death in every style, which was wrong here before. One scripted game gave the same deaths, objectives,
+  winners and points on the original and here. With a real client:
+
+```text
+INTEROP B5-vip/B28 2026-12-24 windows/native, HD2.exe 1.12.0 on this server at 65795e7, Czech2 objectives, --round-limit 10 --round-count 0 --master none, one real client and up to three scripted players; operated by the game-operator
+reached: the real player as the VIP (badge, uniform) and as an attacker (uniform of the VIP, red mark on the map); the VIP objective decided on both sides, the round goes on while other defenders live
+reached: five restarts during the equipment screen without a hang (B28); this does not prove the cause, the old code did not hang in two tries either
+not tried: the draw between several candidates; a fall of the VIP with a real client (scripted only)
 capture: local only
 ```
 
@@ -435,8 +446,8 @@ capture: local only
 
 ## Next actions
 
-1. B28 — try the old code once more in the same steps, to know whether B27 mended it.
-2. B5 — the maps with objectives that are left out (VIP, documents), then cooperative; B17; B29.
+1. B5 — signals and saved values of scripts (Africa1, Arctic3), the photograph (Czech3), documents (Burma1, Burma2), then cooperative; B17; B29.
+2. B28 — more restarts while a real client is on the equipment screen.
 3. B4 — needs the human's yes: the original server answers GameSpy only with `domain internet`, which announces it to the public master.
 
 ## Known limitations (honest scope)
@@ -446,7 +457,7 @@ capture: local only
   head counts as trunk. Rate of fire and ammunition are not checked. A client tells itself how hard it fell.
   Items that a player moves to the back or the head are not shown to others (nor by the original).
 - Laid explosives (items 67 and 68) work only at the places for charges of the maps with objectives, as on the original.
-- Objectives: maps that need a VIP (Africa1, Arctic3, Czech2, Czech3) or documents (Burma1, Burma2) are left out.
+- Objectives: Africa1, Arctic3 (signals between scripts), Czech3 (a photograph), Burma1 and Burma2 (documents) are left out.
 - Tanks and
   barrels explode only with `--game-dir`. A grenade ends about where the clients see it, not exactly, and
   without `--game-dir` there is no ground, so grenades do no damage on contact and those with a fuse go off far below.

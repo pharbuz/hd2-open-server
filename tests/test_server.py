@@ -152,10 +152,8 @@ def test_objectives_style_plays_only_maps_that_can_be_won(
         return (None if game_map.name == "Papers" else AFRICA1), None
 
     monkeypatch.setattr(rotation_module, "_read_map", read)
-    vip = _with_objectives("Person", type="VIP")
     papers, good, other = (_with_objectives(name) for name in ("Papers", "Good", "Other"))
-    rotation = MapRotation((vip, papers, good, other), style=Style.OBJECTIVES)
-    assert "it needs a VIP" in caplog.text
+    rotation = MapRotation((papers, good, other), style=Style.OBJECTIVES)
 
     async def exercise() -> list[str]:
         session = gs.GameSessionHost(style=Style.OBJECTIVES)
@@ -166,9 +164,8 @@ def test_objectives_style_plays_only_maps_that_can_be_won(
         return names
 
     assert asyncio.run(exercise()) == ["Good", "Other", "Good"]
-    for maps in ((vip,), (papers,)):
-        with pytest.raises(ValueError, match="no map whose objectives"):
-            MapRotation(maps, style=Style.OBJECTIVES)
+    with pytest.raises(ValueError, match="no map whose objectives"):
+        MapRotation((papers,), style=Style.OBJECTIVES)
 
 
 def test_a_map_with_an_objective_out_of_reach_is_refused(
@@ -182,6 +179,9 @@ def test_a_map_with_an_objective_out_of_reach_is_refused(
     points, _ = rotation_module._read_map(tmp_path, _with_objectives("Papers"))
     assert points is None
     assert "start positions not read" in caplog.text
+    # The life of a player needs nothing on the map.
+    points, _ = rotation_module._read_map(tmp_path, _with_objectives("Person", type="VIP"))
+    assert points is AFRICA1
 
 
 def test_patience_reaches_the_host_and_the_settings() -> None:

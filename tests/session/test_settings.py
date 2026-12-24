@@ -103,9 +103,11 @@ def test_maps_with_objectives_match_recordings() -> None:
         ("Czech1", 3996, "cf5d3447c7854b03"),
         ("Arctic1", 3850, "c3373850ecd8d17e"),
         ("Burma2", 3878, "fd64ff3105228b9c"),
+        ("Czech2", 3964, "7941dacc7c2d8472"),  # With a VIP.
     ):
         body = build_settings(maps[name], OBJECTIVES_SETTINGS, style=Style.OBJECTIVES)
         assert body.width == width
         assert sha256(body.to_bytes()).hexdigest()[:16] == digest
-    with pytest.raises(ValueError, match="VIP"):
-        build_settings(maps["Africa1"], OBJECTIVES_SETTINGS, style=Style.OBJECTIVES)
+    strange = replace(maps["Czech2"].objectives[1], type="TANK")
+    with pytest.raises(ValueError, match="TANK"):
+        build_settings(replace(maps["Czech2"], objectives=(strange,)), style=Style.OBJECTIVES)

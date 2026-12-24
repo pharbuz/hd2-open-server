@@ -44,9 +44,12 @@ class AllowedItems:
     items: tuple[Item, ...]
 
 
+VIP = "VIP"
+
+
 @dataclass(frozen=True)
 class Objective:
-    type: str | None  # "VIP" when somebody has to live or die for it.
+    type: str | None  # VIP when somebody has to live or die for it.
     allied_text: int
     axis_text: int
     value: int

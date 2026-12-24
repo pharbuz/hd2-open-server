@@ -479,8 +479,8 @@ def test_records_of_falls_and_stabs_match_captures() -> None:
     recorded = int.from_bytes(bytes.fromhex("2d80c0236000805907cf"), "little")
     assert int.from_bytes(messages.fallen(1, 572, 8), "little") == recorded & ~(1 << 79)
     assert messages.stabbed(2, 85, 0, 0).hex() == "4d8050c500008059074f"
-    # The original server gives no sound with a deadly fall, but 115 with a deadly stab.
-    assert len(messages.fallen(1, 0, 0)) == 9
+    # 115 is the voice of a death.
+    assert int.from_bytes(messages.fallen(1, 0, 0), "little") >> 60 & 0xFF == 115
     assert int.from_bytes(messages.stabbed(2, 0, 0, 0), "little") >> 60 & 0xFF == 115
 
 
