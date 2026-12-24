@@ -18,6 +18,7 @@ from hd2server.session.snapshot import (
     VehicleState,
 )
 from scripted_players import (
+    SETTINGS,
     ScriptedClient,
     bits_of,
     duel,
@@ -250,5 +251,22 @@ def test_who_joins_after_others_left_gets_empty_entries_for_them() -> None:
             assert list(roster_entries(host)) == [1, 2]
             assert late.reliable[1] == messages.roster(roster_entries(host), AFRICA1.world)
             assert int.from_bytes(late.reliable[1][:6], "little") >> 38 & 255 == 3
+
+    run_exchange(exchange)
+
+
+def test_settings_name_the_players_by_slot() -> None:
+    """Recorded: who got number 0 again stands before the players who were there."""
+
+    async def exchange() -> None:
+        async with hosting() as host:
+            host._next_number = 31
+            anna = ScriptedClient(host, "Anna", 1001)
+            await anna.load()
+            bert = ScriptedClient(host, "Bert", 1002)
+            await bert.load()
+            assert (anna.number, bert.number) == (31, 0)
+            names = [(b"Bert", 2, 0), (b"Anna", 2, 0)]
+            assert bert.reliable[0] == messages.settings(SETTINGS, names)
 
     run_exchange(exchange)
