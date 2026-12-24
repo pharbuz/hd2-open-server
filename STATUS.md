@@ -34,6 +34,9 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
+- The ping in the score, part of B17 (2026-12-24, pull request 8): a probe to every client every 2 s, half of the answer's time in the score.
+  Unit tests with recorded probes and clocks. A real client (Windows) answered 66 of 66 probes within about 1 ms and played on for 94 s; its
+  scoreboard showed 0, as the clock said. **Not seen:** a ping above 0 on the scoreboard, for which the clients must be on another computer.
 - The fuel in cars, B23 (2026-12-24, pull request 7): the drivers' reports of what is left count, everybody is told, a new round fills the
   tank. Seen with a real client (Windows): 49.8 of 50 litres after a minute, the same after getting in again, 50 in the next round. The same
   run: a truck driven out of the mission area at Africa5's east slope is wrecked, its driver dies and loses a point.
@@ -295,8 +298,7 @@ capture: none; server log and screenshots captures/operator-2026-12-23-* (local)
 
 ## In progress
 
-- B17, the ping (branch `feature/ping`): probes to the clients every 2 s, half of the time of an answer in the score. Unit tests with recorded
-  probes; **left:** a real client that shows it. The rest of B17: removal with notice for `maxping`, inactivity and team kills.
+- B17, the rest: removal with notice for `maxping`, inactivity and team kills.
 - B22, the windows: does the original also show them cracked after the first and third wreck only? Needs the human's approval to start it.
 
 ## Blockers
