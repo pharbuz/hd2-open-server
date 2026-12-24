@@ -41,7 +41,7 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
 | B5 | Maps and styles. All deathmatch maps DONE 2026-12-22 (real client on Burma1 and Africa5); **open:** other styles | original-server captures | client plays another style on our server |
 | B6 | ~~Decode join records~~ DONE 2026-12-22 | — | fields documented; tests build records from fields |
 | B7 | ~~ISD1 (Sabre Squadron) archive format~~ DONE 2026-12-22 (audio block codec not decoded) | — | reader + real-file test |
-| B8 | Sabre Squadron executables interop | B5 | INTEROP record with `HD2_SabreSquadron.exe` |
+| B8 | Sabre Squadron executables interop. Client on Windows DONE 2026-12-24 (Africa1); **open:** its own maps and equipment, macOS | B5 | INTEROP record with `HD2_SabreSquadron.exe` |
 | B9 | ~~Structured logging, graceful shutdown, config validation~~ DONE 2026-12-22 | — | JSON log lines; SIGINT closes sockets; invalid CLI rejected with tests |
 | B10 | Interop under CrossOver (macOS) and Wine (Linux) | `hd2dev` | INTEROP record per platform; `docs/platforms.md` updated |
 | B12 | ~~Damage, death, score and respawn by firearms~~ DONE 2026-12-22 | — | byte-exact tests; INTEROP record in `STATUS.md` |

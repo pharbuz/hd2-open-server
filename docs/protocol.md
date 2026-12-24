@@ -104,7 +104,8 @@ In the order of the original's checks: 7 the client's version is another one, 3 
 two `u32` from byte 20 of the client's 84 bytes of connect data, 1 and 12 (recorded). This server sends 7 and 3; it has no passwords, and it lets
 a client in that sends no connect data at all, which the original refuses with 7. Such a refusal was seen twice from the original server on `-port 32000`,
 but the reply byte was not written down then. A real client shows "Za dużo graczy." for 3 and "Niewłaściwa wersja" for 7, and ends the connection by itself with END_STREAM at once
-[CONFIRMED: experiment, this server, 2026-12-24]; a client that does not is forgotten after 30 s of silence.
+[CONFIRMED: experiment, this server, 2026-12-24, the refusal forced for the test]; a client that does not is forgotten after 30 s of silence.
+The `u32` at byte 28 is 1 from `HD2.exe` and 2 from `HD2_SabreSquadron.exe` (recorded, one run of the latter); the check above does not look at it, and what it does is [UNKNOWN].
 
 A repeated connect-info request gets the same reply again, with the same sequence and the RETRY bit
 (unit-tested; not observed with an original client).

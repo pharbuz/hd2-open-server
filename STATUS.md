@@ -36,6 +36,8 @@ is unchanged (`docs/workflows/hermes.md`).
 
 - WF: the role `continuation-judge` and stage 10 of the lifecycle (2026-12-24, ADR 0005): after each task a fresh agent says whether the work goes
   on and with what; going on is normal while something can be done without the human.
+- B8 (2026-12-24, Windows): the Sabre Squadron client plays on this server like the normal one; no change of the server was needed. **Not seen:** maps and
+  equipment of Sabre Squadron, a second player, and the original Sabre Squadron server.
 - B20 (2026-12-24): the biggest test file is split by topic (`PLAN.md`); only names and places changed.
 - A full server says so, and other versions are refused, part of B17 (2026-12-24): reasons 3 and 7 of the original program (static). A real client (Windows,
   commit 058a010, the refusal forced by a wrapper): "Za dużo graczy." and "Niewłaściwa wersja", it left by itself and its menu worked. **Not seen:** a server
@@ -323,7 +325,7 @@ Unblock action for the human: run the server with its default --master and look 
 ```
 
 ```text
-BLOCKER B8 on macOS - needs a human at the game menu (on Windows the `game-operator` can do it)
+BLOCKER B8 on macOS - needs a human at the game menu (done on Windows, record below)
 Done: B10 on macOS, Africa1. INTEROP B10 2026-12-22 macOS/CrossOver 26.3.0 commit=dac8cd7
   reached: hud, connected >=110 s after the spawn (server log + socket counters; no capture)
   doors: see *Done*; `docs/reference/session-transport-31568.md`, "Player action requests"
@@ -331,10 +333,16 @@ Setup: original DirectPlay from the game disc installed in the bottle (docs/plat
 Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6, `launch --sabre client`
 ```
 
+```text
+INTEROP B8 2026-12-24 windows/native, HD2_SabreSquadron.exe, Africa1 deathmatch, commit=1f4fa96, --master none
+reached: hud-stable-90s (126 s in the game); walk, one shot, chat, scoreboard, leave with Esc
+warnings: none
+capture: local only
+```
+
 ## Next actions
 
 1. B4 — record the original server's GameSpy answer with players in the round.
-2. B8 — `docs/runbooks/client-interop-test.md` with `launch --sabre client`: on Windows the `game-operator` can do it.
 
 ## Known limitations (honest scope)
 
@@ -362,7 +370,7 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6, `
 - Scripts of the maps do not run: weather and sounds are those of the beginning.
 - Doors: every use opens; how later players see a door that somebody closed is not known.
 - Public listing, populated GameSpy records, ISD1 audio,
-  Sabre Squadron specifics, other maps/styles: not verified.
+  the maps and equipment of Sabre Squadron, other maps/styles: not verified.
 - The repeat timing (0.25 s, doubling to 2 s) is local policy; the original server's is not measured.
 - Under CrossOver (macOS) the client needs the original DirectPlay in the bottle; the built-in one
   has no network code (`docs/platforms.md`). On 2026-12-21 the LAN list did not open; on 2026-12-22
