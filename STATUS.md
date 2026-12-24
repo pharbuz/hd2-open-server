@@ -36,7 +36,7 @@ is unchanged (`docs/workflows/hermes.md`).
 
 - WF: the role `continuation-judge` and stage 10 of the lifecycle (2026-12-24, ADR 0005): after each task a fresh agent says whether the work goes
   on and with what; going on is normal while something can be done without the human.
-- B8 (2026-12-24, Windows): the Sabre Squadron client plays on this server like the normal one; no change of the server was needed. **Not seen:** maps and
+- B8 (2026-12-24, Windows): the Sabre Squadron client joined this server and played for 126 s on Africa1 (walk, one shot, chat); no change of the server was needed. **Not seen:** maps and
   equipment of Sabre Squadron, a second player, and the original Sabre Squadron server.
 - B20 (2026-12-24): the biggest test file is split by topic (`PLAN.md`); only names and places changed.
 - A full server says so, and other versions are refused, part of B17 (2026-12-24): reasons 3 and 7 of the original program (static). A real client (Windows,
