@@ -26,7 +26,7 @@ _END_OF_ITEMS = 0xFFFF
 _END_OF_FALLEN = 0xFFFF
 _MINE, _DROPPED_THING, _WIRE = 2, 11, 35  # Kinds of things that change; a wire can be cut.
 _WHOLE = 100.0  # The condition of a car.
-_FUEL_SCALE = 65535 / 5000
+FUEL_SCALE = 65535 / 5000
 _NO_GROUPS = -32  # The end of the list of groups, less one for each group on the map.
 _CLOSED, _OPEN = 1, 0
 _GUN_READY = 1
@@ -116,6 +116,11 @@ class Car:
     items: tuple[tuple[int, int], ...] = ()  # Object and item numbers of its magazines.
     is_wrecked: bool = False
     wheels_lost: frozenset[int] = frozenset()
+    used_fuel: float = 0.0  # Litres.
+
+    @property
+    def fuel(self) -> float:
+        return self.model.fuel - self.used_fuel
 
     @property
     def place(self) -> Place:
@@ -136,7 +141,7 @@ class Car:
         _write_float(writer, 0.0 if self.is_wrecked else _WHOLE)
         writer.add(int(self.is_wrecked), 1)
         writer.add(sum(1 << wheel for wheel in self.wheels_lost), self.model.wheels)
-        writer.add(0 if self.is_wrecked else int(self.model.fuel * _FUEL_SCALE), 16)
+        writer.add(0 if self.is_wrecked else _fuel_units(self.fuel), 16)
 
     def write_items(self, writer: BitWriter) -> None:
         for number, item in self.items:
@@ -145,11 +150,16 @@ class Car:
         writer.add(_END_OF_ITEMS, 16)
 
 
+def _fuel_units(litres: float) -> int:
+    """Round down as the original, but not what floating point numbers only just miss."""
+    return int(litres * FUEL_SCALE + 1e-6)
+
+
 def car_fuel(entity: int, litres: float) -> bytes:
-    """Build the record of what is in the tank, which follows when somebody gets in."""
+    """Build the record of what is in the tank: when somebody gets in, or the driver out."""
     writer = BitWriter()
     _add_car_part(writer, entity, _CAR_FUEL)
-    writer.add(int(litres * _FUEL_SCALE), 16)
+    writer.add(_fuel_units(litres), 16)
     return _finish(writer)
 
 

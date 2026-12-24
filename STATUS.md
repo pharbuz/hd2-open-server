@@ -34,6 +34,13 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
+- What B21 left open, B22 (2026-12-24, pull request 6): who joins later finds the mines in the roster as on the
+  original (bit by bit; it tells nothing about broken parts, so this server does not either), and wheels meet mines only every 0.1 s,
+  as on the original. Recorded with scripted players and a debugger on the original server, unit tests. A real client on this server (2026-12-24): one
+  shell of a Tiger wrecks the truck and kills its driver; a heavy mine under a wheel goes off at 4 and 10 m/s, 0.5 m beside it does not; windows
+  of the truck look cracked after the first and third wreck, clear after the second. Found on the way and fixed: Tigers stood turned by 90
+  degrees after a new round (the place of cars that never moved was not repeated; seen right by a real client after two new rounds), and a car on deadly ground was not destroyed
+  (unit tests; the wreck itself not yet seen by a real client).
 - M0/M1 parsers; M2 DP8 complete for one client; M3 query responder + QR2 heartbeat;
   M4 game-session records 0–6, ticks, heartbeat, per-peer state (unit-tested).
 - Real client (Windows, LAN, single client) reached the HUD and stayed connected ≥60–90 s
@@ -155,7 +162,7 @@ reached: window, door and tyre of the truck (the tyre only sinks a little); two 
   shell at the truck killed both players in it, both respawned; after a new round the truck is whole with cracked windows
 not tried: the own cannon at a truck, comparison with the original server, a late joiner after a wreck
 warnings: a player who joins later sees the shot-off door in place; wheels sent as off are still on the wreck; a client that leaves the
-  driver's seat reports the fuel that is left (part 10), which is ignored; "part of the map was not found" (Africa5, 172 triangles)
+  driver's seat reports the fuel that is left (part 10), used since B23; "part of the map was not found" (Africa5, 172 triangles)
 capture: scratch only, not kept
 ```
 
@@ -286,14 +293,9 @@ capture: none; server log and screenshots captures/operator-2026-12-23-* (local)
 
 ## In progress
 
-- B22 (branch `feature/late-joiners-and-mines`) — what B21 left open. Done: who joins later finds the mines in the roster as on the
-  original (bit by bit; it tells nothing about broken parts, so this server does not either), and wheels meet mines only every 0.1 s,
-  as on the original. Recorded with scripted players and a debugger on the original server, unit tests. A real client on this server (2026-12-24): one
-  shell of a Tiger wrecks the truck and kills its driver; a heavy mine under a wheel goes off at 4 and 10 m/s, 0.5 m beside it does not; windows
-  of the truck look cracked after the first and third wreck, clear after the second. Found on the way and fixed: Tigers stood turned by 90
-  degrees after a new round (the place of cars that never moved was not repeated; seen right by a real client after two new rounds), and a car on deadly ground was not destroyed
-  (unit tests; the wreck itself not yet seen by a real client).
-  **Left:** the windows on the original server, which needs the human's approval to start.
+- B23 (branch `feature/car-fuel`) — the fuel in cars. Done: the last driver's report of what is left counts, everybody is told, who joins or gets in
+  later learns it, a new round fills the tank. Unit tests with bytes of real clients; **left:** a real client that sees the smaller amount.
+- B22, the windows: does the original also show them cracked after the first and third wreck only? Needs the human's approval to start it.
 
 ## Blockers
 
@@ -340,8 +342,7 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6, `
 - Damage to cars: a player who joins late sees no broken windows or parts (as on the original), and a parked truck
   stands 13 cm lower than on the original, so shots just above its side pass. All differences: "Damage to cars" in the
   transport document.
-- Cars, mounted guns and taking things need `--game-dir`. A car without a driver stands still at once; the original lets it roll. The tank
-  stays full. The rate of fire of mounted guns is not checked. Things do not go into a backpack, whose limits are unknown.
+- Cars, mounted guns and taking things need `--game-dir`. A car without a driver stands still at once; the original lets it roll. The rate of fire of mounted guns is not checked. Things do not go into a backpack, whose limits are unknown.
 - A full server gives no answer; one address can hold all slots with handshakes for 30 s.
 - The ping on the scoreboard is always 0. More than two real clients were not tested.
 - A map that is refused (or any other than Africa1 without `--game-dir`) can be chosen with `--map`; clients then get the

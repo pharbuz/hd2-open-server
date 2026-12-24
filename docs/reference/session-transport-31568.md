@@ -492,8 +492,11 @@ are [UNKNOWN].
 * *Seats.* Part 3 with action 3 gets in, 5 gets out, 4 is only repeated and moves nobody. A gun on the map is used like a car, with
   seat 0. The original answers nothing when the seat is taken, asks neither for the team nor the distance, and lets a player go straight from one seat
   or car to another. The seats are the nodes `SEATnn` of the model; who sits there is at that node (difference below 6 mm). The original
-  also repeats a seat that does not exist; this server refuses it. A tank full of fuel is announced to everybody who gets in; this server never
-  counts what is used up [UNKNOWN who does].
+  also repeats a seat that does not exist; this server refuses it. Who gets in makes the server announce the fuel to everybody.
+* *Fuel.* [CONFIRMED: static 0x4C97D0, 0x4E3BA0; real clients] The driver's client counts it and reports what is left about 50 ms after getting out
+  (part 10, `2d114db898`: 449.9 of 450 l). The original takes it from anybody, at most what the tank holds, and tells everybody. This
+  server takes it only from who drove the car in this round, and never more than there was. What a driver used who left the game in the seat
+  is not counted, as nothing is reported. What repairs a car for a new round also fills its tank (0x4CB800).
 * *Driving.* The state of the car comes from the driver's client. The original believes it from anybody, this server only from seat 0, and
   takes everybody along. Without a driver the original simulates the car (it rolls and settles); here it stays where it was
   left. Both repeat once a second where every car without a driver is, also one that never moved [CONFIRMED: experiment, 2026-12-24]; without
