@@ -28,6 +28,7 @@ _NUMBER_MASK = 0x7FFFFF
 _OTHER_ROUND = 1 << 23
 PROBE_SIZE = 11
 _PROBE_CLASS = 2
+_PROBE_REST = 0x20
 # The original server splits larger datagrams. Decoded, a fragment is the checksum, 0x80 with
 # the fragment's index, an LE32 packet number whose top bit marks the last fragment, and up to
 # 500 bytes of the datagram without its checksum.
@@ -86,6 +87,16 @@ class Probe:
     tick: int
     state: int
     connection: int = 0
+
+
+def question(number: int, milliseconds: int, connection: int) -> Probe:
+    """Ask for an answer with the same number and time.
+
+    [CONFIRMED: static, 0x7A8AB0] One bit tells an answer, 8 are the number and 32 the time, so
+    the bytes of a probe hold parts of them. The last 7 bits were always the same in recordings.
+    """
+    value = (number & 0xFF) << 1 | (milliseconds & 0xFFFFFFFF) << 9 | _PROBE_REST << 41
+    return Probe(value & 0xFF, value >> 8 & 0xFFFFFFFF, value >> 40, connection)
 
 
 def encode_probe(probe: Probe) -> bytes:

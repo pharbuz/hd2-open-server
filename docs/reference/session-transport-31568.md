@@ -176,7 +176,7 @@ started"; the clock tells them the round's time. Automatic teams: the smaller te
 
 **Clock (8).** Per player in the game `u6` slot and the 46-bit score; `u6` 33; `u32` round time and
 `u32` map time in ms; the sum of all scores in the same form; 82 zero bits, which are the
-second team's score and four numbers of the occupation style. This server sends ping 0. In deathmatch the sum covers both teams: 75 of 75
+second team's score and four numbers of the occupation style. In deathmatch the sum covers both teams: 75 of 75
 recorded clocks. Sent about every 5.05 s. The map time is ahead by 10,100 ms with
 `warmup 10`. The round time stops at the round limit (`roundlimit` 1: 60,000 ms). This is what drives
 the timer in the client; there is no separate message that starts it. The client shows
@@ -191,9 +191,12 @@ message gets no answer; an empty line was passed on in one run and not in anothe
 drops it. The original server believes the slot in the message; this one requires the sender's own.
 How the client treats `%` in a line is [UNKNOWN].
 
-**Server probes, not implemented.** The original server also sends its own probes with even numbers
-to every client about every 2 s, and the client answers with the next number. The ping in the
-client's scoreboard may come from them [HYPOTHESIS]; on this server it stays 0.
+**Server probes and the ping** [CONFIRMED: static, a recorded real client]. Both sides send a probe every 2 s (0x7A71C0). After the class
+and the connection come one bit that tells an answer, 8 bits for the number and 32 for the time in ms (0x7A8AB0), so the first byte
+is even in a question; the last 7 bits were `0100000` in every one. The other side returns it with the bit set. The time that this
+took, at least 1 ms, serves the original for repeating lost records and for `maxping`: every 3 s it counts a player above it, and one
+counted three times is removed (0x786320), which this server does not do. The *ping of the score* is something else: half of the round trip
+that DirectPlay reports (0x789B60); a real client on the same computer had 1 to 5. This server shows half of the last probe's time.
 
 **Roster (21).** `u1` 1, `u8` count, then per player in the order of joining: `u32` DPNID, name, NUL,
 `u32` slot (`ffffffff` if not in the game), the 46-bit score as in the clock. A player in the game adds three

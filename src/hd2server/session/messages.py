@@ -95,6 +95,7 @@ class Score:
     points: int = 0
     kills: int = 0
     deaths: int = 0
+    ping: int = 0  # Milliseconds, one way.
 
     @property
     def rank(self) -> int:
@@ -107,7 +108,7 @@ class Score:
         writer.add(points & (1 << _POINTS_BITS) - 1, _POINTS_BITS)
         writer.add(min(self.kills, _MAX_COUNT), _COUNT_BITS)
         writer.add(min(self.deaths, _MAX_COUNT), _COUNT_BITS)
-        writer.add(0, _COUNT_BITS)  # The ping, which this server does not measure.
+        writer.add(min(self.ping, _MAX_COUNT), _COUNT_BITS)
         writer.add(self.rank if ranked else 0, _RANK_BITS)
 
 

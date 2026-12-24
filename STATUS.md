@@ -34,13 +34,15 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
+- The fuel in cars, B23 (2026-12-24, pull request 7): the drivers' reports of what is left count, everybody is told, a new round fills the
+  tank. Seen with a real client (Windows): 49.8 of 50 litres after a minute, the same after getting in again, 50 in the next round. The same
+  run: a truck driven out of the mission area at Africa5's east slope is wrecked, its driver dies and loses a point.
 - What B21 left open, B22 (2026-12-24, pull request 6): who joins later finds the mines in the roster as on the
   original (bit by bit; it tells nothing about broken parts, so this server does not either), and wheels meet mines only every 0.1 s,
   as on the original. Recorded with scripted players and a debugger on the original server, unit tests. A real client on this server (2026-12-24): one
   shell of a Tiger wrecks the truck and kills its driver; a heavy mine under a wheel goes off at 4 and 10 m/s, 0.5 m beside it does not; windows
   of the truck look cracked after the first and third wreck, clear after the second. Found on the way and fixed: Tigers stood turned by 90
-  degrees after a new round (the place of cars that never moved was not repeated; seen right by a real client after two new rounds), and a car on deadly ground was not destroyed
-  (unit tests; the wreck itself not yet seen by a real client).
+  degrees after a new round (the place of cars that never moved was not repeated; seen right by a real client after two new rounds), and a car on deadly ground was not destroyed.
 - M0/M1 parsers; M2 DP8 complete for one client; M3 query responder + QR2 heartbeat;
   M4 game-session records 0–6, ticks, heartbeat, per-peer state (unit-tested).
 - Real client (Windows, LAN, single client) reached the HUD and stayed connected ≥60–90 s
@@ -293,8 +295,8 @@ capture: none; server log and screenshots captures/operator-2026-12-23-* (local)
 
 ## In progress
 
-- B23 (branch `feature/car-fuel`) — the fuel in cars. Done: the last driver's report of what is left counts, everybody is told, who joins or gets in
-  later learns it, a new round fills the tank. Unit tests with bytes of real clients; **left:** a real client that sees the smaller amount.
+- B17, the ping (branch `feature/ping`): probes to the clients every 2 s, half of the time of an answer in the score. Unit tests with recorded
+  probes; **left:** a real client that shows it. The rest of B17: removal with notice for `maxping`, inactivity and team kills.
 - B22, the windows: does the original also show them cracked after the first and third wreck only? Needs the human's approval to start it.
 
 ## Blockers
@@ -344,7 +346,7 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6, `
   transport document.
 - Cars, mounted guns and taking things need `--game-dir`. A car without a driver stands still at once; the original lets it roll. The rate of fire of mounted guns is not checked. Things do not go into a backpack, whose limits are unknown.
 - A full server gives no answer; one address can hold all slots with handshakes for 30 s.
-- The ping on the scoreboard is always 0. More than two real clients were not tested.
+- The ping on the scoreboard is measured with the game's probes, not by DirectPlay as on the original; `maxping` removes nobody. More than two real clients were not tested.
 - A map that is refused (or any other than Africa1 without `--game-dir`) can be chosen with `--map`; clients then get the
   world state of Africa1 and cannot start.
 - Scripts of the maps do not run: weather and sounds are those of the beginning.

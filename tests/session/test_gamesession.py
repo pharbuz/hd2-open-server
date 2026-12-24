@@ -11,6 +11,7 @@ from dataclasses import replace
 from math import hypot, inf, pi
 from random import Random
 from struct import pack
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -298,7 +299,13 @@ class _Client:
 
     async def read(self) -> None:
         """Read one datagram and acknowledge what it brings."""
-        decoded = datagram.decode(await self.packet())
+        wire = await self.packet()
+        if len(wire) == datagram.PROBE_SIZE:
+            probe = datagram.decode_probe(wire)
+            assert probe.connection == self.number and probe.probe_id % 2 == 0
+            await self.send(datagram.encode_probe(replace(probe, probe_id=probe.probe_id + 1)))
+            return
+        decoded = datagram.decode(wire)
         assert datagram.extract_connection(decoded) == self.number
         fresh = False
         for record in datagram.parse_records(decoded):
@@ -947,6 +954,70 @@ def test_everybody_gets_the_clock() -> None:
             for client in (anna, bert):
                 done = sum(_subtype(body) == 8 for body in client.reliable)
                 assert len(await client.wait_for(8, done + 2)) == 43  # Both players are listed.
+
+    _run(exchange)
+
+
+def test_probes_match_the_recording() -> None:
+    # The original server to a real client: its first probes, 2 s and 2.0 s apart.
+    for number, tick in ((1, 144068), (2, 148092), (3, 152140)):
+        probe = datagram.question(number, tick // 2, 0)
+        assert probe == datagram.Probe(2 * number, tick, 0x40)
+    # The number has 8 bits and the time 32; both reach into the next byte.
+    assert datagram.question(255, 0xFFFFFFFF, 3) == datagram.Probe(0xFE, 0xFFFFFFFF, 0x41, 3)
+    assert datagram.question(256, 0, 3) == datagram.Probe(0, 0, 0x40, 3)
+
+
+def test_clients_answer_probes(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(gs, "_PROBE_INTERVAL", 0.1)
+
+    async def exchange() -> None:
+        async with _hosting() as host:
+            client = _Client(host)
+            await client.join()
+            peer = host._peers[client.number]
+            await client.until(lambda: peer.questions > 3 and peer.asked is None)
+
+    _run(exchange)
+
+
+def test_ping_is_half_of_what_an_answer_takes(monkeypatch: pytest.MonkeyPatch) -> None:
+    now = 1000.0
+    monkeypatch.setattr(gs, "monotonic", lambda: now)
+
+    async def exchange() -> None:
+        nonlocal now
+        async with _hosting() as host:
+            await _duel(host)
+            anna, bert = host._peers[0], host._peers[1]
+            assert anna.address is not None
+            sent: list[bytes] = []
+            transport = host._transport
+            assert transport is not None
+            monkeypatch.setattr(
+                host, "_transport", SimpleNamespace(sendto=lambda d, _: sent.append(d))
+            )
+            now += 2.1
+            host._ask_for_answers(now)
+            host._ask_for_answers(now + 1)
+            assert len(sent) == 2 and anna.asked is not None
+            probe = datagram.decode_probe(sent[0])
+            assert probe == anna.asked
+            now += 0.09
+            late = replace(probe, probe_id=probe.probe_id + 1)
+            for wrong in (
+                replace(late, tick=late.tick + 2),
+                replace(late, probe_id=late.probe_id + 2),
+            ):
+                host._answer_probe(wrong, anna.address)
+                assert anna.score.ping == 0
+            host._answer_probe(late, anna.address)
+            assert (anna.score.ping, bert.score.ping) == (45, 0)
+            now += 1
+            host._answer_probe(late, anna.address)  # Repeated.
+            assert anna.score.ping == 45
+            assert len(sent) == 2
+            monkeypatch.setattr(host, "_transport", transport)
 
     _run(exchange)
 
