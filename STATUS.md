@@ -364,9 +364,7 @@ capture: local only
 
 - B24, last part: who destroys a car with a friend in it dies too (`docs/reference/occupation.md`); and B26: doors can be closed. Recorded on the original, unit tests with its bytes.
 
-## In progress
-
-- B26, what is left: the locks of doors (actions 29 to 32).
+- B26, locks of doors: nothing on the multiplayer maps can be locked, unlocked or picked by a real player (`docs/reference/map-objects.md`, "Locks"). Doors that close, seen by a real client:
 
 ```text
 INTEROP B26 2026-12-24 windows/native, HD2.exe on this server at 9027bd0, Czech4 occupation, --master none, one scripted player besides; operated by the game-operator
@@ -375,6 +373,10 @@ note: a closing wing stood partly open until the player stepped back; the server
 not seen: another real player's view, doors after a new round
 capture: local only
 ```
+
+## In progress
+
+Nothing.
 
 ## Blockers
 
@@ -406,7 +408,7 @@ capture: local only
 
 ## Next actions
 
-1. B25 — the steps of the structure review.
+1. B25 — the steps of the structure review, before the next style of B5.
 2. B4 — record the original server's GameSpy answer with players in the round.
 
 ## Known limitations (honest scope)
@@ -433,7 +435,8 @@ capture: local only
 - A map that is refused (or any other than Africa1 without `--game-dir`) can be chosen with `--map`; clients then get the
   world state of Africa1 and cannot start.
 - Scripts of the maps do not run: weather and sounds are those of the beginning.
-- Locks of doors are not picked, locked or unlocked (actions 29 to 32, `docs/reference/map-objects.md`).
+- Who destroys a car with a friend in it dies too: recorded with scripted clients, not seen with a real one.
+- Requests to lock or unlock a door are ignored; HD2.exe does not offer them (`docs/reference/map-objects.md`, "Locks").
 - Public listing, populated GameSpy records, ISD1 audio,
   the maps and equipment of Sabre Squadron, other maps/styles: not verified.
 - The repeat timing (0.25 s, doubling to 2 s) is local policy; the original server's is not measured.

@@ -844,6 +844,12 @@ def test_what_a_use_does_matches_the_original() -> None:
 def test_a_locked_wing_stays_shut() -> None:
     world = World((Door(36, other_wing=37), Door(37, locked=True, other_wing=36)), first_start=95)
     assert world.moved_by(36) == (world.things[0],)
+    # Both locked, on Czech4 of the original server on 2026-12-24; the last bits are garbage.
+    shut = World(
+        (Door(36, locked=True, other_wing=37), Door(37, locked=True, other_wing=36)), first_start=95
+    )
+    assert not shut.moved_by(37)
+    assert _same_but_the_last_bits(shut.end_of_use(37, opening=True), "8d04b5123401", 7)
 
 
 def test_door_records_match_captures() -> None:

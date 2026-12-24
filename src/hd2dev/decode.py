@@ -640,7 +640,15 @@ def _car_part(f: _Fields) -> None:
         raise NotUnderstoodError(f"car part {part}")
 
 
-_DOORS = {0: "open", 1: "closed", 2: "stays", 6: "finished"}
+_DOORS = {
+    0: "open",
+    1: "closed",
+    2: "stays",
+    3: "unlocked",
+    4: "locked",
+    5: "wrong key",
+    6: "finished",
+}
 
 
 def _entity(f: _Fields) -> None:
