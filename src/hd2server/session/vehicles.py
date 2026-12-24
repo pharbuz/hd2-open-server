@@ -35,7 +35,6 @@ class Vehicles:
         self._world: World | None = None
         self._guns: dict[int, Gun] = {}
         self._cars: dict[int, Car] = {}  # As they stand now.
-        self._moved: set[int] = set()  # Cars that anybody drove or destroyed on this map.
         self._next_poses_at = 0.0
         self._turns: dict[int, dict[int, tuple[float, float]]] = {}  # Of the guns, by car and seat.
         self._turned_at: dict[int, float] = {}
@@ -44,7 +43,6 @@ class Vehicles:
     def set_world(self, world: World | None) -> None:
         """Take the cars and guns of another map."""
         self._world = world
-        self._moved.clear()
         self.clear()
 
     def clear(self) -> None:
@@ -99,7 +97,6 @@ class Vehicles:
             self._cars[entity], is_wrecked=True, wheels_lost=frozenset(wheels)
         )
         # A real client once showed the car turned in the round after; the cause is [UNKNOWN].
-        self._moved.add(entity)
 
     # --- Seats -------------------------------------------------------------
 
@@ -188,7 +185,6 @@ class Vehicles:
             axis = cos(steep) * cos(around), sin(steep), cos(steep) * sin(around)
         after = replace(car, position=(x, y, z), axis=axis, angle=angle)
         self._cars[car.entity] = after
-        self._moved.add(car.entity)
         self.carry_all()
         now = monotonic()
         before = max(self._followed_at.get(car.entity, now), now - _LONGEST_WAY)
@@ -225,7 +221,10 @@ class Vehicles:
         return kinds[0] if kinds and state.seat in car.model.barrels else None
 
     def poses(self, now: float, geometry: Geometry) -> Iterable[bytes]:
-        """Say once a second where the cars are that nobody drives any more."""
+        """Say once a second where the cars are that nobody drives, also those that never moved.
+
+        Without this a real client shows the Tigers of Africa5 turned by 90 degrees after a restart.
+        """
         if now < self._next_poses_at:
             return ()
         self._next_poses_at = now + _POSE_INTERVAL
@@ -233,7 +232,7 @@ class Vehicles:
         return [
             snapshot.car_at_rest(car.entity, car.position, car.axis, _turn(car.angle), geometry)
             for car in self._cars.values()
-            if car.entity in self._moved - driven
+            if car.entity not in driven
         ]
 
 

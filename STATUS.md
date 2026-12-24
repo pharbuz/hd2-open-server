@@ -288,8 +288,11 @@ capture: none; server log and screenshots captures/operator-2026-12-23-* (local)
 
 - B22 (branch `feature/late-joiners-and-mines`) — what B21 left open. Done: who joins later finds the mines in the roster as on the
   original (bit by bit; it tells nothing about broken parts, so this server does not either), and wheels meet mines only every 0.1 s,
-  as on the original. Recorded with scripted players and a debugger on the original server, unit tests. **Left:** a real client on both
-  servers (cracked windows after a new round, a tank's cannon at the truck, a mine under a wheel), then the review.
+  as on the original. Recorded with scripted players and a debugger on the original server, unit tests. A real client on this server (2026-12-24): one
+  shell of a Tiger wrecks the truck and kills its driver; a heavy mine under a wheel goes off at 4 and 10 m/s, 0.5 m beside it does not; windows
+  of the truck look cracked after the first and third wreck, clear after the second. Found on the way and fixed: Tigers stood turned by 90
+  degrees after a new round (the place of cars that never moved was not repeated), and a car on deadly ground was not destroyed.
+  **Left:** the windows on the original server, which needs the human's approval to start.
 
 ## Blockers
 

@@ -283,27 +283,26 @@ def test_broken_states_are_refused() -> None:
 def test_parked_cars_stay_where_they_were_left() -> None:
     peers = _peers()
     vehicles, _ = _vehicles(peers)
-    assert list(vehicles.poses(10.0, _GEOMETRY)) == []
+    axis = 0.0, -1.0, 0.0
+    at_first = car_at_rest(130, (68.0836, -0.57, -85.0092), axis, 1.602017, _GEOMETRY)
+    # The original server says it also of cars that never moved.
+    untouched, tank = vehicles.poses(10.0, _GEOMETRY)
+    assert untouched == at_first
     vehicles.act(peers[0], _get_in(130, 0))
     body = _state(130, place=(70.0, -0.57, -85.0))
     state = parse_client_snapshot(body, 0, _GEOMETRY, vehicles.form(peers[0]))[1]
     assert state is not None
     vehicles.follow(state)
-    assert list(vehicles.poses(20.0, _GEOMETRY)) == []  # Somebody drives it.
+    assert list(vehicles.poses(20.0, _GEOMETRY)) == [tank]  # Somebody drives the other.
     vehicles.act(peers[0], messages.Riding(messages.GET_OUT, 130, 0))
-    (pose,) = vehicles.poses(30.0, _GEOMETRY)
+    pose, _ = vehicles.poses(30.0, _GEOMETRY)
     assert list(vehicles.poses(30.5, _GEOMETRY)) == []
-    axis = 0.0, -1.0, 0.0
     expected = car_at_rest(130, (70.0, -0.57, -85.0), axis, 1.602017, _GEOMETRY)
     assert len(pose) == len(expected)
     reader = BitReader(pose)
     assert [reader.take(width) for width in (1, 9, 3)] == [0, 130, 0b011]
     vehicles.clear()  # A new round: it is back.
-    assert list(vehicles.poses(40.0, _GEOMETRY)) == [
-        car_at_rest(130, (68.0836, -0.57, -85.0092), axis, 1.602017, _GEOMETRY)
-    ]
-    vehicles.set_world(_WORLD)
-    assert list(vehicles.poses(50.0, _GEOMETRY)) == []
+    assert list(vehicles.poses(40.0, _GEOMETRY)) == [at_first, tank]
 
 
 def test_large_angles_are_sent_from_minus_to_plus_half_a_turn() -> None:
@@ -313,7 +312,6 @@ def test_large_angles_are_sent_from_minus_to_plus_half_a_turn() -> None:
     assert isinstance(truck, Car)
     turned = replace(truck, angle=1.602017 + 2 * pi)
     vehicles.set_world(replace(_WORLD, things=(turned,)))
-    vehicles._moved.add(130)
     axis = 0.0, -1.0, 0.0
     assert list(vehicles.poses(1.0, _GEOMETRY)) == [
         car_at_rest(130, turned.position, axis, 1.602017, _GEOMETRY)
@@ -345,7 +343,7 @@ def test_car_that_was_driven_off_the_map_is_shown_at_its_edge() -> None:
     for _ in range(1000):
         vehicles.follow(state)
     del peers[0]  # The driver leaves the game.
-    (pose,) = vehicles.poses(10.0, _GEOMETRY)
+    pose, _ = vehicles.poses(10.0, _GEOMETRY)
     reader = BitReader(pose)
     reader.take(13)
     assert reader.take(_GEOMETRY.widths[0]) == (1 << _GEOMETRY.widths[0]) - 1

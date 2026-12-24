@@ -400,6 +400,15 @@ def test_what_is_in_the_hands_after_handling() -> None:
     assert [held(3, 1, 45), held(1, 3, 45), held(1, 2, 45)] == [45, 44, 9]
 
 
+def test_car_lost_on_deadly_ground() -> None:
+    # A real driver on Africa5, 2026-12-24.
+    sent = bytes.fromhex("4d109c")
+    assert messages.lost_car(sent) == 130
+    assert messages.parse_reports(sent, 130) == ()
+    for other in (b"", sent[:2], sent + b"\0", b"\x4c\x10\x9c", b"\x4d\x90\x9c", b"\x4d\x10\x94"):
+        assert messages.lost_car(other) is None
+
+
 def test_reported_falls() -> None:
     assert messages.parse_reports(fall_report(1, 40, 8), 1) == (messages.Fall(40, 8),)
     assert messages.parse_reports(fall_report(1, 40), 2) == ()  # Somebody else.

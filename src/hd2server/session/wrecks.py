@@ -286,12 +286,26 @@ class Wrecks:
 
     # --- The end -----------------------------------------------------------
 
-    def _wreck(self, car: Car, by: Peer) -> None:
+    def lose(self, entity: int, reporter: Peer) -> None:
+        """Destroy a car that touched deadly ground, which only the clients know.
+
+        The original believes everybody. Here only the driver counts, or anybody if there is none:
+        nobody else's client is known to send it.
+        """
+        car = self._vehicles.car(entity)
+        if car is None:
+            return
+        drivers = [peer for seat, peer in self._riders(car) if seat == 0]
+        if not drivers or reporter in drivers:
+            # [CONFIRMED: static, 0x4CA180] The driver counts as who killed the people inside.
+            self._wreck(car, None, next(iter(drivers), None))
+
+    def _wreck(self, car: Car, by: Peer | None, driver: Peer | None = None) -> None:
         """Destroy a car: everybody inside dies, wheels fly off, and it hurts who is near."""
         now = self._vehicles.car(car.entity)
         if now is None or now.is_wrecked:
             return
-        cause = by if self._fight.peers.get(by.number) is by else None
+        cause = by if by is not None and self._fight.peers.get(by.number) is by else None
         riders = [peer for _, peer in self._riders(now)]
         wheels = [
             number
@@ -300,7 +314,7 @@ class Wrecks:
         ]
         self._vehicles.wreck(now.entity, wheels)
         for victim in riders:
-            self._fight.kill_in_wreck(victim, cause)
+            self._fight.kill_in_wreck(victim, driver or cause)
         self._fight.broadcast(car_wrecked(now.entity, wheels))
         x, y, z = now.position
         place = (x, y + _WRECK_HEIGHT, z)

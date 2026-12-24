@@ -2567,6 +2567,23 @@ def test_gun_on_the_map_and_shells(monkeypatch: pytest.MonkeyPatch) -> None:
     _run(exchange)
 
 
+def test_driver_reports_that_the_ground_destroyed_the_car() -> None:
+    async def exchange() -> None:
+        async with _hosting() as host:
+            await _duel(host)
+            driver, other = host._peers[0], host._peers[1]
+            car = Car(130, CarModel(4, 50.0, 25.6, ()), (0.0, 0.0, 0.0), (0.0, -1.0, 0.0), 0.0)
+            host._vehicles.set_world(World((car,), 200))
+            driver.seat = 130, 0
+            for sender, is_wrecked in ((other, False), (driver, True)):
+                host._handle_in_game(sender, bytes.fromhex("4d109c"), old_round=False)
+                now = host._vehicles.car(130)
+                assert now is not None and now.is_wrecked is is_wrecked
+            assert not driver.health and other.health
+
+    _run(exchange)
+
+
 def test_only_the_driver_sets_off_a_heavy_mine(monkeypatch: pytest.MonkeyPatch) -> None:
     """The states of a gunner in the same car do not count against the driver's own mine."""
     now = 100.0

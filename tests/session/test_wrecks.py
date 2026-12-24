@@ -325,6 +325,36 @@ def test_heavy_mine_destroys_a_car() -> None:
     _run(action)
 
 
+def test_deadly_ground_destroys_a_car() -> None:
+    def action() -> None:
+        stage = _Stage()
+        driver = stage.ride(0, 0)
+        other = stage.ride(1, 1)
+        stage.fight.wrecks.lose(130, other)  # The driver's client says it.
+        stage.fight.wrecks.lose(131, driver)  # No car.
+        assert driver.health and other.health
+        stage.fight.wrecks.lose(130, driver)
+        car = stage.vehicles.car(130)
+        assert car is not None and car.is_wrecked
+        assert not driver.health and not other.health
+        assert driver.score.deaths == other.score.deaths == 1
+        stage.sent.clear()
+        stage.fight.wrecks.lose(130, driver)
+        assert stage.sent == []
+
+    _run(action)
+
+
+def test_empty_car_is_lost_if_anybody_says_so() -> None:
+    def action() -> None:
+        stage = _Stage()
+        stage.fight.wrecks.lose(130, stage.ride(0, 1))
+        car = stage.vehicles.car(130)
+        assert car is not None and car.is_wrecked
+
+    _run(action)
+
+
 def test_car_stays_at_the_mine_that_destroys_it() -> None:
     def action() -> None:
         stage = _Stage()

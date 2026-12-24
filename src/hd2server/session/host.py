@@ -605,7 +605,11 @@ class GameSessionHost(asyncio.DatagramProtocol):
                 self._spawn(peer, again)
             return
         reports = messages.parse_reports(body, peer.number)
-        if not reports:
+        lost = messages.lost_car(body)
+        if lost is not None:
+            if peer.event_allowance.take():
+                self._fight.wrecks.lose(lost, peer)
+        elif not reports:
             self._use_door(peer, body)
         for report in reports:
             if peer.health and peer.event_allowance.take():

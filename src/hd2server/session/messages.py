@@ -45,6 +45,7 @@ _MAX_COUNT = 1023  # Of points, kills and deaths.
 _POINTS_PER_RANK, _MAX_RANK = 10, 7
 _SLOTS_END = 33  # Ends a list of slots, u6 each.
 # Parts of an entity message, u5 each.
+_CAR_LOST_PART = 8  # The parts of cars have numbers of their own, in 4 bits.
 _HIT_PART, _RANK_PART, _VOICE_PART, _END_OF_PARTS = 1, 16, 19, 24
 _PLAYER_APPEARS_PART = 0  # u2, of a message to a start position.
 _FALL, _BULLET, _EXPLOSION, _KNIFE = range(4)  # Kinds of hits.
@@ -645,6 +646,16 @@ def used_door(body: bytes, slot: int) -> int | None:
         return None
     door = value >> 26 & 0xFFFF
     return door if FIRST_ENTITY <= door < 1 << 10 else None
+
+
+def lost_car(body: bytes) -> int | None:
+    """Return the car of which a client says that the ground destroyed it."""
+    value = int.from_bytes(body, "little")
+    if len(body) != 3 or value & 0x1F != _ENTITY_MESSAGE:
+        return None
+    if value >> 15 != _CAR_LOST_PART | _END_OF_MESSAGES << 4:
+        return None
+    return value >> 5 & 0x3FF
 
 
 def action_finished(entity: int) -> bytes:
