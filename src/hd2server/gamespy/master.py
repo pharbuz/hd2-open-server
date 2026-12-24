@@ -6,10 +6,12 @@ import asyncio
 import logging
 import socket
 from base64 import b64encode
+from collections import Counter
 from math import isfinite
 from secrets import token_bytes
+from time import monotonic
 
-from hd2server.gamespy.query import GAME_VERSION, ServerInfo, build_response
+from hd2server.gamespy.query import GAME_VERSION, ServerInfo, build_response, is_query
 
 MASTER_ADDRESS = ("78.47.255.224", 27900)
 HEARTBEAT_INTERVAL = 60.0
@@ -102,6 +104,11 @@ def build_challenge_response(packet: bytes, instance_id: bytes) -> bytes | None:
     return b"\x01" + instance_id + gs_encode(gs_encrypt(challenge, _GAME_KEY)) + b"\0"
 
 
+# Local policy, in answers per second to one address and to all: an answer is up to 200 times as
+# long as the request, whose sender can be forged. No limit was seen in the original.
+_ANSWERS_EACH, _ANSWERS = 5, 50
+
+
 class GameSpyMaster(asyncio.DatagramProtocol):
     """Register and serve full GameSpy queries on the same UDP port.
 
@@ -124,6 +131,8 @@ class GameSpyMaster(asyncio.DatagramProtocol):
         self._master_address = master_address
         self._interval = heartbeat_interval
         self._instance_id = token_bytes(4)
+        self._second = 0  # In which the answers were counted.
+        self._answered: Counter[str] = Counter()  # By address.
         self._local_ips: tuple[str, ...] = ()
         self._transport: asyncio.DatagramTransport | None = None
         self._timer: asyncio.TimerHandle | None = None
@@ -181,11 +190,23 @@ class GameSpyMaster(asyncio.DatagramProtocol):
     def datagram_received(self, data: bytes, addr: tuple[str, int]) -> None:
         if self._transport is None:
             return
-        response = build_response(data, self._info)
+        response = build_response(data, self._info) if self._may_answer(data, addr[0]) else None
         if response is None and self._master_address is not None and addr == self._master_address:
             response = build_challenge_response(data, self._instance_id)
         if response is not None:
             self._transport.sendto(response, addr)
+
+    def _may_answer(self, data: bytes, ip: str) -> bool:
+        """Keep forged requests from flooding whoever they name as their sender."""
+        if not is_query(data):
+            return False
+        if (second := int(monotonic())) != self._second:
+            self._second = second
+            self._answered.clear()
+        if self._answered[ip] >= _ANSWERS_EACH or self._answered.total() >= _ANSWERS:
+            return False
+        self._answered[ip] += 1
+        return True
 
     def error_received(self, exc: Exception) -> None:
         _LOG.warning("GameSpy UDP error: %s", exc)

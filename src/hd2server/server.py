@@ -23,7 +23,7 @@ from hd2server.gamespy.master import (
     QUERY_PORT_OFFSET,
     GameSpyMaster,
 )
-from hd2server.gamespy.query import NO_SIDE, PlayerInfo, ServerInfo, Status
+from hd2server.gamespy.query import PlayerInfo, ServerInfo, Status
 from hd2server.rotation import MapRotation
 from hd2server.session.host import GameSessionHost
 from hd2server.session.settings import Style
@@ -237,7 +237,7 @@ def _status(session: GameSessionHost) -> Status:
                 peer.score.points,
                 peer.score.deaths,
                 peer.score.ping,
-                NO_SIDE if peer.loadout is None else peer.side,
+                peer.last_uniform,
             )
             for peer in session.players
         ],

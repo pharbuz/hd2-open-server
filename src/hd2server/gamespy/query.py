@@ -125,10 +125,15 @@ def _encode_response(info: ServerInfo, token: bytes) -> bytes:
     return bytes(out)
 
 
+def is_query(request: bytes) -> bool:
+    """Tell a full QR2 query, which has any four-byte transaction token."""
+    return (
+        len(request) == len(QUERY_PACKET)
+        and request[:3] == QUERY_PACKET[:3]
+        and request[7:] == QUERY_PACKET[7:]
+    )
+
+
 def build_response(request: bytes, info: ServerInfo) -> bytes | None:
-    """Answer a full QR2 query, echoing its four-byte transaction token."""
-    if len(request) != len(QUERY_PACKET) or request[:3] != QUERY_PACKET[:3]:
-        return None
-    if request[7:] != QUERY_PACKET[7:]:
-        return None
-    return _encode_response(info, request[3:7])
+    """Answer a full QR2 query, echoing its token."""
+    return _encode_response(info, request[3:7]) if is_query(request) else None

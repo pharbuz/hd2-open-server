@@ -77,6 +77,7 @@ class Peer:
     missed_map: bool = False  # Was still loading a map when the next one came.
     loaded: bool = False  # The client has the map and the roster is on its way.
     team: int | None = None
+    last_uniform: int = messages.AUTO_TEAM  # The side of the newest life, kept without one.
     spawn: messages.Spawn | None = None
     loadout: Loadout | None = None
     first_object: int = 0
@@ -200,6 +201,7 @@ class Peer:
         self.spawn, self.position = spawn, place
         self.yaw, self.pitch, self.stance = 0.0, 0.0, 0
         self.loadout, self.first_object = loadout, first_object
+        self.last_uniform = messages.ALLIES if loadout.is_allied else messages.AXIS
         self.items = loadout.objects(first_object)
         self.worn = loadout.worn(first_object)
         self.quick_throws, self.laying, self.seat = 0, None, None
