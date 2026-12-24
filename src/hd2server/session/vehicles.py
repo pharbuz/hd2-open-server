@@ -13,7 +13,7 @@ from math import cos, floor, pi, sin
 from time import monotonic
 
 from hd2server.gamefiles.turrets import Turns
-from hd2server.session import messages, snapshot
+from hd2server.session import messages, reports, snapshot
 from hd2server.session.peer import Peer
 from hd2server.session.snapshot import Form, Geometry, Vector, VehicleState
 from hd2server.session.world import Car, Gun, World, car_fuel
@@ -101,10 +101,10 @@ class Vehicles:
 
     # --- Seats -------------------------------------------------------------
 
-    def act(self, peer: Peer, report: messages.Riding) -> None:
+    def act(self, peer: Peer, report: reports.Riding) -> None:
         """Let a player get in, change the seat or get out."""
         self.before_look(peer)
-        if report.action == messages.GET_OUT:
+        if report.action == reports.GET_OUT:
             if peer.seat is None:
                 return
             known = report.target in (0, _NOTHING, peer.seat[0])
@@ -114,7 +114,7 @@ class Vehicles:
             seat = report.target, report.seat
             if report.seat not in self._seats_of().get(report.target, {}):
                 return
-            if report.action == messages.GET_IN:
+            if report.action == reports.GET_IN:
                 # A taken seat gets no answer, and neither does a wreck [CONFIRMED: experiment].
                 car = self._cars.get(report.target)
                 if car is not None and car.is_wrecked:
@@ -131,10 +131,10 @@ class Vehicles:
             self._drivers[peer.seat[0], peer.number] = peer
         self._broadcast(messages.rode(peer.number, report))
         car = self._cars.get(report.target)
-        if car is not None and report.action == messages.GET_IN:
+        if car is not None and report.action == reports.GET_IN:
             self._broadcast(car_fuel(car.entity, car.fuel))
 
-    def use_fuel(self, peer: Peer, left: messages.FuelLeft) -> None:
+    def use_fuel(self, peer: Peer, left: reports.FuelLeft) -> None:
         """Believe who has driven the car what is left in the tank, and tell everybody.
 
         The report comes just after getting out, when somebody else may drive already.

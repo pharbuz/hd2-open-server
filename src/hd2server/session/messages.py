@@ -1,9 +1,9 @@
-"""Reliable game-session messages about players and the round.
+"""The server's reliable game-session messages about players and the round.
 
 Every body is a bit stream: ``u5`` message type, for type 20 a ``u32`` subtype, the fields and
 the closing ``u5`` 19. Numbering and layouts were read from the original server and checked
 against recordings of it with one to nine clients; see
-docs/reference/session-transport-31568.md, "Session messages".
+docs/reference/session-transport-31568.md, "Session messages". ``reports`` reads what clients say.
 """
 
 from __future__ import annotations
@@ -13,50 +13,55 @@ from dataclasses import dataclass
 from math import asin, atan2
 from struct import pack
 
-from hd2server.bits import BitReader, BitWriter
+from hd2server.bits import BitWriter
 from hd2server.session import soldiers
 from hd2server.session.explosions import Mine
 from hd2server.session.loadout import (
-    IN_BAGS,
-    IN_HANDS,
-    ON_SHOULDER,
     Loadout,
+)
+from hd2server.session.reports import (
+    ACTION_PART,
+    DROPPED_PART,
+    END_OF_MESSAGES,
+    END_OF_PARTS,
+    ENTITY_MESSAGE,
+    FALL,
+    ITEM_MOVED,
+    ITEMS_SWAPPED,
+    LAY_MINE,
+    SESSION_MESSAGE,
+    SUPPLIES_PART,
+    TAKEN_PART,
+    Chat,
+    Handling,
+    Riding,
+    TakingSupplies,
 )
 from hd2server.session.settings import MAP_PART
 from hd2server.session.snapshot import Geometry, Vector
-from hd2server.session.world import FIRST_ENTITY, FUEL_SCALE, Ground, World, write_mine
+from hd2server.session.world import Ground, World, write_mine
 
-AXIS, ALLIES, AUTO_TEAM = range(3)
+AXIS, ALLIES = range(2)  # AUTO_TEAM, the next number, stands for no side.
 # Places of the equipment. The original server moved a gun that was to go anywhere to the shoulder.
 # IN_BAGS are the holsters; the backpack, 6, is a place of its own that no player has used yet.
 ANYWHERE = 7
-_ENTITY_MESSAGE, _SESSION_MESSAGE = 13, 20
-_END_OF_MESSAGES = 19
 _SETTINGS, _PLAYER_LEFT, _CLOCK, _PLAYER_JOINED, _ROUND_STARTED = 0, 2, 8, 9, 11
 _TEAM_ASSIGNED, _MAP_READY, _ROSTER = 14, 20, 21
 _NEXT_MAP, _ROUND_RESTART, _TEAMS, _ROUND_OVER = 6, 7, 12, 13
 _RESPAWNED, _NO_START, _WAVE, _REMOVED = 3, 15, 16, 17
 # Why a client has to leave. The program also knows 0, the administrator.
 TEAM_KILLS, HIGH_PING, INACTIVITY = 1, 2, 3
-_TEAM_CHOICE, _MAP_LOADED = 5, 9
 _NO_SLOT = 0xFFFFFFFF
-_CHAT_FROM_CLIENT, _CHAT = 3, 4
-_MAX_CHAT = 99  # The longest line that the original client sends.
+_CHAT = 4
 _POINTS_BITS, _COUNT_BITS, _RANK_BITS = 11, 10, 5
 _MAX_COUNT = 1023  # Of points, kills and deaths.
 _POINTS_PER_RANK, _MAX_RANK = 10, 7
 _SLOTS_END = 33  # Ends a list of slots, u6 each.
 # Parts of an entity message, u5 each.
-_CAR_LOST_PART, _CAR_FUEL_PART = 8, 10  # The parts of cars have numbers of their own, in 4 bits.
-_HIT_PART, _RANK_PART, _VOICE_PART, _END_OF_PARTS = 1, 16, 19, 24
+_HIT_PART, _RANK_PART, _VOICE_PART = 1, 16, 19
 _PLAYER_APPEARS_PART = 0  # u2, of a message to a start position.
-_FALL, _BULLET, _EXPLOSION, _KNIFE = range(4)  # Kinds of hits.
+_BULLET, _EXPLOSION, _KNIFE = 1, 2, 3  # Kinds of hits, after FALL.
 _WRECKED_CAR = 5  # Another one: the car around the player was destroyed.
-_ACTION_PART, _ITEM_MOVED, _ITEMS_SWAPPED, _DAMAGE_REPORT = 3, 7, 8, 17  # From clients.
-_TAKEN_PART, _DROPPED_PART, _SUPPLIES_PART = 9, 10, 11
-GET_IN, CHANGE_SEAT, GET_OUT = 3, 4, 5  # Numbers of actions. The second one moves nobody.
-_LAY_MINE, _OPEN_DOOR, _CLOSE_DOOR = 17, 27, 28
-_DOOR_REQUEST_SIZE = 8  # See session-transport-31568.md, "Player action requests".
 _ITEM_ON_MAP, _NEW_ITEM = 12, 1  # A message, and what it is about; 0 is an item already there.
 # Lines of the soldier's voice: "injury" and "short death" in the program's list. The original
 # server let them be heard at 187 of 235 and 15 of 29 recorded hits.
@@ -124,86 +129,6 @@ class SideScores:
 
 
 @dataclass(frozen=True, slots=True)
-class MapLoaded:
-    slot: int
-
-
-@dataclass(frozen=True, slots=True)
-class TeamChoice:
-    slot: int
-    team: int
-
-
-@dataclass(frozen=True, slots=True)
-class Chat:
-    slot: int
-    unused: int  # The client leaves it as it is and the server copies it [CONFIRMED: static].
-    to_team: bool
-    text: bytes
-
-
-@dataclass(frozen=True, slots=True)
-class Fall:
-    """The client's report that its player fell; the client works out the damage."""
-
-    damage: int
-    part: int
-
-
-@dataclass(frozen=True, slots=True)
-class Handling:
-    """An item that a player moves from one place of the equipment to another.
-
-    When ``other`` is there, it comes back from ``end`` to ``start`` in exchange.
-    """
-
-    item: int  # Network object.
-    other: int | None
-    start: int
-    end: int
-    index: int  # Which item of the place; 0 in all recordings.
-    owner: int | None  # Of the place at the end, if that is not the player; never recorded.
-
-    @property
-    def is_known(self) -> bool:
-        """Whether the original server is known to show this to the others."""
-        return (
-            {self.start, self.end} in ({IN_BAGS, IN_HANDS}, {ON_SHOULDER, IN_HANDS})
-            and self.item != self.other
-            and self.index == 0
-            and self.owner is None
-        )
-
-    def after(self, place: int, there: int | None) -> int | None:
-        """Return the object in a place after this; ``there`` is the one before."""
-        if self.start == place:
-            return self.other
-        return self.item if self.end == place else there
-
-
-@dataclass(frozen=True, slots=True)
-class LayingMine:
-    """The client's report that its player begins to lay the mine in the hands."""
-
-
-@dataclass(frozen=True, slots=True)
-class Dropping:
-    """The client's wish to drop something; angles in 8 bits."""
-
-    object: int
-    yaw: int
-    pitch: int | None
-    force: int  # 0 to 15.
-
-
-@dataclass(frozen=True, slots=True)
-class Taking:
-    """The client's wish to take a thing from the ground. The server chooses the place."""
-
-    number: int
-
-
-@dataclass(frozen=True, slots=True)
 class Dropped:
     """Something that leaves a player and lies on the map from now on."""
 
@@ -214,52 +139,15 @@ class Dropped:
     number: int  # Among the things on the map.
 
 
-@dataclass(frozen=True, slots=True)
-class Riding:
-    """The client gets into a car or behind a mounted gun, changes the seat or gets out."""
-
-    action: int  # GET_IN, CHANGE_SEAT or GET_OUT.
-    target: int  # The entity; 0 also when getting out.
-    seat: int
-
-
-@dataclass(frozen=True, slots=True)
-class LostCar:
-    """A car touched ground that destroys it."""
-
-    entity: int
-
-
-@dataclass(frozen=True, slots=True)
-class FuelLeft:
-    """The driver's client says what is in the tank."""
-
-    entity: int
-    litres: float
-
-
-@dataclass(frozen=True, slots=True)
-class TakingSupplies:
-    """The client's wish to take something out of a box."""
-
-    box: int
-    index: int  # What of the things in it.
-
-
-type Report = (
-    Riding | Fall | Handling | LayingMine | Dropping | Taking | TakingSupplies | LostCar | FuelLeft
-)
-
-
 def _message(subtype: int) -> BitWriter:
     writer = BitWriter()
-    writer.add(_SESSION_MESSAGE, 5)
+    writer.add(SESSION_MESSAGE, 5)
     writer.add(subtype, 32)
     return writer
 
 
 def _finish(writer: BitWriter) -> bytes:
-    writer.add(_END_OF_MESSAGES, 5)
+    writer.add(END_OF_MESSAGES, 5)
     return writer.to_bytes()
 
 
@@ -270,7 +158,7 @@ def settings(map_settings: bytes, players: Sequence[tuple[bytes, int, int]]) -> 
     rank it makes the client show "Pte." or "Stz." before the name.
     """
     writer = BitWriter()
-    writer.add(_SESSION_MESSAGE, 5)
+    writer.add(SESSION_MESSAGE, 5)
     writer.add(int.from_bytes(map_settings, "little"), 8 * len(map_settings))
     writer.add(len(players), 8)
     for name, side, rank in players:
@@ -468,7 +356,7 @@ def spawned(
     Whatever start position a player gets, the message names the map's first one.
     """
     writer = BitWriter()
-    writer.add(_ENTITY_MESSAGE, 5)
+    writer.add(ENTITY_MESSAGE, 5)
     writer.add(first_start, 10)
     writer.add(_PLAYER_APPEARS_PART, 2)
     writer.add(slot, 8)
@@ -507,7 +395,7 @@ def _hit(
     slot: int, health: int, kind: int, part: int, by: int, weapon: Dropped | None
 ) -> BitWriter:
     writer = BitWriter()
-    writer.add(_ENTITY_MESSAGE, 5)
+    writer.add(ENTITY_MESSAGE, 5)
     writer.add(slot, 10)
     if weapon is not None:
         _add_dropped(writer, weapon)
@@ -520,7 +408,7 @@ def _hit(
 
 
 def _add_dropped(writer: BitWriter, what: Dropped) -> None:
-    writer.add(_DROPPED_PART, 5)
+    writer.add(DROPPED_PART, 5)
     writer.add(what.object, 16)
     writer.add(what.yaw, 8)
     writer.add(int(what.pitch is not None), 1)
@@ -538,7 +426,7 @@ def _finish_hit(writer: BitWriter, voice: int | None, helmet: Dropped | None = N
         writer.add(_VOICE_PART, 5)
         writer.add(voice, 8)
         writer.add(0, 1)  # Heard near the soldier only.
-    writer.add(_END_OF_PARTS, 5)
+    writer.add(END_OF_PARTS, 5)
     return _finish(writer)
 
 
@@ -589,7 +477,7 @@ def stabbed(
 
 def fallen(slot: int, health: int, part: int, weapon: Dropped | None = None) -> bytes:
     """Build the record of a fall; the original server gives no sound for a deadly one."""
-    writer = _hit(slot, health, _FALL, part, slot, weapon)
+    writer = _hit(slot, health, FALL, part, slot, weapon)
     writer.add(0, 1)
     return _finish_hit(writer, _INJURY_VOICE if health else None)
 
@@ -611,13 +499,13 @@ def killed_in_wreck(slot: int, by: int, weapon: Dropped | None = None) -> bytes:
 def _acted(slot: int, action: int, target: int, parameter: int) -> bytes:
     writer = BitWriter()
     for value, width in (
-        (_ENTITY_MESSAGE, 5),
+        (ENTITY_MESSAGE, 5),
         (slot, 10),
-        (_ACTION_PART, 5),
+        (ACTION_PART, 5),
         (action, 6),
         (target, 16),
         (parameter, 8),
-        (_END_OF_PARTS, 5),
+        (END_OF_PARTS, 5),
     ):
         writer.add(value, width)
     return _finish(writer)
@@ -625,7 +513,7 @@ def _acted(slot: int, action: int, target: int, parameter: int) -> bytes:
 
 def laying_mine(slot: int) -> bytes:
     """Build the record that shows everybody that a player lays a mine."""
-    return _acted(slot, _LAY_MINE, 0, 0)
+    return _acted(slot, LAY_MINE, 0, 0)
 
 
 def rode(slot: int, report: Riding) -> bytes:
@@ -647,11 +535,11 @@ def promoted(slot: int, rank: int) -> bytes:
     """Build the record of a player's new rank, also of a lower one."""
     writer = BitWriter()
     for value, width in (
-        (_ENTITY_MESSAGE, 5),
+        (ENTITY_MESSAGE, 5),
         (slot, 10),
         (_RANK_PART, 5),
         (rank, 4),
-        (_END_OF_PARTS, 5),
+        (END_OF_PARTS, 5),
     ):
         writer.add(value, width)
     return _finish(writer)
@@ -660,7 +548,7 @@ def promoted(slot: int, rank: int) -> bytes:
 def destroyed(entity: int) -> bytes:
     """Build the record of a fuel tank or another scripted thing that is destroyed."""
     writer = BitWriter()
-    writer.add(_ENTITY_MESSAGE, 5)
+    writer.add(ENTITY_MESSAGE, 5)
     writer.add(entity, 10)
     writer.add(0, 1)
     return _finish(writer)
@@ -689,10 +577,10 @@ def thing_gone(number: int) -> bytes:
 def dropped(slot: int, what: Dropped) -> bytes:
     """Build the record of something that a player drops."""
     writer = BitWriter()
-    writer.add(_ENTITY_MESSAGE, 5)
+    writer.add(ENTITY_MESSAGE, 5)
     writer.add(slot, 10)
     _add_dropped(writer, what)
-    writer.add(_END_OF_PARTS, 5)
+    writer.add(END_OF_PARTS, 5)
     return _finish(writer)
 
 
@@ -700,12 +588,12 @@ def taken(slot: int, number: int, place: int) -> bytes:
     """Build the record of a player who takes a thing from the ground."""
     writer = BitWriter()
     for value, width in (
-        (_ENTITY_MESSAGE, 5),
+        (ENTITY_MESSAGE, 5),
         (slot, 10),
-        (_TAKEN_PART, 5),
+        (TAKEN_PART, 5),
         (number, 16),
         (place, 3),
-        (_END_OF_PARTS, 5),
+        (END_OF_PARTS, 5),
     ):
         writer.add(value, width)
     return _finish(writer)
@@ -715,112 +603,26 @@ def took_supplies(slot: int, what: TakingSupplies, number: int, place: int) -> b
     """Build the record of a player who gets the object ``number`` out of a box."""
     writer = BitWriter()
     for value, width in (
-        (_ENTITY_MESSAGE, 5),
+        (ENTITY_MESSAGE, 5),
         (slot, 10),
-        (_SUPPLIES_PART, 5),
+        (SUPPLIES_PART, 5),
         (what.box, 10),
         (what.index, 4),
         (1, 1),
         (number, 16),
         (place, 3),
-        (_END_OF_PARTS, 5),
+        (END_OF_PARTS, 5),
     ):
         writer.add(value, width)
     return _finish(writer)
 
 
-def used_door(body: bytes, slot: int) -> tuple[int, bool] | None:
-    """Return the door that the player in this slot asks to move, and whether to open it."""
-    if len(body) != _DOOR_REQUEST_SIZE:
-        return None
-    value = int.from_bytes(body, "little")
-    kind, action = (value & 0x1F, value >> 5 & 0x3FF, value >> 15 & 0x1F), value >> 20 & 0x3F
-    if kind != (_ENTITY_MESSAGE, slot, _ACTION_PART) or action not in (_OPEN_DOOR, _CLOSE_DOOR):
-        return None
-    # The parameter was 0 in every recorded request; after it come the ends of list and message.
-    if value >> 42 != _END_OF_PARTS << 8 | _END_OF_MESSAGES << 13:
-        return None
-    door = value >> 26 & 0xFFFF
-    return (door, action == _OPEN_DOOR) if FIRST_ENTITY <= door < 1 << 10 else None
-
-
-def parse_reports(body: bytes, slot: int) -> tuple[Report, ...]:
-    """Read what a client tells about its own player, and which car the ground destroyed.
-
-    A record holds one message or several. Anything not understood ends the reading; what came
-    before it counts.
-    """
-    reader = BitReader(body)
-    reports: list[Report] = []
-    try:
-        kind = reader.take(5)
-        while kind == _ENTITY_MESSAGE:
-            found: list[Report] = []
-            entity = reader.take(10)
-            if entity >= FIRST_ENTITY:
-                part = reader.take(4)
-                if part == _CAR_LOST_PART:
-                    found.append(LostCar(entity))
-                elif part == _CAR_FUEL_PART:
-                    found.append(FuelLeft(entity, reader.take(16) / FUEL_SCALE))
-                else:
-                    break
-            elif entity != slot:
-                break
-            while entity == slot and (part := reader.take(5)) != _END_OF_PARTS:
-                report = _read_part(reader, part, slot)
-                if report is None:
-                    return tuple(reports)
-                found.append(report)
-            kind = reader.take(5)
-            if kind == _END_OF_MESSAGES and reader.left >= 8:
-                break
-            reports += found
-    except EOFError:
-        pass
-    return tuple(reports)
-
-
-def _read_part(reader: BitReader, part: int, slot: int) -> Report | None:
-    if part == _DAMAGE_REPORT:
-        damage, cause, where, by = (reader.take(width) for width in (10, 4, 4, 10))
-        return Fall(damage, where) if (cause, by) == (_FALL, slot) else None
-    if part in (_ITEM_MOVED, _ITEMS_SWAPPED):
-        item = reader.take(16)
-        other = reader.take(16) if part == _ITEMS_SWAPPED else None
-        start, end = reader.take(3), reader.take(3)
-        index = reader.take(4) if part == _ITEM_MOVED else 0
-        owner = reader.take(10) if reader.take(1) else None
-        return Handling(item, other, start, end, index, owner)
-    if part == _DROPPED_PART:
-        item, yaw = reader.take(16), reader.take(8)
-        pitch = reader.take(8) if reader.take(1) else None
-        force = reader.take(4)
-        # A client does not know the number of the thing.
-        return None if reader.take(1) else Dropping(item, yaw, pitch, force)
-    if part == _TAKEN_PART:
-        number = reader.take(16)
-        reader.take(3)  # The place that the client would like.
-        return Taking(number)
-    if part == _SUPPLIES_PART:
-        box, index = reader.take(10), reader.take(4)
-        # A client does not know the number of the object.
-        return None if reader.take(1) else TakingSupplies(box, index)
-    if part == _ACTION_PART:
-        action, target, parameter = reader.take(6), reader.take(16), reader.take(8)
-        if action in (GET_IN, CHANGE_SEAT, GET_OUT):
-            return Riding(action, target, parameter)
-        if (action, target, parameter) == (_LAY_MINE, 0, 0):
-            return LayingMine()
-    return None
-
-
 def handled(slot: int, report: Handling) -> bytes:
     """Build the record that shows everybody what a player did with the equipment."""
     writer = BitWriter()
-    writer.add(_ENTITY_MESSAGE, 5)
+    writer.add(ENTITY_MESSAGE, 5)
     writer.add(slot, 10)
-    writer.add(_ITEM_MOVED if report.other is None else _ITEMS_SWAPPED, 5)
+    writer.add(ITEM_MOVED if report.other is None else ITEMS_SWAPPED, 5)
     writer.add(report.item, 16)
     if report.other is not None:
         writer.add(report.other, 16)
@@ -831,42 +633,9 @@ def handled(slot: int, report: Handling) -> bytes:
     writer.add(int(report.owner is not None), 1)
     if report.owner is not None:
         writer.add(report.owner, 10)
-    writer.add(_END_OF_PARTS, 5)
+    writer.add(END_OF_PARTS, 5)
     return _finish(writer)
 
 
 def _angle(radians: float) -> int:
     return int((radians + _HALF_TURN) * _ANGLE_SCALE)
-
-
-def parse_client_message(body: bytes) -> MapLoaded | TeamChoice | Chat | None:
-    """Read a client's message; None for anything else."""
-    reader = BitReader(body)
-    try:
-        if reader.take(5) != _SESSION_MESSAGE:
-            return None
-        subtype = reader.take(32)
-        if subtype == _MAP_LOADED:
-            slot = reader.take(5)
-            reader.take(16)  # The number of objects of the map.
-            return MapLoaded(slot)
-        if subtype == _TEAM_CHOICE:
-            choice = TeamChoice(reader.take(32), reader.take(32))
-            return choice if choice.team <= AUTO_TEAM else None
-        if subtype == _CHAT_FROM_CLIENT:
-            return _read_chat(reader)
-    except EOFError:
-        pass
-    return None
-
-
-def _read_chat(reader: BitReader) -> Chat | None:
-    slot, unused, to_team = reader.take(32), reader.take(32), bool(reader.take(1))
-    text = bytearray()
-    while char := reader.take(8):
-        if char < 0x20:  # Cannot be typed.
-            return None
-        text.append(char)
-    if not 0 < len(text) <= _MAX_CHAT or reader.take(5) != _END_OF_MESSAGES or reader.left >= 8:
-        return None
-    return Chat(slot, unused, to_team, bytes(text))

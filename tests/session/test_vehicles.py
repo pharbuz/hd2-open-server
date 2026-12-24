@@ -11,7 +11,7 @@ import pytest
 from hd2server.bits import BitReader, BitWriter
 from hd2server.gamefiles.cars import CarModel, read_seats
 from hd2server.gamefiles.game_map import Node, Place
-from hd2server.session import messages
+from hd2server.session import messages, reports
 from hd2server.session.maps import AFRICA1
 from hd2server.session.peer import Peer
 from hd2server.session.snapshot import (
@@ -56,8 +56,8 @@ def _vehicles(peers: dict[int, Peer]) -> tuple[Vehicles, list[bytes]]:
     return vehicles, sent
 
 
-def _get_in(entity: int, seat: int) -> messages.Riding:
-    return messages.Riding(messages.GET_IN, entity, seat)
+def _get_in(entity: int, seat: int) -> reports.Riding:
+    return reports.Riding(reports.GET_IN, entity, seat)
 
 
 def test_messages_match_the_recordings() -> None:
@@ -65,11 +65,11 @@ def test_messages_match_the_recordings() -> None:
     for raw, slot, report in (
         ("0d8031080200e009", 0, _get_in(130, 0)),
         ("2d8031080204e009", 1, _get_in(130, 1)),
-        ("0d8051080200e009", 0, messages.Riding(messages.GET_OUT, 130, 0)),
-        ("2d8051000000e009", 1, messages.Riding(messages.GET_OUT, 0, 0)),
-        ("2d8041080208e009", 1, messages.Riding(messages.CHANGE_SEAT, 130, 2)),
+        ("0d8051080200e009", 0, reports.Riding(reports.GET_OUT, 130, 0)),
+        ("2d8051000000e009", 1, reports.Riding(reports.GET_OUT, 0, 0)),
+        ("2d8041080208e009", 1, reports.Riding(reports.CHANGE_SEAT, 130, 2)),
     ):
-        assert messages.parse_reports(bytes.fromhex(raw), slot) == (report,)
+        assert reports.parse_reports(bytes.fromhex(raw), slot) == (report,)
         assert messages.rode(slot, report).hex() == raw
     assert car_fuel(130, 50.0).hex() == "4d107d1498"
     assert car_fuel(147, 450.0).hex() == "6d1255b898"
@@ -81,7 +81,7 @@ def test_who_sits_where() -> None:
     anna, bert = peers[0], peers[1]
     vehicles.act(anna, _get_in(130, 9))  # There is no such seat,
     vehicles.act(anna, _get_in(131, 0))  # nor such a car.
-    vehicles.act(anna, messages.Riding(messages.GET_OUT, 130, 0))
+    vehicles.act(anna, reports.Riding(reports.GET_OUT, 130, 0))
     assert (sent, anna.seat) == ([], None)
     vehicles.act(anna, _get_in(130, 0))
     assert sent == [messages.rode(0, _get_in(130, 0)), car_fuel(130, 50.0)]
@@ -95,28 +95,28 @@ def test_who_sits_where() -> None:
     vehicles.act(bert, _get_in(41, 0))  # Straight behind a gun, which has no fuel.
     assert bert.position == (6.3, 4.25, 71.4)
     assert sent[2:] == [messages.rode(1, _get_in(41, 0))]
-    change = messages.Riding(messages.CHANGE_SEAT, 130, 2)
+    change = reports.Riding(reports.CHANGE_SEAT, 130, 2)
     vehicles.act(bert, change)  # Not in this car.
     vehicles.act(anna, change)  # Only shown.
     assert sent[3:] == [messages.rode(0, change)]
     assert anna.seat == (130, 0)
-    vehicles.act(anna, messages.Riding(messages.GET_OUT, 0, 0))
-    vehicles.act(bert, messages.Riding(messages.GET_OUT, 999, 0))  # Clients may not know it.
+    vehicles.act(anna, reports.Riding(reports.GET_OUT, 0, 0))
+    vehicles.act(bert, reports.Riding(reports.GET_OUT, 999, 0))  # Clients may not know it.
     assert (anna.seat, bert.seat) == (None, None)
     assert sent[4:] == [
-        messages.rode(0, messages.Riding(messages.GET_OUT, 0, 0)),
-        messages.rode(1, messages.Riding(messages.GET_OUT, 41, 0)),
+        messages.rode(0, reports.Riding(reports.GET_OUT, 0, 0)),
+        messages.rode(1, reports.Riding(reports.GET_OUT, 41, 0)),
     ]
     anna.laying = 7
     vehicles.act(anna, _get_in(41, 0))
     assert anna.laying is None  # The mine stays in the hands.
     # Others learn neither another car nor a number that means nothing.
-    vehicles.act(anna, messages.Riding(messages.GET_OUT, 130, 255))
-    assert sent[-1] == messages.rode(0, messages.Riding(messages.GET_OUT, 41, 0))
+    vehicles.act(anna, reports.Riding(reports.GET_OUT, 130, 255))
+    assert sent[-1] == messages.rode(0, reports.Riding(reports.GET_OUT, 41, 0))
     vehicles.act(anna, _get_in(41, 0))
-    vehicles.act(anna, messages.Riding(messages.GET_OUT, 0xFFFF, 0))  # What the game sends.
+    vehicles.act(anna, reports.Riding(reports.GET_OUT, 0xFFFF, 0))  # What the game sends.
     assert anna.seat is None
-    assert sent[-1] == messages.rode(0, messages.Riding(messages.GET_OUT, 0xFFFF, 0))
+    assert sent[-1] == messages.rode(0, reports.Riding(reports.GET_OUT, 0xFFFF, 0))
 
 
 def _state(
@@ -283,20 +283,20 @@ def test_broken_states_are_refused() -> None:
 def test_the_tank_holds_what_its_drivers_left() -> None:
     peers = _peers()
     vehicles, sent = _vehicles(peers)
-    left = messages.FuelLeft(130, 40.0)
+    left = reports.FuelLeft(130, 40.0)
     vehicles.use_fuel(peers[0], left)  # Has never driven it.
     vehicles.act(peers[0], _get_in(130, 0))
-    vehicles.act(peers[0], messages.Riding(messages.GET_OUT, 130, 0))
+    vehicles.act(peers[0], reports.Riding(reports.GET_OUT, 130, 0))
     vehicles.act(peers[1], _get_in(130, 1))
     sent.clear()
     vehicles.use_fuel(peers[1], left)  # Only a passenger.
-    vehicles.use_fuel(peers[0], messages.FuelLeft(200, 1.0))  # No car.
+    vehicles.use_fuel(peers[0], reports.FuelLeft(200, 1.0))  # No car.
     assert sent == []
-    vehicles.act(peers[1], messages.Riding(messages.GET_OUT, 130, 0))
+    vehicles.act(peers[1], reports.Riding(reports.GET_OUT, 130, 0))
     vehicles.act(peers[1], _get_in(130, 0))  # Quicker than the report.
     sent.clear()
     vehicles.use_fuel(peers[0], left)
-    vehicles.use_fuel(peers[1], messages.FuelLeft(130, 45.0))  # Nobody can fill it.
+    vehicles.use_fuel(peers[1], reports.FuelLeft(130, 45.0))  # Nobody can fill it.
     assert sent == [car_fuel(130, 40.0)] * 2
     vehicles.act(peers[0], _get_in(130, 0))
     assert sent[-1] == car_fuel(130, 40.0)
@@ -324,7 +324,7 @@ def test_parked_cars_stay_where_they_were_left() -> None:
     assert state is not None
     vehicles.follow(state)
     assert list(vehicles.poses(20.0, _GEOMETRY)) == [tank]  # Somebody drives the other.
-    vehicles.act(peers[0], messages.Riding(messages.GET_OUT, 130, 0))
+    vehicles.act(peers[0], reports.Riding(reports.GET_OUT, 130, 0))
     pose, _ = vehicles.poses(30.0, _GEOMETRY)
     assert list(vehicles.poses(30.5, _GEOMETRY)) == []
     expected = car_at_rest(130, (70.0, -0.57, -85.0), axis, 1.602017, _GEOMETRY)

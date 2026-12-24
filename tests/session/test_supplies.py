@@ -12,9 +12,10 @@ from hd2server.session import datagram, messages
 from hd2server.session.fight import Fight
 from hd2server.session.loadout import IN_HANDS, ON_HEAD, parse_loadout
 from hd2server.session.maps import AFRICA1
-from hd2server.session.messages import ALLIES, AXIS, TakingSupplies
+from hd2server.session.messages import ALLIES, AXIS
 from hd2server.session.occupation import Occupation
 from hd2server.session.peer import Peer
+from hd2server.session.reports import TakingSupplies
 from hd2server.session.snapshot import Geometry
 from hd2server.session.supplies import Supplies
 from hd2server.session.vehicles import Vehicles

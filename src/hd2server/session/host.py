@@ -13,7 +13,7 @@ from typing import cast
 
 from hd2server.gamefiles.game_map import GameMap
 from hd2server.gamefiles.items import Item
-from hd2server.session import combat, messages
+from hd2server.session import combat, messages, reports
 from hd2server.session.datagram import (
     LAST_FRAGMENT,
     MESSAGE_CLASS,
@@ -447,7 +447,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         if team is not None:
             peer.team = team
         # A refusal names the side before, or none.
-        shown = messages.AUTO_TEAM if peer.team is None else peer.team
+        shown = reports.AUTO_TEAM if peer.team is None else peer.team
         self._broadcast(messages.team_assigned(peer.number, shown))
 
     def _free_objects(self, count: int) -> int | None:
@@ -530,22 +530,22 @@ class GameSessionHost(asyncio.DatagramProtocol):
     # --- Receiving ---------------------------------------------------------
 
     def _handle_reliable(self, peer: Peer, body: bytes, *, old_round: bool) -> None:
-        message = messages.parse_client_message(body)
-        if isinstance(message, messages.Chat):
+        message = reports.parse_client_message(body)
+        if isinstance(message, reports.Chat):
             if peer.loaded and message.slot == peer.number and peer.message_allowance.take():
                 peer.active_at = monotonic()
                 self._broadcast(messages.chat(message))
             return
         if old_round and peer.changed_map:
             return  # It was meant for the map before.
-        if isinstance(message, messages.TeamChoice):
+        if isinstance(message, reports.TeamChoice):
             # Also during the game, dead or alive; it counts from the next life on.
             if peer.loaded and message.slot == peer.number and peer.choice_allowance.take():
                 self._assign_team(peer, message.team)
             return
         if peer.in_game:
             self._handle_in_game(peer, body, old_round=old_round)
-        elif isinstance(message, messages.MapLoaded):
+        elif isinstance(message, reports.MapLoaded):
             if peer.loaded or message.slot != peer.number:
                 return
             if peer.missed_map:
@@ -570,39 +570,39 @@ class GameSessionHost(asyncio.DatagramProtocol):
             if peer.message_allowance.take():
                 self._spawn(peer, again)
             return
-        reports = messages.parse_reports(body, peer.number)
-        if not reports:
+        told = reports.parse_reports(body, peer.number)
+        if not told:
             self._use_door(peer, body)
-        for report in reports:
-            of_car = isinstance(report, messages.LostCar | messages.FuelLeft)
+        for report in told:
+            of_car = isinstance(report, reports.LostCar | reports.FuelLeft)
             if not peer.health and not of_car:
                 continue
             if peer.event_allowance.take():
                 self._handle_report(peer, report)
 
-    def _handle_report(self, peer: Peer, report: messages.Report) -> None:
-        if isinstance(report, messages.Fall):
+    def _handle_report(self, peer: Peer, report: reports.Report) -> None:
+        if isinstance(report, reports.Fall):
             self._fight.fall(peer, report)
-        elif isinstance(report, messages.LayingMine):
+        elif isinstance(report, reports.LayingMine):
             self._fight.begin_laying(peer)
-        elif isinstance(report, messages.Dropping):
+        elif isinstance(report, reports.Dropping):
             self._fight.things.drop(peer, report)
-        elif isinstance(report, messages.Taking):
+        elif isinstance(report, reports.Taking):
             self._fight.things.take(peer, report.number)
-        elif isinstance(report, messages.TakingSupplies):
+        elif isinstance(report, reports.TakingSupplies):
             number = self._free_objects(1)
             if number is not None and self._fight.supplies.take(peer, report, number, monotonic()):
                 self.rounds.next_object = number + 1
-        elif isinstance(report, messages.LostCar):
+        elif isinstance(report, reports.LostCar):
             self._fight.wrecks.lose(report.entity, peer)
-        elif isinstance(report, messages.FuelLeft):
+        elif isinstance(report, reports.FuelLeft):
             self._vehicles.use_fuel(peer, report)
-        elif isinstance(report, messages.Riding):
+        elif isinstance(report, reports.Riding):
             self._vehicles.act(peer, report)
         elif report.item in peer.items and (report.other is None or report.other in peer.items):
             self._move_item(peer, report)
 
-    def _move_item(self, peer: Peer, move: messages.Handling) -> None:
+    def _move_item(self, peer: Peer, move: reports.Handling) -> None:
         """Follow a move in the equipment.
 
         The hands count in any case, but others only see what real clients are known to send.
@@ -620,7 +620,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
 
     def _use_door(self, peer: Peer, body: bytes) -> None:
         """Show everybody the use of a door, then the end of its movement."""
-        request = messages.used_door(body, peer.number)
+        request = reports.used_door(body, peer.number)
         if request is None:
             _LOG.debug("in-game record ignored", extra={"slot": peer.number, "body": body.hex()})
             return

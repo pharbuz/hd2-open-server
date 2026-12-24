@@ -14,9 +14,10 @@ from hd2server.session import host as gs
 from hd2server.session import messages, rounds
 from hd2server.session.loadout import parse_loadout
 from hd2server.session.maps import AFRICA1, SpawnPoints, quantize_angle
-from hd2server.session.messages import ALLIES, AUTO_TEAM, AXIS, Score, SideScores
+from hd2server.session.messages import ALLIES, AXIS, Score, SideScores
 from hd2server.session.occupation import NOBODY, Occupation, holds
 from hd2server.session.peer import Peer
+from hd2server.session.reports import AUTO_TEAM
 from hd2server.session.snapshot import Vector
 from hd2server.session.world import Zone, ZoneNews, zones_changed
 from scripted_players import (

@@ -15,7 +15,7 @@ from hd2dev.__main__ import main
 from hd2server.bits import BitWriter
 from hd2server.gamefiles.cars import CarModel
 from hd2server.gamefiles.default_map import AFRICA1
-from hd2server.session import datagram, messages
+from hd2server.session import datagram, messages, reports
 from hd2server.session.explosions import Mine
 from hd2server.session.maps import AFRICA1 as AFRICA1_POINTS
 from hd2server.session.settings import build_settings
@@ -64,13 +64,13 @@ def test_own_messages_are_understood() -> None:
     score = messages.Score(-1, 12, 3)
     for body, expected in (
         (messages.clock(1000, 11100, [(3, score)]), "slot=3 points=-1 kills=12 deaths=3"),
-        (messages.chat(messages.Chat(1, 0, True, b"hej")), "slot=1 unused=0 to_team=1 text='hej'"),
+        (messages.chat(reports.Chat(1, 0, True, b"hej")), "slot=1 unused=0 to_team=1 text='hej'"),
         (messages.round_restart(), "next_number=0 kind=end"),
         (messages.teams([(0, 1), (1, 0)]), "slot=0 team=allies slot=1 team=axis slot=end"),
         (messages.stabbed(2, 85, 0, 0), "health=85 cause=knife body_part=trunk by=0 place=0"),
         (messages.stabbed(2, 85, 0, 0), "[voice] line=injury always=0"),
         (messages.promoted(4, 7), "entity=4 [rank] rank=7"),
-        (messages.handled(0, messages.Handling(44, 45, 3, 1, 0, None)), "from=hands to=holsters"),
+        (messages.handled(0, reports.Handling(44, 45, 3, 1, 0, None)), "from=hands to=holsters"),
         (messages.laying_mine(1), "[action] action=17 target=0 parameter=0"),
         (messages.destroyed(43), "entity=43 destroyed=yes"),
     ):

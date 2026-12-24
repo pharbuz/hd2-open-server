@@ -19,7 +19,7 @@ from hd2server.gamefiles.cars import CarModel
 from hd2server.gamefiles.game_map import GameFiles, MapModels, Place, Vector
 from hd2server.gamefiles.map_objects import load_objects
 from hd2server.gamefiles.turrets import Step
-from hd2server.session import explosions, messages
+from hd2server.session import explosions, messages, reports
 from hd2server.session.fight import Fight
 from hd2server.session.loadout import IN_HANDS
 from hd2server.session.maps import AFRICA1
@@ -87,7 +87,7 @@ class _Stage:
         self.fight.random.random = lambda: 0.0  # type: ignore[method-assign]
 
     def ride(self, number: int, seat: int, entity: int = 130) -> Peer:
-        self.vehicles.act(self.peers[number], messages.Riding(messages.GET_IN, entity, seat))
+        self.vehicles.act(self.peers[number], reports.Riding(reports.GET_IN, entity, seat))
         self.sent.clear()
         return self.peers[number]
 
@@ -236,7 +236,7 @@ def test_shell_destroys_a_car_and_keeps_a_tenth() -> None:
         assert rest == explosions.Explosive(140, 5)
         # Nobody gets into a wreck.
         stage.sent.clear()
-        stage.vehicles.act(near, messages.Riding(messages.GET_IN, 130, 1))
+        stage.vehicles.act(near, reports.Riding(reports.GET_IN, 130, 1))
         assert near.seat is None and not stage.sent
 
     _run(action)

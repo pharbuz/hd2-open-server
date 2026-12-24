@@ -20,7 +20,7 @@ from hd2server.gamefiles.game_map import GameMap, Place, _Triangle
 from hd2server.gamefiles.items import Item, Kind
 from hd2server.gamefiles.map_bombs import ANIMATION, BARREL, MapBomb, Part
 from hd2server.gamefiles.turrets import Step
-from hd2server.session import fight, messages
+from hd2server.session import fight, messages, reports
 from hd2server.session import host as gs
 from hd2server.session import things as things_module
 from hd2server.session.explosions import Mine
@@ -281,13 +281,13 @@ def test_mines_wait_to_be_armed_and_leave_with_their_owner() -> None:
             gun = owner.held
             assert gun is not None
             owner.items[gun] = 70
-            laying = messages.LayingMine()
+            laying = reports.LayingMine()
             count = len(owner.unacked)
             host._handle_report(owner, laying)
             host._handle_report(owner, laying)  # Once is enough.
             assert len(owner.unacked) == count + 1
             for start, end in ((3, 1), (1, 3)):  # Taking it out of the hands stops the work.
-                host._handle_report(owner, messages.Handling(gun, None, start, end, 0, None))
+                host._handle_report(owner, reports.Handling(gun, None, start, end, 0, None))
             host._fight._lay_mine(owner, gun, host._fight.restarts)
             assert not host._fight.things.mines
             host._handle_report(owner, laying)
@@ -324,7 +324,7 @@ def test_quick_throws_are_counted_but_not_guessed() -> None:
             assert soldier is not None
             assert not soldier.items.keys() & set(grenades)
             # One of them may still come into the hands: the client knows better.
-            move = messages.Handling(peer.held or 0, grenades[0], 3, 1, 0, None)
+            move = reports.Handling(peer.held or 0, grenades[0], 3, 1, 0, None)
             host._handle_report(peer, move)
             assert peer.held == grenades[0]
             peer.flying = 99
@@ -506,14 +506,14 @@ def test_gun_on_the_map_and_shells(monkeypatch: pytest.MonkeyPatch) -> None:
             fight = host._fight
 
             async def ride(action: int, gun: int) -> None:
-                report = messages.Riding(action, gun, 0)
+                report = reports.Riding(action, gun, 0)
                 await anna.say(messages.rode(0, report))
                 await bert.until(lambda: messages.rode(0, report) in bert.reliable)
 
             # Two shots in one state count once.
             shots = (Shot((1.0, 0.0, 0.0), (x - 2, y + 0.5, z)),) * 2
             shot = gs.VehicleState(41, 0, 0b1100001, 9, shots=shots)
-            await ride(messages.GET_IN, 41)
+            await ride(reports.GET_IN, 41)
             assert gunner.position == (x - 3, y, z)
             host._relay_vehicle(gunner, shot, newest=True)
             # [CONFIRMED: experiment] An MG 42 takes 239 from a leg.
@@ -523,7 +523,7 @@ def test_gun_on_the_map_and_shells(monkeypatch: pytest.MonkeyPatch) -> None:
             fight.fire(gunner, shot.shots[0], None)
             fight.fire(gunner, shot.shots[0], 220)  # What nobody knows.
             assert victim.health == 585 - 239
-            await ride(messages.GET_IN, 42)
+            await ride(reports.GET_IN, 42)
             host._relay_vehicle(gunner, replace(shot, entity=42), newest=True)
             assert victim.health == 0
             assert gunner.score.kills == 1
@@ -566,7 +566,7 @@ def test_dead_driver_reports_the_fuel() -> None:
             model = CarModel(4, 450.0, 25.6, seats)
             car = Car(137, model, (0.0, 0.0, 0.0), (0.0, -1.0, 0.0), 0.0)
             host._vehicles.set_world(World((car,), 200))
-            host._vehicles.act(driver, messages.Riding(messages.GET_IN, 137, 0))
+            host._vehicles.act(driver, reports.Riding(reports.GET_IN, 137, 0))
             driver.lose_health(driver.health)
             host._handle_in_game(driver, bytes.fromhex("2d114db898"), old_round=False)
             now = host._vehicles.car(137)
@@ -624,7 +624,7 @@ def test_driver_on_the_wire() -> None:
             model = CarModel(4, 50.0, 25.6, ((0, (0.0, 1.0, 0.0)),))
             car = Car(130, model, (0.0, 0.0, 0.0), (0.0, -1.0, 0.0), 0.0)
             host._vehicles.set_world(World((car,), 200))
-            ride = messages.Riding(messages.GET_IN, 130, 0)
+            ride = reports.Riding(reports.GET_IN, 130, 0)
             await anna.say(messages.rode(0, ride))
             await bert.until(lambda: car_fuel(130, 50.0) in bert.reliable)
             assert driver.position == (0.0, 1.0, 0.0)

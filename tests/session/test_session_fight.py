@@ -10,7 +10,7 @@ import pytest
 
 from client_messages import fall_report
 from hd2server.gamefiles.game_map import GameMap
-from hd2server.session import fight, messages, rounds
+from hd2server.session import fight, messages, reports, rounds
 from hd2server.session import host as gs
 from hd2server.session.loadout import IN_HANDS, ON_SHOULDER
 from hd2server.session.maps import AFRICA1
@@ -359,7 +359,7 @@ def test_gun_follows_the_hands(monkeypatch: pytest.MonkeyPatch) -> None:
             shot = aim_at(anna, victim.position)
             gun = shooter.held
             assert gun is not None
-            away = messages.handled(0, messages.Handling(gun, None, 3, 1, 0, None))
+            away = messages.handled(0, reports.Handling(gun, None, 3, 1, 0, None))
             await anna.say(away)
             await bert.until(lambda: away in bert.reliable)
             await shoot_record(anna, shot)
@@ -368,13 +368,13 @@ def test_gun_follows_the_hands(monkeypatch: pytest.MonkeyPatch) -> None:
             assert soldier is not None
             assert IN_HANDS not in soldier.worn  # As a player who joins now sees it.
             # An object of somebody else is refused.
-            stolen = messages.Handling(victim.first_object, None, 1, 3, 0, None)
+            stolen = reports.Handling(victim.first_object, None, 1, 3, 0, None)
             await anna.say(messages.handled(0, stolen))
             await anna.settle()
             assert shooter.held is None
             assert messages.handled(0, stolen) not in bert.reliable
             pistol = next(n for n, item in shooter.items.items() if item == 1)
-            await anna.say(messages.handled(0, messages.Handling(pistol, None, 1, 3, 0, None)))
+            await anna.say(messages.handled(0, reports.Handling(pistol, None, 1, 3, 0, None)))
             await shoot_record(anna, shot)
             assert 585 - 216 <= victim.health < 585
 
@@ -424,7 +424,7 @@ def test_guns_go_to_the_shoulder_and_back() -> None:
             assert gun is not None
             places = []
             for start, end in ((3, 2), (2, 3), (3, 7)):
-                move = messages.Handling(gun, None, start, end, 0, None)
+                move = reports.Handling(gun, None, start, end, 0, None)
                 await anna.say(messages.handled(0, move))
                 await anna.settle()
                 places.append((peer.held, peer.shouldered))
@@ -432,7 +432,7 @@ def test_guns_go_to_the_shoulder_and_back() -> None:
             await bert.until(lambda: len(_moves(bert)) == 3)
             # The original server names the shoulder where the client left the place open.
             assert _moves(bert) == [
-                messages.handled(0, messages.Handling(gun, None, start, end, 0, None))
+                messages.handled(0, reports.Handling(gun, None, start, end, 0, None))
                 for start, end in ((3, 2), (2, 3), (3, 2))
             ]
             soldier = peer.soldier()
@@ -450,12 +450,12 @@ def test_unknown_moves_count_but_are_not_shown() -> None:
             gun, helmet = peer.held, peer.first_object
             assert gun is not None
             strange = (
-                messages.Handling(gun, None, 3, 5, 0, None),  # To the back.
-                messages.Handling(gun, None, 5, 3, 0, None),
-                messages.Handling(gun, None, 1, 3, 1, None),
-                messages.Handling(gun, None, 1, 3, 0, 9),
-                messages.Handling(gun, gun, 1, 3, 0, None),
-                messages.Handling(gun, None, 1, 2, 0, None),  # From a place where it is not.
+                reports.Handling(gun, None, 3, 5, 0, None),  # To the back.
+                reports.Handling(gun, None, 5, 3, 0, None),
+                reports.Handling(gun, None, 1, 3, 1, None),
+                reports.Handling(gun, None, 1, 3, 0, 9),
+                reports.Handling(gun, gun, 1, 3, 0, None),
+                reports.Handling(gun, None, 1, 2, 0, None),  # From a place where it is not.
             )
             held = []
             for move in strange:
@@ -464,7 +464,7 @@ def test_unknown_moves_count_but_are_not_shown() -> None:
                 held.append(peer.held)
             assert held == [None, gun, gun, gun, gun, None]
             assert peer.has_helmet
-            await anna.say(messages.handled(0, messages.Handling(helmet, None, 0, 3, 0, None)))
+            await anna.say(messages.handled(0, reports.Handling(helmet, None, 0, 3, 0, None)))
             await anna.settle()
             await bert.settle()
             assert (peer.held, peer.has_helmet) == (helmet, False)
@@ -481,11 +481,11 @@ def test_quick_moves_are_not_lost_and_the_dead_move_nothing() -> None:
             gun = peer.held
             assert gun is not None
             for start, end in ((3, 1), (1, 3)) * 8:
-                move = messages.Handling(gun, None, start, end, 0, None)
+                move = reports.Handling(gun, None, start, end, 0, None)
                 await anna.say(messages.handled(0, move))
             await anna.settle()
             assert peer.held == gun
-            away = messages.handled(0, messages.Handling(gun, None, 3, 1, 0, None))
+            away = messages.handled(0, reports.Handling(gun, None, 3, 1, 0, None))
             await anna.until(lambda: anna.reliable.count(away) == 8)
             peer.health = 0
             await anna.say(away)

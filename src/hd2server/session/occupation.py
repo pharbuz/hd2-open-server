@@ -15,7 +15,6 @@ from hd2server.session.loadout import Loadout
 from hd2server.session.maps import quantize_angle
 from hd2server.session.messages import (
     ALLIES,
-    AUTO_TEAM,
     AXIS,
     Score,
     SideScores,
@@ -24,6 +23,7 @@ from hd2server.session.messages import (
     wave,
 )
 from hd2server.session.peer import Peer
+from hd2server.session.reports import AUTO_TEAM
 from hd2server.session.snapshot import Geometry, Vector
 from hd2server.session.world import World, Zone, ZoneNews, zones_changed
 

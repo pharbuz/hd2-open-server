@@ -13,7 +13,7 @@ from random import Random
 from time import monotonic
 
 from hd2server.gamefiles.game_map import GameMap
-from hd2server.session import combat, explosions, messages
+from hd2server.session import combat, explosions, messages, reports
 from hd2server.session.maps import AFRICA1, SpawnPoints
 from hd2server.session.occupation import FOR_FRIEND, Occupation
 from hd2server.session.peer import Peer
@@ -87,7 +87,7 @@ class Fight:
             self.things.mines.remove(entry)
             self.broadcast(messages.mine_gone(entry[0].number))
 
-    def fall(self, peer: Peer, fall: messages.Fall) -> None:
+    def fall(self, peer: Peer, fall: reports.Fall) -> None:
         factor = combat.PART_FACTORS.get(fall.part)
         if factor is None or monotonic() < peer.protected_until:
             return

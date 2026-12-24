@@ -12,7 +12,7 @@ from struct import pack
 
 from hd2server.gamefiles.default_map import AFRICA1 as AFRICA1_ENTRY
 from hd2server.gamefiles.game_map import _Triangle
-from hd2server.session import datagram, messages
+from hd2server.session import datagram, messages, reports
 from hd2server.session import host as gs
 from hd2server.session.maps import AFRICA1
 from hd2server.session.settings import build_settings
@@ -297,4 +297,4 @@ def to_hands(client: ScriptedClient, item: int) -> bytes:
     """The client's message that takes the first piece of an item out of the bags."""
     peer = client.host._peers[client.number]
     number = next(n for n, kind in peer.items.items() if kind == item)
-    return messages.handled(client.number, messages.Handling(number, None, 1, 3, 0, None))
+    return messages.handled(client.number, reports.Handling(number, None, 1, 3, 0, None))

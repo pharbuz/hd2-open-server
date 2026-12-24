@@ -9,7 +9,7 @@ from random import Random
 
 import pytest
 
-from hd2server.session import datagram, messages, rounds
+from hd2server.session import datagram, messages, reports, rounds
 from hd2server.session import host as gs
 from hd2server.session import peer as peer_module
 from hd2server.session.maps import AFRICA1
@@ -102,7 +102,7 @@ def test_second_player_sees_the_first_and_both_see_the_second() -> None:
 
             settings = SETTINGS
             assert bert.reliable[0] == messages.settings(
-                settings, [(b"Anna", messages.ALLIES, 0), (b"Bert", messages.AUTO_TEAM, 0)]
+                settings, [(b"Anna", messages.ALLIES, 0), (b"Bert", reports.AUTO_TEAM, 0)]
             )
             soldier = host._peers[0].soldier()
             assert soldier is not None
@@ -650,8 +650,8 @@ def test_door_records_match_captures() -> None:
         ("0d80b1910000e009", "8d04cc", 36),
         ("0d80b1850000e009", "2d04cc", 33),
     ):
-        assert messages.used_door(bytes.fromhex(request), 0) == (door, True)
-        assert messages.used_door(bytes.fromhex(request), 1) is None  # Somebody else's door.
+        assert reports.used_door(bytes.fromhex(request), 0) == (door, True)
+        assert reports.used_door(bytes.fromhex(request), 1) is None  # Somebody else's door.
         assert _same_but_the_last_bits(AFRICA1.world.end_of_use(door, opening=True), finished)
     for other in (
         "",
@@ -662,7 +662,7 @@ def test_door_records_match_captures() -> None:
         "0d80b1910000e00900",
         "ff" * 8,
     ):
-        assert messages.used_door(bytes.fromhex(other), 0) is None
+        assert reports.used_door(bytes.fromhex(other), 0) is None
 
 
 def test_chat_reaches_everybody_at_a_limited_rate(monkeypatch: pytest.MonkeyPatch) -> None:
