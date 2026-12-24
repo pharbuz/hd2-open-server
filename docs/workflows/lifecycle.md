@@ -1,7 +1,7 @@
 # Development lifecycle (agent operating model)
 
 Applies to every contributor: any coding agent (`docs/workflows/runtimes.md`) or a human. Rules and boundaries are
-in `AGENTS.md`; this file is the *process*. Rationale: `docs/decisions/0001-*.md`, `0003-*.md`.
+in `AGENTS.md`; this file is the *process*. Rationale: `docs/decisions/`.
 
 ## 1. Roles
 
@@ -19,6 +19,7 @@ and are used verbatim by every runtime (without native subagents: `docs/workflow
 | `platform-engineer` | build/env, cross-platform, CI | `src/hd2dev/`, `tools/`, `.github/`, `pyproject.toml` | add dependencies without an ADR |
 | `structure-reviewer` | folders, packages, cohesion, dead weight | nothing (read-only report) | review every diff; move files itself |
 | `game-operator` | operating and observing the real game (Windows) | the skill `hd2-operate-game` | change its own role file or permissions; report what it did not see |
+| `continuation-judge` | whether the work goes on, and with what | nothing (read-only verdict) | grant an approval; invent work |
 | `knowledge-manager` | documentation & knowledge | `docs/`, `README.md`, `STATUS.md` drafts | invent findings; drop confidence labels |
 
 Separate reviewer = independence. Architect+RE, build+cross-platform, docs+knowledge are merged
@@ -28,7 +29,7 @@ look at: one diff, or the whole tree. On macOS and Linux a human does the operat
 ## 2. Stages
 
 Each stage lists input → output → acceptance. A task may skip stages that do not apply
-(e.g. a doc fix skips 3–5) but never skips 6–9 (6b has its own triggers).
+(e.g. a doc fix skips 3–5) but never skips 6–10 (6b and 10 have their own triggers).
 
 | # | Stage | Owner | Input | Output | Acceptance |
 |---|---|---|---|---|---|
@@ -43,6 +44,7 @@ Each stage lists input → output → acceptance. A task may skip stages that do
 | 7 | Documentation | knowledge-manager | merged change | updated docs, labels | docs match code; no duplicated facts |
 | 8 | Commit & track | coordinator | green tree | commit, `STATUS.md` updated | `git status` clean except known-ignored |
 | 9 | Integrate | coordinator | reviewed commit | pull request merged into `develop` | section 9 |
+| 10 | Go on or stop | continuation-judge | repository, the human's words, open questions | `CONTINUE <task>` or `STOP <reason>` | below |
 
 Tasks that need runtime observations or interop validation follow
 `docs/workflows/live-game-validation.md` in stage 5, done by the `game-operator` (the game must be running); without it
@@ -52,14 +54,21 @@ the result is reported as *unit-verified only* or as *blocked*.
 every later change); a milestone ends; or the human asks. What a script can decide is in `tools/validate_workflow.py` and
 runs with every gate.
 
+**Stage 10 runs when** a task is merged or blocked, and before the coordinator ends unattended work. It does not run after a plain question or a
+task that the human limited to itself. `CONTINUE` is normal while the application is unfinished and a task can be done without the human:
+start that task at once, at stage 1. A question for the human is asked right away and holds up only what depends on it. Only `STOP` or the human ends the
+work; the last report then names the reason and all open questions. The verdict grants no approval. If the human writes in between, that comes first.
+Reasons: `docs/decisions/0005-continuation-judge.md`.
+
 ## 3. Budgets and stopping conditions
 
 | Budget | Limit | When exceeded |
 |---|---|---|
 | Fix attempts for one failing check | 3 | stop, write blocker report |
-| Subagent invocations per task | 6 | stop, re-plan with smaller tasks |
+| Subagent invocations per task (stage 10 not counted) | 6 | stop, re-plan with smaller tasks |
 | Subagent nesting depth | 1 (coordinator → role) | never exceed |
 | Same hypothesis retried without new evidence | 1 | require new evidence |
+| Tasks in a row without a merged change or new evidence, for one common reason | 2 | the judge answers `STOP` |
 | Unattended wall-clock per task | 60 min | checkpoint commit (if green) + status update |
 | Long-running processes | started in background, stopped by PID by whoever started them | never leave orphans |
 

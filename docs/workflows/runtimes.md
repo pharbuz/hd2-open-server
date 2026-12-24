@@ -17,8 +17,8 @@ Add an adapter for a runtime when somebody uses it, not before. An adapter point
 ## Without native subagents
 
 The main session plays the roles one after the other: read `.claude/agents/<role>.md`, do that part, write its deliverable
-down. The `reviewer` and the `structure-reviewer` must still be independent: start a new session that gets only the diff or
-the tree, the specification and the role file.
+down. The `reviewer`, the `structure-reviewer` and the `continuation-judge` must still be independent: start a new session that gets only the diff or
+the tree, the specification and the role file; the judge also gets the human's words and the open questions.
 
 ## Where only prose protects
 

@@ -25,9 +25,10 @@ Process and budgets: `docs/workflows/lifecycle.md`. Rules: `AGENTS.md`.
 8. **Commit** (coordinator only), message `<area>: <what>` + why in the body. Update `STATUS.md` (task → Done, next
    actions); with several agents at once put that text into the commit message instead (lifecycle §8).
 9. **Pull request** into `develop` and its merge: skill `hd2-pull-request`.
+10. **Go on or stop**: the `continuation-judge` role decides (lifecycle §2, stage 10); on `CONTINUE` start its task at step 0.
 
 Stop and write a blocker report (lifecycle §6) when a budget is exhausted or an action needs
 human authorization (`AGENTS.md` → Safety).
 
 Small changes (docs typo, one-line fix with an existing test) may skip steps 2, 4 and 5 but
-never 7 to 9.
+never 7 to 10.

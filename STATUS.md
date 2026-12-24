@@ -34,6 +34,8 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
+- WF: the role `continuation-judge` and stage 10 of the lifecycle (2026-12-24, ADR 0005): after each task a fresh agent says whether the work goes
+  on and with what; going on is normal while something can be done without the human.
 - B20 (2026-12-24): the biggest test file is split by topic (`PLAN.md`); only names and places changed.
 - A full server says so, and other versions are refused, part of B17 (2026-12-24): reasons 3 and 7 of the original program (static). A real client (Windows,
   commit 058a010, the refusal forced by a wrapper): "Za dużo graczy." and "Niewłaściwa wersja", it left by itself and its menu worked. **Not seen:** a server

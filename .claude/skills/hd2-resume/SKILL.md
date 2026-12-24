@@ -20,7 +20,7 @@ The repository is the memory. Do not rely on earlier conversation content.
    `uv run python -m hd2dev doctor`.
 5. Choose the first unblocked *Next action*; write its task entry (ID, goal, acceptance) into
    `STATUS.md` → *In progress* before starting.
-6. Continue with the `hd2-deliver-task` procedure.
+6. Continue with the `hd2-deliver-task` procedure, task after task, until its step 10 says stop.
 
 Output a 5-line orientation summary: HEAD, gate result, uncommitted state, chosen task,
 known blockers.
