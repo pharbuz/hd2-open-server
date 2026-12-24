@@ -170,6 +170,7 @@ class PlayerState:
     # Radians; set when the state carries an absolute direction.
     yaw: float | None = None
     pitch: float | None = None  # Up is positive [CONFIRMED: experiment].
+    is_active: bool = False  # The player walks, turns or does something.
 
 
 class Form(NamedTuple):
@@ -213,6 +214,7 @@ class _Copier:
         self.yaw: float | None = None
         self.pitch: float | None = None
         self.turn: Vector | None = None
+        self.is_active = False
 
     def copy(self, width: int) -> int:
         value = self.reader.take(width)
@@ -267,6 +269,7 @@ def _copy_state(state: _Copier, geometry: Geometry) -> None:
         if state.copy(1):
             if state.copy(1):
                 state.vector(_RELATIVE_DIRECTION)
+                state.is_active = True
             else:
                 yaw, pitch, _ = state.vector(_ABSOLUTE_DIRECTION)
                 state.yaw = (yaw / _HALF_TURN - 1) * pi
@@ -275,6 +278,7 @@ def _copy_state(state: _Copier, geometry: Geometry) -> None:
     if state.copy(1):
         while (kind := state.copy(2)) != _END_OF_EVENTS:
             _copy_event(state, kind, geometry)
+            state.is_active = True
     if state.copy(1):
         state.stance = state.copy(_ITEM_BITS) & (1 << _STANCE_BITS) - 1
 
@@ -386,6 +390,7 @@ def _read_player(reader: BitReader, geometry: Geometry) -> PlayerState:
         tuple(state.throws),
         state.yaw,
         state.pitch,
+        state.is_active or state.step is not None,
     )
 
 

@@ -66,6 +66,9 @@ class Peer:
     questions: int = 0  # Probes sent to measure the ping.
     asked: Probe | None = None  # The last of them, if it has no answer.
     asked_at: float = 0.0
+    answer_time: int = 0  # Milliseconds that the last answer took.
+    slow_checks: int = 0  # How often that was too long.
+    active_at: float = 0.0  # When the player last did something.
     last_received: int = -1
     last_sent: int = 0  # Reliable record 0 opens the session.
     acked: int = -1
@@ -197,6 +200,15 @@ class Peer:
         self.quick_throws, self.laying, self.seat = 0, None, None
         self.health = soldiers.health(loadout.soldier)
         self.awaits_round = False
+
+    def is_moved_by(self, state: PlayerState) -> bool:
+        """Tell whether the player does something. A client at rest repeats its place too."""
+        return (
+            state.is_active
+            or state.position not in (None, self.position)
+            or state.yaw not in (None, self.yaw)
+            or state.pitch not in (None, self.pitch)
+        )
 
     def follow(self, state: PlayerState) -> None:
         """Remember where the client says that its player is."""
