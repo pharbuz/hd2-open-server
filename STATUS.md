@@ -291,7 +291,8 @@ capture: none; server log and screenshots captures/operator-2026-12-23-* (local)
   as on the original. Recorded with scripted players and a debugger on the original server, unit tests. A real client on this server (2026-12-24): one
   shell of a Tiger wrecks the truck and kills its driver; a heavy mine under a wheel goes off at 4 and 10 m/s, 0.5 m beside it does not; windows
   of the truck look cracked after the first and third wreck, clear after the second. Found on the way and fixed: Tigers stood turned by 90
-  degrees after a new round (the place of cars that never moved was not repeated), and a car on deadly ground was not destroyed.
+  degrees after a new round (the place of cars that never moved was not repeated; seen right by a real client after two new rounds), and a car on deadly ground was not destroyed
+  (unit tests; the wreck itself not yet seen by a real client).
   **Left:** the windows on the original server, which needs the human's approval to start.
 
 ## Blockers

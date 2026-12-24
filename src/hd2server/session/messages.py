@@ -211,7 +211,14 @@ class Riding:
     seat: int
 
 
-type Report = Riding | Fall | Handling | LayingMine | Dropping | Taking
+@dataclass(frozen=True, slots=True)
+class LostCar:
+    """A car touched ground that destroys it."""
+
+    entity: int
+
+
+type Report = Riding | Fall | Handling | LayingMine | Dropping | Taking | LostCar
 
 
 def _message(subtype: int) -> BitWriter:
@@ -648,16 +655,6 @@ def used_door(body: bytes, slot: int) -> int | None:
     return door if FIRST_ENTITY <= door < 1 << 10 else None
 
 
-def lost_car(body: bytes) -> int | None:
-    """Return the car of which a client says that the ground destroyed it."""
-    value = int.from_bytes(body, "little")
-    if len(body) != 3 or value & 0x1F != _ENTITY_MESSAGE:
-        return None
-    if value >> 15 != _CAR_LOST_PART | _END_OF_MESSAGES << 4:
-        return None
-    return value >> 5 & 0x3FF
-
-
 def action_finished(entity: int) -> bytes:
     """Tell that a door has stopped moving: a list of parts with nothing but its end."""
     value = _ENTITY_MESSAGE | entity << 5 | _END_OF_PARTS << 15
@@ -665,7 +662,7 @@ def action_finished(entity: int) -> bytes:
 
 
 def parse_reports(body: bytes, slot: int) -> tuple[Report, ...]:
-    """Read what a client tells about its own player.
+    """Read what a client tells about its own player, and which car the ground destroyed.
 
     A record holds one message or several. Anything not understood ends the reading; what came
     before it counts.
@@ -674,9 +671,16 @@ def parse_reports(body: bytes, slot: int) -> tuple[Report, ...]:
     reports: list[Report] = []
     try:
         kind = reader.take(5)
-        while kind == _ENTITY_MESSAGE and reader.take(10) == slot:
-            found = []
-            while (part := reader.take(5)) != _END_OF_PARTS:
+        while kind == _ENTITY_MESSAGE:
+            found: list[Report] = []
+            entity = reader.take(10)
+            if entity >= FIRST_ENTITY:
+                if reader.take(4) != _CAR_LOST_PART:
+                    break
+                found.append(LostCar(entity))
+            elif entity != slot:
+                break
+            while entity == slot and (part := reader.take(5)) != _END_OF_PARTS:
                 report = _read_part(reader, part, slot)
                 if report is None:
                     return tuple(reports)

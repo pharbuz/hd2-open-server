@@ -209,6 +209,7 @@ a helmet that is hit off. In the roster such a thing has kind 11, then its item 
 | 5 burns | `u4` number of the charge, counted from the end of the file |
 | 6 gone | nothing [CONFIRMED: static] |
 | 7, 10 | magazines, fuel |
+| 8 lost on deadly ground | nothing; only from clients |
 
 `4d106a820800194d1011206302` is the truck wrecked without wheels 0 and 2. Rules: `session-transport-31568.md`, "Damage to cars".
 

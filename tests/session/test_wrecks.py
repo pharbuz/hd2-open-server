@@ -325,6 +325,23 @@ def test_heavy_mine_destroys_a_car() -> None:
     _run(action)
 
 
+def test_car_that_survives_a_mine_is_where_its_driver_has_it() -> None:
+    def action() -> None:
+        stage = _Stage()
+        driver = stage.ride(0, 0)
+        _lay(stage, 71, -1.0)
+        stage.fight.wrecks.is_open = lambda *_: False  # type: ignore[method-assign]
+        before = stage.vehicles.car(130)
+        assert before is not None
+        after = replace(before, position=(0.0, 0.0, 90.0))
+        stage.vehicles._cars[130] = after
+        ways = (replace(before, position=(0.0, 0.0, way / 4)) for way in range(37))
+        assert any(stage.fight.drive_over_mine(driver, car) for car in ways)
+        assert stage.vehicles.car(130) == after and not stage.fight.things.mines
+
+    _run(action)
+
+
 def test_deadly_ground_destroys_a_car() -> None:
     def action() -> None:
         stage = _Stage()

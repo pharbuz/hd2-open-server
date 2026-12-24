@@ -495,8 +495,12 @@ class Fight:
                 and now >= mine.armed_at
                 and stands_on(car, mine.position)
             ):
-                self._vehicles.put(car)
+                newest = self._vehicles.car(car.entity)
+                self._vehicles.put(car.entity, car.position)
                 self._set_off(mine, owner)
+                after = self._vehicles.car(car.entity)
+                if newest is not None and after is not None and not after.is_wrecked:
+                    self._vehicles.put(car.entity, newest.position)
                 return True
         return False
 

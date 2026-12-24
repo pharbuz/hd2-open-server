@@ -96,7 +96,6 @@ class Vehicles:
         self._cars[entity] = replace(
             self._cars[entity], is_wrecked=True, wheels_lost=frozenset(wheels)
         )
-        # A real client once showed the car turned in the round after; the cause is [UNKNOWN].
 
     # --- Seats -------------------------------------------------------------
 
@@ -195,9 +194,9 @@ class Vehicles:
             for share in ((step * _STEP - before) / (now - before),)
         )
 
-    def put(self, car: Car) -> None:
-        """Let a car be where it was a moment ago, when a mine went off under it."""
-        self._cars[car.entity] = car
+    def put(self, entity: int, position: Vector) -> None:
+        """Let a car be where it was a moment ago, or back again."""
+        self._cars[entity] = replace(self._cars[entity], position=position)
         self.carry_all()
 
     def carry_all(self) -> None:

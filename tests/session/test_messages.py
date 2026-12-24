@@ -402,11 +402,22 @@ def test_what_is_in_the_hands_after_handling() -> None:
 
 def test_car_lost_on_deadly_ground() -> None:
     # A real driver on Africa5, 2026-12-24.
-    sent = bytes.fromhex("4d109c")
-    assert messages.lost_car(sent) == 130
-    assert messages.parse_reports(sent, 130) == ()
-    for other in (b"", sent[:2], sent + b"\0", b"\x4c\x10\x9c", b"\x4d\x90\x9c", b"\x4d\x10\x94"):
-        assert messages.lost_car(other) is None
+    sent, lost = bytes.fromhex("4d109c"), messages.LostCar(130)
+    assert messages.parse_reports(sent, 1) == (lost,)
+    for other in (b"", sent[:2], sent + b"\0", b"\x4c\x10\x9c", b"\x4d\x90\x9c"):
+        assert messages.parse_reports(other, 1) == ()
+    # Together with something of the player, in both orders; the last 5 bits end a record.
+    fall = fall_report(1, 40, 8)
+    ended = 8 * len(fall)
+    while not int.from_bytes(fall, "little") >> ended - 1 & 1:
+        ended -= 1
+    first = int.from_bytes(fall, "little") & (1 << ended - 5) - 1
+    both = first | int.from_bytes(sent, "little") << ended - 5
+    data = both.to_bytes((both.bit_length() + 7) // 8, "little")
+    assert messages.parse_reports(data, 1) == (messages.Fall(40, 8), lost)
+    both = int.from_bytes(sent, "little") & (1 << 19) - 1 | int.from_bytes(fall, "little") << 19
+    data = both.to_bytes((both.bit_length() + 7) // 8, "little")
+    assert messages.parse_reports(data, 1) == (lost, messages.Fall(40, 8))
 
 
 def test_reported_falls() -> None:

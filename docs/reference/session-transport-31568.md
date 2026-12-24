@@ -561,7 +561,8 @@ are [UNKNOWN].
   13 cm higher). Grenades without a fuse go off at a plate they fly into [HYPOTHESIS: as at anything else]; others fly through.
 * *Deadly ground.* [CONFIRMED: static, 0x4C0450 and 0x4C97D0; a real client, 2026-12-24] A client whose car touches ground with the flag 0x2000
   reports it once: `u5` 13, `u10` car, `u4` part 8, end (`4d109c`). The driver's client does so, or any if nobody drives. The original then makes
-  a wreck of the car, whoever says it; the deaths inside count for the driver. This server does the same, but believes only the driver, or
+  a wreck of the car, whoever says it; the deaths inside count for the driver (whom the
+  people around count for is [UNKNOWN]; here for nobody). This server does the same, but believes only the driver, or
   anybody if there is none. A truck driven up the east slope of Africa5 was reported so. [UNKNOWN] what the flag 0x4000 does.
 * *Wheels on a wreck.* The wheels that fly off have health 100 in the message and the client takes one away only at 0 [CONFIRMED: static].
   So a wreck shows all its wheels on the original too; the bytes are the same.
