@@ -104,3 +104,5 @@ At most 25 lessons (checked by the gates): merge or drop the least useful one in
 - 2026-12-24 windows: from joining to standing on the map takes about 21 s — seen.
 - 2026-12-24 windows: on the original server `-roundcount 0` changes the map after every round; `-pointlimit 1 -roundcount 20` gives a new round about 15 s after a death — recording.
 - 2026-12-24 windows: a script that turns and walks by the server's player position crosses Burma1 from zone 5 to 4 in 32 s — server state.
+- 2026-12-24 windows: explosive for a charge: preset "Aliancki strzelec", weapon list `457,509`, "ŁADUNKI WYBUCHOWE" `200,642`; drag things from the bag `261,324` to "Odrzuć" (`drag:-74,126`), then "Dynamit" `319,550` into the bag (`drag:-58,-226`) — screenshots.
+- 2026-12-24 windows: a place for a charge is a red dynamite; use it from about 1 m with its name under the cross (on the ground: crouch and look down), right click, then 1 lays; the fuse shows at the lower right — screenshots.

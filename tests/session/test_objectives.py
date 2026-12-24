@@ -15,7 +15,7 @@ from hd2server.gamefiles.map_objects import Start, ZoneArea, load_objects
 from hd2server.gamefiles.maplist import Objective
 from hd2server.session import charges, messages, reports, rounds, world
 from hd2server.session import host as gs
-from hd2server.session.loadout import parse_loadout
+from hd2server.session.loadout import _NAME_BIT, parse_loadout
 from hd2server.session.maps import AFRICA1, playable, quantize_angle
 from hd2server.session.messages import ALLIES, AXIS, Score
 from hd2server.session.mission import (
@@ -284,6 +284,15 @@ def test_warm_up_counts_and_a_new_map_begins_anew() -> None:
     run_exchange(exchange)
 
 
+def _choice(side: int) -> bytes:
+    """The recorded equipment with the start zone that the player chose on the map."""
+    loadout = parse_loadout(CHOICE)
+    assert loadout is not None
+    zone_bit = _NAME_BIT + 8 * (len(loadout.preset) + 1) + 1 + 8
+    value = int.from_bytes(CHOICE, "little") & ~(1023 << zone_bit)
+    return (value | _ZONE + side << zone_bit).to_bytes(len(CHOICE), "little")
+
+
 def _start(side: int) -> Start:
     return Start((100.0, 0.0, 50.0 * side), 1.0 + side)
 
@@ -330,7 +339,7 @@ async def _playing(
             client = ScriptedClient(host, name, 1001 + side)
             await client.load()
             await client.choose(side)
-            await client.say(for_slot(CHOICE, client.number))
+            await client.say(for_slot(_choice(side), client.number))
             await client.until(lambda c=client: host._peers[c.number].in_game)  # type: ignore[misc]
             players.append(client)
         yield host, players[0], players[1]
@@ -391,6 +400,41 @@ def test_a_charge_is_taken_away(monkeypatch: pytest.MonkeyPatch) -> None:
             await bert.say(messages.acted(bert.number, reports.DEFUSE, _CHARGE, 0))
             await anna.until(lambda: messages.objective(2, DONE) in anna.reliable)
             assert world.charge_taken_away(_CHARGE) in anna.reliable
+
+    run_exchange(exchange)
+
+
+def test_who_joins_late_looks_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Seen on the original with a real client."""
+
+    async def exchange() -> None:
+        async with _playing(monkeypatch, _charge()) as (host, anna, _):
+            host._occupation.set_objective(1, DONE)
+            for number, seconds, side in ((2, 29.0, AXIS), (3, 31.0, ALLIES)):
+                monkeypatch.setattr(host.rounds, "time", lambda now, seconds=seconds: seconds)
+                for peer in host._peers.values():
+                    peer.position = _FAR  # The only start place of the side is free.
+                late = ScriptedClient(host, "Late", 1100 + number)
+                await late.load()
+                roster = int.from_bytes(late.reliable[-1], "little")
+                # Before the end mark: the first objective is done, the second is not.
+                assert roster >> roster.bit_length() - 5 - 8 == 19 << 8 | 1
+                await late.choose(side)
+                # Without a place chosen on the map nobody starts, though there is only one.
+                await late.say(for_slot(CHOICE, number))
+                await late.wait_for(15)
+                assert late.reliable[-1] == messages.no_start(number, first=True)
+                await late.say(for_slot(_choice(side), number))
+                await late.until(lambda n=number: host._peers[n].in_game)  # type: ignore[misc]
+            in_time, looks_on = host._peers[2], host._peers[3]
+            assert in_time.health and not looks_on.health
+            assert in_time.loadout is not None and not in_time.loadout.only_watches
+            assert looks_on.loadout is not None and looks_on.loadout.only_watches
+            assert not host._occupation._is_beaten(ALLIES)  # type: ignore[attr-defined]
+            host._peers[anna.number].health = 0
+            assert host._occupation._is_beaten(ALLIES)  # type: ignore[attr-defined]
+            looks_on.begin_round(new_map=False)
+            assert not looks_on.loadout.only_watches
 
     run_exchange(exchange)
 

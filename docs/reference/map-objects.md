@@ -86,7 +86,7 @@ In this order [CONFIRMED: experiment, all eight maps; meaning of the parts: stat
    `-32 - count`; before it, those that changed.
 5. Things that change: `u16` count, each `u6` kind and its data, `u6` 0. At the start only wires that can be cut
    (kind 35: `u16` number, `u1` cut): nodes with `phobj`, `break` and `plotdir`; 114 on Arctic1, 59 on Czech3.
-6. `u1` 0 per player in the game, then the things of the table above in the order of their numbers, `u5` 19.
+6. `u1` 0 per player in the game, then the things of the table above in the order of their numbers, with objectives `u4` for each (`objectives.md`), `u5` 19.
 
 Weather and sounds are set by scripts, which this server does not run; `session/maps.py` holds the values of
 Burma1. Normandy has a weather script too, but no weather when it was recorded.

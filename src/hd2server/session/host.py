@@ -493,7 +493,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
         if self._occupation.is_on:
             if peer.team is None:
                 return
-            start = self._occupation.life(peer, peer.team, loadout, points.geometry)
+            round_time = self.rounds.time(monotonic())
+            start = self._occupation.life(peer, peer.team, loadout, points.geometry, round_time)
             if start is None:
                 self._broadcast(messages.no_start(peer.number, first=not peer.in_game))
                 return

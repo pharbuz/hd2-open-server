@@ -101,6 +101,7 @@ class Session:
     map_name: str = ""
     points: SpawnPoints | None = AFRICA1  # None: the map is not known.
     style: int = 0
+    objectives: int = 0  # Of the map.
     mines: set[int] = field(default_factory=set)  # Their numbers among the things on the map.
     birds: frozenset[int] = _AFRICA1_BIRDS  # Entities whose message has no fields.
     _known: dict[str, _Known] = field(default_factory=lambda: dict(_BUILT_IN))
@@ -254,7 +255,8 @@ def _map(f: _Fields) -> None:
     f.number("mode", 8)
     f.signed("limit", 16)
     f.text("presets")
-    for _ in range(f.number("objectives", 8)):
+    f.session.objectives = f.number("objectives", 8)
+    for _ in range(f.session.objectives):
         for name, width in (
             ("allied_text", 16),
             ("axis_text", 16),
@@ -422,6 +424,8 @@ def _roster(f: _Fields) -> None:
                 f.real(name)
             _soldier(f)
     _world(f, soldiers)
+    for _ in range(f.session.objectives):
+        f.number("objective", 4)
 
 
 def _respawn(f: _Fields) -> None:

@@ -7,18 +7,22 @@ evidence. The sides, their start positions and the zones are those of the occupa
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import replace
 
 from hd2server.gamefiles.map_objects import Start
 from hd2server.gamefiles.maplist import Objective
 from hd2server.session import messages
+from hd2server.session.loadout import ONLY_WATCHES, Loadout
 from hd2server.session.maps import quantize_angle
-from hd2server.session.messages import ALLIES, AXIS, Score
+from hd2server.session.messages import ALLIES, AXIS, Score, Spawn
 from hd2server.session.mission import DONE, FAILED, OPEN
 from hd2server.session.occupation import CHECK_INTERVAL, FIRST_TAKING, Occupation, ZoneState
 from hd2server.session.peer import Peer
-from hd2server.session.world import ZoneNews, zones_changed
+from hd2server.session.snapshot import Geometry
+from hd2server.session.world import World, ZoneNews, zones_changed
 
 _FOR_SURVIVING = 2  # When the side of the objectives wins and a side has nobody left.
+_LATE = 30.0  # Seconds of a round after which who joins has to wait for the next.
 
 
 class Objectives(Occupation):
@@ -48,6 +52,27 @@ class Objectives(Occupation):
     def begin_round(self, now: float) -> None:
         """Begin without another score: the points are those of the whole map."""
         self._begin_looking(now)
+
+    def now(self, world: World) -> World:
+        return replace(super().now(world), objectives=tuple(self._statuses))
+
+    def life(
+        self, peer: Peer, team: int, loadout: Loadout, geometry: Geometry, round_time: float
+    ) -> tuple[Loadout, Spawn] | None:
+        """Let nobody in without a choice on the map, and who comes late only look on.
+
+        [CONFIRMED: static, 0x6DF640; a real client was seen to do both on the original.]
+        """
+        if not peer.in_game and all(
+            zone.entity != loadout.zone or zone.owner != team for zone in self._zones
+        ):
+            return None
+        life = super().life(peer, team, loadout, geometry, round_time)
+        if life is None or peer.in_game:
+            return life
+        if round_time > _LATE and self._lives(life[0].side):
+            return replace(life[0], flags=life[0].flags | ONLY_WATCHES), life[1]
+        return life
 
     def announce(self) -> None:
         """Tell that everything is still to be done, as the scripts do when the map begins."""

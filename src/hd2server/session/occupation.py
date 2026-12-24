@@ -176,13 +176,13 @@ class Occupation:
         return None if self.refuses(peer, wanted) else wanted
 
     def life(
-        self, peer: Peer, team: int, loadout: Loadout, geometry: Geometry
+        self, peer: Peer, team: int, loadout: Loadout, geometry: Geometry, round_time: float
     ) -> tuple[Loadout, Spawn] | None:
         """Return the equipment with its side and zone, and the place, or None without one.
 
         The original believes the side in the equipment. Who changed sides and has no new
         equipment yet comes back on the old side once more. Local policy: no other side than
-        these two, or the balance could be evaded.
+        these two, or the balance could be evaded. ``round_time`` is 0 in the warm-up.
         """
         before = peer.loadout.side if peer.in_game and peer.loadout is not None else None
         side = loadout.side if loadout.side == before else team

@@ -509,6 +509,7 @@ class World:
     weather: Weather | None = None
     sounds: tuple[str, ...] = ()  # Names of the sounds that a script starts.
     lying: tuple[Lying, ...] = ()  # From the start, with the numbers after the wires.
+    objectives: tuple[int, ...] = ()  # What became of each: 0 to be done, 1 done, 2 failed.
 
     @property
     def usable(self) -> frozenset[int]:
@@ -597,6 +598,8 @@ class World:
                 writer.add(seat[1], 5)
         for thing in self.things:
             thing.write(writer, used)
+        for status in self.objectives:
+            writer.add(status, 4)
         writer.add(_END_OF_MESSAGES, 5)
 
     def reset(self) -> bytes:

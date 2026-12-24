@@ -93,9 +93,10 @@ class Rounds:
     @property
     def elapsed(self) -> float | None:
         """The clock in seconds, or None while nobody plays."""
-        return None if self.started_at is None else self._time(monotonic())
+        return None if self.started_at is None else self.time(monotonic())
 
-    def _time(self, now: float) -> float:
+    def time(self, now: float) -> float:
+        """Return the seconds of this round, none in the warm-up."""
         if self.phase is Phase.OVER:
             return self._final_time
         if self.phase is Phase.WARM_UP or self.started_at is None:
@@ -107,7 +108,7 @@ class Rounds:
         """The message with both clocks and all scores."""
         started = now if self.started_at is None else self.started_at
         return messages.clock(
-            int(1000 * self._time(now)),
+            int(1000 * self.time(now)),
             int(1000 * (now - started + _WARM_UP)),
             [(peer.number, peer.score) for peer in self._peers.values() if peer.in_game],
             self._occupation.side_scores,
@@ -137,7 +138,7 @@ class Rounds:
                 self._restart_map(now)
 
     def _end_round(self, now: float) -> None:
-        self._final_time = self._time(now)
+        self._final_time = self.time(now)
         self.over += 1
         winner, pause = messages.AXIS, _BREAK
         if self._occupation.is_on:

@@ -150,7 +150,8 @@ class Peer:
         if self.loadout is None:
             return None
         # The original server does not show the players of the last round as dead.
-        health = soldiers.health(self.loadout.soldier) if self.awaits_round else self.health
+        looks_well = self.awaits_round or self.loadout.only_watches
+        health = soldiers.health(self.loadout.soldier) if looks_well else self.health
         thrown = self.bagged_grenades()[-self.quick_throws or len(self.items) :]
         return messages.Soldier(
             self.number,
@@ -207,7 +208,7 @@ class Peer:
         self.items = loadout.objects(first_object)
         self.worn = loadout.worn(first_object)
         self.quick_throws, self.laying, self.seat = 0, None, None
-        self.health = soldiers.health(loadout.soldier)
+        self.health = 0 if loadout.only_watches else soldiers.health(loadout.soldier)
         self.has_soldier, self.awaits_round = True, False
 
     def is_moved_by(self, state: PlayerState) -> bool:
