@@ -72,7 +72,7 @@ modules:
 | 13 | round over | `u2` winner, 0 Axis; shown in team styles only | yes |
 | 14 | team assigned | `u5` slot, `u2` team | yes |
 | 15 | objective of a player | `u5` slot, `u1` | no |
-| 16 | [UNKNOWN] | none | no |
+| 16 | a wave of players may start (`occupation.md`) | none | no |
 | 17 | disconnected | `u32` reason: 0 administrator, 1 team kills, 2 ping, 3 inactivity; `u32` slot | yes |
 | 18 | new rules | *rules* | yes |
 | 19 | answer to the administrator's password | `u32` 0 wrong | no |
