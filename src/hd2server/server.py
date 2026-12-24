@@ -62,6 +62,13 @@ def _rounds(value: str) -> int:
     return rounds
 
 
+def _setting(value: str) -> int:
+    number = int(value)
+    if not 0 <= number <= 0xFFFF:  # The clients are told in 16 bits.
+        raise argparse.ArgumentTypeError("must be 0-65535")
+    return number
+
+
 def _session_name(value: str) -> str:
     if not value.strip() or not value.isprintable():
         raise argparse.ArgumentTypeError("must be non-empty printable text")
@@ -142,6 +149,18 @@ def _parse_args(argv: Sequence[str] | None = None) -> tuple[argparse.Namespace, 
         help="Rounds on a map before the next one (default 3); 0 means no limit",
     )
     parser.add_argument(
+        "--max-ping",
+        type=_setting,
+        default=0,
+        help="Milliseconds of ping above which players have to leave; 0 (default) means no limit",
+    )
+    parser.add_argument(
+        "--max-inactivity",
+        type=_setting,
+        default=300,
+        help="Seconds without moving after which players have to leave (default 300); 0 means never",
+    )
+    parser.add_argument(
         "--master",
         type=_master,
         default=MASTER_ADDRESS,
@@ -172,7 +191,13 @@ def _parse_args(argv: Sequence[str] | None = None) -> tuple[argparse.Namespace, 
     try:
         maps = _load_maps(args.map_list, args.maps) if args.map_list is not None else []
         rotation = MapRotation(
-            maps, args.round_limit, args.point_limit, args.game_dir, args.round_count
+            maps,
+            args.round_limit,
+            args.point_limit,
+            args.game_dir,
+            args.round_count,
+            args.max_ping,
+            args.max_inactivity,
         )
     except ValueError as error:
         parser.error(str(error))

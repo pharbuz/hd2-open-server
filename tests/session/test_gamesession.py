@@ -37,7 +37,13 @@ from hd2server.session.loadout import IN_HANDS, ON_HEAD, ON_SHOULDER
 from hd2server.session.maps import AFRICA1
 from hd2server.session.peer import Peer
 from hd2server.session.settings import build_settings
-from hd2server.session.snapshot import Shot, VehicleState, empty_snapshot, encode_snapshot
+from hd2server.session.snapshot import (
+    PlayerState,
+    Shot,
+    VehicleState,
+    empty_snapshot,
+    encode_snapshot,
+)
 from hd2server.session.world import Car, Ground, Gun, Lying, Weather, World, car_fuel
 
 # UDP payloads from tshark -r captures/hd2_v4_loopback.pcapng.
@@ -1021,6 +1027,109 @@ def test_ping_is_half_of_what_an_answer_takes(monkeypatch: pytest.MonkeyPatch) -
             host._start_round(now)
             assert anna.score == messages.Score(ping=45)
             monkeypatch.setattr(host, "_transport", transport)
+
+    _run(exchange)
+
+
+def test_removal_matches_the_recording() -> None:
+    # hd2_v4_loopback.pcapng: 300 s after the player's last turn; the last 6 bits are garbage.
+    recorded = bytes.fromhex("34020000600000000000000060ee")
+    built = messages.removed(0, messages.INACTIVITY)
+    assert len(built) == len(recorded)
+    assert _bits(built, 0, 106) == _bits(recorded, 0, 106)
+
+
+def test_idle_players_and_slow_ones_are_told_to_go(monkeypatch: pytest.MonkeyPatch) -> None:
+    now = 1000.0
+    monkeypatch.setattr(gs, "monotonic", lambda: now)
+
+    async def exchange() -> None:
+        nonlocal now
+        async with _hosting() as host:
+            await _duel(host)
+            anna, bert = host._peers[0], host._peers[1]
+            told: list[bytes] = []
+            monkeypatch.setattr(host, "_broadcast", told.append)
+
+            host._send_away(now + 1000)
+            assert told == []  # No limits.
+            host.set_patience(0, 300)
+            now += 299
+            host._send_away(now)
+            assert told == []
+            writer = BitWriter()  # As a client sends a line of chat.
+            for value, width in ((20, 5), (3, 32), (1, 32), (0, 32), (0, 1)):
+                writer.add(value, width)
+            writer.text(b"hello")
+            writer.add(19, 5)
+            line = writer.value.to_bytes((writer.width + 7) // 8, "little")
+            host._handle_reliable(bert, line, old_round=False)
+            assert len(told) == 1
+            told.clear()
+            now += 1
+            host._send_away(now)
+            assert told == [messages.removed(0, messages.INACTIVITY)]
+            host._send_away(now + 299)
+            assert told[1:] == [messages.removed(1, messages.INACTIVITY)]
+            assert list(host._peers) == [0, 1]  # The clients leave by themselves.
+
+            told.clear()
+            host.set_patience(90, 0)
+            anna.answer_time, bert.answer_time = 91, 90
+            for _ in range(2):
+                host._send_away(now)
+            assert told == []
+            anna.answer_time = 1
+            host._send_away(now)
+            assert told == []
+            anna.answer_time = 91
+            host._send_away(now)
+            assert told == [messages.removed(0, messages.HIGH_PING)]
+
+    _run(exchange)
+
+
+def test_what_counts_as_doing_something(monkeypatch: pytest.MonkeyPatch) -> None:
+    now = 1000.0
+    monkeypatch.setattr(gs, "monotonic", lambda: now)
+
+    async def exchange() -> None:
+        nonlocal now
+        async with _hosting() as host:
+            await _duel(host)
+            anna = host._peers[0]
+            shot = bytes.fromhex("018868462cf7adf603ef99d818fbdd1f4b3501fdfd7706ff01")
+            for body, newest, counts in (
+                (_idle(0), True, False),
+                (_at(0, 30000, 100, 30000), True, True),
+                (_at(0, 30000, 100, 30000), True, False),  # Clients at rest repeat it.
+                (_at(0, 30001, 100, 30000), True, True),
+                (shot, False, True),
+                # hd2_v4_loopback.pcapng, before the removal: the last steps, the last turn, rest.
+                (bytes.fromhex("01dca59c0c2f65f01f"), True, True),
+                (bytes.fromhex("01e438be64f09f"), True, True),
+                (bytes.fromhex("010432f86f"), True, False),
+            ):
+                now += 10
+                host._relay_state(anna, body, newest=newest)
+                assert (anna.active_at == now) == counts, body.hex()
+
+            assert anna.is_moved_by(PlayerState(0, 0, yaw=1.0))
+            assert anna.is_moved_by(PlayerState(0, 0, pitch=1.0))
+            here = PlayerState(0, 0, position=(1.0, 2.0, 3.0))
+            assert anna.is_moved_by(here)
+            monkeypatch.setattr(host._vehicles, "ammunition", lambda state: None)
+            monkeypatch.setattr(host._fight, "fire", lambda *shot: None)
+            anna.seat = 5, 1  # The place is the car's.
+            assert not anna.is_moved_by(here)
+            for state, counts in (
+                (VehicleState(5, 0, 0, 1), False),
+                (VehicleState(5, 0, 0, 1, step=(1.0, 0.0, 0.0)), True),
+                (VehicleState(5, 0, 0, 1, shots=(Shot((1.0, 0.0, 0.0), (0.0, 0.0, 0.0)),)), True),
+            ):
+                now += 10
+                host._relay_vehicle(anna, state, newest=False)
+                assert (anna.active_at == now) == counts, state
 
     _run(exchange)
 

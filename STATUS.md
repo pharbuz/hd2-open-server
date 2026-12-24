@@ -34,6 +34,10 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
+- Slow and idle players are told to go, part of B17 (2026-12-24, pull request 10): `--max-inactivity` (300 s) and `--max-ping` (off). The notice
+  is compared with a recorded one, activity with a recorded idle player. A real client (Windows, limit 60 s, commit c056503): active for 92 s without a
+  notice; told 61 s after its last input, "Zostałeś odłączony z powodu braku aktywności", and left by itself 5.8 s later into the main menu; joined again;
+  a line of chat started the time again. **Not seen:** a removal for a high ping, and what a second player sees.
 - The ping in the score, part of B17 (2026-12-24, pull request 8): a probe to every client every 2 s, half of the answer's time in the score.
   Unit tests with recorded probes and clocks. A real client (Windows) answered 66 of 66 probes within about 1 ms and played on for 94 s; its
   scoreboard showed 0, as the clock said. **Not seen:** a ping above 0 on the scoreboard, for which the clients must be on another computer.
@@ -298,7 +302,6 @@ capture: none; server log and screenshots captures/operator-2026-12-23-* (local)
 
 ## In progress
 
-- B17, the rest: removal with notice for `maxping`, inactivity and team kills.
 - B22, the windows: does the original also show them cracked after the first and third wreck only? Needs the human's approval to start it.
 
 ## Blockers
@@ -348,7 +351,7 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6, `
   transport document.
 - Cars, mounted guns and taking things need `--game-dir`. A car without a driver stands still at once; the original lets it roll. The rate of fire of mounted guns is not checked. Things do not go into a backpack, whose limits are unknown.
 - A full server gives no answer; one address can hold all slots with handshakes for 30 s.
-- The ping on the scoreboard is measured with the game's probes, not by DirectPlay as on the original; `maxping` removes nobody. More than two real clients were not tested.
+- The ping on the scoreboard is measured with the game's probes, not by DirectPlay as on the original. More than two real clients at once were not tested.
 - A map that is refused (or any other than Africa1 without `--game-dir`) can be chosen with `--map`; clients then get the
   world state of Africa1 and cannot start.
 - Scripts of the maps do not run: weather and sounds are those of the beginning.
