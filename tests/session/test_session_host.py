@@ -22,6 +22,7 @@ from hd2server.session.snapshot import (
     empty_snapshot,
     encode_snapshot,
 )
+from hd2server.session.world import Barrier, Door, World
 from scripted_players import (
     CHOICE,
     FRAME_55,
@@ -804,17 +805,55 @@ def test_peer_that_acknowledges_nothing_is_dropped(monkeypatch: pytest.MonkeyPat
     run_exchange(exchange)
 
 
+def _same_but_the_last_bits(message: bytes, recorded: str, left_out: int = 1) -> bool:
+    other = bytes.fromhex(recorded)
+    keep = (1 << 8 * len(other) - left_out) - 1
+    return len(message) == len(other) and not (
+        int.from_bytes(message, "little") ^ int.from_bytes(other, "little") & keep
+    )
+
+
+def test_what_a_use_does_matches_the_original() -> None:
+    """Recorded on Czech4 of the original server: double doors, a locked one, the barrier."""
+    world = World(
+        (
+            Door(36, other_wing=37),
+            Door(37, other_wing=36),
+            Door(70, other_wing=71),
+            Door(71, other_wing=70),
+            Barrier(73),
+            Door(74, locked=True),
+        ),
+        first_start=95,
+    )
+    assert world.usable == {36, 37, 70, 71, 73, 74}
+    for used, opened, recorded, left_out in (
+        (36, (37, 36), "ad0434123001", 7),
+        (37, (36, 37), "8d04b4123001", 7),
+        (70, (71, 70), "ed0834233005", 7),
+        (71, (70, 71), "cd08b4233001", 7),
+        (73, (), "2d09cd", 1),
+        (74, (), "4d09cd", 1),
+    ):
+        assert world.opened_by(used) == opened
+        assert _same_but_the_last_bits(world.end_of_use(used), recorded, left_out), used
+
+
+def test_a_locked_wing_stays_shut() -> None:
+    world = World((Door(36, other_wing=37), Door(37, locked=True, other_wing=36)), first_start=95)
+    assert world.opened_by(36) == (36,)
+
+
 def test_door_records_match_captures() -> None:
     # captures/doors-original-2026-12-22e.pcap, frames 1499/1529 and 2856/2886. The game does
-    # not clear the four bits after the last field, so they are left out.
+    # not clear the bits after the last field, so they are left out.
     for request, finished, door in (
         ("0d80b1910000e009", "8d04cc", 36),
         ("0d80b1850000e009", "2d04cc", 33),
     ):
         assert messages.used_door(bytes.fromhex(request), 0) == door
         assert messages.used_door(bytes.fromhex(request), 1) is None  # Somebody else's door.
-        fields = int.from_bytes(bytes.fromhex(finished), "little") & 0xFFFFF
-        assert int.from_bytes(messages.action_finished(door), "little") == fields
+        assert _same_but_the_last_bits(AFRICA1.world.end_of_use(door), finished)
     for other in (
         "",
         "0148f536bc",
@@ -851,7 +890,7 @@ def test_chat_reaches_everybody_at_a_limited_rate(monkeypatch: pytest.MonkeyPatc
 
 def test_door_use_is_shown_once_to_everybody(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(gs, "_DOOR_MOVE_TIME", 0.1)
-    action, finished = bytes.fromhex("0d80b1910000e009"), bytes.fromhex("8d040c")
+    action, finished = bytes.fromhex("0d80b1910000e009"), bytes.fromhex("8d044c")
 
     async def exchange() -> None:
         async with hosting() as host:
@@ -878,6 +917,33 @@ def test_door_use_is_shown_once_to_everybody(monkeypatch: pytest.MonkeyPatch) ->
             for client in (anna, bert, late):
                 host.release(client.dpnid)
             assert not host._fight.used
+
+    run_exchange(exchange)
+
+
+def test_a_double_door_opens_whole_and_a_locked_one_not(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(gs, "_DOOR_MOVE_TIME", 0.01)
+
+    async def exchange() -> None:
+        async with hosting() as host:
+            things = tuple(
+                (
+                    replace(thing, other_wing=36 if thing.entity == 35 else None)
+                    if isinstance(thing, Door)
+                    else thing
+                )
+                for thing in AFRICA1.world.things
+            )
+            world = replace(AFRICA1.world, things=things)
+            host.set_map(SETTINGS, replace(AFRICA1, world=world))
+            anna = ScriptedClient(host, "Anna", 1001)
+            await anna.join()
+            action = int.from_bytes(bytes.fromhex("0d80b1910000e009"), "little")
+            for door in (32, 35):
+                await anna.say((action + (door - 36 << 26)).to_bytes(8, "little"))
+                end = world.end_of_use(door)
+                await anna.until(lambda end=end: end in anna.reliable)  # type: ignore[misc]
+            assert host._fight.used == {35, 36}
 
     run_exchange(exchange)
 

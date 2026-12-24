@@ -102,8 +102,8 @@ Code: `session/supplies.py`, `session/maps.py`. Recorded on Burma1 with two scri
 
 ## What this server does not do yet
 
-* Opening the barrier of Czech4 (`map-objects.md`, kind 28). It is shown.
 * A box swings on its parachute: on the original it landed 0.43 m beside its place, both times. Who joins later sees it at its place here; the others see it where their own program let it land.
+  Who joins while the box is away sees it standing there open, on the original too [CONFIRMED: experiment, HD2.exe on both servers, 2026-12-24].
   A roof or a hill in the way would stop it earlier; this server counts the time to its place.
 * Damage to a friend by a shot at the wreck in which the friend sits kills the friend only.
 * Who changes sides and goes on sending the old equipment stays on the old side, while the balance counts that player on the new one. A client that is modified to do so for

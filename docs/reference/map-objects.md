@@ -28,7 +28,7 @@ the map; the original server ignores a client with another number.
 | 13 | switch | sub-chunk 0: state | `u8` state |
 | 21 | gun | `items.dat` | `u2` 1, per magazine `u16` object and `u8` item, `ffff` |
 | 25 | animation | — | `u1` runs |
-| 28 | barrier ("Pike" in the program) | — | `u2` 1 at the start |
+| 28 | barrier ("Pike" in the program) | — | `u2` 1 closed |
 | 37 | zone | `occupation.md` | `u2` owner |
 | 5, 8, 29, 32, 33 | barrel, ladder, birds, fish, spectator | — | — |
 
@@ -49,7 +49,8 @@ the map; the original server ignores a client with another number.
   [CONFIRMED: experiment]. What lies on the map is a dropped item (kind 11) of the roster and of session message 20.
 * **Boxes with supplies** [CONFIRMED: experiment]: `occupation.md`. In the first second after the map has loaded the original sends other values (6 for 5, 500 or 800 for -1, 200 or 500 for 1000), later
   these; this server always sends these.
-* **Barrier.** What a client sends for it: 0 moves it to 1, 1 to 0 [CONFIRMED: static]; this server leaves it as it is.
+* **Barrier.** Players cannot move it: whatever parameter an action 27 on it has (0 to 4 tried), the original answers that it stays and shows it unmoved
+  to who joins later [CONFIRMED: experiment, Czech4, 2026-12-24]. Only a script could move it [CONFIRMED: static], and Czech4 has none for it.
 
 ## Scale of the positions [CONFIRMED: experiment]
 
@@ -86,7 +87,11 @@ Burma1. Normandy has a weather script too, but no weather when it was recorded.
 
 **Doors.** A door that was used is sent as open to players who join later, also after two, three and four uses;
 the locked door 32 of Africa1 stays closed (scripted clients that did not stand at the door)
-[CONFIRMED: experiment]. How a real player closes a door for later players is [UNKNOWN].
+[CONFIRMED: experiment]. When the hand has moved (0.65 to 0.78 s) an entity message names the door with `u3` 0 open, or 2 when it stays as it is:
+a locked door, the barrier. **Double doors** open together, whichever wing is used: the message names the other wing first. A wing's data hold the name
+of the other one: from byte 39 chunks (`u16` number, `u32` size with this header), number 0x67; letters may differ in case
+[CONFIRMED: experiment, five pairs of Czech4; the files of Arctic2, Czech5 and Africa5 have such pairs too]. [UNKNOWN] what happens if only one wing
+is locked; here that one stays shut. How a real player closes a door for later players is [UNKNOWN].
 
 **After a round** guns and cars are filled: per gun `u5` 13, `u10` number, `u2` 0, its magazines, per car
 `u5` 13, `u10` number, `u4` 7, its magazines, at the end `u5` 19 [CONFIRMED: experiment]; rebuilt exactly for Africa1,

@@ -29,7 +29,7 @@ _MINE, _DROPPED_THING, _WIRE = 2, 11, 35  # Kinds of things that change; a wire 
 _WHOLE = 100.0  # The condition of a car.
 FUEL_SCALE = 65535 / 5000
 _NO_GROUPS = -32  # The end of the list of groups, less one for each group on the map.
-_CLOSED, _OPEN = 1, 0
+_CLOSED, _OPEN, _STAYS = 1, 0, 2
 _GUN_READY = 1
 _BARRIER_READY = 1
 _BOX_CONDITION, _NO_TIME = 6000, 0xFFFFFFFF
@@ -60,6 +60,7 @@ class Door:
     entity: int
     locked: bool = False
     is_open: bool = False  # When the map begins.
+    other_wing: int | None = None  # Of a double door: its entity.
 
     def write(self, writer: BitWriter, used: Collection[int]) -> None:
         """Write the state. A door that was used stays open, a locked one stays shut.
@@ -157,7 +158,7 @@ class Car:
 
 @dataclass(frozen=True, slots=True)
 class Barrier:
-    """A turnpike. [UNKNOWN] what opens it; here it stays as the original had it at the start."""
+    """A turnpike. Only a script could move it, and no script of the game's maps does."""
 
     entity: int
 
@@ -461,8 +462,32 @@ class World:
     lying: tuple[Lying, ...] = ()  # From the start, with the numbers after the wires.
 
     @property
-    def doors(self) -> frozenset[int]:
-        return frozenset(thing.entity for thing in self.things if isinstance(thing, Door))
+    def usable(self) -> frozenset[int]:
+        """What a player can use: doors and barriers, also those that do not move."""
+        return frozenset(thing.entity for thing in self.things if isinstance(thing, Door | Barrier))
+
+    def opened_by(self, entity: int) -> tuple[int, ...]:
+        """Return the doors that open when this one is used, in the order of the message."""
+        doors = {thing.entity: thing for thing in self.things if isinstance(thing, Door)}
+        door = doors.get(entity)
+        if door is None or door.locked:
+            return ()
+        other = None if door.other_wing is None else doors.get(door.other_wing)
+        return (entity,) if other is None or other.locked else (other.entity, entity)
+
+    def end_of_use(self, entity: int) -> bytes:
+        """Build the message for when the player's hand has moved.
+
+        [CONFIRMED: experiment] It names the doors that open, or says that the thing stays
+        as it is: a locked door, the barrier.
+        """
+        writer = BitWriter()
+        opened = self.opened_by(entity)
+        for number in opened or (entity,):
+            writer.add(_ENTITY_MESSAGE, 5)
+            writer.add(number, 10)
+            writer.add(_OPEN if opened else _STAYS, 3)
+        return _finish(writer)
 
     @property
     def zones(self) -> tuple[Zone, ...]:

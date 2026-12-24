@@ -8,7 +8,7 @@ from math import acos, atan2, cos, sin, sqrt
 from struct import Struct, unpack_from
 
 from hd2server.bits import BitWriter
-from hd2server.gamefiles.game_map import Place, damage_reported, rotate
+from hd2server.gamefiles.game_map import Place, chunks, damage_reported, rotate, text
 from hd2server.gamefiles.map_bombs import MapBomb, Part
 from hd2server.gamefiles.map_objects import Actor, ActorType, MapObjects
 from hd2server.session.messages import Spawn
@@ -41,6 +41,7 @@ _WITHOUT_STATE = frozenset(
         ActorType.SPECTATOR,
     }
 )
+_DOOR_CHUNKS, _DOOR_WING = 39, 0x67  # Where they begin; the one with the other wing's name.
 _DOOR_STATE, _DOOR_LOCKED = 4, 32  # Places in the data of a door,
 _OPEN_STATES = (1, 2)  # and the states that mean open.
 _SWITCH_STATE = 0  # The field of a switch that holds its state.
@@ -140,12 +141,24 @@ def _lying(objects: MapObjects) -> Iterator[Lying]:
         yield Lying(number, item.item, item.number, item.place.position, yaw, None)
 
 
+def _other_wing(data: bytes) -> str:
+    """Return the name of a double door's other wing in lower case, or nothing."""
+    for number, start, end in chunks(data, min(_DOOR_CHUNKS, len(data)), len(data)):
+        if number == _DOOR_WING:
+            return text(data[start:end]).lower()
+    return ""
+
+
 def _things(objects: MapObjects, geometry: Geometry) -> Iterator[Thing]:
     zones = {zone.name: zone for zone in objects.zones}
+    entities = {
+        actor.name.lower(): entity for entity, actor in enumerate(objects.actors, FIRST_ENTITY)
+    }
     for entity, actor in enumerate(objects.actors, FIRST_ENTITY):
         if actor.kind == ActorType.DOOR:
             (state,) = unpack_from("<I", actor.data, _DOOR_STATE)
-            yield Door(entity, bool(actor.data[_DOOR_LOCKED]), state in _OPEN_STATES)
+            wing = entities.get(_other_wing(actor.data))
+            yield Door(entity, bool(actor.data[_DOOR_LOCKED]), state in _OPEN_STATES, wing)
         elif actor.kind == ActorType.SWITCH:
             yield Switch(entity, unpack_from("<I", actor.fields()[_SWITCH_STATE])[0])
         elif actor.kind == ActorType.CAR:
