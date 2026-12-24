@@ -59,7 +59,7 @@ Option C.
   tests and workflow validation; the same command runs in CI on three OSes.
 - **Platform code isolated** in `src/hd2dev/` (dev harness), never imported by `src/hd2server/`
   (ADR 0002).
-- **Safety by configuration, not only by prose:** `.claude/settings.json` denies pushes,
+- **Safety by configuration, not only by prose:** `.claude/settings.json` denies pushes (only forced ones since ADR 0004),
   destructive git, writes to the game directory, and reading secrets; everything not
   allowed still prompts the human.
 

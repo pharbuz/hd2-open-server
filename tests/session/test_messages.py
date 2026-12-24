@@ -14,9 +14,11 @@ from client_messages import fall_report
 from hd2server.bits import BitWriter
 from hd2server.gamefiles.default_map import AFRICA1 as DEFAULT_MAP
 from hd2server.session import messages
+from hd2server.session.explosions import Mine
 from hd2server.session.loadout import Loadout, parse_loadout
 from hd2server.session.maps import AFRICA1
 from hd2server.session.settings import build_settings
+from hd2server.session.world import Ground, Lying
 from replay_records import ROSTER
 
 # "two-clients-actions": what both clients chose, both spawn records and the second roster.
@@ -398,6 +400,26 @@ def test_what_is_in_the_hands_after_handling() -> None:
     assert [held(3, 1, 45), held(1, 3, 45), held(1, 2, 45)] == [45, 44, 9]
 
 
+def test_car_lost_on_deadly_ground() -> None:
+    # A real driver on Africa5, 2026-12-24.
+    sent, lost = bytes.fromhex("4d109c"), messages.LostCar(130)
+    assert messages.parse_reports(sent, 1) == (lost,)
+    for other in (b"", sent[:2], sent + b"\0", b"\x4c\x10\x9c", b"\x4d\x90\x9c"):
+        assert messages.parse_reports(other, 1) == ()
+    # Together with something of the player, in both orders; the last 5 bits end a record.
+    fall = fall_report(1, 40, 8)
+    ended = 8 * len(fall)
+    while not int.from_bytes(fall, "little") >> ended - 1 & 1:
+        ended -= 1
+    first = int.from_bytes(fall, "little") & (1 << ended - 5) - 1
+    both = first | int.from_bytes(sent, "little") << ended - 5
+    data = both.to_bytes((both.bit_length() + 7) // 8, "little")
+    assert messages.parse_reports(data, 1) == (messages.Fall(40, 8), lost)
+    both = int.from_bytes(sent, "little") & (1 << 19) - 1 | int.from_bytes(fall, "little") << 19
+    data = both.to_bytes((both.bit_length() + 7) // 8, "little")
+    assert messages.parse_reports(data, 1) == (lost, messages.Fall(40, 8))
+
+
 def test_reported_falls() -> None:
     assert messages.parse_reports(fall_report(1, 40, 8), 1) == (messages.Fall(40, 8),)
     assert messages.parse_reports(fall_report(1, 40), 2) == ()  # Somebody else.
@@ -435,6 +457,18 @@ def test_a_record_may_hold_several_reports() -> None:
         assert messages.parse_reports(joined, 2) == ()
 
 
+def test_things_in_the_roster_follow_their_numbers() -> None:
+    # The original server, Africa5, 2026-12-24: item 0, mine 1, item 2, mine 3.
+    items = [Lying(n, 29, 102 + n, (float(n), 0.6, 0.0), 127, None) for n in (0, 2)]
+    mines = [Mine(n, 2, 71, (float(n), 0.0, 5.0), (0.0, 1.0, 0.0), 0.0) for n in (3, 1)]
+    alone, together = BitWriter(), BitWriter()
+    for item, mine in ((items[0], mines[1]), (items[1], mines[0])):
+        Ground(4, (item,), AFRICA1.geometry).write(alone)
+        Ground(4, (), AFRICA1.geometry, (mine,)).write(alone)
+    Ground(4, items, AFRICA1.geometry, mines).write(together)
+    assert (together.value, together.width) == (alone.value, alone.width)
+
+
 def test_mine_records_match_captures() -> None:
     # captures/original-mines-2026-12-22.log: the mine of player 1 on level ground, then another
     # player steps on it. The second record goes on with that player's end.
@@ -443,8 +477,13 @@ def test_mine_records_match_captures() -> None:
     x, y, z = value >> 57 & 0xFFFF, value >> 74 & 0x7FFF, value >> 89 & 0xFFFF
     place = AFRICA1.geometry.position(x, y, z)
     middle = tuple(p + s / 2 for p, s in zip(place, AFRICA1.geometry.step, strict=True))
-    built = messages.mine_laid(0, 1, 70, middle, (0, 1, 0), AFRICA1.geometry)  # type: ignore[arg-type]
+    mine = Mine(0, 1, 70, (middle[0], middle[1], middle[2]), (0, 1, 0), 0.0)
+    built = messages.mine_laid(mine, AFRICA1.geometry)
     assert built == laid
+    # A player who joins finds the same bits behind the kind of the thing in the roster.
+    writer = BitWriter()
+    Ground(1, (), AFRICA1.geometry, (mine,)).write(writer)
+    assert writer.value == 2 | ((value >> 9) & (1 << writer.width - 6) - 1) << 6
     gone = int.from_bytes(bytes.fromhex("0c006803282780bf9f3300200020100060cec113"), "little")
     assert int.from_bytes(messages.mine_gone(0), "little") == gone & (1 << 19) - 1 | 19 << 19
     parts = int.from_bytes(messages.blown_up(3, 0, 1), "little") >> 15

@@ -286,7 +286,14 @@ capture: none; server log and screenshots captures/operator-2026-12-23-* (local)
 
 ## In progress
 
-Nothing.
+- B22 (branch `feature/late-joiners-and-mines`) — what B21 left open. Done: who joins later finds the mines in the roster as on the
+  original (bit by bit; it tells nothing about broken parts, so this server does not either), and wheels meet mines only every 0.1 s,
+  as on the original. Recorded with scripted players and a debugger on the original server, unit tests. A real client on this server (2026-12-24): one
+  shell of a Tiger wrecks the truck and kills its driver; a heavy mine under a wheel goes off at 4 and 10 m/s, 0.5 m beside it does not; windows
+  of the truck look cracked after the first and third wreck, clear after the second. Found on the way and fixed: Tigers stood turned by 90
+  degrees after a new round (the place of cars that never moved was not repeated; seen right by a real client after two new rounds), and a car on deadly ground was not destroyed
+  (unit tests; the wreck itself not yet seen by a real client).
+  **Left:** the windows on the original server, which needs the human's approval to start.
 
 ## Blockers
 
@@ -330,7 +337,7 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6, `
 - Without `--game-dir` Africa1 has room for 16 players and the other maps cannot be played.
 - Only Burma1 and Africa5 were tried with a real client besides Africa1.
 - After a map change a client that still loads the next map can get the states of its cars; the effect is not known.
-- Damage to cars: a player who joins late sees no broken windows or parts, no mine under a wheel is missed, and a parked truck
+- Damage to cars: a player who joins late sees no broken windows or parts (as on the original), and a parked truck
   stands 13 cm lower than on the original, so shots just above its side pass. All differences: "Damage to cars" in the
   transport document.
 - Cars, mounted guns and taking things need `--game-dir`. A car without a driver stands still at once; the original lets it roll. The tank

@@ -10,11 +10,12 @@ from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
-from math import asin, atan2, pi
+from math import asin, atan2
 from struct import pack
 
 from hd2server.bits import BitReader, BitWriter
 from hd2server.session import soldiers
+from hd2server.session.explosions import Mine
 from hd2server.session.loadout import (
     IN_BAGS,
     IN_HANDS,
@@ -23,7 +24,7 @@ from hd2server.session.loadout import (
 )
 from hd2server.session.settings import MAP_PART
 from hd2server.session.snapshot import Geometry, Vector
-from hd2server.session.world import FIRST_ENTITY, Ground, World
+from hd2server.session.world import FIRST_ENTITY, Ground, World, write_mine
 
 AXIS, ALLIES, AUTO_TEAM = range(3)
 # Places of the equipment. The original server moved a gun that was to go anywhere to the shoulder.
@@ -44,6 +45,7 @@ _MAX_COUNT = 1023  # Of points, kills and deaths.
 _POINTS_PER_RANK, _MAX_RANK = 10, 7
 _SLOTS_END = 33  # Ends a list of slots, u6 each.
 # Parts of an entity message, u5 each.
+_CAR_LOST_PART = 8  # The parts of cars have numbers of their own, in 4 bits.
 _HIT_PART, _RANK_PART, _VOICE_PART, _END_OF_PARTS = 1, 16, 19, 24
 _PLAYER_APPEARS_PART = 0  # u2, of a message to a start position.
 _FALL, _BULLET, _EXPLOSION, _KNIFE = range(4)  # Kinds of hits.
@@ -54,7 +56,6 @@ GET_IN, CHANGE_SEAT, GET_OUT = 3, 4, 5  # Numbers of actions. The second one mov
 _LAY_MINE, _USE_DOOR_ACTION = 17, 27
 _DOOR_REQUEST_SIZE = 8  # See session-transport-31568.md, "Player action requests".
 _ITEM_ON_MAP, _NEW_ITEM = 12, 1  # A message, and what it is about; 0 is an item already there.
-_FINE_HALF_TURN = 127.5  # Of an angle in 8 bits.
 # Lines of the soldier's voice: "injury" and "short death" in the program's list. The original
 # server let them be heard at 187 of 235 and 15 of 29 recorded hits.
 _INJURY_VOICE, _DEATH_VOICE = 117, 115
@@ -210,7 +211,14 @@ class Riding:
     seat: int
 
 
-type Report = Riding | Fall | Handling | LayingMine | Dropping | Taking
+@dataclass(frozen=True, slots=True)
+class LostCar:
+    """A car touched ground that destroys it."""
+
+    entity: int
+
+
+type Report = Riding | Fall | Handling | LayingMine | Dropping | Taking | LostCar
 
 
 def _message(subtype: int) -> BitWriter:
@@ -554,21 +562,13 @@ def rode(slot: int, report: Riding) -> bytes:
     return _acted(slot, report.action, report.target, report.seat)
 
 
-def mine_laid(
-    number: int, owner: int, item: int, position: Vector, normal: Vector, geometry: Geometry
-) -> bytes:
+def mine_laid(mine: Mine, geometry: Geometry) -> bytes:
     """Build the record that puts a mine on the ground."""
     writer = BitWriter()
     writer.add(_ITEM_ON_MAP, 5)
     writer.add(_NEW_ITEM, 2)
     writer.add(0, 2)  # The only kind there is.
-    for value in (number, owner, item):
-        writer.add(value, 16)
-    geometry.write(writer, *geometry.quantize(position))
-    x, y, z = normal
-    writer.add(int((atan2(z, x) / pi + 1) * _FINE_HALF_TURN), 8)
-    writer.add(1, 1)
-    writer.add(int((asin(max(-1.0, min(1.0, y))) / pi + 1) * _FINE_HALF_TURN), 8)
+    write_mine(writer, mine, geometry)
     return _finish(writer)
 
 
@@ -662,7 +662,7 @@ def action_finished(entity: int) -> bytes:
 
 
 def parse_reports(body: bytes, slot: int) -> tuple[Report, ...]:
-    """Read what a client tells about its own player.
+    """Read what a client tells about its own player, and which car the ground destroyed.
 
     A record holds one message or several. Anything not understood ends the reading; what came
     before it counts.
@@ -671,9 +671,16 @@ def parse_reports(body: bytes, slot: int) -> tuple[Report, ...]:
     reports: list[Report] = []
     try:
         kind = reader.take(5)
-        while kind == _ENTITY_MESSAGE and reader.take(10) == slot:
-            found = []
-            while (part := reader.take(5)) != _END_OF_PARTS:
+        while kind == _ENTITY_MESSAGE:
+            found: list[Report] = []
+            entity = reader.take(10)
+            if entity >= FIRST_ENTITY:
+                if reader.take(4) != _CAR_LOST_PART:
+                    break
+                found.append(LostCar(entity))
+            elif entity != slot:
+                break
+            while entity == slot and (part := reader.take(5)) != _END_OF_PARTS:
                 report = _read_part(reader, part, slot)
                 if report is None:
                     return tuple(reports)

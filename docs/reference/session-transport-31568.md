@@ -469,7 +469,9 @@ Message of type 12:
 
 Examples: `2c000002008c00b4f5623402f9fefe4e` is mine 0 of player 1 on level ground;
 `0c006803282780bf9f3300200020100060cec113` is its end together with the death of player 3. Local policy: 64 mines at once; a
-leaving owner's mines go; who joins later gets the messages of all mines (what the original does then is [UNKNOWN]).
+leaving owner's mines go. Who joins later finds the mines among the things on the map in the roster, in the order of their numbers (or
+of their making, the same until the numbers wrap) with what others dropped, and gets no message of its own [CONFIRMED: experiment, two late joiners on the original server, 2026-12-24]. One of three
+mines stood 0.12 m higher there than in its message ([UNKNOWN] why; the place of the message is used).
 
 **Dropped things** [CONFIRMED: static and experiment, scripted clients on both servers 2026-12-23; `session/things.py`]. Messages:
 `message-fields.md`, "Dropped things". A thing leaves the hand 1.2 m above the feet, 0.12 m ahead and 0.21 m aside in every stance; the
@@ -494,7 +496,8 @@ are [UNKNOWN].
   counts what is used up [UNKNOWN who does].
 * *Driving.* The state of the car comes from the driver's client. The original believes it from anybody, this server only from seat 0, and
   takes everybody along. Without a driver the original simulates the car (it rolls and settles); here it stays where it was
-  left, and its place is repeated once a second. A new round puts it back.
+  left. Both repeat once a second where every car without a driver is, also one that never moved [CONFIRMED: experiment, 2026-12-24]; without
+  that a real client showed the Tigers of Africa5 turned by 90 degrees after a new round. A new round puts it back.
 * *Guns.* The guns are the nodes `BARRELnn_mm`: nn is the seat that fires it and the number in the shot, mm the `u2` after it, always 0.
   Other numbers were ignored. A hit counts as with any gun; the weapon follows from the ammunition in `items.dat`, which the item table names at 0x148
   (firearms) or 0x150 (cannons). MG 42 took 239 from a leg and 145 from an arm (725), the Tiger's MG 34 450 from the trunk. A shell of the
@@ -547,18 +550,27 @@ are [UNKNOWN].
   133 beside an exploding tank. Other cars are not in the way.
   Nobody gets into a wreck. In the roster it has condition 0, the flag, a bit for each lost wheel and no fuel. A new round repairs it.
 * *Heavy mine 71* (power 25000, radius 8, from `items.sav`, 0.2 m above the mine). Only wheels set it off, not those of its owner. The
-  original looks on a line from the hub down to 0.2 m below the wheel for a ball of 0.4 m around a place 0.2 m above the mine. It
-  destroyed the truck 0.02 and 0.2 m beside the wheel's middle.
+  original looks on a line from the hub down to 0.2 m below the wheel for a ball of 0.4 m around a place 0.2 m above the mine, and only
+  every 0.1 s, at the place where the wheel is then [CONFIRMED: static 0x501B20, experiment with a debugger, 2026-12-24]. A quick car can
+  jump over it: with 8 m/s its wheels were 0.45 and 0.60 m from a mine and nothing happened, on the way back 0.37 m, and it
+  went off; another time at 0.38 m. This server looks at the same steps, on the straight way
+  between two states of the driver, at most 1 s of it (local policy); the car stays where the mine went off.
+  Scripted states without a velocity do not count: the original moves such a car only after 3 m.
 * *Messages*: `message-fields.md`, "Damage to cars".
-* Different here: the original tests the wheels in steps of its physics and misses some mines (one of two at 0.02 m, both at
-  0.32 and 0.35 m, with a scripted car that jumped 0.2 m every 50 ms), here none within 0.4 m is missed. The test (0x501B20) depends on the
-  springs of the wheels; [UNKNOWN] when it misses. Wheels do not lean on their springs here, so a grenade took 722 instead of 739 from the
-  truck 1.6 m away. Parked cars stand where the file puts them; the original lets them settle (the truck
+* Different here: wheels do not lean on their springs, so a grenade took 722 instead of 739 from the truck 1.6 m away. Parked cars stand where the file puts them; the original lets them settle (the truck
   13 cm higher). Grenades without a fuse go off at a plate they fly into [HYPOTHESIS: as at anything else]; others fly through.
+* *Deadly ground.* [CONFIRMED: static, 0x4C0450 and 0x4C97D0; a real client, 2026-12-24] A client whose car touches ground with the flag 0x2000
+  reports it once: `u5` 13, `u10` car, `u4` part 8, end (`4d109c`). The driver's client does so, or any if nobody drives. The original then makes
+  a wreck of the car, whoever says it; the deaths inside count for the driver (whom the
+  people around count for is [UNKNOWN]; here for nobody). This server does the same, but believes only the driver, or
+  anybody if there is none. A truck driven up the east slope of Africa5 was reported so. [UNKNOWN] what the flag 0x4000 does.
 * *Wheels on a wreck.* The wheels that fly off have health 100 in the message and the client takes one away only at 0 [CONFIRMED: static].
   So a wreck shows all its wheels on the original too; the bytes are the same.
-* [UNKNOWN] and left out: what a player who joins should be told about broken parts (the roster has only the wheels); why windows of a
-  repaired car can look cracked in the next round (the client breaks them on a wreck, no server message does); whether a shell that
+* *Who joins later* is told nothing about broken parts, windows and tyres, and sees them whole: so does the original
+  [CONFIRMED: experiment, 2026-12-24: a lamp, a window and a tyre were hit, the late joiner spawned and stayed for 7 s].
+* [UNKNOWN] and left out: why the windows of a
+  repaired car look cracked after the first and third wreck of a map and clear after the second (a real client on this server, 2026-12-24;
+  the client breaks them, no server message does; not yet looked at on the original); whether a shell that
   meets no plate stops at what is seen of the car (here it flies on); shots at a gunner who sits in the open (here his seat's box, trunk only).
 
 **The stab from behind** that kills at once (kind 11) is dead code in both programs: the only caller

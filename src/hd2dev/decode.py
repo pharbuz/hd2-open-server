@@ -28,7 +28,7 @@ _SLOTS = 32  # Entities below are players, the others are things on the map.
 _NOBODY = 0xFFFFFFFF
 _END, _PARTS_END, _NO_ITEM, _NO_OBJECT = 19, 24, 0xFFFF, 511
 _CAR_GLASS, _CAR_PIECE, _CAR_WHEEL_OFF, _CAR_TYRE, _CAR_WRECKED, _CAR_BURNS, _CAR_GONE = range(7)
-_CAR_MAGAZINES, _CAR_FUEL = 7, 10
+_CAR_MAGAZINES, _CAR_LOST, _CAR_FUEL = 7, 8, 10
 _CAR_PARTS = {
     _CAR_GLASS: "glass",
     _CAR_PIECE: "piece",
@@ -39,6 +39,7 @@ _CAR_PARTS = {
     _CAR_GONE: "gone",
     _CAR_MAGAZINES: "magazines",
     _CAR_FUEL: "fuel",
+    _CAR_LOST: "lost on deadly ground",
 }
 _BLOCK = 256  # Bits after the equipment that the server only copies.
 _SESSION_PORT = 31568
@@ -605,7 +606,7 @@ def _car_part(f: _Fields) -> None:
         _magazines(f)
     elif part == _CAR_FUEL:
         f.note("litres", f"{f.reader.take(16) * 5000 / 65535:.1f}")
-    elif part not in (_CAR_WRECKED, _CAR_GONE):
+    elif part not in (_CAR_WRECKED, _CAR_LOST, _CAR_GONE):
         raise NotUnderstoodError(f"car part {part}")
 
 
