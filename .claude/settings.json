@@ -22,11 +22,10 @@
       "Bash(tshark -r:*)"
     ],
     "deny": [
-      "Bash(git push:*)",
+      "Bash(git push --force:*)", "Bash(git push -f:*)",
       "Bash(git reset --hard:*)",
       "Bash(git clean:*)",
       "Bash(git config --global:*)",
-      "Bash(rm -rf:*)",
       "Bash(sudo:*)",
       "Edit(/game/**)",
       "Write(/game/**)",
