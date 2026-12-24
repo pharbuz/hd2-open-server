@@ -366,7 +366,15 @@ capture: local only
 
 ## In progress
 
-- B26, closing doors: the check with a real client.
+- B26, what is left: the locks of doors (actions 29 to 32).
+
+```text
+INTEROP B26 2026-12-24 windows/native, HD2.exe on this server at 9027bd0, Czech4 occupation, --master none, one scripted player besides; operated by the game-operator
+reached: door 52 opened, closed, opened again; double door opened by wing 63, closed by wing 62; after leaving and joining again 52 open and 62/63 shut
+note: a closing wing stood partly open until the player stepped back; the server had sent "closed" already, so the client holds it (not compared with the original)
+not seen: another real player's view, doors after a new round
+capture: local only
+```
 
 ## Blockers
 
