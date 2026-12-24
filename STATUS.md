@@ -36,6 +36,10 @@ is unchanged (`docs/workflows/hermes.md`).
 
 - WF: the role `continuation-judge` and stage 10 of the lifecycle (2026-12-24, ADR 0005): after each task a fresh agent says whether the work goes
   on and with what; going on is normal while something can be done without the human.
+- B20 (2026-12-24): the biggest test file is split by topic (`PLAN.md`); only names and places changed.
+- A full server says so, and other versions are refused, part of B17 (2026-12-24): reasons 3 and 7 of the original program (static). A real client (Windows,
+  commit 058a010, the refusal forced by a wrapper): "Za dużo graczy." and "Niewłaściwa wersja", it left by itself and its menu worked. **Not seen:** a server
+  that is really full, a client of another version, and the reason byte in a recording of the original.
 - Slow and idle players are told to go, part of B17 (2026-12-24, pull request 10): `--max-inactivity` (300 s) and `--max-ping` (off). The notice
   is compared with a recorded one, activity with a recorded idle player. A real client (Windows, limit 60 s, commit c056503): active for 92 s without a
   notice; told 61 s after its last input, "Zostałeś odłączony z powodu braku aktywności", and left by itself 5.8 s later into the main menu; joined again;
@@ -329,9 +333,8 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6, `
 
 ## Next actions
 
-1. B20 (`PLAN.md`): split `tests/session/test_gamesession.py`.
-2. B4 — record the original server's GameSpy answer with players in the round.
-3. B8 — `docs/runbooks/client-interop-test.md` with `launch --sabre client`: on Windows the `game-operator` can do it.
+1. B4 — record the original server's GameSpy answer with players in the round.
+2. B8 — `docs/runbooks/client-interop-test.md` with `launch --sabre client`: on Windows the `game-operator` can do it.
 
 ## Known limitations (honest scope)
 
@@ -352,7 +355,7 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6, `
   stands 13 cm lower than on the original, so shots just above its side pass. All differences: "Damage to cars" in the
   transport document.
 - Cars, mounted guns and taking things need `--game-dir`. A car without a driver stands still at once; the original lets it roll. The rate of fire of mounted guns is not checked. Things do not go into a backpack, whose limits are unknown.
-- A full server gives no answer; one address can hold all slots with handshakes for 30 s.
+- One address can hold all slots with handshakes for 30 s.
 - The ping on the scoreboard is measured with the game's probes, not by DirectPlay as on the original. More than two real clients at once were not tested.
 - A map that is refused (or any other than Africa1 without `--game-dir`) can be chosen with `--map`; clients then get the
   world state of Africa1 and cannot start.

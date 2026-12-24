@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import socket
+from struct import pack
 from time import monotonic
 from uuid import UUID
 
@@ -292,10 +293,29 @@ def test_connection_number_comes_from_the_game_session() -> None:
                 assert admitted[0] == ("Test", core.dpnid, "127.0.0.1")
                 while len(admitted) < 2:
                     await asyncio.sleep(0.005)
-                # A full session refuses the second client: no reply, nothing left behind.
-                with pytest.raises(TimeoutError):
-                    async with asyncio.timeout(0.1):
-                        await loop.sock_recv(second, 4096)
+                # A full session refuses the second client, which then leaves.
+                refusal = DataFrame.decode(await loop.sock_recv(second, 4096))
+                assert (
+                    refusal.payload
+                    == bytes.fromhex("c500000060821580") + pack("<2I", 12, 1) + b"\3"
+                )
+                await loop.sock_sendall(second, info)
+                again = DataFrame.decode(await loop.sock_recv(second, 4096))
+                assert again.payload == refusal.payload and again.control == ControlFlag.RETRY
+                assert len(admitted) == 2
+                frame = DataFrame(seq=2, next_receive=2, command=0x7F, payload=ACK_CONNECT_INFO)
+                await loop.sock_sendall(second, frame.encode())
+                await loop.sock_sendall(second, bytes.fromhex("3f080202"))
+                SackFrame.decode(await loop.sock_recv(second, 4096))
+                assert await loop.sock_recv(second, 4096) == bytes.fromhex("3f080203")
+                assert released == []  # That player was never let in.
+                await loop.sock_sendall(second, ReliableConnection(8).connect(0))
+                await loop.sock_recv(second, 4096)
+                await loop.sock_sendall(
+                    second, CFrame(ExOpCode.HARD_DISCONNECT, 0, 0, 8, 1).encode()
+                )
+                while len(host._clients) > 1:
+                    await asyncio.sleep(0.005)
                 assert list(host._clients) == [first.getsockname()]
                 host.drop(core.dpnid + 1)
                 assert len(host._clients) == 1
@@ -320,3 +340,37 @@ def test_connection_number_comes_from_the_game_session() -> None:
             host.close()
 
     asyncio.run(asyncio.wait_for(exchange(), timeout=5))
+
+
+@pytest.mark.parametrize(
+    ("version", "refused"), [((1, 12), False), ((1, 11), True), ((0, 12), True)]
+)
+def test_other_versions_are_refused(version: tuple[int, int], refused: bool) -> None:
+    # hd2_v4_loopback.pcapng: a real client of version 1.12 sends 84 bytes that begin like this.
+    data = (bytes(20) + pack("<3I", *version, 1)).ljust(84, b"\0")
+
+    async def exchange(data: bytes, refused: bool) -> None:
+        host = DP8Host("127.0.0.1", 0)
+        released: list[int] = []
+        host.release = released.append
+        await host.start()
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+                sock.connect(host.address)
+                sock.setblocking(False)
+                loop = asyncio.get_running_loop()
+                await loop.sock_sendall(sock, ReliableConnection(5).connect(0))
+                await loop.sock_recv(sock, 4096)
+                payload = ConnectInfo(name="Test", connect_data=data).encode()
+                info = DataFrame(command=0x7F, seq=1, next_receive=1, payload=payload)
+                await loop.sock_sendall(sock, info.encode())
+                reply = DataFrame.decode(await loop.sock_recv(sock, 4096)).payload
+                assert (reply[:4] == b"\xc5\0\0\0" and reply[16:] == b"\7") == refused
+                (client,) = host._clients.values()
+                host.drop(client.player_id)
+                assert len(released) == (not refused)
+        finally:
+            host.close()
+
+    asyncio.run(asyncio.wait_for(exchange(data, refused), timeout=5))
+    asyncio.run(asyncio.wait_for(exchange(data[:-1], True), timeout=5))

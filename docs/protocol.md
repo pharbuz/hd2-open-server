@@ -98,10 +98,13 @@ bit fields, listed under "LAN list data" below. Checked with 8, 9, 16 and 32 slo
 the original server, and in the list of a real client. The client shows exactly "0 of 16" as "0 / 33"
 and refuses to join, with the original server too, so an empty server for 16 announces 15.
 
-**Refusal** (not implemented): twice the original server on `-port 32000` answered a connect with
-Core message `0xC5` (`DN_CONNECT_FAILED`) and the HRESULT `0x80158260` (`DPNERR_HOSTREJECTEDCONNECTION`,
-"the host application declined", [CONFIRMED: community] Microsoft's documentation); why it declined is [UNKNOWN]. This server gives no reply
-when it is full.
+**Refusal**: Core message `0xC5` (`DN_CONNECT_FAILED`, [MC-DPL8CS] §2.2.1.3), the HRESULT `0x80158260` (`DPNERR_HOSTREJECTEDCONNECTION`,
+"the host application declined"), offset and size of the reply data, and the reply: one byte with the reason [CONFIRMED: static, 0x77E020].
+In the order of the original's checks: 7 the client's version is another one, 3 `maxclients` players are there, 4 the password is wrong. The version is
+two `u32` from byte 20 of the client's 84 bytes of connect data, 1 and 12 (recorded). This server sends 7 and 3; it has no passwords, and it lets
+a client in that sends no connect data at all, which the original refuses with 7. Such a refusal was seen twice from the original server on `-port 32000`,
+but the reply byte was not written down then. A real client shows "Za dużo graczy." for 3 and "Niewłaściwa wersja" for 7, and ends the connection by itself with END_STREAM at once
+[CONFIRMED: experiment, this server, 2026-12-24]; a client that does not is forgotten after 30 s of silence.
 
 A repeated connect-info request gets the same reply again, with the same sequence and the RETRY bit
 (unit-tested; not observed with an original client).
