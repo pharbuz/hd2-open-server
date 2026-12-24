@@ -358,7 +358,7 @@ class Fight:
         if throw.quick:
             # Which one the client takes is not known, so none leaves the list: a wrong guess
             # would make the server ignore the client's next move of that one.
-            left = bagged[: len(bagged) - peer.quick_throws]
+            left = bagged[: max(0, len(bagged) - peer.quick_throws)]
             number = left[-1] if left else None
         else:
             number = peer.held if peer.held_item in explosions.GRENADES else None

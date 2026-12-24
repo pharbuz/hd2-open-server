@@ -330,6 +330,12 @@ def test_quick_throws_are_counted_but_not_guessed() -> None:
             peer.flying = 99
             host._fight.throw(peer, replace(throw, quick=False))
             assert peer.held == grenades[0]  # Too many are in the air.
+            # With fewer in the bags than were thrown nothing is left either.
+            peer.flying = 0
+            peer.items |= {900: 60, 901: 60}
+            before = peer.quick_throws = len(peer.bagged_grenades()) + 1
+            host._fight.throw(peer, throw)
+            assert (peer.flying, peer.quick_throws) == (0, before)
 
     run_exchange(exchange)
 
