@@ -7,6 +7,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from functools import cache
 from itertools import product
+from math import inf
 
 import pytest
 
@@ -294,6 +295,40 @@ def test_death_without_a_known_cause_gives_nobody_a_point() -> None:
         stage.fight.wrecks._wreck(_CAR, by)
         assert driver.health == 0 and stage.sent[0] == messages.killed_in_wreck(0, 0)
         assert (driver.score.deaths, driver.score.points, by.score.kills) == (1, 0, 0)
+
+    _run(action)
+
+
+def test_who_is_protected_survives_the_friend_in_the_car() -> None:
+    def action() -> None:
+        stage = _Stage()
+        stage.fight.occupation.are_friends = (  # type: ignore[method-assign]
+            lambda peer, other: peer is not other
+        )
+        by, friend = stage.peers[3], stage.ride(0, 0)
+        by.protected_until = inf
+        stage.fight.wrecks._wreck(_CAR, by)
+        assert stage.sent[0] == messages.killed_in_wreck(0, 3)
+        assert (by.health, friend.health) == (585, 0)
+        assert (by.score.deaths, by.score.points, friend.score.deaths) == (0, -10, 1)
+
+    _run(action)
+
+
+@pytest.mark.parametrize(("driver", "friend"), [(0, 1), (1, 0)])
+def test_the_driver_answers_for_a_friend_on_deadly_ground(driver: int, friend: int) -> None:
+    def action() -> None:
+        stage = _Stage()
+        stage.fight.occupation.are_friends = (  # type: ignore[method-assign]
+            lambda peer, other: peer is not other
+        )
+        by, other = stage.ride(driver, 0), stage.ride(friend, 1)
+        stage.fight.wrecks.lose(_CAR.entity, by)
+        assert sorted(stage.sent[:2]) == sorted(
+            messages.killed_in_wreck(slot, driver) for slot in (driver, friend)
+        )
+        assert by.health == other.health == 0
+        assert (by.score.deaths, by.score.points, other.score.deaths) == (1, -11, 1)
 
     _run(action)
 
