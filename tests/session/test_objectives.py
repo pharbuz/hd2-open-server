@@ -12,7 +12,7 @@ from conftest import GAME_DIR
 from hd2server.gamefiles.game_map import GameFiles, MapModels, Place, load_map
 from hd2server.gamefiles.map_bombs import ANIMATION, MapBomb, Part
 from hd2server.gamefiles.map_objects import Start, ZoneArea, load_objects
-from hd2server.gamefiles.maplist import Objective
+from hd2server.gamefiles.maplist import VIP, Objective
 from hd2server.session import charges, messages, reports, rounds, world
 from hd2server.session import host as gs
 from hd2server.session.loadout import _NAME_BIT, parse_loadout
@@ -213,6 +213,97 @@ def test_a_new_map_begins_without_points() -> None:
     game.style.set_objective(1, DONE)
     game.style.begin_map()
     assert game.points == (0, 0)
+
+
+_VIP_UNIFORM = 146
+
+
+class _VipGame(_Game):
+    """The second objective is the life of an Axis player; everybody starts again and again."""
+
+    def __init__(self) -> None:
+        ways = tuple(Start((10.0 * x, 0.0, 0.0), 0.0) for x in range(9))
+        vip = replace(_objective(4), type=VIP, vip_uniform_id=_VIP_UNIFORM)
+        super().__init__(_objective(3), vip, area=replace(_area(None), starts=ways))
+        self.other = _peer(2, AXIS)
+        self.style._peers[2] = self.other  # type: ignore[index]
+
+    def is_vip(self, peer: Peer, round_time: float = 5.0) -> bool:
+        """Give a player a life like the host and tell whether it is that of the VIP."""
+        choice = parse_loadout(CHOICE)
+        assert choice is not None and not choice.is_vip
+        life = self.style.life(peer, AXIS, choice, AFRICA1.geometry, round_time)
+        assert life is not None
+        peer.loadout, peer.health = life[0], 585
+        assert (_VIP_UNIFORM in peer.loadout.slots) is peer.loadout.is_vip
+        return peer.loadout.is_vip
+
+    def restart(self) -> None:
+        self.style.clear()
+        for peer in self.style._peers.values():
+            peer.begin_round(new_map=False)
+
+
+def test_the_first_defender_of_a_round_is_the_vip() -> None:
+    game = _VipGame()
+    assert not game.is_vip(game.other, round_time=0.0)  # In the warm-up nobody is.
+    assert game.is_vip(game.axis)
+    assert not game.is_vip(game.other)
+    assert not game.is_vip(game.axis)  # Only once in a round, and not another one
+    game.style.forget(game.axis)  # when the first has left.
+    assert not game.is_vip(game.other)
+    assert not game.sent
+    game.restart()
+    assert game.is_vip(game.other)
+
+
+def test_the_vip_of_the_next_round_is_drawn(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Recorded: who was not drawn came first and did not become it."""
+    game = _VipGame()
+    newcomer = _peer(3, AXIS)
+    newcomer.loadout = newcomer.spawn = None
+    game.style._peers[3] = newcomer  # type: ignore[index]
+    counts, draws = [], iter((2, 0, 1))
+
+    def draw(count: int) -> int:
+        counts.append(count)
+        return next(draws)
+
+    monkeypatch.setattr("hd2server.session.objectives.randrange", draw)
+    for first, second in ((game.axis, game.other), (game.other, game.axis)):
+        game.restart()
+        game.style.draw_vip()
+        assert not game.is_vip(first)
+        assert game.is_vip(second)
+    assert counts == [3, 3]  # Of two defenders: neither the attacker nor who was never here.
+    # Who was drawn and has come during the warm-up keeps the others from it too.
+    game.restart()
+    assert not game.is_vip(game.axis, round_time=0.0)
+    game.style.draw_vip()
+    assert not game.is_vip(game.other)
+
+
+@pytest.mark.parametrize(("team", "status"), [(AXIS, DONE), (ALLIES, FAILED)])
+def test_the_death_of_the_vip_decides_the_objective(team: int, status: int) -> None:
+    game = _VipGame()
+    assert game.is_vip(game.axis)
+    game.style.count_death(game.allied, game.other)
+    assert not game.sent
+    game.axis.health, game.axis.team = 0, team
+    game.style.count_death(None, game.axis)  # Whoever did it, recorded with a fall.
+    assert game.sent == [messages.objective(2, status)]
+    assert game.points == (0, 5 if status == DONE else 1)  # With the kill before.
+
+
+def test_a_drawn_player_who_changes_sides_frees_the_place() -> None:
+    game = _VipGame()
+    game.style._vip = game.axis.number
+    assert not game.is_vip(game.other)
+    choice = parse_loadout(CHOICE)
+    assert choice is not None
+    attacker = replace(choice, side=ALLIES)
+    assert game.style._as_vip(game.axis, attacker, is_warm_up=False) is attacker
+    assert game.is_vip(game.other)
 
 
 def test_a_zone_is_taken_after_its_full_time() -> None:

@@ -17,16 +17,18 @@ and winners, times within 0.3 s but for what is said about delays below.
 | Arctic1 | five charges to be taken away | yes |
 | Africa3, Africa4 | a zone, a radio: charge | yes; not recorded, rules of the other maps |
 | Burma1, Burma2 | the last ones need documents (item 254) | no |
-| Africa1, Arctic3, Czech2, Czech3 | one needs a VIP | no |
+| Czech2 | a VIP, a zone | yes |
+| Africa1, Arctic3 | a VIP; others need signals between scripts and saved values | no |
+| Czech3 | a VIP; something is photographed | no |
 
-[UNKNOWN]: how the VIP is chosen and followed, how documents are brought, and the place where something is photographed (Czech3). Without these an objective could never be
+[UNKNOWN]: how documents are brought, and the place where something is photographed. Without these an objective could never be
 reached, so `rotation.py` leaves such a map out and says so in the log.
 
 ## The map list and record 0
 
 `<OBJECTIVE type side allied_text axis_text value vip_uniform_id>`; `side` is the side that has to do it, Allied when it is missing. In record 0 after the
-presets: `u8` how many, then for each `u16` text of the Allies, `u16` text of the Axis, `u16` value, `u8` VIP (255 none, 1 on Africa1), `u2` side, `u16` uniform of the
-VIP (65535 none). What follows is no longer at whole bytes. The records of Czech1, Arctic1 and Burma2 are the same as recorded, bit for bit.
+presets: `u8` how many, then for each `u16` text of the Allies, `u16` text of the Axis, `u16` value, `u8` VIP (255 none, 1 one), `u2` side, `u16` uniform of the
+VIP (65535 none). What follows is no longer at whole bytes. The records of Czech1, Arctic1, Burma2 and Czech2 are the same as recorded, bit for bit.
 
 Settings without other commands: `pointlimit` 0, `roundlimit` 5, `respawntime` 0, `allowrespawn` 0, `friendlyfire` 1, `autoteambalance` 1; the others as in deathmatch. The program does not look at
 `pointlimit` in this style.
@@ -57,6 +59,21 @@ The entity message has `u2`: 0 explodes, 1 taken away, 2 laid with `u10` slot an
 
 [UNKNOWN]: whether the original asks how far away the player is; this server does not. A player who dies or begins other work during these seconds lays and defuses nothing here; that
 was not recorded.
+
+## The VIP
+
+An objective of the type `VIP` is the life of a player of the side that prevents. Recorded on Czech2 (2026-12-24, four games); the program: 0x6DEAB0, 0x6DF640 (a life),
+0x6DA380 (the draw), 0x6DFAF0 (leaving), 0x52FBC0 (death).
+
+* **Who.** The first defender who comes after a round has started, if nobody is drawn. In the spawn record the second flag is set and the uniform is the one of the map list
+  (146 on Czech2); everything else is as chosen. In the roster the flag and the uniform are the same. During the warm-up nobody becomes it.
+* **The draw.** When the warm-up ends, one of the defenders is drawn who has had a soldier on this map, alive or not: a number from 0 to their count, where 0 and 1 both mean the first by
+  slot. Only this player then becomes the VIP, with the next life in the round. The clients are not told. Without any candidate the one drawn before stays.
+* **None at all.** Who has been drawn but came during the warm-up already has a soldier and does not become it; nobody else does either. So such a round has no VIP and the
+  objective is only decided at its end. Recorded three times; this server does the same.
+* **Death.** Whoever caused it, also the VIP or a friend: message 10 with status 1, before the hit in the same record [this server: after it]. If the team of the VIP
+  is the attacking one by then, status 2 [static only].
+* **Leaving.** Nothing happens to the objective, and this round gets no other VIP. A drawn player who leaves or comes back as an attacker frees the place.
 
 ## Zones with an objective
 

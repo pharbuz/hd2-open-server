@@ -121,6 +121,12 @@ class Occupation:
     def announce(self) -> None:
         """Tell the players how things stand after the map began again."""
 
+    def draw_vip(self) -> None:
+        """Choose at the start of a round whose life is an objective."""
+
+    def forget(self, peer: Peer) -> None:
+        """Somebody has left."""
+
     # --- Fights ------------------------------------------------------------
 
     def are_friends(self, peer: Peer, other: Peer) -> bool:

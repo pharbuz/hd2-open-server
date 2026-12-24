@@ -251,6 +251,7 @@ behind the player's first state. The server picks a random free start position o
 * **World state.** The items of a fresh Africa1 as in the roster; five of the six lists change places
   from restart to restart. Object numbers begin again. It does not
   depend on the number of players (one to three). This server always sends the order of `items.dat`.
+  On a map without guns and cars the original sends no such record (Czech1, Czech2: 7, then 12), and neither does this server; it sent an empty one until 2026-12-24.
 * **Scripts.** Burma1 sends more at a restart: before 7 the doors that stand open (`u5` 13, `u10` door, `u3` 0: `ad094c`),
   after it the calls of the scripts that all begin again. Each is `u5` 4, `u9` number of the function and its arguments:
   95 `FRM_SetOn` (name, NUL, `u1`), 184 `WEATHER_SetOn` (`u1`), 185 `SetCount` (`u32`), 186 `SetSpeed` (`f32`),
@@ -623,7 +624,7 @@ from the client's choice; for their end see "Hits, death and respawn".
 | Bits | Field |
 |---|---|
 | 8 x (n + 1) | the soldier's name, NUL |
-| 31 | `u1` flag, cleared by the server; `u7` soldier; `u10` zone, `u1` only looks on (`objectives.md`), `u1` VIP [CONFIRMED: static]; `u10` health, in the roster only |
+| 31 | `u1` flag, cleared by the server; `u7` soldier; `u10` zone, `u1` only looks on (`objectives.md`), `u1` VIP [CONFIRMED: experiment]; `u10` health, in the roster only |
 | 5 x 40 | fixed places head, uniform, back, shoulder, hands: `u16` network object, `u16` item, `u8` count; item `ffff` = empty, count 0 |
 | 8 | number of further entries |
 | 40 each | further entries, same layout |

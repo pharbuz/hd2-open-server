@@ -247,6 +247,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
                 other.announced.pop(peer.number, None)
             self._broadcast(messages.player_left(peer.dpnid))
             self._fight.forget(peer)
+            self._occupation.forget(peer)
         if not self._peers:
             self.rounds.forget()
         self._peers_changed()

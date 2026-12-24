@@ -8,9 +8,10 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import replace
+from random import randrange
 
 from hd2server.gamefiles.map_objects import Start
-from hd2server.gamefiles.maplist import Objective
+from hd2server.gamefiles.maplist import VIP, Objective
 from hd2server.session import messages
 from hd2server.session.loadout import ONLY_WATCHES, Loadout
 from hd2server.session.maps import quantize_angle
@@ -35,6 +36,8 @@ class Objectives(Occupation):
         self._objectives: tuple[Objective, ...] = ()
         self._statuses: list[int] = []
         self._is_over = False
+        self._vip: int | None = None  # The slot of who is it, or will be with the next life.
+        self._had_vip = False  # In this round.
 
     def set_objectives(self, objectives: Sequence[Objective]) -> None:
         self._objectives = tuple(objectives)
@@ -42,12 +45,13 @@ class Objectives(Occupation):
 
     def begin_map(self) -> None:
         self._points, self.scores = [0.0, 0.0], (Score(), Score())
+        self._vip = None
         super().begin_map()
 
     def clear(self) -> None:
         super().clear()
         self._statuses = [OPEN] * len(self._objectives)
-        self._is_over = False
+        self._is_over = self._had_vip = False
 
     def begin_round(self, now: float) -> None:
         """Begin without another score: the points are those of the whole map."""
@@ -68,11 +72,12 @@ class Objectives(Occupation):
         ):
             return None
         life = super().life(peer, team, loadout, geometry, round_time)
-        if life is None or peer.in_game:
-            return life
-        if round_time > _LATE and self._lives(life[0].side):
-            return replace(life[0], flags=life[0].flags | ONLY_WATCHES), life[1]
-        return life
+        if life is None:
+            return None
+        chosen, start = life
+        if not peer.in_game and round_time > _LATE and self._lives(chosen.side):
+            chosen = replace(chosen, flags=chosen.flags | ONLY_WATCHES)
+        return self._as_vip(peer, chosen, is_warm_up=not round_time), start
 
     def announce(self) -> None:
         """Tell that everything is still to be done, as the scripts do when the map begins."""
@@ -82,6 +87,44 @@ class Objectives(Occupation):
     def _heading(self, start: Start, side: int) -> int:
         """[CONFIRMED: experiment] Look where the map says, on three maps."""
         return quantize_angle(start.heading)
+
+    # --- The VIP -----------------------------------------------------------
+
+    def draw_vip(self) -> None:
+        """Draw the VIP at the end of the warm-up out of the defenders who have been on this map.
+
+        Like the original: who has been drawn becomes it only with the next life, and nobody else
+        does meanwhile. So a round has no VIP when that player has come during the warm-up. The
+        first in the order of the slots is drawn twice as often as the others.
+        """
+        defenders = [
+            number
+            for number, peer in sorted(self._peers.items())
+            if peer.loadout is not None and peer.loadout.side != self._attackers
+        ]
+        if defenders:
+            self._vip = defenders[max(0, randrange(len(defenders) + 1) - 1)]
+        self._had_vip = False
+
+    def _as_vip(self, peer: Peer, loadout: Loadout, *, is_warm_up: bool) -> Loadout:
+        """Make the first defender who comes in a round the VIP, or the one who was drawn."""
+        if loadout.side == self._attackers:
+            if self._vip == peer.number:
+                self._vip = None
+            return loadout
+        uniform = next((o.vip_uniform_id for o in self._objectives if o.type == VIP), None)
+        if uniform is None or is_warm_up or self._had_vip or self._vip not in (None, peer.number):
+            return loadout
+        self._vip, self._had_vip = peer.number, True
+        return loadout.as_vip(uniform)
+
+    def forget(self, peer: Peer) -> None:
+        if self._vip == peer.number:
+            self._vip = None
+
+    @property
+    def _attackers(self) -> int:
+        return self._objectives[0].side if self._objectives else ALLIES
 
     # --- Points ------------------------------------------------------------
 
@@ -106,6 +149,12 @@ class Objectives(Occupation):
 
     def count_death(self, shooter: Peer | None, victim: Peer) -> None:
         super().count_death(shooter, victim)
+        if victim.loadout is not None and victim.loadout.is_vip:
+            # [CONFIRMED: static, 0x52FC61] Whoever did it. The team counts, not the side.
+            status = FAILED if victim.team == self._attackers else DONE
+            for number, objective in enumerate(self._objectives, 1):
+                if objective.type == VIP:
+                    self.set_objective(number, status)
         if shooter is None or shooter is victim or shooter.loadout is None:
             return
         if self.is_on and victim.loadout is not None and not self.are_friends(shooter, victim):
@@ -179,7 +228,7 @@ class Objectives(Occupation):
 
     def end_round(self) -> int:
         """Decide what is still open, count the round for the side that won and return it."""
-        attackers = self._objectives[0].side if self._objectives else ALLIES
+        attackers = self._attackers
         # [CONFIRMED: static] A side without players loses too, and the Axis win if nobody lives.
         lives = self._lives(AXIS), self._lives(ALLIES)
         if OPEN not in self._statuses:

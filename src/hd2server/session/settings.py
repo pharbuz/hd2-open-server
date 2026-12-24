@@ -14,14 +14,15 @@ from struct import Struct
 from struct import error as StructError
 
 from hd2server.bits import BitWriter
-from hd2server.gamefiles.maplist import Item, Map, Objective
+from hd2server.gamefiles.maplist import VIP, Item, Map, Objective
 
 _START = Struct("<3I2B")  # Subtype 0, the seed, zero, zero and the style of the game.
 _SUBTYPE = 0
 _SETTINGS = Struct("<18Hh6H")
 # Who can call planes, the percent of players per side, a mode and a limit.
 _LIMITS = Struct("<4BBh")
-_NO_LIMIT, _NO_VIP = 0xFF, 0xFFFF
+_NO_LIMIT, _NO_UNIFORM = 0xFF, 0xFFFF
+_ANYTHING, _LIFE = 0xFF, 1  # What an objective is about: the life of a VIP or something else.
 MAP_PART = _START.size + _SETTINGS.size  # Where the map begins in the settings.
 _ITEM = Struct("<HBB")
 _NO_AMMO = 0xFF
@@ -120,16 +121,17 @@ def _item(item: Item) -> bytes:
 
 
 def _add_objective(writer: BitWriter, objective: Objective) -> None:
-    """[CONFIRMED: experiment] The last three fields only for one without a VIP."""
-    if objective.type is not None:
+    """[CONFIRMED: experiment] With and without a VIP."""
+    if objective.type not in (None, VIP):
         raise ValueError(f"objectives of the type {objective.type} are not known")
+    uniform = objective.vip_uniform_id
     for value, width in (
         (objective.allied_text, 16),
         (objective.axis_text, 16),
         (objective.value, 16),
-        (_NO_LIMIT, 8),  # No VIP.
+        (_ANYTHING if objective.type is None else _LIFE, 8),
         (objective.side, 2),
-        (_NO_VIP, 16),
+        (_NO_UNIFORM if uniform is None else uniform, 16),
     ):
         writer.add(value, width)
 
