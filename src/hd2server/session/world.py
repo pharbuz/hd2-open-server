@@ -444,7 +444,59 @@ def write_mine(writer: BitWriter, mine: Mine, geometry: Geometry) -> None:
     writer.add(fine_angle(asin(max(-1.0, min(1.0, y)))), 8)
 
 
-type Thing = Door | Gun | Animation | Switch | Car | Barrier | SupplyBox | Zone
+class ChargeState(IntEnum):
+    """What is at a place for a charge [CONFIRMED: static, 0x6363A0]."""
+
+    FREE = 0
+    LAID = 1
+    EXPLODED = 2
+    HIDDEN = 3  # By a script, when what it was for is destroyed.
+
+
+@dataclass(frozen=True, slots=True)
+class Charge:
+    """A place where a player can lay a charge that destroys something."""
+
+    entity: int
+    position: Vector
+    item: int  # What the player has to have.
+    fuse: float  # Seconds.
+    power: int
+    radius: int  # Metres.
+    state: ChargeState = ChargeState.FREE
+
+    def write(self, writer: BitWriter, used: Collection[int]) -> None:
+        writer.add(self.state, 2)
+
+
+def _charge_news(entity: int, *fields: tuple[int, int]) -> bytes:
+    writer = BitWriter()
+    writer.add(_ENTITY_MESSAGE, 5)
+    writer.add(entity, 10)
+    for value, width in fields:
+        writer.add(value, width)
+    return _finish(writer)
+
+
+def charge_explodes(entity: int) -> bytes:
+    return _charge_news(entity, (0, 2))
+
+
+def charge_taken_away(entity: int) -> bytes:
+    return _charge_news(entity, (1, 2))
+
+
+def charge_laid(entity: int, slot: int, item: int) -> bytes:
+    """Build the record of a charge at its place, which leaves the equipment of a player."""
+    return _charge_news(entity, (2, 2), (slot, 10), (item, 16))
+
+
+def charge_state(entity: int, state: ChargeState) -> bytes:
+    """Build the record of a state that a script gives to the place."""
+    return _charge_news(entity, (3, 2), (state, 2))
+
+
+type Thing = Door | Gun | Animation | Switch | Car | Barrier | SupplyBox | Zone | Charge
 
 
 @dataclass(frozen=True, slots=True)

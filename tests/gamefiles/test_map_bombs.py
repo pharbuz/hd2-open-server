@@ -16,8 +16,9 @@ from hd2server.gamefiles.game_map import (
     _Triangle,
     load_map,
 )
-from hd2server.gamefiles.map_bombs import ANIMATION, BARREL, MapBomb, Part, explosion, read_scripts
+from hd2server.gamefiles.map_bombs import ANIMATION, BARREL, MapBomb, Part, explosion
 from hd2server.gamefiles.map_objects import load_objects
+from hd2server.gamefiles.scripts import read_bindings
 from hd2server.session.explosions import GRENADES, Target, damages, is_open
 
 _TURN = 0.5**0.5
@@ -35,7 +36,7 @@ def test_scripts_are_paired_with_their_things() -> None:
         for name in (b"m_Tank\0", b"Tank.scr\0", b"m_AF5_bar\0", b"barrel.scr\0")
     )
     data = pack("<HI", 0, 6 + len(names)) + names
-    assert read_scripts(data) == {"m_tank": "tank.scr", "m_af5_bar": "barrel.scr"}
+    assert read_bindings(data) == {"m_tank": "tank.scr", "m_af5_bar": "barrel.scr"}
 
 
 @pytest.mark.parametrize(

@@ -12,12 +12,15 @@ from hd2server.gamefiles.game_map import Place, chunks, damage_reported, rotate,
 from hd2server.gamefiles.map_bombs import MapBomb, Part
 from hd2server.gamefiles.map_objects import Actor, ActorType, MapObjects
 from hd2server.session.messages import Spawn
+from hd2server.session.mission import Mission, read_mission
 from hd2server.session.snapshot import Geometry
 from hd2server.session.world import (
     FIRST_ENTITY,
     Animation,
     Barrier,
     Car,
+    Charge,
+    ChargeState,
     Door,
     Gun,
     Lying,
@@ -39,12 +42,16 @@ _WITHOUT_STATE = frozenset(
         ActorType.BIRDS,
         ActorType.FISH,
         ActorType.SPECTATOR,
+        ActorType.PLACE,
+        ActorType.PHOTO,
     }
 )
 _DOOR_CHUNKS, _DOOR_WING = 39, 0x67  # Where they begin; the one with the other wing's name.
 _DOOR_STATE, _DOOR_LOCKED = 4, 32  # Places in the data of a door,
 _OPEN_STATES = (1, 2)  # and the states that mean open.
 _SWITCH_STATE = 0  # The field of a switch that holds its state.
+# Fields of a place for a charge [CONFIRMED: static, 0x635800]; the fuse is in milliseconds.
+_CHARGE_ITEM, _CHARGE_FUSE, _CHARGE_EFFECT, _CHARGE_LAID = 101, 102, 103, 104
 # The data of a box: whether it has lists of items, flags, unknown, supplies, seconds until the next
 # box, and what the Axis and the Allies find there, -1 for nothing.
 _BOX, _BOX_LIST = Struct("<x5I10i10i"), 10
@@ -92,6 +99,13 @@ class SpawnPoints:
     # Known only with the game's files: fuel tanks and the like, and the boxes around the doors.
     bombs: tuple[MapBomb, ...] = ()
     doors: tuple[Part, ...] = ()
+    mission: Mission = Mission()
+
+    @property
+    def objectives(self) -> frozenset[int]:
+        """The objectives of the map that this server can tell are reached."""
+        areas = (zone.area.objective for zone in self.world.zones)
+        return self.mission.objectives | {number for number in areas if number is not None}
 
 
 def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
@@ -128,7 +142,11 @@ def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
         # Numbers that do not fit the messages show here, not when somebody joins.
         world.write(BitWriter(), ())
         world.reset()
-    return SpawnPoints(geometry, spawns, world, objects.bombs, objects.doors)
+        entities = {
+            actor.name.lower(): entity for entity, actor in enumerate(objects.actors, FIRST_ENTITY)
+        }
+        mission = read_mission(objects.scripts, entities, world.things)
+    return SpawnPoints(geometry, spawns, world, objects.bombs, objects.doors, mission)
 
 
 def _lying(objects: MapObjects) -> Iterator[Lying]:
@@ -181,6 +199,8 @@ def _things(objects: MapObjects, geometry: Geometry) -> Iterator[Thing]:
             yield Barrier(entity)
         elif actor.kind == ActorType.SUPPLY_BOX:
             yield _supply_box(entity, actor, objects, geometry)
+        elif actor.kind == ActorType.CHARGE:
+            yield _charge(entity, actor, objects)
         elif actor.kind == ActorType.ZONE:
             area = zones[actor.name]
             yield Zone(entity, area.owner, area)
@@ -194,6 +214,22 @@ def _supply_box(entity: int, actor: Actor, objects: MapObjects, geometry: Geomet
     lists = (tuple(items[:_BOX_LIST]), tuple(items[_BOX_LIST:])) if has_items else None
     return SupplyBox(
         entity, flags & _BOX_FLAGS, supplies, place, geometry, seconds=seconds, items=lists
+    )
+
+
+def _charge(entity: int, actor: Actor, objects: MapObjects) -> Charge:
+    fields = actor.fields()
+    (item,), (fuse,) = (unpack_from("<I", fields[n]) for n in (_CHARGE_ITEM, _CHARGE_FUSE))
+    _, _, power, radius = unpack_from("<4i", fields[_CHARGE_EFFECT])
+    laid = bool(fields[_CHARGE_LAID][0])
+    return Charge(
+        entity,
+        objects.places[actor.name].place.position,
+        item,
+        fuse / 1000,
+        power,
+        radius,
+        ChargeState.LAID if laid else ChargeState.FREE,
     )
 
 

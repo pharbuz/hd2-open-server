@@ -115,9 +115,9 @@ also recorded on the seven other deathmatch maps; their record 0 was not compare
 | 0–13 | zero, except 4–7: a `u32` that differs in every run of the original server and grows with the time of its start, the random seed [CONFIRMED: static]; this server sends a random number per map |
 | 14–63 | 25 × 16-bit settings: maxclients, pointlimit, roundlimit, roundcount, warmup, respawntime, allowrespawn, friendlyfire, autoteambalance, 3rdpersonview, spawnprotection, inversedamage, fallingdmg, floodprotect, one without a name, allowvehicles, autorestart, coopdifficulty, cooplives (signed), allowcrosshair, spawnonstart, teamlives, maxfreq, maxping, maxinactivity |
 | 64– | map name, NUL; map directory, NUL |
-| | 4 x `u8` limits of the teams, `ff` none; `u8` 0 mode; `u16` `ffff` [CONFIRMED: static] |
+| | `u8` planes of the Axis, of the Allies, `u8` percent of players of the Axis, of the Allies, `ff` none (`objectives.md`); `u8` 0 mode; `u16` `ffff` [CONFIRMED: static] |
 | | preset list as in `ALLOWEDPRESETS` (quoted, space separated), NUL |
-| | `u8` 0 number of objectives [CONFIRMED: static]; `u8` item count |
+| | `u8` 0 number of objectives (`objectives.md`) [CONFIRMED: static]; `u8` item count |
 | | per item: `u16 item_id`, `u8 item_num`, `u8 ammo_num` (`ff` = attribute absent) |
 | | `u8` number of players; per player: name, NUL, `u2` side, `u5` rank (`message-fields.md`) |
 | | `u5` 19, the end of the message |
@@ -125,7 +125,7 @@ also recorded on the seven other deathmatch maps; their record 0 was not compare
 Settings with distinctive values (32, 20, 3, 10, 5, 5, 100, 3, -1, 50, 300) are
 [CONFIRMED: experiment]. The order of the flags between them is that of the program's commands
 [CONFIRMED: static]; the server keeps their captured values. The `u32` at 12 is the game style, 0 for
-deathmatch [CONFIRMED: static], 1 for occupation (`occupation.md`) [CONFIRMED: experiment].
+deathmatch [CONFIRMED: static], 1 for occupation (`occupation.md`), 2 for objectives (`objectives.md`) [CONFIRMED: experiment].
 
 ## Ordered flow (CONFIRMED)
 

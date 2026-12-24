@@ -38,7 +38,7 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
 | B2 | ~~Decode round start and player messages from the original server~~ DONE 2026-12-22 (scripted clients) | — | `docs/reference/session-transport-31568.md`, "Session messages" |
 | B3 | Confirm the live community master. Address re-confirmed 2026-12-22 (`docs/protocol.md` §3); **open:** challenge received | human runs the server with the master enabled | a challenge received |
 | B4 | GameSpy records. Live `numplayers` DONE 2026-12-22; players and teams DONE 2026-12-24 from the original's program; **open:** a recorded answer with players, for which the original has to run with `domain internet` (needs the human) | — | byte-exact test against such an answer |
-| B5 | Maps and styles. All deathmatch maps DONE 2026-12-22 (real client on Burma1 and Africa5); occupation 2026-12-24 (`docs/reference/occupation.md`); **open:** objectives, cooperative | original-server captures | client plays another style on our server |
+| B5 | Maps and styles. All deathmatch maps DONE 2026-12-22 (real client on Burma1 and Africa5); occupation 2026-12-24 (`docs/reference/occupation.md`); objectives on four of ten maps 2026-12-24 (`docs/reference/objectives.md`); **open:** VIP and documents, cooperative | original-server captures | client plays another style on our server |
 | B6 | ~~Decode join records~~ DONE 2026-12-22 | — | fields documented; tests build records from fields |
 | B7 | ~~ISD1 (Sabre Squadron) archive format~~ DONE 2026-12-22 (audio block codec not decoded) | — | reader + real-file test |
 | B8 | Sabre Squadron executables interop. Client on Windows DONE 2026-12-24 (Africa1); **open:** its own maps and equipment, macOS | B5 | INTEROP record with `HD2_SabreSquadron.exe` |

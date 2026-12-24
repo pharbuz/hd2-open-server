@@ -262,14 +262,14 @@ def test_explosions_choose_the_nearest_plate() -> None:
     def action() -> None:
         stage = _Stage()
         driver, thrower = stage.ride(0, 0), stage.peers[3]
-        stage.fight._explode((0.0, 1.0, 5.0), explosions.Explosive(2000, 5), thrower)
+        stage.fight.explode((0.0, 1.0, 5.0), explosions.Explosive(2000, 5), thrower)
         assert not stage.fight.wrecks._plates  # The plate ahead holds 1750.
         # Like people, a car loses half of a shell's power if something else was hit.
         shell = explosions.Explosive(600, 5, to_people=0.5)
-        stage.fight._explode((-1.0, 1.0, 0.0), shell, thrower)
+        stage.fight.explode((-1.0, 1.0, 0.0), shell, thrower)
         assert stage.fight.wrecks._plates[130] == [350, 2000]  # 300, less 150.
         assert not stage.is_wrecked and driver.health == 585  # Whoever sits inside is safe.
-        stage.fight._explode((-1.5, 1.0, 0.0), explosions.Explosive(600, 5), thrower)
+        stage.fight.explode((-1.5, 1.0, 0.0), explosions.Explosive(600, 5), thrower)
         assert stage.is_wrecked and driver.health == 0
         assert thrower.score.kills == 1
 
@@ -577,9 +577,9 @@ def test_recorded_explosions_beside_a_truck() -> None:
             assert ours**0.5 == pytest.approx(square**0.5, abs=0.04)
         assert not stage.fight.wrecks.near((68.081, -0.474, -80.002), 5)
         driver, thrower = stage.ride(0, 0), stage.peers[3]
-        stage.fight._explode((68.081, -0.474, -80.998), explosions.GRENADES[60], thrower)
+        stage.fight.explode((68.081, -0.474, -80.998), explosions.GRENADES[60], thrower)
         assert not stage.is_wrecked
-        stage.fight._explode((68.081, -0.474, -82.202), explosions.GRENADES[60], thrower)
+        stage.fight.explode((68.081, -0.474, -82.202), explosions.GRENADES[60], thrower)
         assert stage.is_wrecked and driver.health == 0
 
     _run(action)

@@ -13,13 +13,15 @@ from enum import IntEnum
 from struct import Struct
 from struct import error as StructError
 
-from hd2server.gamefiles.maplist import Item, Map
+from hd2server.bits import BitWriter
+from hd2server.gamefiles.maplist import Item, Map, Objective
 
 _START = Struct("<3I2B")  # Subtype 0, the seed, zero, zero and the style of the game.
 _SUBTYPE = 0
 _SETTINGS = Struct("<18Hh6H")
-_LIMITS = Struct("<4BBh")  # Two unused, the percent of players per side, a mode and a limit.
-_NO_LIMIT = 0xFF
+# Who can call planes, the percent of players per side, a mode and a limit.
+_LIMITS = Struct("<4BBh")
+_NO_LIMIT, _NO_VIP = 0xFF, 0xFFFF
 MAP_PART = _START.size + _SETTINGS.size  # Where the map begins in the settings.
 _ITEM = Struct("<HBB")
 _NO_AMMO = 0xFF
@@ -30,11 +32,14 @@ class Style(IntEnum):
 
     DEATHMATCH = 0
     OCCUPATION = 1
+    OBJECTIVES = 2
 
     @property
     def map_type(self) -> str:
         """The name of its maps in ``mpmaplist.txt``."""
-        return "teamplay" if self is Style.OCCUPATION else "deathmatch"
+        return {Style.OCCUPATION: "teamplay", Style.OBJECTIVES: "hd2multiplayer"}.get(
+            self, "deathmatch"
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,6 +80,31 @@ class SessionSettings:
 OCCUPATION_SETTINGS = SessionSettings(
     point_limit=0, round_limit=30, respawn_time=30, friendly_fire=1, auto_team_balance=1
 )
+# [CONFIRMED: experiment] The same for the objectives.
+OBJECTIVES_SETTINGS = SessionSettings(
+    point_limit=0,
+    round_limit=5,
+    respawn_time=0,
+    allow_respawn=0,
+    friendly_fire=1,
+    auto_team_balance=1,
+)
+USUAL_SETTINGS = {
+    Style.DEATHMATCH: SessionSettings(),
+    Style.OCCUPATION: OCCUPATION_SETTINGS,
+    Style.OBJECTIVES: OBJECTIVES_SETTINGS,
+}
+
+
+@dataclass(frozen=True, slots=True)
+class MapSettings:
+    """The settings as they are sent: a number of bits, which need not fill the last byte."""
+
+    value: int = 0
+    width: int = 0
+
+    def to_bytes(self) -> bytes:
+        return self.value.to_bytes((self.width + 7) // 8, "little")
 
 
 def _text(value: str) -> bytes:
@@ -89,12 +119,27 @@ def _item(item: Item) -> bytes:
     return _ITEM.pack(item.item_id, item.item_num, ammo)
 
 
+def _add_objective(writer: BitWriter, objective: Objective) -> None:
+    """[CONFIRMED: experiment] The last three fields only for one without a VIP."""
+    if objective.type is not None:
+        raise ValueError(f"objectives of the type {objective.type} are not known")
+    for value, width in (
+        (objective.allied_text, 16),
+        (objective.axis_text, 16),
+        (objective.value, 16),
+        (_NO_LIMIT, 8),  # [UNKNOWN]
+        (objective.side, 2),
+        (_NO_VIP, 16),
+    ):
+        writer.add(value, width)
+
+
 def build_settings(
     game_map: Map,
     settings: SessionSettings | None = None,
     seed: int = 0,
     style: Style = Style.DEATHMATCH,
-) -> bytes:
+) -> MapSettings:
     """Build the part of record 0 before the list of players.
 
     The original server draws the seed when it starts. Raises ``ValueError`` when the map entry
@@ -103,23 +148,29 @@ def build_settings(
     items = game_map.allowed_items.items if game_map.allowed_items is not None else ()
     if len(items) > 0xFF:
         raise ValueError(f"map {game_map.name!r} has too many items")
-    shares = (_NO_LIMIT, _NO_LIMIT)
-    if game_map.balanced is not None:
-        # [UNKNOWN] which side comes first: they are equal on all maps of this style.
-        shares = game_map.balanced
+    # [CONFIRMED: experiment] The Axis come first here; Burma2 and Africa1 with objectives differ.
+    planes, shares = (
+        (_NO_LIMIT, _NO_LIMIT) if pair is None else (pair[1], pair[0])
+        for pair in (game_map.aircraft_attack, game_map.balanced)
+    )
     try:
-        return b"".join(
+        fixed = b"".join(
             (
                 _START.pack(_SUBTYPE, seed, 0, 0, style),
                 _SETTINGS.pack(*astuple(settings or SessionSettings())),
                 _text(game_map.name),
                 _text(game_map.directory),
-                _LIMITS.pack(_NO_LIMIT, _NO_LIMIT, *shares, game_map.front_line, -1),
+                _LIMITS.pack(*planes, *shares, game_map.front_line, -1),
                 _text(" ".join(f'"{preset}"' for preset in game_map.allowed_presets)),
-                bytes((0,)),  # Number of objectives.
-                bytes((len(items),)),
-                *(_item(item) for item in items),
+                bytes((len(game_map.objectives),)),
             )
         )
-    except StructError as error:
+        writer = BitWriter()
+        writer.add(int.from_bytes(fixed, "little"), 8 * len(fixed))
+        for objective in game_map.objectives:
+            _add_objective(writer, objective)
+        listed = b"".join((bytes((len(items),)), *(_item(item) for item in items)))
+        writer.add(int.from_bytes(listed, "little"), 8 * len(listed))
+        return MapSettings(writer.value, writer.width)
+    except (StructError, OverflowError) as error:
         raise ValueError(f"map {game_map.name!r} has out-of-range values: {error}") from error

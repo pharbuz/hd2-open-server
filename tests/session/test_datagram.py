@@ -6,6 +6,7 @@ import pytest
 
 import replay_records as replay
 from hd2server.session import datagram, messages
+from hd2server.session.settings import MapSettings
 from replay_records import RECORD_ZERO
 from scripted_players import (
     FRAME_55,
@@ -127,8 +128,8 @@ def test_fragments_match_capture() -> None:
     assert datagram.split_datagram(datagram.decode(whole), 1) == captured
     (record,) = datagram.parse_records(datagram.decode(whole))
     # The settings differ from RECORD_ZERO only in the run's own bytes; the list has two names.
-    fields = (int.from_bytes(record.body, "little") >> 5).to_bytes(len(record.body), "little")
-    settings = fields[: len(SETTINGS)]
+    value = int.from_bytes(record.body, "little") >> 5
+    settings = MapSettings(value & (1 << SETTINGS.width) - 1, SETTINGS.width)
     assert messages.settings(settings, [(b"Anna", 1, 0), (b"Bert", 2, 0)]) == record.body
 
 

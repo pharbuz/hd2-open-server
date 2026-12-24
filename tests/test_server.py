@@ -114,7 +114,7 @@ def test_round_limit_reaches_the_settings(map_list: Path) -> None:
         _parse_args(["--round-limit", "20", *extra])[1].apply(session)
         assert session.rounds.minutes == 20
         assert session.rounds.points == 20  # The default.
-        assert session._map_settings[18:20] == b"\x14\0"
+        assert session._map_settings.to_bytes()[18:20] == b"\x14\0"
     assert SessionSettings().round_limit == 0
 
 
@@ -134,7 +134,7 @@ def test_style_brings_its_maps_and_limits(tmp_path: Path) -> None:
         rotation.apply(session)
         assert (rotation.map_name, rotation.style) == ("Alps1", Style.OCCUPATION)
         assert (session.rounds.minutes, session.rounds.points) == limits
-        assert session._map_settings[13] == 1
+        assert session._map_settings.to_bytes()[13] == 1
         assert session._occupation._front_line
 
 
@@ -142,10 +142,10 @@ def test_patience_reaches_the_host_and_the_settings() -> None:
     session = gs.GameSessionHost()
     _parse_args([])[1].apply(session)
     assert (session._max_ping, session._max_inactivity) == (0, 300)  # As the original's.
-    assert session._map_settings[60:64] == b"\0\0\x2c\x01"
+    assert session._map_settings.to_bytes()[60:64] == b"\0\0\x2c\x01"
     _parse_args(["--max-ping", "150", "--max-inactivity", "60"])[1].apply(session)
     assert (session._max_ping, session._max_inactivity) == (150, 60)
-    assert session._map_settings[60:64] == b"\x96\0\x3c\0"
+    assert session._map_settings.to_bytes()[60:64] == b"\x96\0\x3c\0"
 
 
 def test_point_limit_reaches_the_settings(map_list: Path) -> None:
@@ -153,7 +153,7 @@ def test_point_limit_reaches_the_settings(map_list: Path) -> None:
         session = gs.GameSessionHost()
         _parse_args(["--point-limit", "7", *extra])[1].apply(session)
         assert session.rounds.points == 7
-        assert session._map_settings[16:18] == b"\x07\0"
+        assert session._map_settings.to_bytes()[16:18] == b"\x07\0"
 
 
 def test_game_dir_gives_walls(

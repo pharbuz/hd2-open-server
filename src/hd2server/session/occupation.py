@@ -6,30 +6,23 @@ evidence.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from math import atan2, hypot, sqrt
 
-from hd2server.gamefiles.map_objects import ZoneArea
+from hd2server.gamefiles.map_objects import Start, ZoneArea
+from hd2server.gamefiles.maplist import Objective
 from hd2server.session.loadout import Loadout
 from hd2server.session.maps import quantize_angle
-from hd2server.session.messages import (
-    ALLIES,
-    AXIS,
-    Score,
-    SideScores,
-    Spawn,
-    promoted,
-    wave,
-)
+from hd2server.session.messages import ALLIES, AXIS, Score, SideScores, Spawn, promoted, wave
 from hd2server.session.peer import Peer
 from hd2server.session.reports import AUTO_TEAM
 from hd2server.session.snapshot import Geometry, Vector
 from hd2server.session.world import World, Zone, ZoneNews, zones_changed
 
 NOBODY = 2
-_CHECK_INTERVAL = 1.0  # Seconds between two looks at who is in the zones.
-_FIRST_TAKING = 15.0  # Seconds on the clock of the map; the warm-up and 5 more.
+CHECK_INTERVAL = 1.0  # Seconds between two looks at who is in the zones.
+FIRST_TAKING = 15.0  # Seconds on the clock of the map; the warm-up and 5 more.
 _POINTS_PER_SECOND = 0.0125
 FOR_FRIEND = 10  # Points that are lost for killing somebody of the own side.
 _FOR_FREEING, _FOR_TAKING = 2, 5  # Points of everybody in the zone.
@@ -49,7 +42,7 @@ def holds(area: ZoneArea, position: Vector) -> bool:
 
 
 @dataclass(slots=True)
-class _Zone:
+class ZoneState:
     entity: int
     area: ZoneArea
     owner: int
@@ -65,10 +58,12 @@ class _Zone:
 class Occupation:
     """The zones of one map; without any the style is another one and nothing happens here."""
 
+    keeps_scores = False  # Whether the scores go on in the next round.
+
     def __init__(self, peers: Mapping[int, Peer], broadcast: Callable[[bytes], None]) -> None:
         self._peers = peers
         self._broadcast = broadcast
-        self._zones: list[_Zone] = []
+        self._zones: list[ZoneState] = []
         self._first: tuple[Zone, ...] = ()  # As the map begins.
         self._front_line = False
         self._wave_interval = 0.0
@@ -98,11 +93,14 @@ class Occupation:
 
     def clear(self) -> None:
         """Give the zones back to those who have them when the map begins."""
-        self._zones = [_Zone(zone.entity, zone.area, zone.owner) for zone in self._first]
+        self._zones = [ZoneState(zone.entity, zone.area, zone.owner) for zone in self._first]
 
     def begin_round(self, now: float) -> None:
         self._points = [0.0, 0.0]
         self.scores = (Score(), Score())
+        self._begin_looking(now)
+
+    def _begin_looking(self, now: float) -> None:
         self._before = self._looked_at = now
         for zone in self._zones:
             zone.used_starts = 0
@@ -111,6 +109,17 @@ class Occupation:
         """Return the map with the zones as they are, for a player who joins."""
         zones = {zone.entity: zone.shown for zone in self._zones}
         return replace(world, things=tuple(zones.get(t.entity, t) for t in world.things))
+
+    # --- Objectives, for the style that has some ---------------------------
+
+    def set_objectives(self, objectives: Sequence[Objective]) -> None:
+        """Take the objectives of another map."""
+
+    def set_objective(self, number: int, status: int) -> None:
+        """Follow what a script says about an objective, from 1 on."""
+
+    def announce(self) -> None:
+        """Tell the players how things stand after the map began again."""
 
     # --- Fights ------------------------------------------------------------
 
@@ -195,10 +204,11 @@ class Occupation:
         starts = zone.area.starts
         for _ in range(_START_TRIES if starts else 0):
             zone.used_starts += 1
-            place = starts[-1 - (zone.used_starts - 1) % len(starts)].position
+            chosen_start = starts[-1 - (zone.used_starts - 1) % len(starts)]
+            place = chosen_start.position
             if not self._is_taken(place):
                 x, y, z = geometry.nearest(place)
-                return zone.entity, Spawn(x, y, z, self._towards_enemy(place, side))
+                return zone.entity, Spawn(x, y, z, self._heading(chosen_start, side))
         return None
 
     def _is_taken(self, place: Vector) -> bool:
@@ -209,12 +219,14 @@ class Occupation:
             for peer in self._peers.values()
         )
 
-    def _towards_enemy(self, place: Vector, side: int) -> int:
+    def _heading(self, start: Start, side: int) -> int:
+        """Look towards the enemy."""
+        place = start.position
         ends = min if side == ALLIES else max
         x, _, z = ends(self._zones, key=lambda zone: zone.area.order).area.place.position
         return quantize_angle(atan2(z - place[2], x - place[0]))
 
-    def _inside(self, zone: _Zone) -> list[Peer]:
+    def _inside(self, zone: ZoneState) -> list[Peer]:
         return [
             peer
             for peer in self._peers.values()
@@ -232,7 +244,7 @@ class Occupation:
 
     def advance(self, now: float, map_time: float, point_limit: int) -> bool:
         """Follow the zones during a round; True when something but the time ends it."""
-        is_time = now - self._looked_at >= _CHECK_INTERVAL
+        is_time = now - self._looked_at >= CHECK_INTERVAL
         self._send_waves(now)
         self.count_points(now)
         news: list[tuple[ZoneNews, Zone]] = []
@@ -245,7 +257,7 @@ class Occupation:
             self._broadcast(zones_changed(news))
         if not is_time:
             return False
-        self._looked_at += _CHECK_INTERVAL
+        self._looked_at += CHECK_INTERVAL
         return self._is_decided(point_limit)
 
     def _send_waves(self, now: float) -> None:
@@ -255,24 +267,26 @@ class Occupation:
             self._next_wave = self._wave_interval
             self._broadcast(wave())
 
-    def _sides_in(self, zone: _Zone) -> tuple[bool, bool]:
+    def _sides_in(self, zone: ZoneState) -> tuple[bool, bool]:
         sides = {peer.loadout.side for peer in self._inside(zone) if peer.loadout is not None}
         return AXIS in sides, ALLIES in sides
 
-    def _look(self, zone: _Zone, now: float, map_time: float) -> Iterable[tuple[ZoneNews, Zone]]:
+    def _look(
+        self, zone: ZoneState, now: float, map_time: float
+    ) -> Iterable[tuple[ZoneNews, Zone]]:
         """Begin or stop to take a zone, by who is there."""
         axis, allies = zone.seen = self._sides_in(zone)
         side = AXIS if axis else ALLIES
         has_one_enemy = axis != allies and zone.owner != side
         if zone.taken_since is None:
-            if map_time >= _FIRST_TAKING and has_one_enemy and self._may_take(zone, side):
+            if map_time >= FIRST_TAKING and has_one_enemy and self._may_take(zone, side):
                 zone.taken_since = now
                 yield ZoneNews.TAKING, zone.shown
         elif not has_one_enemy or not self._may_take(zone, side):
             zone.taken_since = None
             yield ZoneNews.STOPPED, zone.shown
 
-    def _may_take(self, zone: _Zone, side: int) -> bool:
+    def _may_take(self, zone: ZoneState, side: int) -> bool:
         """On a map with a front line only what is next to an own zone can be taken."""
         if not self._front_line:
             return True
@@ -281,7 +295,7 @@ class Occupation:
             return zone.owner == NOBODY
         return zone.area.order + (1 if side == ALLIES else -1) in own
 
-    def _change_owner(self, zone: _Zone, now: float) -> Iterable[tuple[ZoneNews, Zone]]:
+    def _change_owner(self, zone: ZoneState, now: float) -> Iterable[tuple[ZoneNews, Zone]]:
         """Free a zone after half of the time, or give it to those who are there.
 
         Like the original: the first half goes by the last look, up to a second ago; the second
@@ -298,13 +312,16 @@ class Occupation:
         zone.owner = side if is_free else NOBODY
         zone.taken_since = None if is_free else now
         for peer in inside:
-            rank = peer.score.rank
-            peer.score.points += _FOR_TAKING if is_free else _FOR_FREEING
-            if peer.score.rank != rank:
-                self._broadcast(promoted(peer.number, peer.score.rank))
+            self._pay(peer, _FOR_TAKING if is_free else _FOR_FREEING)
         yield ZoneNews.OWNER, zone.shown
         if not is_free:
             yield ZoneNews.TAKING, zone.shown
+
+    def _pay(self, peer: Peer, points: int) -> None:
+        rank = peer.score.rank
+        peer.score.points += points
+        if peer.score.rank != rank:
+            self._broadcast(promoted(peer.number, peer.score.rank))
 
     def _is_decided(self, point_limit: int) -> bool:
         owners = [zone.owner for zone in self._zones]

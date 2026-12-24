@@ -67,7 +67,7 @@ modules:
 | 7 | round restart | *things* | yes |
 | 8 | clock | per player `u6` slot, *score*; `u6` 33; `u32` round ms, `u32` map ms; two team *scores*, Axis first; for occupation `u10`, `u10` points and `u8`, `u8` rounds won; in cooperative games lives stand before the team scores (the decoder does not read them) | yes |
 | 9 | player joined | name | yes |
-| 10 | objective | `u5` objective, `u4` status | no |
+| 10 | objective (`objectives.md`) | `u5` objective, `u4` status | yes |
 | 11 | round started | none | yes |
 | 12 | teams | per player `u6` slot, `u2` team; `u6` 33 | yes |
 | 13 | round over | `u2` winner, 0 Axis; shown in team styles only | yes |
@@ -104,7 +104,7 @@ modules:
   spawnprotection, inversedamage, fallingdmg, floodprotect, one whose command has an empty name, allowvehicles, autorestart,
   coopdifficulty, cooplives, allowcrosshair, spawnonstart, teamlives, maxfreq, maxping, maxinactivity.
 * ***map***: name, directory, 4 `u8` limits of players and shares of the sides (`ff` none), `u8` mode (1 front line), `s16` limit (-1 none), presets as one
-  text, `u8` objectives (each `u16`, `u16`, `u16`, `u8`, `u2`, `u16`), `u8` items (each `u16` item, `u8` count, `u8` ammunition, `ff` none).
+  text, `u8` objectives (`objectives.md`), `u8` items (each `u16` item, `u8` count, `u8` ammunition, `ff` none).
 * ***score*** (46 bits): `s11` points, `u10` kills, `u10` deaths, `u10` ping, `u5` rank. The rank is points / 10, from 0 to 7
   [CONFIRMED: static]; 42 recorded scores of 11 points have rank 1 and all others, up to 9 points, 0
   [CONFIRMED: experiment]. The team scores of the clock always have rank 0 (recorded with 13, 20 and 25 points).

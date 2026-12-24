@@ -9,7 +9,7 @@ from random import Random
 
 import pytest
 
-from hd2server.session import datagram, messages, reports, rounds
+from hd2server.session import datagram, doors, messages, reports, rounds
 from hd2server.session import host as gs
 from hd2server.session import peer as peer_module
 from hd2server.session.maps import AFRICA1
@@ -688,7 +688,7 @@ def test_chat_reaches_everybody_at_a_limited_rate(monkeypatch: pytest.MonkeyPatc
 
 
 def test_door_use_is_shown_once_to_everybody(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(gs, "_DOOR_MOVE_TIME", 0.1)
+    monkeypatch.setattr(doors, "_MOVE_TIME", 0.1)
     action, finished = bytes.fromhex("0d80b1910000e009"), bytes.fromhex("8d044c")
 
     async def exchange() -> None:
@@ -721,7 +721,7 @@ def test_door_use_is_shown_once_to_everybody(monkeypatch: pytest.MonkeyPatch) ->
 
 
 def test_doors_open_and_close(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(gs, "_DOOR_MOVE_TIME", 0.01)
+    monkeypatch.setattr(doors, "_MOVE_TIME", 0.01)
 
     async def exchange() -> None:
         async with hosting() as host:

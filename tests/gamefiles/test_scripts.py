@@ -1,0 +1,71 @@
+"""The scripts of maps: which thing has which, and what this server reads out of them."""
+
+from __future__ import annotations
+
+import pytest
+
+from conftest import GAME_DIR
+from hd2server.gamefiles.game_map import GameFiles, MapModels
+from hd2server.gamefiles.map_objects import load_objects
+from hd2server.gamefiles.scripts import Call, Script, Watch, parse_script, without_comments
+from hd2server.session.maps import playable
+from hd2server.session.world import Charge, ChargeState
+
+
+def test_what_follows_the_end_of_a_thing() -> None:
+    source = """
+    FRAME gone; FRM_FindFrame(gone, "Place_01");
+    OnDeath(){ block { SetActorState(gone, 3); if (x) { SetObjectiveStatus(2, 1); } } EndScript(); }
+    SetObjectiveStatus(2, 0);
+    """
+    script = parse_script("tank", source)
+    assert script.on_death is not None
+    assert [call for call in script.on_death if call.name.startswith("set")] == [
+        Call("setactorstate", ("place_01", "3")),
+        Call("setobjectivestatus", ("2", "1")),
+    ]
+    assert script.changes_something and not script.watches
+
+
+@pytest.mark.parametrize(
+    ("condition", "state", "is_other"),
+    [
+        ("!_ACTOR_GetState(place)", 0, False),
+        ("_ACTOR_GetState(place)", 0, True),
+        ("_ACTOR_GetState(place) == 2", 2, False),
+    ],
+)
+def test_what_waits_for_a_state(condition: str, state: int, is_other: bool) -> None:
+    source = f'FRAME place; FRM_FindFrame(place, "P"); Whenever it ({condition}) {{ Act(1); }}'
+    calls = (Call("act", ("1",)),)
+    assert parse_script("a", source) == Script("a", None, (Watch("p", state, is_other, calls),))
+
+
+def test_what_is_not_understood_is_left_out() -> None:
+    for source in (
+        "Whenever it (!_ACTOR_GetState(unknown)) { SetObjectiveStatus(1, 1); }",
+        "OnSignal(1) { SetObjectiveStatus(1, 1); }",
+        without_comments("// OnDeath() { SetObjectiveStatus(1, 1); }\n/* OnDeath() {\n } */"),
+    ):
+        assert parse_script("a", source) == Script("a", None)
+    assert not parse_script("a", "OnDeath() {").changes_something  # Without an end.
+
+
+@pytest.mark.skipif(not (GAME_DIR / "Missions.dta").exists(), reason="game dir not present")
+@pytest.mark.parametrize(
+    ("directory", "objectives", "laid", "fuses"),
+    [
+        ("czech1_obj", {1, 2}, 0, {15.0, 20.0}),
+        ("arctic1_obj", {1, 2, 3, 4, 5}, 5, {0.0}),
+        ("africa3_obj", {1, 2}, 0, {15.0, 20.0}),
+        ("africa4_obj", {1, 2}, 0, {15.0}),
+        ("burma2_obj", {1, 2}, 0, set()),  # The third one needs documents.
+    ],
+)
+def test_real_maps(directory: str, objectives: set[int], laid: int, fuses: set[float]) -> None:
+    with GameFiles(GAME_DIR) as files:
+        points = playable(load_objects(MapModels(files, directory)), directory)
+    charges = [thing for thing in points.world.things if isinstance(thing, Charge)]
+    assert points.objectives == objectives
+    assert [charge.state for charge in charges].count(ChargeState.LAID) == laid
+    assert {charge.fuse for charge in charges} == fuses

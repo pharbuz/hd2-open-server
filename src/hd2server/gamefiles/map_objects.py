@@ -41,6 +41,7 @@ from hd2server.gamefiles.game_map import (
     text,
 )
 from hd2server.gamefiles.map_bombs import MapBomb, Part, load_bombs, load_doors
+from hd2server.gamefiles.scripts import Script, load_sources, parse_script
 
 _ACTORS, _ACTOR, _ACTOR_TYPE, _ACTOR_NAME, _ACTOR_DATA = 0xAE20, 0xAE21, 0xAE22, 0xAE23, 0xAE24
 _SKY = "backdrop"  # Start of the name of the sector that holds the sky.
@@ -52,6 +53,7 @@ _GLOW_SIZE = 0.05  # Metres; half the side of the box around any lamp's glow. [C
 # messages of the original server fit only borders within 0.5 mm of these. None: as in the files.
 _MEASURED: dict[str, tuple[tuple[float | None, ...], tuple[float | None, ...]]] = {
     "missions\\arctic2_mp": ((None, None, 14.978), (None, None, None)),
+    "missions\\czech1_obj": ((None, -49.105167, None), (None, None, None)),
     "missions\\czech5_mp_zone": ((None, -0.00346, -357.777), (290.94855, None, None)),
 }
 _AHEAD: Vector = (0.0, 0.0, 1.0)  # Where a thing that is not turned looks.
@@ -59,8 +61,10 @@ _ITEM = Struct("<IBIII")  # [UNKNOWN], [UNKNOWN], item number, object number, wh
 _LYING = Struct("<8f")  # Position, 1.0 and the rotation, w last.
 _ITEM_END = 8  # Bytes, always zero.
 _ZONE = Struct("<4I")  # 0x8001, place in the front line, shape and first owner.
-_ZONE_TIME = Struct("<iI")  # Objective and seconds, behind the names of the flags.
+# Objective, seconds, and whether its owner keeps it by being there; behind the names of the flags.
+_ZONE_TIME = Struct("<iIB")
 _ZONE_TIME_AT = 68
+_NO_OBJECTIVE = -1
 _START_PLACES = "spawn"  # A zone's start positions belong to the object with this ending.
 
 
@@ -70,11 +74,14 @@ class ActorType(IntEnum):
     CAR = 4
     BARREL = 5
     DOOR = 6
+    PLACE = 7  # Where a script waits for something, such as a radio.
     LADDER = 8
     SUPPLY_BOX = 9
     START = 10
     SWITCH = 13
+    PHOTO = 15  # Something to take a picture of.
     GUN = 21
+    CHARGE = 22  # A place for a charge.
     ANIMATION = 25
     BARRIER = 28
     BIRDS = 29
@@ -112,7 +119,7 @@ class Start:
 
 @dataclass(frozen=True, slots=True)
 class ZoneArea:
-    """A part of the map that the sides of an occupation fight for."""
+    """A part of the map that the sides fight for, or where one of them starts."""
 
     name: str
     order: int  # Its place in the front line; the Axis hold the low end.
@@ -121,6 +128,8 @@ class ZoneArea:
     seconds: int  # To take it from its owner.
     place: Place  # Its coordinates reach from -0.5 to 0.5.
     starts: tuple[Start, ...]
+    objective: int | None = None  # What its enemy reaches by taking it.
+    is_defended: bool = True  # Nobody takes it while somebody of its owner is there.
 
 
 @dataclass(frozen=True, slots=True)
@@ -140,6 +149,7 @@ class MapObjects:
     # The seats behind the mounted guns, by the name of the gun, in map coordinates.
     gunners: dict[str, tuple[tuple[int, Vector], ...]] = field(default_factory=dict)
     zones: tuple[ZoneArea, ...] = ()
+    scripts: tuple[Script, ...] = ()
 
 
 def load_objects(models: MapModels) -> MapObjects:
@@ -150,6 +160,8 @@ def load_objects(models: MapModels) -> MapObjects:
         low, high = _bounds(models, placed)
         starts = tuple(_starts(models, placed, actors))
         places = models.objects | read_scene(placed, models.turned)
+        sources = load_sources(models)
+        scripts = {thing: parse_script(thing, source) for thing, source in sources.items()}
         return MapObjects(
             low,
             high,
@@ -158,11 +170,12 @@ def load_objects(models: MapModels) -> MapObjects:
             starts,
             places,
             *_physics(models, places),
-            tuple(load_bombs(models, actors, places)),
+            tuple(load_bombs(models, actors, places, sources, scripts)),
             tuple(load_doors(models, actors, places)),
             dict(_cars(models, actors, places)),
             dict(_gunners(models, actors, places)),
             tuple(_zones(models, placed, actors)),
+            tuple(scripts.values()),
         )
 
 
@@ -258,7 +271,7 @@ def _zones(models: MapModels, placed: bytes, actors: tuple[Actor, ...]) -> Itera
         if actor.kind != ActorType.ZONE:
             continue
         _, order, shape, owner = _ZONE.unpack_from(actor.data)
-        _, seconds = _ZONE_TIME.unpack_from(actor.data, _ZONE_TIME_AT)
+        objective, seconds, is_defended = _ZONE_TIME.unpack_from(actor.data, _ZONE_TIME_AT)
         frame = by_name[actor.name]
         x, y, z = floats(frame, POSITION, (0.0, 0.0, 0.0))
         sx, sy, sz = floats(frame, SCALE, (1.0, 1.0, 1.0))
@@ -270,7 +283,17 @@ def _zones(models: MapModels, placed: bytes, actors: tuple[Actor, ...]) -> Itera
             for name, fields in frames
             if parent_of(fields) == actor.name + _START_PLACES
         )
-        yield ZoneArea(actor.name, order, bool(shape), owner, seconds, place, starts)
+        yield ZoneArea(
+            actor.name,
+            order,
+            bool(shape),
+            owner,
+            seconds,
+            place,
+            starts,
+            None if objective == _NO_OBJECTIVE else objective,
+            bool(is_defended),
+        )
 
 
 def _items(models: MapModels) -> tuple[MapItem, ...]:

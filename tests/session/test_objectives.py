@@ -1,0 +1,415 @@
+"""The objectives style. The rules, bytes and points are those of the original (2026-12-24)."""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from dataclasses import replace
+
+import pytest
+
+from conftest import GAME_DIR
+from hd2server.gamefiles.game_map import GameFiles, MapModels, Place, load_map
+from hd2server.gamefiles.map_bombs import ANIMATION, MapBomb, Part
+from hd2server.gamefiles.map_objects import Start, ZoneArea, load_objects
+from hd2server.gamefiles.maplist import Objective
+from hd2server.session import charges, messages, reports, rounds, world
+from hd2server.session import host as gs
+from hd2server.session.loadout import parse_loadout
+from hd2server.session.maps import AFRICA1, playable, quantize_angle
+from hd2server.session.messages import ALLIES, AXIS, Score
+from hd2server.session.mission import (
+    DONE,
+    FAILED,
+    ChargeWatch,
+    Mission,
+    SetCharge,
+    SetObjective,
+)
+from hd2server.session.objectives import Objectives
+from hd2server.session.peer import Peer
+from hd2server.session.settings import Style
+from hd2server.session.snapshot import Vector
+from hd2server.session.world import FIRST_ENTITY, Charge, ChargeState, Zone, ZoneNews
+from scripted_players import (
+    CHOICE,
+    SETTINGS,
+    ScriptedClient,
+    for_slot,
+    hosting,
+    run_exchange,
+    subtype_of,
+)
+
+_NO_TURN = (0.0, 0.0, 0.0, 1.0)
+_FAR = (500.0, 0.0, 500.0)
+_ZONE, _CHARGE, _TARGET = 200, 210, 211
+_CHARGE_ITEM = 60  # Something that the recorded equipment has.
+
+
+def _objective(value: int = 3, side: int = ALLIES) -> Objective:
+    return Objective(None, 1, 2, value, None, side)
+
+
+def _area(objective: int | None, owner: int = AXIS, *, is_defended: bool = True) -> ZoneArea:
+    place = Place((0.0, 0.0, 0.0), _NO_TURN, (10.0, 10.0, 10.0))
+    return ZoneArea("zone", 0, False, owner, 15, place, (), objective, is_defended)
+
+
+def _peer(number: int, side: int, position: Vector = _FAR) -> Peer:
+    loadout = parse_loadout(CHOICE)
+    assert loadout is not None
+    peer = Peer(number, 1000 + number, b"Test", "127.0.0.1", 0.0, health=585, position=position)
+    peer.loadout, peer.team = replace(loadout, side=side), side
+    peer.spawn = messages.Spawn(0, 0, 0, 0)
+    return peer
+
+
+class _Game:
+    """One Axis and one Allied player; the time goes on in tenths of a second."""
+
+    def __init__(self, *objectives: Objective, area: ZoneArea | None = None) -> None:
+        self.axis, self.allied = _peer(0, AXIS), _peer(1, ALLIES)
+        self.sent: list[bytes] = []
+        self.style = Objectives({0: self.axis, 1: self.allied}, self.sent.append)
+        zone = Zone(_ZONE, AXIS, area or _area(None))
+        first = replace(AFRICA1.world, things=(zone,))
+        self.style.set_world(first, front_line=False, respawn_time=0)
+        self.style.set_objectives(objectives)
+        self.style.begin_round(0.0)
+        self.tenths = 0
+
+    def play(self, seconds: float) -> bool:
+        """Return whether something ended the round."""
+        for _ in range(round(seconds * 10)):
+            self.tenths += 1
+            if self.style.advance(self.tenths / 10, self.tenths / 10 + 10, 1):
+                return True
+        return False
+
+    @property
+    def points(self) -> tuple[int, int]:
+        sides = self.style.side_scores
+        assert sides is not None
+        return sides.points
+
+
+def test_records_match_recordings() -> None:
+    assert messages.objective(1, DONE).hex() == "5401000020c404"
+    assert messages.objective(2, FAILED).hex() == "5401000040c804"
+    assert messages.acted(1, reports.LAY_CHARGE, 83, 0).hex()[:14] == "2d80414c0100e0"
+    assert messages.acted(1, reports.DEFUSE, 48, 0).hex()[:14] == "2d8061c20000e0"
+    assert world.charge_laid(83, 1, 18).hex() == "6d0a03900098"
+    # The last bits are garbage in the recordings.
+    assert messages.objective(2, 0).hex()[:12] == "5401000040c0"
+    assert world.charge_explodes(83).hex()[:4] == "6d0a"
+    assert world.charge_explodes(83)[2] & 3 == 0x26 & 3
+    assert world.charge_taken_away(48).hex() == "0d8626"
+    assert world.charge_state(83, ChargeState.HIDDEN).hex() == "6d8a9f"
+
+
+def test_reports_of_the_work() -> None:
+    laying, defusing = bytes.fromhex("2d80414c0100e099"), bytes.fromhex("2d8061c20000e019")
+    assert reports.parse_reports(laying, 1) == (reports.Riding(reports.LAY_CHARGE, 83, 0),)
+    assert reports.parse_reports(defusing, 1) == (reports.Defusing(48),)
+    assert reports.parse_reports(defusing, 2) == ()
+
+
+def test_an_objective_pays_its_side_and_who_lives_of_it() -> None:
+    game = _Game(_objective(3), _objective(5))
+    dead = _peer(2, ALLIES)
+    dead.health = 0
+    game.style._peers[2] = dead  # type: ignore[index]
+    game.style.set_objective(2, DONE)
+    game.style.set_objective(2, DONE)  # Only once.
+    game.style.set_objective(3, DONE)  # There is none.
+    assert game.sent == [messages.objective(2, DONE)]
+    assert (game.allied.score.points, game.axis.score.points, dead.score.points) == (5, 0, 0)
+    assert game.points == (0, 5)
+    assert not game.play(3)
+
+
+def test_all_objectives_end_the_round_without_a_bonus() -> None:
+    game = _Game(_objective(), _objective())
+    for number in (1, 2):
+        game.style.set_objective(number, DONE)
+    assert game.play(2)
+    assert game.style.end_round() == ALLIES
+    assert game.points == (0, 6)
+    sides = game.style.side_scores
+    assert sides is not None and sides.wins == (0, 1)
+
+
+def test_a_side_without_the_living_loses() -> None:
+    """Recorded: 1 for the kill, 2 more, and both objectives; then the same for the Axis."""
+    game = _Game(_objective(), _objective())
+    game.axis.health = 0
+    game.style.count_death(game.allied, game.axis)
+    assert game.play(2)
+    assert game.style.end_round() == ALLIES
+    assert game.sent == [messages.objective(1, DONE), messages.objective(2, DONE)]
+    assert game.points == (0, 9)
+    game.style.clear()
+    game.style.begin_round(2.0)
+    game.axis.health, game.allied.health = 585, 0
+    game.style.count_death(game.axis, game.allied)
+    assert game.style.end_round() == AXIS
+    assert game.sent[2:] == [messages.objective(1, FAILED), messages.objective(2, FAILED)]
+    assert game.points == (7, 9)  # Kept from the round before.
+    assert game.axis.score.points == 6  # Without the kill, which the fight counts.
+
+
+def test_the_time_is_with_those_who_prevent() -> None:
+    game = _Game(_objective(3, AXIS), _objective(4, AXIS))
+    game.style.set_objective(1, DONE)
+    assert game.style.end_round() == ALLIES
+    assert game.points == (3, 4)
+    game.style.set_objective(2, DONE)  # Too late.
+    assert game.sent[-1] == messages.objective(2, FAILED)
+
+
+def test_who_waits_for_the_round_is_not_beaten() -> None:
+    game = _Game(_objective())
+    game.axis.health, game.axis.awaits_round = 0, True
+    assert not game.play(2)
+    game.axis.awaits_round = False
+    assert game.play(2)
+
+
+def test_a_dead_friend_costs_the_side_nothing() -> None:
+    game = _Game(_objective())
+    friend = _peer(2, ALLIES)
+    game.style.count_death(game.allied, friend)
+    game.style.count_death(game.allied, game.allied)
+    game.style.count_death(None, game.allied)
+    assert game.points == (0, 0)
+    assert game.style.scores == (Score(), Score(-10, 0, 3))
+
+
+def test_a_new_map_begins_without_points() -> None:
+    game = _Game(_objective())
+    game.style.set_objective(1, DONE)
+    game.style.begin_map()
+    assert game.points == (0, 0)
+
+
+def test_a_zone_is_taken_after_its_full_time() -> None:
+    game = _Game(_objective(2), _objective(2), area=_area(1))
+    game.allied.position = (0.0, 0.0, 0.0)
+    assert not game.play(4)
+    assert not game.sent  # Too early.
+    game.play(2)
+    taking = world.zones_changed([(ZoneNews.TAKING, Zone(_ZONE, AXIS, _area(1)))])
+    assert game.sent == [taking]
+    game.allied.position = _FAR
+    game.play(1)
+    assert game.sent[1] == world.zones_changed([(ZoneNews.STOPPED, Zone(_ZONE, AXIS, _area(1)))])
+    game.allied.position = (0.0, 0.0, 0.0)
+    game.play(15)
+    assert len(game.sent) == 3
+    game.play(2)
+    taken = world.zones_changed([(ZoneNews.OWNER, Zone(_ZONE, ALLIES, _area(1)))])
+    assert game.sent[3:] == [taken, messages.objective(1, DONE)]
+    assert game.allied.score.points == 2  # And nothing for the zone itself.
+    game.allied.position, game.axis.position = _FAR, (0.0, 0.0, 0.0)
+    assert not game.play(20)
+    assert len(game.sent) == 5  # Nobody takes it back.
+
+
+@pytest.mark.parametrize(("is_defended", "expected"), [(True, 0), (False, 1)])
+def test_its_owner_keeps_a_zone_by_being_there(is_defended: bool, expected: int) -> None:
+    game = _Game(_objective(), area=_area(1, is_defended=is_defended))
+    game.allied.position = game.axis.position = (0.0, 0.0, 0.0)
+    game.play(7)
+    assert len(game.sent) == expected
+
+
+def _start(side: int) -> Start:
+    return Start((100.0, 0.0, 50.0 * side), 1.0 + side)
+
+
+def _points(charge: Charge) -> gs.SpawnPoints:
+    """A charge beside something that is destroyed for the first objective."""
+    zones = tuple(
+        Zone(_ZONE + side, side, replace(_area(None, side), starts=(_start(side),)))
+        for side in (AXIS, ALLIES)
+    )
+    part = Part((Place((0, 0, 0), _NO_TURN, (1, 1, 1)),), (-1, -1, -1), (1, 1, 1), in_metres=False)
+    target = MapBomb(_TARGET - FIRST_ENTITY, ANIMATION, (0.0, 0.0, 0.0), 500, 0, 0, (part,))
+    things = (*AFRICA1.world.things, *zones, charge)
+    hidden = SetCharge(_CHARGE, ChargeState.HIDDEN)
+    return replace(
+        AFRICA1,
+        spawns=(),
+        world=replace(AFRICA1.world, things=things),
+        bombs=(target,),
+        mission=Mission(
+            {_TARGET: (hidden, SetObjective(1, DONE))},
+            (ChargeWatch(_CHARGE, ChargeState.FREE, False, (SetObjective(2, DONE),)),),
+        ),
+    )
+
+
+def _charge(state: ChargeState = ChargeState.FREE) -> Charge:
+    return Charge(_CHARGE, (2.0, 0.0, 0.0), _CHARGE_ITEM, 0.1, 8000, 15, state)
+
+
+@asynccontextmanager
+async def _playing(
+    monkeypatch: pytest.MonkeyPatch, charge: Charge
+) -> AsyncIterator[tuple[gs.GameSessionHost, ScriptedClient, ScriptedClient]]:
+    monkeypatch.setattr(charges, "_WORK_TIMES", {reports.LAY_CHARGE: 0.1, reports.DEFUSE: 0.1})
+    monkeypatch.setattr("hd2server.session.objectives.CHECK_INTERVAL", 0.05)
+    monkeypatch.setattr(rounds, "_OCCUPATION_BREAK", 0.2)
+    monkeypatch.setattr(rounds, "_RESTART_WARM_UP", 0.2)
+    async with hosting(style=Style.OBJECTIVES) as host:
+        objectives = (_objective(), _objective())
+        host.set_map(SETTINGS, _points(charge), objectives=objectives)
+        players = []
+        for name, side in (("Anna", ALLIES), ("Bert", AXIS)):
+            client = ScriptedClient(host, name, 1001 + side)
+            await client.load()
+            await client.choose(side)
+            await client.say(for_slot(CHOICE, client.number))
+            await client.until(lambda c=client: host._peers[c.number].in_game)  # type: ignore[misc]
+            players.append(client)
+        yield host, players[0], players[1]
+
+
+def test_a_laid_charge_destroys_its_target(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def exchange() -> None:
+        async with _playing(monkeypatch, _charge()) as (host, anna, bert):
+            peer = host._peers[anna.number]
+            before = [n for n, item in peer.items.items() if item == _CHARGE_ITEM]
+            work = messages.acted(anna.number, reports.LAY_CHARGE, _CHARGE, 0)
+            await anna.say(work)
+            await bert.until(lambda: messages.objective(1, DONE) in bert.reliable)
+            assert [body for body in bert.reliable if body in _news(work, anna, before[-1])] == (
+                _news(work, anna, before[-1])
+            )
+            assert before[-1] not in peer.items
+            assert peer.spawn is not None and peer.spawn.heading == quantize_angle(1.0 + ALLIES)
+            assert (peer.score.points, host.zone_points) == (3, (0, 3))
+            late = ScriptedClient(host, "Late", 1009)
+            await late.load()
+            points = host._spawn_points
+            assert points is not None
+            now = host._fight.charges.now(points.world).things[-1]
+            assert isinstance(now, Charge) and now.state is ChargeState.HIDDEN
+            await anna.say(work)  # There is no room for another one.
+            await anna.settle()
+            await bert.until(lambda: bert.reliable.count(work) == 2)
+            host._peers[bert.number].health = 0
+            await bert.wait_for(13)
+            assert host.zone_points == (0, 8)
+            await bert.wait_for(12)  # After the restart everything is to be done again.
+            await bert.until(lambda: messages.objective(2, 0) in bert.reliable)
+            assert messages.objective(1, 0) in bert.reliable
+            now = host._fight.charges.now(points.world).things[-1]
+            assert isinstance(now, Charge) and now.state is ChargeState.FREE
+            await bert.wait_for(11)
+            assert host.zone_points == (0, 8) and peer.score.points == 8
+
+    run_exchange(exchange)
+
+
+def _news(work: bytes, client: ScriptedClient, number: int) -> list[bytes]:
+    return [
+        work,
+        world.charge_laid(_CHARGE, client.number, number),
+        world.charge_explodes(_CHARGE),
+        messages.destroyed(_TARGET),
+        world.charge_state(_CHARGE, ChargeState.HIDDEN),
+        messages.objective(1, DONE),
+    ]
+
+
+def test_a_charge_is_taken_away(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def exchange() -> None:
+        async with _playing(monkeypatch, _charge(ChargeState.LAID)) as (_, anna, bert):
+            # Both sides can do it, and it always counts for the side of the objective.
+            await bert.say(messages.acted(bert.number, reports.DEFUSE, _CHARGE, 0))
+            await anna.until(lambda: messages.objective(2, DONE) in anna.reliable)
+            assert world.charge_taken_away(_CHARGE) in anna.reliable
+
+    run_exchange(exchange)
+
+
+@pytest.mark.parametrize("reason", ["dead", "nothing", "other work", "other life"])
+def test_interrupted_work_lays_nothing(monkeypatch: pytest.MonkeyPatch, reason: str) -> None:
+    async def exchange() -> None:
+        async with _playing(monkeypatch, _charge()) as (host, anna, _):
+            peer = host._peers[anna.number]
+            if reason == "nothing":
+                peer.items = {n: i for n, i in peer.items.items() if i != _CHARGE_ITEM}
+            work = messages.acted(anna.number, reports.LAY_CHARGE, _CHARGE, 0)
+            await anna.say(work)
+            await anna.until(lambda: work in anna.reliable)
+            if reason == "dead":
+                peer.health = 0
+            elif reason == "other life":
+                peer.spawn = messages.Spawn(1, 1, 1, 1)
+            elif reason == "other work":
+                host._fight.charges.work(peer, reports.DEFUSE, _CHARGE)
+            await anna.until(lambda: not host._fight.charges._working)
+            assert not any(body[:2] == b"\x4d\x1a" and len(body) == 6 for body in anna.reliable)
+            points = host._spawn_points
+            assert points is not None
+            now = host._fight.charges.now(points.world).things[-1]
+            assert isinstance(now, Charge) and now.state is ChargeState.FREE
+
+    run_exchange(exchange)
+
+
+def test_a_restart_and_leaving_stop_everything(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def exchange() -> None:
+        async with _playing(monkeypatch, _charge()) as (host, anna, bert):
+            work = messages.acted(anna.number, reports.LAY_CHARGE, _CHARGE, 0)
+            await anna.say(work)
+            await bert.until(lambda: work in bert.reliable)
+            host._fight.clear()
+            assert not host._fight.charges._working
+            host._fight.charges.work(host._peers[anna.number], reports.LAY_CHARGE, _CHARGE)
+            host._fight.forget(host._peers[anna.number])
+            assert not host._fight.charges._working
+            assert not host._fight.charges.work(host._peers[0], reports.GET_IN, _CHARGE)
+            assert not host._fight.charges.work(host._peers[0], reports.LAY_CHARGE, _TARGET)
+
+    run_exchange(exchange)
+
+
+@pytest.mark.skipif(not (GAME_DIR / "Missions.dta").exists(), reason="game dir not present")
+@pytest.mark.parametrize("directory", ["czech1_obj", "africa3_obj", "africa4_obj"])
+def test_charges_of_real_maps_destroy_what_their_scripts_hide(directory: str) -> None:
+    """Each charge reaches one thing, and only a radio has nothing to say about its charge."""
+
+    async def exchange() -> None:
+        with GameFiles(GAME_DIR) as files:
+            models = MapModels(files, directory)
+            points, walls = playable(load_objects(models), directory), load_map(models)
+        async with hosting(style=Style.OBJECTIVES) as host:
+            host.set_map(SETTINGS, points, walls=walls)
+            for charge in points.world.things:
+                if not isinstance(charge, Charge):
+                    continue
+                host._fight.clear()
+                blast = charges.Explosive(charge.power, charge.radius)
+                host._fight.explode(charge.position, blast, _peer(0, ALLIES))
+                (entity,) = host._fight.used
+                effects = points.mission.deaths[entity]
+                hidden = {e.entity for e in effects if isinstance(e, SetCharge)}
+                assert charge.entity in hidden or effects == (SetObjective(2, DONE),)
+
+    run_exchange(exchange)
+
+
+def test_clock_of_a_round_that_is_over_comes_after_the_objectives(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def exchange() -> None:
+        async with _playing(monkeypatch, _charge()) as (host, _, bert):
+            host._peers[bert.number].health = 0
+            await bert.wait_for(13)
+            assert [subtype_of(body) for body in bert.reliable][-4:] == [10, 10, 8, 13]
+
+    run_exchange(exchange)
