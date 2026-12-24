@@ -18,7 +18,8 @@ height, z in the map's own widths. *direction* = yaw `u8`, `u1` pitch present, p
 
 ## Envelope
 
-Code: `session/datagram.py`; the messages are built and read in `session/messages.py`, the states in `session/snapshot.py`.
+Code: `session/datagram.py`; the server's messages are built in `session/messages.py`, those of the
+clients read in `session/reports.py`, the states in `session/snapshot.py`.
 
 | Part | Fields |
 |---|---|

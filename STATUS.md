@@ -362,6 +362,7 @@ failed: closing a door (action 28 was ignored); mended after this record
 capture: local only
 ```
 
+- B25, structure of the session: `session/rounds.py` (rounds and their clock), `session/reports.py` (what clients say), side and place of a start in `session/occupation.py`. No change of behaviour: a scripted run of a deathmatch, a change of map and an occupation gave the same reliable bodies to every client before and after each step.
 - B24, last part: who destroys a car with a friend in it dies too (`docs/reference/occupation.md`); and B26: doors can be closed. Recorded on the original, unit tests with its bytes.
 
 - B26, locks of doors: the maps in `mpmaplist.txt` give a real player no way to lock, unlock or pick them, so the server leaves that out (`docs/reference/map-objects.md`, "Locks"). Doors that close, seen by a real client:
@@ -410,7 +411,7 @@ capture: local only
 
 ## Next actions
 
-1. B25 — the steps of the structure review, before the next style of B5.
+1. B5 — the style with objectives (`hd2multiplayer`): specification from the program and the map files, then recordings in LAN mode.
 2. B4 — needs the human's yes: the original server answers GameSpy only with `domain internet`, which announces it to the public master.
 
 ## Known limitations (honest scope)
@@ -432,7 +433,8 @@ capture: local only
   stands 13 cm lower than on the original, so shots just above its side pass. All differences: "Damage to cars" in the
   transport document.
 - Cars, mounted guns and taking things need `--game-dir`. A car without a driver stands still at once; the original lets it roll. The rate of fire of mounted guns is not checked. Things do not go into a backpack, whose limits are unknown.
-- Forged GameSpy requests are answered only 5 times a second per address and 50 times in all; a flood can keep the server out of browsers meanwhile.
+- GameSpy requests are answered at most 5 times a second per address and 50 times in all, because their sender can be forged; a flood can
+  keep the server out of browsers meanwhile.
 - One address can hold all slots with handshakes for 30 s.
 - The ping on the scoreboard is measured with the game's probes, not by DirectPlay as on the original. More than two real clients at once were not tested.
 - A map that is refused (or any other than Africa1 without `--game-dir`) can be chosen with `--map`; clients then get the

@@ -18,10 +18,10 @@ from hd2server.session.snapshot import (
     encode_snapshot,
 )
 from hd2server.session.world import Barrier, Door, World
+from replay_records import RECORD_ZERO
 from scripted_players import (
     CHOICE,
     FRAME_55,
-    FRAME_190,
     FRAME_201,
     IDLE,
     SETTINGS,
@@ -64,7 +64,7 @@ def test_record_zero_is_repeated_until_acknowledged() -> None:
             client = ScriptedClient(host)
             for _ in range(2):
                 await client.send(FRAME_55)
-                assert await client.packet() == FRAME_190
+                assert await client.packet() == RECORD_ZERO
             await client.send(FRAME_201)
             await client.send(FRAME_55)  # A stale poll is not answered.
             await client.send(_FRAME_228)

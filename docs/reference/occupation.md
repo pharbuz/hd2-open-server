@@ -1,7 +1,8 @@
 # Occupation: zones, points and rounds (2026-12-24)
 
 `mpmaplist.txt` calls the style `teamplay`, the program and its readme `occupation`; its number in the settings is 1.
-Code: `session/occupation.py`, `gamefiles/map_objects.py` (zones), `session/settings.py`.
+Code: `session/occupation.py` (zones, points, side and place of a start), `session/rounds.py` (end of a round, clock),
+`gamefiles/map_objects.py` (zones), `session/settings.py`.
 
 **Evidence.** The program of the original server (addresses of `HD2DS.exe`), the files of all 12 maps (106 zones), and the original server recorded
 with scripted clients: two on each of the 12 maps, and up to six in three longer games on Burma1 and Alps1. Everything here is [CONFIRMED: static] and, where a number
