@@ -280,7 +280,7 @@ def test_broken_states_are_refused() -> None:
                 parse_client_snapshot(body, 0, _GEOMETRY, gun)
 
 
-def test_the_tank_holds_what_the_last_driver_left() -> None:
+def test_the_tank_holds_what_its_drivers_left() -> None:
     peers = _peers()
     vehicles, sent = _vehicles(peers)
     left = messages.FuelLeft(130, 40.0)
@@ -292,8 +292,11 @@ def test_the_tank_holds_what_the_last_driver_left() -> None:
     vehicles.use_fuel(peers[1], left)  # Only a passenger.
     vehicles.use_fuel(peers[0], messages.FuelLeft(200, 1.0))  # No car.
     assert sent == []
+    vehicles.act(peers[1], messages.Riding(messages.GET_OUT, 130, 0))
+    vehicles.act(peers[1], _get_in(130, 0))  # Quicker than the report.
+    sent.clear()
     vehicles.use_fuel(peers[0], left)
-    vehicles.use_fuel(peers[0], messages.FuelLeft(130, 45.0))  # Nobody can fill it.
+    vehicles.use_fuel(peers[1], messages.FuelLeft(130, 45.0))  # Nobody can fill it.
     assert sent == [car_fuel(130, 40.0)] * 2
     vehicles.act(peers[0], _get_in(130, 0))
     assert sent[-1] == car_fuel(130, 40.0)

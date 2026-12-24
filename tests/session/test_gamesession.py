@@ -2584,6 +2584,24 @@ def test_driver_reports_that_the_ground_destroyed_the_car() -> None:
     _run(exchange)
 
 
+def test_dead_driver_reports_the_fuel() -> None:
+    async def exchange() -> None:
+        async with _hosting() as host:
+            await _duel(host)
+            driver = host._peers[0]
+            seats = ((0, (0.0, 1.0, 0.0)),)
+            model = CarModel(4, 450.0, 25.6, seats)
+            car = Car(137, model, (0.0, 0.0, 0.0), (0.0, -1.0, 0.0), 0.0)
+            host._vehicles.set_world(World((car,), 200))
+            host._vehicles.act(driver, messages.Riding(messages.GET_IN, 137, 0))
+            driver.lose_health(driver.health)
+            host._handle_in_game(driver, bytes.fromhex("2d114db898"), old_round=False)
+            now = host._vehicles.car(137)
+            assert now is not None and now.fuel == pytest.approx(449.912, abs=0.001)
+
+    _run(exchange)
+
+
 def test_only_the_driver_sets_off_a_heavy_mine(monkeypatch: pytest.MonkeyPatch) -> None:
     """The states of a gunner in the same car do not count against the driver's own mine."""
     now = 100.0

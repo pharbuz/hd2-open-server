@@ -188,7 +188,7 @@ and 191 `SetColorOut` 4 `u8`; 193 `SetMode` `u1`; 194 `SetSpace` 2 `f32`; 195 `S
 | car only | `u1`, `u1`, two lists of wheels (each ends with the number of wheels; meaning [UNKNOWN]), `u4` gear + 1, `u6` steering, `u8` engine speed, 255 the maximum |
 
 **Driving** [CONFIRMED: experiment]. Part 3 with action 3, target the car, parameter the seat gets in; action 5 gets out. The original
-passes both on, after getting in also the fuel (`u10` car, `u4` 10, `u16` litres x 65535 / 5000). A taken seat gets no
+passes both on, after getting in also the fuel (`u10` car, `u4` 10, `u16` litres x 65535 / 5000; the driver's client sends the same after getting out). A taken seat gets no
 answer. The driver's client works out the movement and sends the car's state after its direction bit; the server passes it on. Without a
 driver the server moves the car. In the roster `in_vehicle` 1 is followed by `u10` car and `u5` seat. Rules: `session-transport-31568.md`, "Vehicles".
 

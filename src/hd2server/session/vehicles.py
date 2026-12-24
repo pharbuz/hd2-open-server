@@ -38,7 +38,7 @@ class Vehicles:
         self._next_poses_at = 0.0
         self._turns: dict[int, dict[int, tuple[float, float]]] = {}  # Of the guns, by car and seat.
         self._turned_at: dict[int, float] = {}
-        self._last_driver: dict[int, Peer] = {}  # By car.
+        self._drivers: dict[tuple[int, int], Peer] = {}  # Of this round, by car and number.
         self._followed_at: dict[int, float] = {}  # When the last state of a driver came, by car.
 
     def set_world(self, world: World | None) -> None:
@@ -54,7 +54,7 @@ class Vehicles:
         self._turns.clear()
         self._turned_at.clear()
         self._followed_at.clear()
-        self._last_driver.clear()
+        self._drivers.clear()
 
     def now(self, world: World) -> World:
         """Return the map with the cars where they are, for a player who joins."""
@@ -128,19 +128,25 @@ class Vehicles:
             elif peer.seat is None or peer.seat[0] != report.target:
                 return
         if peer.seat is not None and peer.seat[1] == _DRIVER:
-            self._last_driver[peer.seat[0]] = peer
+            self._drivers[peer.seat[0], peer.number] = peer
         self._broadcast(messages.rode(peer.number, report))
         car = self._cars.get(report.target)
         if car is not None and report.action == messages.GET_IN:
             self._broadcast(car_fuel(car.entity, car.fuel))
 
     def use_fuel(self, peer: Peer, left: messages.FuelLeft) -> None:
-        """Believe who drives or drove last what is left in the tank, and tell everybody.
+        """Believe who has driven the car what is left in the tank, and tell everybody.
+
+        The report comes just after getting out, when somebody else may drive already.
 
         Local policy: the original believes everybody, and also that there is more than before.
         """
         car = self._cars.get(left.entity)
-        if car is None or car.is_wrecked or self._last_driver.get(car.entity) is not peer:
+        if (
+            car is None
+            or car.is_wrecked
+            or self._drivers.get((car.entity, peer.number)) is not peer
+        ):
             return
         litres = min(left.litres, car.fuel)
         self._cars[car.entity] = replace(car, used_fuel=car.model.fuel - litres)
