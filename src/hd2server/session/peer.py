@@ -150,6 +150,7 @@ class Peer:
         if self.loadout is None:
             return None
         # The original server does not show the players of the last round as dead.
+        # [HYPOTHESIS] So does who only looks on, with the flag; not recorded.
         looks_well = self.awaits_round or self.loadout.only_watches
         health = soldiers.health(self.loadout.soldier) if looks_well else self.health
         thrown = self.bagged_grenades()[-self.quick_throws or len(self.items) :]

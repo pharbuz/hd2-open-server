@@ -622,7 +622,7 @@ from the client's choice; for their end see "Hits, death and respawn".
 | Bits | Field |
 |---|---|
 | 8 x (n + 1) | the soldier's name, NUL |
-| 31 | `u1` flag, cleared by the server; `u7` soldier; `u10` zone, 2 flags [CONFIRMED: static]; `u10` health, in the roster only |
+| 31 | `u1` flag, cleared by the server; `u7` soldier; `u10` zone, `u1` only looks on (`objectives.md`), `u1` VIP [CONFIRMED: static]; `u10` health, in the roster only |
 | 5 x 40 | fixed places head, uniform, back, shoulder, hands: `u16` network object, `u16` item, `u8` count; item `ffff` = empty, count 0 |
 | 8 | number of further entries |
 | 40 each | further entries, same layout |

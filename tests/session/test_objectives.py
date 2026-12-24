@@ -284,13 +284,13 @@ def test_warm_up_counts_and_a_new_map_begins_anew() -> None:
     run_exchange(exchange)
 
 
-def _choice(side: int) -> bytes:
+def _choice(side: int, flags: int = 0) -> bytes:
     """The recorded equipment with the start zone that the player chose on the map."""
     loadout = parse_loadout(CHOICE)
     assert loadout is not None
     zone_bit = _NAME_BIT + 8 * (len(loadout.preset) + 1) + 1 + 8
-    value = int.from_bytes(CHOICE, "little") & ~(1023 << zone_bit)
-    return (value | _ZONE + side << zone_bit).to_bytes(len(CHOICE), "little")
+    value = int.from_bytes(CHOICE, "little") & ~(4095 << zone_bit)
+    return (value | (_ZONE + side | flags << 10) << zone_bit).to_bytes(len(CHOICE), "little")
 
 
 def _start(side: int) -> Start:
@@ -433,7 +433,13 @@ def test_who_joins_late_looks_on(monkeypatch: pytest.MonkeyPatch) -> None:
             assert not host._occupation._is_beaten(ALLIES)  # type: ignore[attr-defined]
             host._peers[anna.number].health = 0
             assert host._occupation._is_beaten(ALLIES)  # type: ignore[attr-defined]
-            looks_on.begin_round(new_map=False)
+            host.rounds._restart_map(0.0)
+            assert not looks_on.loadout.only_watches
+            await late.until(lambda: 7 in map(subtype_of, late.reliable))
+            again = int.from_bytes(_choice(ALLIES, flags=1), "little") | 1 << 5
+            await late.say(for_slot(again.to_bytes(len(CHOICE), "little"), 3))
+            # Also a client that asks to look on gets a soldier: that is not its choice.
+            await late.until(lambda: looks_on.health > 0)
             assert not looks_on.loadout.only_watches
 
     run_exchange(exchange)

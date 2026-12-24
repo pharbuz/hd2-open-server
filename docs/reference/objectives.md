@@ -93,14 +93,18 @@ Recorded: kill, 2 more and two objectives of 3 make 9; for the Axis 1 + 3 + 3 = 
 The next round is announced 9.3 s later and begins 10.2 s after that, as in an occupation. Behind the teams every objective is announced as to be done, after a change of the map too. The place for a charge
 goes back to its first state; no message says so.
 
-A dead player who asks for a new life gets it at once: the setting `allowrespawn` 0 is for the client. 
+A dead player who asks for a new life gets it at once: the setting `allowrespawn` 0 is for the client.
+
 ## Who joins (seen with a real client on the original, 2026-12-24)
 
 * **Objectives in the roster.** Behind the state of all things, before the end mark: `u4` per objective, as in message 10. Without it the list of the client is blank or wrong.
 * **The start place.** The first choice of equipment names no zone. The answer is "cannot start there" (message 15, first start), the client opens the map, and asks again with the zone that the
   player chose there; only a zone of the player's side counts (0x6DF640). In an occupation the server takes the only zone of the side instead.
 * **Late.** More than 30 s after the round began, if somebody of the side lives, the first flag behind the zone is 1 in the message about the new player. The client says that the round is running and lets the player look
-  on; the next round gives a soldier. Who only looks on does not count as living (0x78A760). Without the flag the client stood still behind the scoreboard until the next round.
+  on; the next round gives a soldier. Who only looks on does not count as living (0x78A760), but as one who had a soldier (0x78A2A0): if the others of the side die or leave, it
+  is beaten [static only]. Without the flag the client stood still behind the scoreboard until the next round.
+  [UNKNOWN]: what the original answers if somebody who looks on asks for a new life; the program has no check in that place (0x6DEAB0), and this server gives it. How the roster
+  shows somebody who looks on was not recorded; this server writes full health and the flag [HYPOTHESIS].
 
 After an explosion that exchanged the rails (group 166) the roster also has `s16` -167, that is `-1 - 166`, before the number of groups with versions
 (`map-objects.md`). This server does not send it: who joins later may see whole rails.

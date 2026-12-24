@@ -29,7 +29,7 @@ Verified with real clients: two Windows clients on one LAN played Africa1 deathm
 saw each other move and shoot, killed each other, respawned, chatted, and left and rejoined. One client also started and walked on Burma1 and started on Africa5.
 More than two were only tested with scripted clients.
 Two real clients sat in one moving truck and in a Tiger, and saw its cannon wreck another tank. One real client also drove a truck, fired mounted guns and dropped and took up its weapon, and took grenades and ammunition out of the boxes of Burma1. Not verified: public server-list visibility. Not possible yet: the maps
-with objectives that need a VIP or documents, and cooperative. Objectives were only tested with scripted clients. The Sabre Squadron client was tried once on Africa1 (Windows); the maps and equipment of Sabre Squadron were not.
+with objectives that need a VIP or documents, and cooperative. One real client laid both charges of Czech1; the other three maps with objectives were only tested with scripted clients or not at all. The Sabre Squadron client was tried once on Africa1 (Windows); the maps and equipment of Sabre Squadron were not.
 Details: [`STATUS.md`](STATUS.md) and [`PLAN.md`](PLAN.md).
 
 ## Platforms

@@ -58,7 +58,7 @@ class Loadout:
 
     @property
     def only_watches(self) -> bool:
-        """The client looks on until the next round, without a soldier."""
+        """The player looks on until the next round."""
         return bool(self.flags & ONLY_WATCHES)
 
     @property
@@ -201,6 +201,7 @@ def parse_loadout(body: bytes, slot: int = 0, *, respawn: bool = False) -> Loado
         return None
     if not preset:
         return None
+    flags &= ~ONLY_WATCHES  # Local policy: only the server decides that.
     loadout = Loadout(bytes(preset), soldier, zone, flags, health, slots, stacks, copied, side)
     if reader.left >= 8 or any(item == _NONE or count == 0 for item, count in stacks):
         return None
