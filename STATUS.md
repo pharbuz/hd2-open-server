@@ -377,10 +377,23 @@ capture: local only
 
 - B4: the GameSpy answer names the players (points, deaths, ping, side) and the teams (`docs/protocol.md`). Read in the original's program; unit tests; not recorded, and not seen in a real server browser.
 
+- B5, objectives: `--style objectives` on Czech1, Arctic1, Africa3 and Africa4 (`docs/reference/objectives.md`). Three recorded games of the original give the same messages, points and winners here
+  (scripted players; Czech1 twice, Arctic1); Africa3 and Africa4 rest on unit tests with their files. With a real client on Czech1:
+
+```text
+INTEROP B5-objectives 2026-12-24 windows/native, HD2.exe 1.12.0 on this server at 44ef598, --round-limit 10 --master none, one real client and scripted players; operated by the game-operator
+reached: LAN list, map, both charges laid by the real player, explosions, objectives SUKCES, points, "ALIANCI WYGRYWAJA", next round with everything whole
+failed: joining a running round (frozen), list of objectives blank; mended after this record
+INTEROP B5-late-join 2026-12-24, same setup, at 243924e; the original server was seen with the same client before
+reached: start map, soldier for the first player; after 30 s of a round only looks on, list right (SUKCES / NIE UKONCZONO); soldier and open objectives in the next round
+failed: B27 and B28 below
+not tried: defusing, the Axis, the time limit, a change of map in time, joining within 30 s, two real clients, other maps
+capture: local only
+```
+
 ## In progress
 
-B5, objectives — `--style objectives` on Czech1, Arctic1, Africa3 and Africa4 — acceptance: the rules of `docs/reference/objectives.md` with recorded bytes in unit tests; the
-recorded games give the same messages, points and winners here (done with three, scripted players, 2026-12-24); a real client lays a charge and sees an objective reached (open).
+Nothing.
 
 ## Blockers
 
@@ -412,8 +425,9 @@ capture: local only
 
 ## Next actions
 
-1. B5 — the maps with objectives that are left out (VIP, documents), then cooperative.
-2. B4 — needs the human's yes: the original server answers GameSpy only with `domain internet`, which announces it to the public master.
+1. B27 — names and numbers of players after somebody has left; then B28, B29.
+2. B5 — the maps with objectives that are left out (VIP, documents), then cooperative.
+3. B4 — needs the human's yes: the original server answers GameSpy only with `domain internet`, which announces it to the public master.
 
 ## Known limitations (honest scope)
 
