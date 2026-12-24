@@ -1,6 +1,6 @@
 # STATUS.md — current state
 
-Updated: 2026-12-23
+Updated: 2026-12-24
 
 ## Operating model
 
@@ -355,7 +355,8 @@ capture: local only
 
 ## Next actions
 
-1. B4 — record the original server's GameSpy answer with players in the round.
+1. B24 — what occupation still lacks: supplies out of the boxes, then the barrier of Czech4 and a friend in a wreck.
+2. B4 — record the original server's GameSpy answer with players in the round.
 
 ## Known limitations (honest scope)
 

@@ -85,4 +85,6 @@ Damage to a friend comes back: the one who shot gets the same hit with the same 
 
 * Taking ammunition and grenades out of the boxes, and opening the barrier of Czech4 (`map-objects.md`, kinds 9 and 28). They are shown.
 * Damage to a friend by a shot at the wreck in which the friend sits kills the friend only.
+* Who changes sides and goes on sending the old equipment stays on the old side, while the balance counts that player on the new one. A client that is modified to do so for
+  ever could let one player more join the old side; accepted, because the original does the same.
 * Whether a start position is taken is decided by the distance of the players; the original looks with a ray.
