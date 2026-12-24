@@ -4,7 +4,7 @@
 the map, the other has to prevent it. Code: `session/objectives.py` (objectives, points, rounds), `session/charges.py` (charges, what scripts do),
 `session/mission.py` and `gamefiles/scripts.py` (reading the scripts), `session/occupation.py` (sides, starts).
 
-**Evidence.** The program of the original server (addresses of `HD2DS.exe`), the files of all ten maps, and eleven recordings of the original server in LAN mode with
+**Evidence.** The program of the original server (addresses of `HD2DS.exe`), the files of all ten maps, and fourteen recordings of the original server in LAN mode with
 up to six scripted clients (Czech1, Arctic1, Burma2, Africa1). Everything here is [CONFIRMED: static] and, where a number or an order is given, [CONFIRMED: experiment], unless it says something else.
 Three of the recorded games were played again with the same scripted clients against this server: the same messages in the same order, the same points
 and winners, times within 0.3 s but for what is said about delays below.
@@ -71,7 +71,7 @@ with the owner alone in it. Players start where the zone says and look where the
 * An objective pays its value to its side and to every living player of it (0x6DC550). Message 10: `u5` number from 1, `u4` status 0 to be done, 1 done, 2 failed.
 * A killed enemy gives 1 point to the player and 1 to the side. A killed friend costs the player 10 and the side nothing but in the score of its fights.
 * Points and scores go on in the next round; a new map begins with none.
-* What is reached in the warm-up counts and pays too (Arctic1, a charge taken away 6 s before the round).
+* What is reached in the warm-up counts and pays too (Arctic1, a charge taken away before the first round: the player still has the points when it has begun).
 
 ## The end of a round (0x6DA820, looked at once a second)
 

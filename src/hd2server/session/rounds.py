@@ -178,6 +178,8 @@ class Rounds:
         self._broadcast(messages.next_map(map_settings))
         for peer in self._peers.values():
             peer.begin_round(new_map=True)
+            if self._occupation.keeps_scores:
+                peer.score = messages.Score(ping=peer.score.ping)
         world = self._world
         if world is not None:
             self._broadcast_if(world.script_state(new_map=True))
@@ -203,7 +205,7 @@ class Rounds:
     def _start_round(self, now: float) -> None:
         self.phase, self.started_at = Phase.PLAYING, now
         for peer in self._peers.values():
-            if self.over == 0 or not self._occupation.keeps_scores:
+            if not self._occupation.keeps_scores:
                 peer.score = messages.Score(ping=peer.score.ping)
             peer.awaits_round = False
             peer.team_kills = 0

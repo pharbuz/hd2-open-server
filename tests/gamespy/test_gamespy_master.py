@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import random
 import socket
 from contextlib import suppress
 
@@ -114,22 +115,24 @@ def test_invalid_challenge_is_ignored(packet: bytes) -> None:
     assert build_challenge_response(packet, INSTANCE) is None
 
 
+def _is_free(host: str, port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        try:
+            probe.bind((host, port))
+        except OSError:
+            return False
+    return True
+
+
 def _free_game_port(bind_host: str) -> int:
-    for _ in range(10):
-        with (
-            socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as game,
-            socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as session,
-            socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as query,
-        ):
-            game.bind((bind_host, 0))
-            port = game.getsockname()[1]
-            if port <= 65532:
-                try:
-                    session.bind((bind_host, port + 1))
-                    query.bind((bind_host, port + 3))
-                except OSError:
-                    continue
-                return port
+    """Return a port that is free with its neighbours.
+
+    Windows lets a server on all addresses share the port of a socket on 127.0.0.1, which then
+    gets the packets. So the port is not one that systems give to other tests of the same time.
+    """
+    for port in random.sample(range(20000, 30000), 10):
+        if all(_is_free(host, port + n) for n in (0, 1, 3) for host in (bind_host, "127.0.0.1")):
+            return port
     pytest.fail("No available set of UDP game, session, and query ports")
 
 

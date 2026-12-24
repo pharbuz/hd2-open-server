@@ -21,6 +21,7 @@ from hd2server.session.messages import ALLIES, AXIS, Score
 from hd2server.session.mission import (
     DONE,
     FAILED,
+    OPEN,
     ChargeWatch,
     Mission,
     SetCharge,
@@ -254,13 +255,27 @@ def test_a_zone_without_defence_is_taken_with_only_its_owner_there() -> None:
     assert game.sent[-1] == messages.objective(1, DONE)
 
 
-def test_objectives_are_announced_on_a_new_map() -> None:
+def test_warm_up_counts_and_a_new_map_begins_anew() -> None:
     async def exchange() -> None:
         async with hosting(style=Style.OBJECTIVES) as host:
             host.set_map(SETTINGS, AFRICA1, objectives=(_objective(), _objective()))
             anna = ScriptedClient(host, "Anna", 1001)
             await anna.join()
+            loadout = host._peers[0].loadout
+            assert loadout is not None
+            both = _objective(side=loadout.side), _objective()
+            host._occupation.set_objectives(both)
+            # Recorded: what is reached in the warm-up is done and paid when the round begins.
+            host._occupation.set_objective(1, DONE)
+            host.rounds._start_round(0.0)
+            score = host._peers[0].score
+            assert score.points == 3
+            assert host._occupation._statuses == [DONE, OPEN]  # type: ignore[attr-defined]
+            await anna.wait_for(10)
+            anna.reliable.clear()
+            host._occupation.clear()
             host.rounds._move_players(0.0, SETTINGS)
+            assert host._peers[0].score.points == 0
             await anna.wait_for(10, 2)
             kinds = [subtype_of(body) for body in anna.reliable]
             after = [kind for kind in kinds[kinds.index(6) :] if kind is not None]
