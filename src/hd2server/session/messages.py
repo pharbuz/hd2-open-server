@@ -744,12 +744,6 @@ def used_door(body: bytes, slot: int) -> int | None:
     return door if FIRST_ENTITY <= door < 1 << 10 else None
 
 
-def action_finished(entity: int) -> bytes:
-    """Tell that a door has stopped moving: a list of parts with nothing but its end."""
-    value = _ENTITY_MESSAGE | entity << 5 | _END_OF_PARTS << 15
-    return value.to_bytes(3, "little")
-
-
 def parse_reports(body: bytes, slot: int) -> tuple[Report, ...]:
     """Read what a client tells about its own player, and which car the ground destroyed.
 

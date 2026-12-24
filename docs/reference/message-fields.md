@@ -166,7 +166,7 @@ Other entities:
 | Class | Fields |
 |---|---|
 | start position | `u2` 0, `u8` slot, `u8` number of the soldier, position, direction, `u8` 0 number of the chosen place, name, `u32` DPNID, *soldier*, *abilities* |
-| door | `u3` 0 open, 1 closed, 6 finished |
+| door, barrier | `u3` 0 open, 1 closed, 2 stays as it is, 6 finished |
 | machine gun | `u2` 0 magazines: `u16` object, `u8` item, `ffff` ends |
 | car | `u4` 7 magazines |
 | fuel tank and the like | `u1` 0 destroyed |

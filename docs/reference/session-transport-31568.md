@@ -358,8 +358,8 @@ field are not cleared by the game. Action 27 is using a door [CONFIRMED: experim
 
 | Capture | Request, and reply with the same body | Finished record |
 |---|---|---|
-| `doors-original-2026-12-22e.pcap` 1499/1500/1529 | `0d80b1910000e009`: entity 0, action 27, object 36, parameter 0 | `8d04cc`: object 36, no parts, 0.73 s later |
-| same, 2856/2857/2886 | `0d80b1850000e009`: object 33 | `2d04cc`: object 33, 0.78 s later |
+| `doors-original-2026-12-22e.pcap` 1499/1500/1529 | `0d80b1910000e009`: entity 0, action 27, object 36, parameter 0 | `8d04cc`: object 36 is open, 0.73 s later |
+| same, 2856/2857/2886 | `0d80b1850000e009`: object 33 | `2d04cc`: object 33 is open, 0.78 s later |
 | `hd2_v4_loopback.pcapng` 2749/2750/2780 | `0d80b1910000e009` | `8d044c`: object 36 |
 | same, 3065/3066/3097 | `0d80b1850000e009` | `2d04cc`: object 33 |
 

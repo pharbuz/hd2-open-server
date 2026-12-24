@@ -337,14 +337,27 @@ capture: local only
 INTEROP B24 2026-12-24 windows/native, HD2.exe on this server at bfaf706, Burma1 occupation, --master none; operated by the game-operator
 reached: grenade box, ammunition box (loaded and fired), full bags (nothing is said), an empty box and the next one on its parachute, taking from that one
 failed: ammunition after shooting was refused; mended after this record
-seen: who joins while a box is away sees it stand there full, though the roster holds what the original sent; not yet looked at on the original
+seen: who joins while a box is away sees it stand there full
 not seen: the Allied side, other maps, the aeroplane and the upper part of the fall
 capture: local only
 ```
 
+```text
+INTEROP B24-B 2026-12-24 windows/native, HD2.exe on this server at c562f6f, Burma1 occupation, --master none; operated by the game-operator
+reached: ammunition after shooting and reloading, 4 of 4 requests with room answered, 1 with full bags not
+capture: local only
+
+INTEROP B24-A 2026-12-24 windows/native, HD2.exe on the original HD2DS.exe, Burma1 occupation, -domain local; operated by the game-operator
+reached: joining while box 95 is away: it is shown standing there open and nothing falls, as on this server
+capture: local only
+```
+
+- B24, second part: the barrier of Czech4 does not move for players, as on the original; both wings of a double door open; a locked door is said to stay shut
+  (`docs/reference/map-objects.md`). Recorded on the original with scripted clients, unit tests with its bytes; not yet seen with a real client.
+
 ## In progress
 
-- B24, supplies out of the boxes of the occupation maps.
+- B24, what is left: damage to a friend in a wreck.
 
 ## Blockers
 
@@ -376,7 +389,7 @@ capture: local only
 
 ## Next actions
 
-1. B24 — what occupation still lacks: supplies out of the boxes, then the barrier of Czech4 and a friend in a wreck.
+1. B24 — what occupation still lacks: damage to a friend in a wreck.
 2. B4 — record the original server's GameSpy answer with players in the round.
 
 ## Known limitations (honest scope)

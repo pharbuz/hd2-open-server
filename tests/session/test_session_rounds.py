@@ -297,7 +297,7 @@ def test_messages_from_the_last_round_do_not_count(monkeypatch: pytest.MonkeyPat
             await asyncio.sleep(0.2)
             await bert.until(lambda: len(hits_seen(bert)) == 1)
             assert bert.reliable.count(door) == 1
-            assert bytes.fromhex("8d040c") not in bert.reliable
+            assert bytes.fromhex("8d044c") not in bert.reliable
 
     run_exchange(exchange)
 

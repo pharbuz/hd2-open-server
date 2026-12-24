@@ -640,6 +640,9 @@ def _car_part(f: _Fields) -> None:
         raise NotUnderstoodError(f"car part {part}")
 
 
+_DOORS = {0: "open", 1: "closed", 2: "stays", 6: "finished"}
+
+
 def _entity(f: _Fields) -> None:
     entity = f.number("entity", 10)
     if entity < _SLOTS:
@@ -663,7 +666,9 @@ def _entity(f: _Fields) -> None:
         _soldier(f)
         _abilities(f)
     elif isinstance(thing, Door):
-        f.number("door", 3, {0: "open", 1: "closed", 6: "finished"})
+        f.number("door", 3, _DOORS)
+    elif isinstance(thing, Barrier):
+        f.number("barrier", 3, _DOORS)
     elif isinstance(thing, Animation):
         f.number("destroyed", 1, {0: "yes"})
     elif isinstance(thing, Gun):

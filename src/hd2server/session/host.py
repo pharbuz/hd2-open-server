@@ -773,21 +773,22 @@ class GameSessionHost(asyncio.DatagramProtocol):
         if door is None:
             _LOG.debug("in-game record ignored", extra={"slot": peer.number, "body": body.hex()})
             return
-        if self._spawn_points is None or door not in self._spawn_points.world.doors:
+        if self._spawn_points is None or door not in self._spawn_points.world.usable:
             _LOG.debug("not a door", extra={"slot": peer.number, "door": door})
             return
         if not peer.message_allowance.take():
             return
-        self._fight.used.add(door)
+        world = self._spawn_points.world
+        self._fight.used.update(world.opened_by(door))
         _LOG.info("door used", extra={"slot": peer.number, "door": door})
         self._broadcast(body)
         asyncio.get_running_loop().call_later(
-            _DOOR_MOVE_TIME, self._finish_door, door, self._fight.restarts
+            _DOOR_MOVE_TIME, self._finish_door, world.end_of_use(door), self._fight.restarts
         )
 
-    def _finish_door(self, door: int, restarts: int) -> None:
+    def _finish_door(self, body: bytes, restarts: int) -> None:
         if restarts == self._fight.restarts:  # A restart puts the doors back.
-            self._broadcast(messages.action_finished(door))
+            self._broadcast(body)
 
     def _relay_state(self, peer: Peer, body: bytes, *, newest: bool = True) -> None:
         """Pass what a living player does on to everybody who knows that player."""
