@@ -85,6 +85,7 @@ def _scene_object(
     rotation: tuple[float, ...],
     parent: str,
     model: str = "hut",
+    scale: Vector = (1, 1, 1),
 ) -> bytes:
     x, y, z, w = rotation
     return _chunk(
@@ -92,7 +93,7 @@ def _scene_object(
         _chunk(0x10, name.encode() + b"\0")
         + _chunk(0x2C, pack("<3f", *position))
         + _chunk(0x22, pack("<4f", w, x, y, z))
-        + _chunk(0x2D, pack("<3f", 1, 1, 1))
+        + _chunk(0x2D, pack("<3f", *scale))
         + _chunk(0x4020, _chunk(0x10, parent.encode() + b"\0"))
         + _chunk(0x2012, model.encode() + b"\0"),
     )

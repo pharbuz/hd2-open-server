@@ -25,6 +25,7 @@ from hd2server.gamefiles.dta import ISD0_KEYS
 from hd2server.gamefiles.game_map import GameFiles, MapModels
 from hd2server.gamefiles.map_objects import (
     Actor,
+    ActorType,
     MapItem,
     MapObjects,
     Start,
@@ -92,7 +93,9 @@ def _items(*items: tuple[str, int, int]) -> bytes:
     )
 
 
-def _write_game(directory: Path, *more: bytes, items: bytes | None = None) -> None:
+def _write_game(
+    directory: Path, *more: bytes, items: bytes | None = None, frames: bytes = b""
+) -> None:
     lamp = _node(
         "glow",
         (0, 0, 0),
@@ -120,7 +123,8 @@ def _write_game(directory: Path, *more: bytes, items: bytes | None = None) -> No
             _frame("tiger", 6, 0, 5, model="la_tiger")
             + _frame("start1", 6, 1, 7)
             + _frame("start2", 7, 0, 9, "sector")
-            + _frame("s3", 8, 1, 9),
+            + _frame("s3", 8, 1, 9)
+            + frames,
         )
         + _chunk(
             0xAE20,
@@ -213,6 +217,41 @@ def test_cars_of_the_game() -> None:
         cars = load_objects(MapModels(files, "Africa5_mp")).cars
     found = {(car.wheels, car.fuel, round(car.top_speed, 1)) for car in cars.values()}
     assert found == {(4, 50, 25.6), (18, 450, 12.0)}
+
+
+def _zone(name: str, order: int, shape: int, owner: int) -> bytes:
+    data = pack("<5I48xiIB", 0x8001, order, shape, owner, 0, -1, 15, 1)
+    return _actor(ActorType.ZONE, name, data)
+
+
+def test_zones_have_a_place_and_starts(tmp_path: Path) -> None:
+    frames = b"".join(
+        (
+            _scene_object("zone1", (7, 1, 9), _ONE, "none", "missing", (4, 2, 6)),
+            _frame("zone1spawn", 0, 0, 0),
+            _frame("a", 6, 0, 8, "zone1spawn"),
+            _frame("b", 7, 0, 8, "zone1spawn"),
+        )
+    )
+    _write_game(tmp_path, _zone("zone1", 3, 1, 2), frames=frames)
+    with GameFiles(tmp_path) as files:
+        (zone,) = load_objects(MapModels(files, "small_mp")).zones
+    assert (zone.name, zone.order, zone.is_round, zone.owner, zone.seconds) == (
+        "zone1",
+        3,
+        True,
+        2,
+        15,
+    )
+    assert (zone.place.position, zone.place.scale) == ((7, 1, 9), (4, 2, 6))
+    assert [start.position for start in zone.starts] == [(6, 0, 8), (7, 0, 8)]
+
+
+def test_a_zone_without_size_is_refused(tmp_path: Path) -> None:
+    flat = _scene_object("zone1", (7, 1, 9), _ONE, "none", "missing", (4, 0, 6))
+    _write_game(tmp_path, _zone("zone1", 0, 0, 1), frames=flat)
+    with GameFiles(tmp_path) as files, pytest.raises(ValueError, match="no size"):
+        load_objects(MapModels(files, "small_mp"))
 
 
 def test_unknown_things_and_damage_are_refused(tmp_path: Path) -> None:
