@@ -196,7 +196,8 @@ and the connection come one bit that tells an answer, 8 bits for the number and 
 is even in a question; the last 7 bits were `0100000` in every one. The other side returns it with the bit set. The time that this
 took, at least 1 ms, serves the original for repeating lost records and for `maxping`: every 3 s it counts a player above it, and one
 counted three times is removed (0x786320), which this server does not do. The *ping of the score* is something else: half of the round trip
-that DirectPlay reports (0x789B60); a real client on the same computer had 1 to 5. This server shows half of the last probe's time.
+that DirectPlay reports (0x789B60); a real client on the same computer had 1 to 5. This server shows half of the last
+answered probe's time, not smoothed; an answer that comes after the next question does not count. The totals have ping 0 on both.
 
 **Roster (21).** `u1` 1, `u8` count, then per player in the order of joining: `u32` DPNID, name, NUL,
 `u32` slot (`ffffffff` if not in the game), the 46-bit score as in the clock. A player in the game adds three

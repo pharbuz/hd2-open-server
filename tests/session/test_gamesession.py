@@ -1017,6 +1017,9 @@ def test_ping_is_half_of_what_an_answer_takes(monkeypatch: pytest.MonkeyPatch) -
             host._answer_probe(late, anna.address)  # Repeated.
             assert anna.score.ping == 45
             assert len(sent) == 2
+            anna.score.kills = 1
+            host._start_round(now)
+            assert anna.score == messages.Score(ping=45)
             monkeypatch.setattr(host, "_transport", transport)
 
     _run(exchange)
