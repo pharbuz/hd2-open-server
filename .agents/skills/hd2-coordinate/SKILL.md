@@ -40,7 +40,7 @@ never two game operators. Several sessions or runtimes at once: `docs/workflows/
 
 ## Budgets
 
-Max 6 delegations per task, max 2 review rounds, max 3 fix attempts per failing check.
+Max 6 delegations per task (the `continuation-judge` not counted), max 2 review rounds, max 3 fix attempts per failing check.
 On exhaustion: blocker report in `STATUS.md`, then move to the next unblocked task.
 
 ## Go on or stop

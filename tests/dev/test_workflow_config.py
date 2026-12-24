@@ -42,11 +42,14 @@ def test_validator_detects_violations(tmp_path: Path) -> None:
     (root / ".hermes.md").write_text("shadow")
     reviewer = root / ".claude" / "agents" / "reviewer.md"
     reviewer.write_text(reviewer.read_text().replace("tools: Read,", "tools: Write, Read,"))
+    claude = root / "CLAUDE.md"
+    claude.write_text(claude.read_text(encoding="utf-8").replace(" reviewer,", ""), "utf-8")
     (root / ".claude" / "skills" / "hd2-resume" / "SKILL.md").write_text("edited mirror")
     (root / "src" / "hd2server" / "leak.py").write_text("import hd2dev\n")
     errors = "\n".join(validate(root))
     assert ".hermes.md" in errors
     assert "read-only role" in errors
+    assert "CLAUDE.md: does not name the roles ['reviewer']" in errors
     assert "out of sync" in errors
     assert "must not import hd2dev" in errors
 

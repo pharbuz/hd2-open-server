@@ -29,7 +29,7 @@ look at: one diff, or the whole tree. On macOS and Linux a human does the operat
 ## 2. Stages
 
 Each stage lists input → output → acceptance. A task may skip stages that do not apply
-(e.g. a doc fix skips 3–5) but never skips 6–9 (6b has its own triggers).
+(e.g. a doc fix skips 3–5) but never skips 6–10 (6b and 10 have their own triggers).
 
 | # | Stage | Owner | Input | Output | Acceptance |
 |---|---|---|---|---|---|
@@ -68,7 +68,7 @@ Reasons: `docs/decisions/0005-continuation-judge.md`.
 | Subagent invocations per task (stage 10 not counted) | 6 | stop, re-plan with smaller tasks |
 | Subagent nesting depth | 1 (coordinator → role) | never exceed |
 | Same hypothesis retried without new evidence | 1 | require new evidence |
-| Tasks in a row without a merged change or new evidence | 2 | the judge answers `STOP` |
+| Tasks in a row without a merged change or new evidence, for one common reason | 2 | the judge answers `STOP` |
 | Unattended wall-clock per task | 60 min | checkpoint commit (if green) + status update |
 | Long-running processes | started in background, stopped by PID by whoever started them | never leave orphans |
 

@@ -29,6 +29,11 @@ REQUIRED_ROLES = {
     "continuation-judge",
 }
 READ_ONLY_ROLES = {"reviewer", "structure-reviewer", "continuation-judge"}
+ROLE_LISTS = (
+    "CLAUDE.md",
+    "docs/workflows/lifecycle.md",
+    ".agents/skills/hd2-coordinate/SKILL.md",
+)
 WRITE_TOOLS = {"Write", "Edit", "NotebookEdit"}
 KNOWN_TOOLS = {
     "Read",
@@ -141,6 +146,13 @@ def _check_agents(root: Path) -> list[str]:
             errors.append(f"{rel}: read-only role must not have {sorted(tools & WRITE_TOOLS)}")
     if missing := REQUIRED_ROLES - found:
         errors.append(f".claude/agents: missing roles {sorted(missing)}")
+    for rel in ROLE_LISTS:
+        path = root / rel
+        text = path.read_text(encoding="utf-8") if path.is_file() else ""
+        # Whole names: "structure-reviewer" does not name the reviewer.
+        named = set(re.findall(r"[a-z]+(?:-[a-z]+)*", text))
+        if unnamed := sorted(found - named):
+            errors.append(f"{rel}: does not name the roles {unnamed}")
     return errors
 
 

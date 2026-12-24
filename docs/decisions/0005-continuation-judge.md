@@ -22,7 +22,7 @@ The user wants an agent that decides about going on, and that normally does so w
 ## Decision
 
 - A read-only role, `continuation-judge`, at the new stage 10 of the lifecycle. It answers `CONTINUE <task>` or `STOP <reason>`; the rules are in its file.
-- `CONTINUE` is the normal answer. `STOP` has five reasons: finished, the human said so, stalled (two tasks without a result), a reported limit, only
+- `CONTINUE` is the normal answer. `STOP` has five reasons: finished, the human said so, stalled (two tasks without a result for the same reason), a reported limit, only
   tasks left that need the human.
 - An open question blocks only what depends on it. The coordinator asks it and works on; the questions are asked together when the work ends.
 - The verdict grants nothing. Safety boundaries, budgets, the review and `tools/merge_pr.py` stay as they are.
@@ -32,11 +32,15 @@ Not chosen: a Stop hook in `.claude/settings.json`. It would run after every tur
 only. The human can add `/goal` for one session, for example:
 `/goal the continuation-judge has answered STOP for the state of the repository after the last merge, or stop after 40 turns`.
 
+A trial on the day it was written: given the state after pull request 8 and the open question about the original server, a fresh agent chose the rest of
+B17 and listed three questions that wait for the human. The coordinator had stopped there. What it found unclear in the role file is corrected.
+
 ## Limits
 
 - Nothing forces the coordinator to ask the judge: it is a rule, not a gate.
 - The judge is a language model too. It sees only what is written down; what is missing in `PLAN.md` does not exist for it.
-- More work without the human means more merged work that no human has read. `main` still changes only after the human's yes.
+- More work without the human means more merged work that no human has read. By ADR 0004 that may go as far as `main`.
+- There is no upper number of tasks: the work ends with a `STOP`, a limit of the runtime, or the human.
 
 ## Sources
 
