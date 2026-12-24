@@ -6,9 +6,9 @@ import pytest
 
 import replay_records as replay
 from hd2server.session import datagram, messages
+from replay_records import RECORD_ZERO
 from scripted_players import (
     FRAME_55,
-    FRAME_190,
     FRAME_201,
     SETTINGS,
     rejoin,
@@ -47,7 +47,7 @@ _FRAGMENTS = (
 
 
 def test_frame_190_record_and_round_trip() -> None:
-    decoded = datagram.decode(FRAME_190)
+    decoded = datagram.decode(RECORD_ZERO)
     assert len(decoded) == 501
     assert datagram.extract_ack(decoded) == -1
     assert decoded[11:18] == bytes.fromhex("018e0708000040")
@@ -55,7 +55,7 @@ def test_frame_190_record_and_round_trip() -> None:
     assert (record.tag, len(record.body), record.record_class, record.sequence) == (2, 483, 8, 0)
     assert record.body[:12] == bytes.fromhex("14000000406c45ca02000000")
     assert datagram.encode_record(record) == decoded[12:]
-    assert datagram.encode(decoded) == FRAME_190
+    assert datagram.encode(decoded) == RECORD_ZERO
 
 
 @pytest.mark.parametrize(("wire", "ack"), [(FRAME_55, -1), (FRAME_201, 0)], ids=["initial", "zero"])
@@ -87,12 +87,12 @@ def test_bytes_after_the_last_whole_word_are_not_masked(left_over: int) -> None:
 
 def test_decode_rejects_bad_checksum() -> None:
     with pytest.raises(ValueError, match="checksum"):
-        datagram.decode(bytes([FRAME_190[0] ^ 1]) + FRAME_190[1:])
+        datagram.decode(bytes([RECORD_ZERO[0] ^ 1]) + RECORD_ZERO[1:])
 
 
 def test_parse_records_rejects_truncated_body() -> None:
     with pytest.raises(ValueError, match="body"):
-        datagram.parse_records(datagram.decode(FRAME_190)[:-1])
+        datagram.parse_records(datagram.decode(RECORD_ZERO)[:-1])
 
 
 def test_decode_error_is_value_error() -> None:

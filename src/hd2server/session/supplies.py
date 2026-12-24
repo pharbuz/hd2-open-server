@@ -11,7 +11,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from enum import IntEnum
 
-from hd2server.session import messages
+from hd2server.session import messages, reports
 from hd2server.session.peer import Peer
 from hd2server.session.things import Things
 from hd2server.session.world import BoxStand, SupplyBox, World
@@ -70,7 +70,7 @@ class Supplies:
         """Fill the boxes, as at the start of a round."""
         self._stocks = {box.entity: _Stock(box, box.supplies) for box in self._boxes}
 
-    def take(self, peer: Peer, wish: messages.TakingSupplies, number: int, now: float) -> bool:
+    def take(self, peer: Peer, wish: reports.TakingSupplies, number: int, now: float) -> bool:
         """Give a player something out of a box as the object ``number``, if it can be carried.
 
         Like the original, the server does not ask how far away the box is.

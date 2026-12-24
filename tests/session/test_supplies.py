@@ -12,8 +12,10 @@ from hd2server.session import datagram, messages
 from hd2server.session.fight import Fight
 from hd2server.session.loadout import IN_HANDS, ON_HEAD, parse_loadout
 from hd2server.session.maps import AFRICA1
-from hd2server.session.messages import ALLIES, AXIS, TakingSupplies
+from hd2server.session.messages import ALLIES, AXIS
+from hd2server.session.occupation import Occupation
 from hd2server.session.peer import Peer
+from hd2server.session.reports import TakingSupplies
 from hd2server.session.snapshot import Geometry
 from hd2server.session.supplies import Supplies
 from hd2server.session.vehicles import Vehicles
@@ -82,7 +84,8 @@ class _Game:
         self.sent: list[bytes] = []
         peers: dict[int, Peer] = {}
         broadcast = self.sent.append
-        fight = Fight(peers, broadcast, Vehicles(peers, broadcast), lambda: True)
+        occupation = Occupation(peers, broadcast)
+        fight = Fight(peers, broadcast, Vehicles(peers, broadcast), occupation, lambda: True)
         fight.things.table = _TABLE
         self.supplies: Supplies = fight.supplies
         self.world = World(things=boxes, first_start=200)
@@ -222,7 +225,7 @@ def test_supplies_over_the_network() -> None:
             await client.join()
             peer = host._peers[client.number]
             peer.items = {n: item for n, item in peer.items.items() if item in (29, 69, 114)}
-            before = host._next_object
+            before = host.rounds.next_object
             writer = BitWriter()
             for value, width in ((13, 5), (client.number, 10), (11, 5), (95, 10), (0, 4), (0, 1)):
                 writer.add(value, width)
@@ -231,7 +234,7 @@ def test_supplies_over_the_network() -> None:
             seen = messages.took_supplies(client.number, TakingSupplies(95, 0), before, 1)
             await client.until(lambda: seen in client.reliable)
             assert peer.items[before] == 54
-            assert host._next_object == before + 1
+            assert host.rounds.next_object == before + 1
 
             # The message about loading the gun, after which the magazine is gone.
             gun, helmet = peer.worn[IN_HANDS], peer.worn[ON_HEAD]

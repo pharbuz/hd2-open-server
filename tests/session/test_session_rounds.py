@@ -8,7 +8,7 @@ from dataclasses import replace
 import pytest
 
 from hd2server.gamefiles.default_map import AFRICA1 as AFRICA1_ENTRY
-from hd2server.session import datagram, messages
+from hd2server.session import datagram, messages, rounds
 from hd2server.session import host as gs
 from hd2server.session.maps import AFRICA1
 from hd2server.session.settings import build_settings
@@ -38,8 +38,8 @@ from scripted_players import (
 
 def test_round_ends_at_the_point_limit_and_begins_again(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(gs, "_SPAWN_PROTECTION", 0)
-    monkeypatch.setattr(gs, "_BREAK", 1.0)
-    monkeypatch.setattr(gs, "_RESTART_WARM_UP", 1.2)
+    monkeypatch.setattr(rounds, "_BREAK", 1.0)
+    monkeypatch.setattr(rounds, "_RESTART_WARM_UP", 1.2)
 
     async def exchange() -> None:
         async with hosting(point_limit=1) as host:
@@ -47,7 +47,7 @@ def test_round_ends_at_the_point_limit_and_begins_again(monkeypatch: pytest.Monk
             shooter, victim = host._peers[0], host._peers[1]
             shot = aim_at(anna, victim.position)
             await shoot_record(anna, shot)
-            assert host._phase is gs._Phase.PLAYING
+            assert host.rounds.phase is rounds.Phase.PLAYING
             await shoot_record(anna, shot)
             for client in (anna, bert):
                 await client.wait_for(13)
@@ -113,10 +113,11 @@ def test_round_ends_at_the_point_limit_and_begins_again(monkeypatch: pytest.Monk
 
 
 def test_round_bit_changes_back_with_every_round(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(gs, "_BREAK", 0)
-    monkeypatch.setattr(gs, "_RESTART_WARM_UP", 0)
+    monkeypatch.setattr(rounds, "_BREAK", 0)
+    monkeypatch.setattr(rounds, "_RESTART_WARM_UP", 0)
     now = 100.0
     monkeypatch.setattr(gs, "monotonic", lambda: now)
+    monkeypatch.setattr(rounds, "monotonic", lambda: now)
     monkeypatch.setattr(gs, "_PEER_IDLE_TIMEOUT", 1000)
 
     async def exchange() -> None:
@@ -137,11 +138,12 @@ _RAIN = Weather((2, 4), (1, 2, 3, 4), (5, 6, 7, 8), 20.0, (1.0, 0.5), (25.0, 12.
 
 
 def test_players_go_to_the_next_map_after_the_last_round(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(gs, "_BREAK", 0)
-    monkeypatch.setattr(gs, "_RESTART_WARM_UP", 0.5)
+    monkeypatch.setattr(rounds, "_BREAK", 0)
+    monkeypatch.setattr(rounds, "_RESTART_WARM_UP", 0.5)
     monkeypatch.setattr(gs, "_PEER_IDLE_TIMEOUT", 1000)
     now = 100.0
     monkeypatch.setattr(gs, "monotonic", lambda: now)
+    monkeypatch.setattr(rounds, "monotonic", lambda: now)
 
     async def exchange() -> None:
         nonlocal now
@@ -156,7 +158,7 @@ def test_players_go_to_the_next_map_after_the_last_round(monkeypatch: pytest.Mon
                 if asked == 3:  # Its files were still being read.
                     host.set_map(next_map, points, 1, 0, None, 2)
 
-            host.on_map_over = map_over
+            host.rounds.on_map_over = map_over
             host.set_map(SETTINGS, AFRICA1, 1, 0, None, 2)
             anna, bert = await duel(host)
             now += 60
@@ -202,7 +204,7 @@ def test_players_go_to_the_next_map_after_the_last_round(monkeypatch: pytest.Mon
             await anna.say(for_slot(CHOICE, 0))
             await bert.until(lambda: len(bert.spawns()) == 2)
             assert peer.health == 585
-            assert (peer.score, host._rounds) == (messages.Score(), 0)
+            assert (peer.score, host.rounds.over) == (messages.Score(), 0)
             bert.snapshots.clear()
             await anna.until(lambda: len(anna.spawns()) == 3)
             await anna.settle()
@@ -262,7 +264,7 @@ def test_player_who_loads_the_map_before_is_dropped() -> None:
 
 
 def test_messages_from_the_last_round_do_not_count(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(gs, "_BREAK", 0)
+    monkeypatch.setattr(rounds, "_BREAK", 0)
     monkeypatch.setattr(gs, "_DOOR_MOVE_TIME", 0.3)
 
     async def exchange() -> None:
@@ -303,7 +305,7 @@ def test_messages_from_the_last_round_do_not_count(monkeypatch: pytest.MonkeyPat
 
 
 def test_restart_reaches_clients_that_lost_it(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(gs, "_BREAK", 0)
+    monkeypatch.setattr(rounds, "_BREAK", 0)
     monkeypatch.setattr(gs, "_RESEND_DELAY", 0.02)
 
     async def exchange() -> None:
@@ -318,7 +320,7 @@ def test_restart_reaches_clients_that_lost_it(monkeypatch: pytest.MonkeyPatch) -
             await chooser.load()
             host._peers[0].score.points = 1
             async with asyncio.timeout(3):
-                while host._phase is not gs._Phase.WARM_UP:
+                while host.rounds.phase is not rounds.Phase.WARM_UP:
                     await asyncio.sleep(0.01)
             while True:  # All first copies are lost.
                 try:
@@ -345,10 +347,10 @@ def test_map_without_spawn_points_never_ends_a_round() -> None:
     async def exchange() -> None:
         async with hosting(points=False, point_limit=1) as host:
             await ScriptedClient(host).load()
-            host._round_started_at = 0.0
+            host.rounds.started_at = 0.0
             host._peers[0].score.points = 1
             await asyncio.sleep(0.2)
-            assert host._phase is gs._Phase.PLAYING
+            assert host.rounds.phase is rounds.Phase.PLAYING
 
     run_exchange(exchange)
 
@@ -389,6 +391,6 @@ def test_empty_server_forgets_the_round() -> None:
             await client.wait_for(13)
             host.release(client.dpnid)
             assert host.round_elapsed is None
-            assert host._phase is gs._Phase.PLAYING
+            assert host.rounds.phase is rounds.Phase.PLAYING
 
     run_exchange(exchange)

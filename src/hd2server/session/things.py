@@ -13,7 +13,7 @@ from math import asin, atan2, cos, hypot, pi, sin
 from random import Random
 
 from hd2server.gamefiles.items import Item, Kind
-from hd2server.session import combat, explosions, messages, soldiers
+from hd2server.session import combat, explosions, messages, reports, soldiers
 from hd2server.session.loadout import IN_BAGS, IN_HANDS, ON_BACK, ON_HEAD, ON_SHOULDER
 from hd2server.session.peer import Peer
 from hd2server.session.snapshot import Vector, single
@@ -63,7 +63,7 @@ class Things:
 
     # --- Dropping ----------------------------------------------------------
 
-    def drop(self, peer: Peer, report: messages.Dropping) -> None:
+    def drop(self, peer: Peer, report: reports.Dropping) -> None:
         """Let a player drop something of the equipment."""
         if report.object not in peer.items:
             return

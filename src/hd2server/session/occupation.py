@@ -11,9 +11,19 @@ from dataclasses import dataclass, replace
 from math import atan2, hypot, sqrt
 
 from hd2server.gamefiles.map_objects import ZoneArea
+from hd2server.session.loadout import Loadout
 from hd2server.session.maps import quantize_angle
-from hd2server.session.messages import ALLIES, AXIS, Score, SideScores, Spawn, promoted, wave
+from hd2server.session.messages import (
+    ALLIES,
+    AXIS,
+    Score,
+    SideScores,
+    Spawn,
+    promoted,
+    wave,
+)
 from hd2server.session.peer import Peer
+from hd2server.session.reports import AUTO_TEAM
 from hd2server.session.snapshot import Geometry, Vector
 from hd2server.session.world import World, Zone, ZoneNews, zones_changed
 
@@ -147,6 +157,30 @@ class Occupation:
         teams = [other.team for other in self._peers.values() if other is not peer]
         teams.append(team)
         return self.is_on and abs(teams.count(AXIS) - teams.count(ALLIES)) > _MAX_DIFFERENCE
+
+    def side_for(self, peer: Peer, wanted: int) -> int | None:
+        """Return the side that a player gets, or None if the wanted one is refused."""
+        if wanted == AUTO_TEAM:
+            # The original server gave its first nine clients the teams 1, 0, 1, 0, ...
+            teams = [other.team for other in self._peers.values() if other is not peer]
+            return ALLIES if teams.count(ALLIES) <= teams.count(AXIS) else AXIS
+        return None if self.refuses(peer, wanted) else wanted
+
+    def life(
+        self, peer: Peer, team: int, loadout: Loadout, geometry: Geometry
+    ) -> tuple[Loadout, Spawn] | None:
+        """Return the equipment with its side and zone, and the place, or None without one.
+
+        The original believes the side in the equipment. Who changed sides and has no new
+        equipment yet comes back on the old side once more. Local policy: no other side than
+        these two, or the balance could be evaded.
+        """
+        before = peer.loadout.side if peer.in_game and peer.loadout is not None else None
+        side = loadout.side if loadout.side == before else team
+        start = self.start(loadout.zone, side, geometry)
+        if start is None:
+            return None
+        return replace(loadout, side=side, zone=start[0]), start[1]
 
     def start(self, wanted: int, side: int, geometry: Geometry) -> tuple[int, Spawn] | None:
         """Return the zone and the place where a player starts, or None if there is none.

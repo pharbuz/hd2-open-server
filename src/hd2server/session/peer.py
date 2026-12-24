@@ -6,7 +6,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from time import monotonic
 
-from hd2server.session import combat, explosions, messages, soldiers
+from hd2server.session import combat, explosions, messages, reports, soldiers
 from hd2server.session.datagram import Probe, Record, unwrap
 from hd2server.session.loadout import FIXED_PLACES, IN_HANDS, ON_HEAD, ON_SHOULDER, Loadout
 from hd2server.session.snapshot import PlayerState, Vector
@@ -77,7 +77,7 @@ class Peer:
     missed_map: bool = False  # Was still loading a map when the next one came.
     loaded: bool = False  # The client has the map and the roster is on its way.
     team: int | None = None
-    last_uniform: int = messages.AUTO_TEAM  # The side of the newest life, kept without one.
+    last_uniform: int = reports.AUTO_TEAM  # The side of the newest life, kept without one.
     spawn: messages.Spawn | None = None
     loadout: Loadout | None = None
     first_object: int = 0
@@ -137,7 +137,7 @@ class Peer:
         """The side of the uniform, before that the chosen team [CONFIRMED: experiment]."""
         if self.loadout is not None:
             return messages.ALLIES if self.loadout.is_allied else messages.AXIS
-        return messages.AUTO_TEAM if self.team is None else self.team
+        return reports.AUTO_TEAM if self.team is None else self.team
 
     @property
     def knows_life(self) -> bool:
@@ -234,7 +234,7 @@ class Peer:
         if state.pitch is not None:
             self.pitch = state.pitch
 
-    def move_item(self, move: messages.Handling) -> None:
+    def move_item(self, move: reports.Handling) -> None:
         """Remember what is in the fixed places after a move."""
         for place in FIXED_PLACES:
             there = move.after(place, self.worn.get(place))

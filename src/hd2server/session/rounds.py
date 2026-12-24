@@ -1,0 +1,208 @@
+"""The rounds on one map: what ends them, and how the map begins again."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable, Mapping
+from enum import Enum, auto
+from time import monotonic
+
+from hd2server.session import messages
+from hd2server.session.fight import Fight
+from hd2server.session.occupation import Occupation
+from hd2server.session.peer import Peer
+from hd2server.session.vehicles import Vehicles
+from hd2server.session.world import Ground, World
+
+# The clock of the whole map runs ahead of the round's by the original server's warm-up.
+_WARM_UP = 10.1  # seconds
+# From the end of a round to the restart, and from there to the start of the next round. The
+# original server took 5.0 to 5.1 s (7.9 s in one recording) and 10.2 s.
+_BREAK = 5.1  # seconds
+_OCCUPATION_BREAK = 9.3  # [CONFIRMED: experiment] Three times 9.28 to 9.30.
+_RESTART_WARM_UP = 10.2  # seconds
+_LOG = logging.getLogger(__name__)
+
+
+class Phase(Enum):
+    PLAYING = auto()
+    OVER = auto()  # The clients show the scoreboard.
+    WARM_UP = auto()  # The clients count down to the next round.
+
+
+class Rounds:
+    """The clock of the map; it begins when the first player has loaded the map."""
+
+    def __init__(
+        self,
+        peers: Mapping[int, Peer],
+        broadcast: Callable[[bytes], None],
+        fight: Fight,
+        vehicles: Vehicles,
+        occupation: Occupation,
+    ) -> None:
+        self._peers = peers  # The host's own, by connection number.
+        self._broadcast = broadcast
+        self._fight = fight
+        self._vehicles = vehicles
+        self._occupation = occupation
+        self.phase = Phase.PLAYING
+        self.started_at: float | None = None  # None: nobody plays.
+        self._phase_ends_at = 0.0  # Unless playing.
+        self._final_time = 0.0  # Of the round that is over, in seconds.
+        self.minutes = 0  # What ends a round; 0: nothing.
+        self.points = 0
+        self.count = 0  # How many are played on a map; 0: no end.
+        self.over = 0  # How many ended on this map.
+        self.next_object = 0  # Given to the next thing; the numbers begin again with the map.
+        # Called after the last round on the map, until it selects the next map.
+        self.on_map_over: Callable[[], None] | None = None
+
+    def set_map(self, map_settings: bytes, minutes: int, points: int, count: int) -> None:
+        """Begin the map just given to the others; connected players go there at once."""
+        self.minutes, self.points = minutes, points
+        self.count, self.over = count, 0
+        self.next_object = self.first_object
+        if self.started_at is not None:
+            self._move_players(monotonic(), map_settings)
+
+    def begin(self) -> None:
+        """Start the clock for the first player, like joining the original after its warm-up."""
+        self.started_at = monotonic()
+        self._occupation.clear()
+        self._occupation.begin_round(self.started_at)
+
+    def forget(self) -> None:
+        """Put everything back when nobody is left."""
+        self.phase, self.started_at, self.over = Phase.PLAYING, None, 0
+        self.next_object = self.first_object
+        self._occupation.begin_map()
+        self._fight.clear()
+        self._vehicles.clear()
+
+    @property
+    def first_object(self) -> int:
+        """The first object number after those of the map's own items."""
+        return 0 if self._world is None else self._world.object_count
+
+    @property
+    def _world(self) -> World | None:
+        return None if self._fight.points is None else self._fight.points.world
+
+    @property
+    def elapsed(self) -> float | None:
+        """The clock in seconds, or None while nobody plays."""
+        return None if self.started_at is None else self._time(monotonic())
+
+    def _time(self, now: float) -> float:
+        if self.phase is Phase.OVER:
+            return self._final_time
+        if self.phase is Phase.WARM_UP or self.started_at is None:
+            return 0.0
+        elapsed = now - self.started_at
+        return min(elapsed, 60.0 * self.minutes) if self.minutes else elapsed
+
+    def clock(self, now: float) -> bytes:
+        """The message with both clocks and all scores."""
+        started = now if self.started_at is None else self.started_at
+        return messages.clock(
+            int(1000 * self._time(now)),
+            int(1000 * (now - started + _WARM_UP)),
+            [(peer.number, peer.score) for peer in self._peers.values() if peer.in_game],
+            self._occupation.side_scores,
+        )
+
+    def advance(self, now: float) -> None:
+        """End the round at its limits, begin the map again and start the next round."""
+        if self.started_at is None or self._world is None:
+            return  # Nobody plays, or nobody can on this map.
+        if self.phase is Phase.PLAYING:
+            played = now - self.started_at
+            if self._occupation.is_on:
+                decided = self._occupation.advance(now, played + _WARM_UP, self.points)
+            else:
+                best = max((peer.score.points for peer in self._peers.values()), default=0)
+                decided = 0 < self.points <= best
+            if decided or 0 < 60 * self.minutes <= played:
+                self._end_round(now)
+        elif self.phase is Phase.OVER and now < self._phase_ends_at:
+            self._occupation.count_points(now)
+        elif now >= self._phase_ends_at:
+            if self.phase is Phase.WARM_UP:
+                self._start_round(now)
+            elif self.on_map_over is not None and 0 < self.count <= self.over:
+                self.on_map_over()  # Nothing changes while it still reads the map.
+            else:
+                self._restart_map(now)
+
+    def _end_round(self, now: float) -> None:
+        self._final_time = self._time(now)
+        self.over += 1
+        winner, pause = messages.AXIS, _BREAK
+        if self._occupation.is_on:
+            winner, pause = self._occupation.end_round(), _OCCUPATION_BREAK
+        self.phase, self._phase_ends_at = Phase.OVER, now + pause
+        self._broadcast(self.clock(now))
+        self._broadcast(messages.round_over(winner))
+        _LOG.info("round over", extra={"seconds": round(self._final_time)})
+
+    def _restart_map(self, now: float) -> None:
+        self.phase, self._phase_ends_at = Phase.WARM_UP, now + _RESTART_WARM_UP
+        world = self._world
+        if world is not None:
+            self._broadcast_if(world.open_doors())
+        self._broadcast(messages.round_restart(self._first_ground))
+        self._occupation.clear()
+        self._occupation.begin_round(now)
+        for peer in self._peers.values():
+            peer.begin_round(new_map=False)
+        self.next_object = self.first_object
+        if world is not None:
+            self._broadcast_if(world.script_state(new_map=False))
+            self._broadcast(world.reset())
+        self._fight.clear()
+        self._vehicles.clear()
+        self._send_teams()
+        if world is not None:
+            self._broadcast_if(world.weather_state())
+
+    def _send_teams(self) -> None:
+        teams = [(p.number, p.team) for p in self._peers.values() if p.team is not None]
+        self._broadcast(messages.teams(teams))
+
+    def _move_players(self, now: float, map_settings: bytes) -> None:
+        """Let the clients load the map just selected; they choose team and equipment again."""
+        self.phase, self._phase_ends_at = Phase.WARM_UP, now + _RESTART_WARM_UP
+        self._broadcast(messages.next_map(map_settings))
+        for peer in self._peers.values():
+            peer.begin_round(new_map=True)
+        world = self._world
+        if world is not None:
+            self._broadcast_if(world.script_state(new_map=True))
+            self._broadcast(world.reset())
+        self._broadcast(messages.map_ready(self._first_ground))
+        self._send_teams()
+        if world is not None:
+            self._broadcast_if(world.weather_state())
+
+    @property
+    def _first_ground(self) -> Ground | None:
+        """What lies on the map from the start."""
+        points = self._fight.points
+        if points is None or not points.world.lying:
+            return None
+        return Ground(points.world.own_things, points.world.lying, points.geometry)
+
+    def _broadcast_if(self, body: bytes | None) -> None:
+        if body is not None:
+            self._broadcast(body)
+
+    def _start_round(self, now: float) -> None:
+        self.phase, self.started_at = Phase.PLAYING, now
+        for peer in self._peers.values():
+            peer.score = messages.Score(ping=peer.score.ping)
+            peer.awaits_round = False
+            peer.team_kills = 0
+        self._occupation.begin_round(now)
+        self._broadcast(messages.round_started())
+        _LOG.info("round started")

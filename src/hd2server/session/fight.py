@@ -13,7 +13,7 @@ from random import Random
 from time import monotonic
 
 from hd2server.gamefiles.game_map import GameMap
-from hd2server.session import combat, explosions, messages
+from hd2server.session import combat, explosions, messages, reports
 from hd2server.session.maps import AFRICA1, SpawnPoints
 from hd2server.session.occupation import FOR_FRIEND, Occupation
 from hd2server.session.peer import Peer
@@ -46,11 +46,13 @@ class Fight:
         peers: dict[int, Peer],
         broadcast: Callable[[bytes], None],
         vehicles: Vehicles,
+        occupation: Occupation,
         counts: Callable[[], bool],
     ) -> None:
         self.peers = peers  # The host's own, by connection number.
         self.broadcast = broadcast
         self._vehicles = vehicles
+        self._occupation = occupation
         self._counts = counts  # Whether a death changes the score now.
         self.points: SpawnPoints | None = None
         self.walls: GameMap | None = None
@@ -61,7 +63,6 @@ class Fight:
         self.things = Things(broadcast, self.random)
         self.supplies = Supplies(self.things)
         self.wrecks = Wrecks(self, vehicles)
-        self.occupation = Occupation(peers, broadcast)
 
     def clear(self) -> None:
         """Restore the map; what was timed for flying grenades and mines does nothing."""
@@ -86,7 +87,7 @@ class Fight:
             self.things.mines.remove(entry)
             self.broadcast(messages.mine_gone(entry[0].number))
 
-    def fall(self, peer: Peer, fall: messages.Fall) -> None:
+    def fall(self, peer: Peer, fall: reports.Fall) -> None:
         factor = combat.PART_FACTORS.get(fall.part)
         if factor is None or monotonic() < peer.protected_until:
             return
@@ -309,7 +310,7 @@ class Fight:
         [CONFIRMED: experiment] It comes before the damage of the victim.
         """
         if (
-            not self.occupation.are_friends(shooter, victim)
+            not self._occupation.are_friends(shooter, victim)
             or lost <= 0
             or not shooter.health
             or monotonic() < shooter.protected_until
@@ -594,8 +595,8 @@ class Fight:
         """Count a death; nobody gains from it when the one who caused it has left."""
         if victim.health or not self._counts():
             return
-        is_friend = shooter is not None and self.occupation.are_friends(shooter, victim)
-        self.occupation.count_death(shooter, victim)
+        is_friend = shooter is not None and self._occupation.are_friends(shooter, victim)
+        self._occupation.count_death(shooter, victim)
         if shooter is None:
             victim.score.deaths += 1
         else:

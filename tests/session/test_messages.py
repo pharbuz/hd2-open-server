@@ -14,7 +14,7 @@ import pytest
 from client_messages import fall_report
 from hd2server.bits import BitWriter
 from hd2server.gamefiles.default_map import AFRICA1 as DEFAULT_MAP
-from hd2server.session import messages
+from hd2server.session import messages, reports
 from hd2server.session.explosions import Mine
 from hd2server.session.loadout import Loadout, parse_loadout
 from hd2server.session.maps import AFRICA1
@@ -197,11 +197,11 @@ def test_variable_names_keep_the_following_fields() -> None:
 
 def test_client_messages() -> None:
     # hd2_v4_loopback.pcapng (slot 0), and slot 2 from "join-leave".
-    parse = messages.parse_client_message
-    assert parse(bytes.fromhex("3401000000d800cc")) == messages.MapLoaded(0)
-    assert parse(bytes.fromhex("3401000040d800cc")) == messages.MapLoaded(2)
-    assert parse(bytes.fromhex("b400000000000000400000006003")) == messages.TeamChoice(0, 2)
-    assert parse(bytes.fromhex("b4000000400000004000000060ce")) == messages.TeamChoice(2, 2)
+    parse = reports.parse_client_message
+    assert parse(bytes.fromhex("3401000000d800cc")) == reports.MapLoaded(0)
+    assert parse(bytes.fromhex("3401000040d800cc")) == reports.MapLoaded(2)
+    assert parse(bytes.fromhex("b400000000000000400000006003")) == reports.TeamChoice(0, 2)
+    assert parse(bytes.fromhex("b4000000400000004000000060ce")) == reports.TeamChoice(2, 2)
     # "chat": the original server returns a line with the next subtype to everybody.
     for line, sent in (
         (
@@ -214,7 +214,7 @@ def test_client_messages() -> None:
         ("7400000000000000805978607a5e5dda1b1cc01c", "9400000000000000805978607a5e5dda1b1cc01c"),
     ):
         chat = parse(bytes.fromhex(line))
-        assert isinstance(chat, messages.Chat)
+        assert isinstance(chat, reports.Chat)
         assert chat.text.startswith(b"yuiop")
         assert _same(messages.chat(chat), sent, 5)
         for size in range(len(line) // 2):
@@ -380,37 +380,37 @@ def test_roster_with_wounded_and_dead_players_matches_recording() -> None:
 # original server's record for everybody. The knife is object 44; the client's last byte ends
 # with bits of an older message.
 _HANDLED = (
-    ("0d80c30290013c01", "0d80c30290013c01", messages.Handling(44, None, 1, 3, 0, None)),
-    ("0d80230390013cc1", "0d80230390013c01", messages.Handling(50, None, 1, 3, 0, None)),
-    ("0d00c402d002b0c093", "0d00c402d002b0c013", messages.Handling(44, 45, 3, 1, 0, None)),
+    ("0d80c30290013c01", "0d80c30290013c01", reports.Handling(44, None, 1, 3, 0, None)),
+    ("0d80230390013cc1", "0d80230390013c01", reports.Handling(50, None, 1, 3, 0, None)),
+    ("0d00c402d002b0c093", "0d00c402d002b0c013", reports.Handling(44, 45, 3, 1, 0, None)),
 )
 
 
 @pytest.mark.parametrize(("sent", "answer", "report"), _HANDLED)
 def test_handling_of_equipment_matches_captures(
-    sent: str, answer: str, report: messages.Handling
+    sent: str, answer: str, report: reports.Handling
 ) -> None:
-    assert messages.parse_reports(bytes.fromhex(sent), 0) == (report,)
-    assert messages.parse_reports(bytes.fromhex(sent), 1) == ()
+    assert reports.parse_reports(bytes.fromhex(sent), 0) == (report,)
+    assert reports.parse_reports(bytes.fromhex(sent), 1) == ()
     assert messages.handled(0, report).hex() == answer
     assert report.is_known
     for size in range(len(sent) // 2):
-        assert messages.parse_reports(bytes.fromhex(sent)[:size], 0) == ()
-    assert messages.parse_reports(bytes.fromhex(sent) + b"\0", 0) == ()
+        assert reports.parse_reports(bytes.fromhex(sent)[:size], 0) == ()
+    assert reports.parse_reports(bytes.fromhex(sent) + b"\0", 0) == ()
 
 
 def test_handling_with_another_owner_survives() -> None:
     for report in (
-        messages.Handling(44, None, 3, 1, 15, 1023),
-        messages.Handling(44, 45, 1, 3, 0, 7),
+        reports.Handling(44, None, 3, 1, 15, 1023),
+        reports.Handling(44, 45, 1, 3, 0, 7),
     ):
-        assert messages.parse_reports(messages.handled(31, report), 31) == (report,)
+        assert reports.parse_reports(messages.handled(31, report), 31) == (report,)
         assert not report.is_known
 
 
 def test_what_is_in_the_hands_after_handling() -> None:
     def held(start: int, end: int, other: int | None = None) -> int | None:
-        return messages.Handling(44, other, start, end, 0, None).after(3, 9)
+        return reports.Handling(44, other, start, end, 0, None).after(3, 9)
 
     assert [held(1, 3), held(3, 1), held(1, 2)] == [44, None, 9]
     assert [held(3, 1, 45), held(1, 3, 45), held(1, 2, 45)] == [45, 44, 9]
@@ -418,10 +418,10 @@ def test_what_is_in_the_hands_after_handling() -> None:
 
 def test_car_lost_on_deadly_ground() -> None:
     # A real driver on Africa5, 2026-12-24.
-    sent, lost = bytes.fromhex("4d109c"), messages.LostCar(130)
-    assert messages.parse_reports(sent, 1) == (lost,)
+    sent, lost = bytes.fromhex("4d109c"), reports.LostCar(130)
+    assert reports.parse_reports(sent, 1) == (lost,)
     for other in (b"", sent[:2], sent + b"\0", b"\x4c\x10\x9c", b"\x4d\x90\x9c"):
-        assert messages.parse_reports(other, 1) == ()
+        assert reports.parse_reports(other, 1) == ()
     # Together with something of the player, in both orders; the last 5 bits end a record.
     fall = fall_report(1, 40, 8)
     ended = 8 * len(fall)
@@ -430,29 +430,29 @@ def test_car_lost_on_deadly_ground() -> None:
     first = int.from_bytes(fall, "little") & (1 << ended - 5) - 1
     both = first | int.from_bytes(sent, "little") << ended - 5
     data = both.to_bytes((both.bit_length() + 7) // 8, "little")
-    assert messages.parse_reports(data, 1) == (messages.Fall(40, 8), lost)
+    assert reports.parse_reports(data, 1) == (reports.Fall(40, 8), lost)
     both = int.from_bytes(sent, "little") & (1 << 19) - 1 | int.from_bytes(fall, "little") << 19
     data = both.to_bytes((both.bit_length() + 7) // 8, "little")
-    assert messages.parse_reports(data, 1) == (lost, messages.Fall(40, 8))
+    assert reports.parse_reports(data, 1) == (lost, reports.Fall(40, 8))
 
 
 def test_fuel_that_the_driver_leaves() -> None:
     # A real driver who got out of a Tiger on Africa5, 2026-12-24.
-    (left,) = messages.parse_reports(bytes.fromhex("2d114db898"), 1)
-    assert isinstance(left, messages.FuelLeft) and left.entity == 137
+    (left,) = reports.parse_reports(bytes.fromhex("2d114db898"), 1)
+    assert isinstance(left, reports.FuelLeft) and left.entity == 137
     assert left.litres == pytest.approx(449.912, abs=0.001)
     for size in range(5):
-        assert messages.parse_reports(bytes.fromhex("2d114db898")[:size], 1) == ()
+        assert reports.parse_reports(bytes.fromhex("2d114db898")[:size], 1) == ()
     for units in range(0, 1 << 16, 7):  # Passed on as it came.
-        (left,) = messages.parse_reports(car_fuel(137, units / FUEL_SCALE), 1)
-        assert left == messages.FuelLeft(137, units / FUEL_SCALE)
+        (left,) = reports.parse_reports(car_fuel(137, units / FUEL_SCALE), 1)
+        assert left == reports.FuelLeft(137, units / FUEL_SCALE)
 
 
 def test_reported_falls() -> None:
-    assert messages.parse_reports(fall_report(1, 40, 8), 1) == (messages.Fall(40, 8),)
-    assert messages.parse_reports(fall_report(1, 40), 2) == ()  # Somebody else.
-    assert messages.parse_reports(fall_report(1, 40, kind=1), 1) == ()  # Not a fall.
-    assert messages.parse_reports(fall_report(1, 40, by=2), 1) == ()
+    assert reports.parse_reports(fall_report(1, 40, 8), 1) == (reports.Fall(40, 8),)
+    assert reports.parse_reports(fall_report(1, 40), 2) == ()  # Somebody else.
+    assert reports.parse_reports(fall_report(1, 40, kind=1), 1) == ()  # Not a fall.
+    assert reports.parse_reports(fall_report(1, 40, by=2), 1) == ()
 
 
 def test_records_of_falls_and_stabs_match_captures() -> None:
@@ -467,7 +467,7 @@ def test_records_of_falls_and_stabs_match_captures() -> None:
 
 
 def test_a_record_may_hold_several_reports() -> None:
-    move = messages.Handling(44, None, 1, 3, 0, None)
+    move = reports.Handling(44, None, 1, 3, 0, None)
     records = [messages.handled(3, move), messages.laying_mine(3), fall_report(3, 40, 8)]
     value, width = 0, 0
     for record in records:  # Without the end of all but the last one.
@@ -476,13 +476,13 @@ def test_a_record_may_hold_several_reports() -> None:
         value |= (bits & (1 << size) - 1) << width
         width += size
     for end, expected in (
-        (19, (move, messages.LayingMine(), messages.Fall(40, 8))),
-        (31, (move, messages.LayingMine(), messages.Fall(40, 8))),
+        (19, (move, reports.LayingMine(), reports.Fall(40, 8))),
+        (31, (move, reports.LayingMine(), reports.Fall(40, 8))),
     ):
         joined = (value | end << width).to_bytes((width + 5 + 7) // 8, "little")
-        assert messages.parse_reports(joined, 3) == expected
-        assert messages.parse_reports(joined[: len(records[0])], 3) == (move,)
-        assert messages.parse_reports(joined, 2) == ()
+        assert reports.parse_reports(joined, 3) == expected
+        assert reports.parse_reports(joined[: len(records[0])], 3) == (move,)
+        assert reports.parse_reports(joined, 2) == ()
 
 
 def test_things_in_the_roster_follow_their_numbers() -> None:
@@ -565,15 +565,15 @@ def test_total_of_the_clock_has_no_rank() -> None:
 @pytest.mark.parametrize(
     ("raw", "slot", "report"),
     [
-        ("0d007502f0f78fe009", 0, messages.Dropping(39, 127, 127, 4)),
-        ("0d00750200f0efe109", 0, messages.Dropping(39, 0, 127, 15)),
-        ("2d00450300f40fe009", 1, messages.Dropping(52, 64, 127, 0)),
+        ("0d007502f0f78fe009", 0, reports.Dropping(39, 127, 127, 4)),
+        ("0d00750200f0efe109", 0, reports.Dropping(39, 0, 127, 15)),
+        ("2d00450300f40fe009", 1, reports.Dropping(52, 64, 127, 0)),
     ],
 )
-def test_wish_to_drop_something_is_read(raw: str, slot: int, report: messages.Dropping) -> None:
-    assert messages.parse_reports(bytes.fromhex(raw), slot) == (report,)
-    assert messages.parse_reports(bytes.fromhex(raw), slot + 1) == ()
-    assert messages.parse_reports(bytes.fromhex(raw)[:4], slot) == ()
+def test_wish_to_drop_something_is_read(raw: str, slot: int, report: reports.Dropping) -> None:
+    assert reports.parse_reports(bytes.fromhex(raw), slot) == (report,)
+    assert reports.parse_reports(bytes.fromhex(raw), slot + 1) == ()
+    assert reports.parse_reports(bytes.fromhex(raw)[:4], slot) == ()
 
 
 @pytest.mark.parametrize(

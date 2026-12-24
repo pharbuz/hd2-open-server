@@ -12,28 +12,13 @@ from struct import pack
 
 from hd2server.gamefiles.default_map import AFRICA1 as AFRICA1_ENTRY
 from hd2server.gamefiles.game_map import _Triangle
-from hd2server.session import datagram, messages
+from hd2server.session import datagram, messages, reports
 from hd2server.session import host as gs
 from hd2server.session.maps import AFRICA1
 from hd2server.session.settings import build_settings
 
 # UDP payloads from tshark -r captures/hd2_v4_loopback.pcapng.
 FRAME_55 = bytes.fromhex("40fffecc05bce8f2fabc2800")
-FRAME_190 = bytes.fromhex(
-    "153b36cc4dade8f2b2ad28ccc3551fcd4d1203cd4d5257a1089815cd4d5217cd4d5697cf4d5277cd"
-    "0d53b7cd6d5217cd4d5217cded5297c16d5237cd6d5237cd4d5277cdadad28cd4d5237cd0d5417cd"
-    "cd773705017c7ae161543705017c7ae161b4bcc043b2e832b24df73212769f4060ff9bc1a9fed900"
-    "e01e59c909761fe2205cf361839fba81035653e9c5df3a60c15e7303605fb981035653e9457d7ac3"
-    "299c3ac0e31e59c909769f4060ff9bc1097cda41e0fe3a01005653e9457d7ac3097cda41e0fe3a01"
-    "005653e9c5df3a60c15e1360619e39c2a9fed900e01e59c909761fe2205c1360619e39c2a9fed900"
-    "e01e59c909769f4060ff9bc1693e79e3e1dc9ac3a9fed900e01e59c909761fe2205c33a1237cbb43"
-    "c05cf361839fba810356178d4b52378d6c52378d0c52374d2f52378dcc52374def52378d8c52374d"
-    "af52374d4f53374d6f53372d1253374d2f53374dcf53374def53374d8f53374daf53374d4f50374d"
-    "6f50374d0f50374d2f50374dcf50374def50374d8f50374daf50378d4c51374d6f51374d0f51374d"
-    "cf51374def51374daf51374def54372d9254b72d5255372d7255372dd255b72df255b72d9255b72d"
-    "b255b72d925a572d725e372d325e372d125c37edad5c37edcd5d37ed2d4337edcd4337eded4337ed"
-    "ad4337eded4137edcd4e372d72d2bda1c35c573001"
-)
 FRAME_201 = bytes.fromhex("4000ffcc05bce8f205435700")
 FRAME_950 = bytes.fromhex(
     "d93f25cc2db8e8f2284757cf2547139a2c07e802f3461fcf2d0703cd2d4717cd2d475724208a1ac9"
@@ -297,4 +282,4 @@ def to_hands(client: ScriptedClient, item: int) -> bytes:
     """The client's message that takes the first piece of an item out of the bags."""
     peer = client.host._peers[client.number]
     number = next(n for n, kind in peer.items.items() if kind == item)
-    return messages.handled(client.number, messages.Handling(number, None, 1, 3, 0, None))
+    return messages.handled(client.number, reports.Handling(number, None, 1, 3, 0, None))

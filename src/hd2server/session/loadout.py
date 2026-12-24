@@ -35,7 +35,7 @@ _MAX_PRESET = 64  # Local policy; the longest name seen has 20 characters.
 _MAX_ITEMS = 64  # Bounds the reply; the captured choices expand to 13 items.
 _COPIED_BITS = 8 * 32
 _END_OF_MESSAGES = 19
-_HEAD, _UNIFORM = 0, 1  # Indices of fixed slots.
+_UNIFORM = 1  # Index of a fixed slot; 0 is the head's.
 ON_HEAD, IN_BAGS, ON_SHOULDER, IN_HANDS, IN_UNIFORM, ON_BACK = range(6)  # Numbers of places.
 FIXED_PLACES = (ON_HEAD, IN_UNIFORM, ON_BACK, ON_SHOULDER, IN_HANDS)
 # [CONFIRMED: experiment] By the item table, whose field at 0x90 is 0 for these; the original
@@ -59,10 +59,6 @@ class Loadout:
     def object_count(self) -> int:
         """Number of network objects the spawned player's equipment takes."""
         return sum(item != _NONE for item in self.slots) + sum(n for _, n in self.stacks)
-
-    @property
-    def head_gear(self) -> int:
-        return self.slots[_HEAD]
 
     @property
     def is_allied(self) -> bool:
