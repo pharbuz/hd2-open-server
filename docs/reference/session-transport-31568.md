@@ -125,7 +125,7 @@ also recorded on the seven other deathmatch maps; their record 0 was not compare
 Settings with distinctive values (32, 20, 3, 10, 5, 5, 100, 3, -1, 50, 300) are
 [CONFIRMED: experiment]. The order of the flags between them is that of the program's commands
 [CONFIRMED: static]; the server keeps their captured values. The `u32` at 12 is the game style, 0 for
-deathmatch [CONFIRMED: static]; other styles were not recorded, so only deathmatch maps are offered.
+deathmatch [CONFIRMED: static], 1 for occupation (`occupation.md`) [CONFIRMED: experiment].
 
 ## Ordered flow (CONFIRMED)
 
@@ -173,10 +173,11 @@ The tables of all types, subtypes and parts are in `message-fields.md`.
 
 **Order.** First client: record 0, roster, round started, team, spawn. Later clients get no "round
 started"; the clock tells them the round's time. Automatic teams: the smaller team, team 1 if equal.
+A choice of the team during the game is answered too, with message 14 (recorded in occupation; in the program it does not depend on the style [CONFIRMED: static]).
 
 **Clock (8).** Per player in the game `u6` slot and the 46-bit score; `u6` 33; `u32` round time and
 `u32` map time in ms; the sum of all scores in the same form; 82 zero bits, which are the
-second team's score and four numbers of the occupation style. In deathmatch the sum covers both teams: 75 of 75
+second team's score and four numbers of the occupation style (`occupation.md`). In deathmatch the sum covers both teams: 75 of 75
 recorded clocks. Sent about every 5.05 s. The map time is ahead by 10,100 ms with
 `warmup 10`. The round time stops at the round limit (`roundlimit` 1: 60,000 ms). This is what drives
 the timer in the client; there is no separate message that starts it. The client shows

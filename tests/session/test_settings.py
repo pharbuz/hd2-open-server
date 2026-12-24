@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from hashlib import sha256
 
 import pytest
 
@@ -11,7 +12,12 @@ from hd2server.gamefiles.default_map import AFRICA1
 from hd2server.gamefiles.maplist import AllowedItems, Item, Map, parse_map_list
 from hd2server.session.datagram import Record, decode, encode_datagram, parse_records
 from hd2server.session.messages import settings
-from hd2server.session.settings import SessionSettings, build_settings
+from hd2server.session.settings import (
+    OCCUPATION_SETTINGS,
+    SessionSettings,
+    Style,
+    build_settings,
+)
 from replay_records import RECORD_ZERO
 
 SEED = 0x16522B62  # Of the captured run of the original server.
@@ -65,3 +71,20 @@ def test_real_deathmatch_maps() -> None:
     assert len(records) == 8
     for name, record in records.items():
         assert f"\0{name}\0".encode() in b"\0" + _fields(record)[64:]
+
+
+@pytest.mark.skipif(not (GAME_DIR / "mpmaplist.txt").exists(), reason="game dir not present")
+def test_occupation_maps_match_recordings() -> None:
+    """The digests are those of records of the original server without its seed."""
+    styles = {style.type: style.maps for style in parse_map_list(GAME_DIR / "mpmaplist.txt").styles}
+    maps = {m.name: m for m in styles[Style.OCCUPATION.map_type]}
+    assert len(maps) == 12
+    assert [maps[name].front_line for name in ("Alps1", "Burma1")] == [True, False]
+    for name, digest in (
+        ("Alps1", "fa9f16dd488c2a47"),
+        ("Burma1", "4b21205333b66f05"),
+        ("Normandy2B", "f61e2f3c5152dcd5"),
+    ):
+        body = build_settings(maps[name], OCCUPATION_SETTINGS, style=Style.OCCUPATION)
+        assert body[13] == 1
+        assert sha256(body).hexdigest()[:16] == digest

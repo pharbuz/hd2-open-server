@@ -22,7 +22,19 @@ from hd2server.gamefiles.map_objects import ActorType, load_objects
 from hd2server.session import datagram as codec
 from hd2server.session.maps import AFRICA1, SpawnPoints, playable
 from hd2server.session.snapshot import Geometry
-from hd2server.session.world import FIRST_ENTITY, Animation, Car, Door, Gun, Switch, World
+from hd2server.session.world import (
+    FIRST_ENTITY,
+    Animation,
+    Barrier,
+    Car,
+    Door,
+    Gun,
+    SupplyBox,
+    Switch,
+    World,
+    Zone,
+    ZoneNews,
+)
 
 _SLOTS = 32  # Entities below are players, the others are things on the map.
 _NOBODY = 0xFFFFFFFF
@@ -46,6 +58,8 @@ _SESSION_PORT = 31568
 _COOPERATIVE = 3  # Style of a game.
 _GAME_TYPES = {0: "deathmatch", 1: "occupation", 2: "objectives", 3: "cooperative"}
 _TEAMS = {0: "axis", 1: "allies", 2: "automatic"}
+_OWNERS = {0: "axis", 1: "allies", 2: "nobody"}
+_ZONE_NEWS = {what.value: what.name.lower() for what in ZoneNews}
 _KINDS = {0: "fall", 1: "bullet", 2: "explosion", 3: "knife"}
 _BODY = {0: "trunk", 1: "neck", 11: "head"}
 _PLACES = dict(enumerate("head holsters shoulder hands uniform back backpack anywhere".split()))
@@ -209,7 +223,7 @@ def _entries(f: _Fields, name: str) -> None:
 
 def _soldier(f: _Fields) -> None:
     f.text("soldier_name")
-    f.flag("unused_flag")
+    f.number("side", 1, _TEAMS)
     f.number("soldier", 8, {0xFF: "none"})
     f.number("zone", 10, {0x3FF: "none"})
     f.flag("zone_flag")
@@ -233,7 +247,7 @@ def _abilities(f: _Fields) -> None:
 def _map(f: _Fields) -> None:
     f.text("map")
     directory = f.text("directory")
-    for name in ("allies_max", "axis_max", "allies_lives", "axis_lives"):
+    for name in ("unused_1", "unused_2", "share_1", "share_2"):
         f.number(name, 8, {0xFF: "none"})
     f.number("mode", 8)
     f.signed("limit", 16)
@@ -312,8 +326,24 @@ def _world(f: _Fields, soldiers: int) -> None:
             f.flag("destroyed")
         elif isinstance(thing, Switch):
             f.number("state", 8)
+        elif isinstance(thing, Zone):
+            f.number("owner", 2, _OWNERS)
+        elif isinstance(thing, Barrier):
+            f.number("state", 2)
+        elif isinstance(thing, SupplyBox):
+            _box(f)
         else:
             _car(f, thing.model)
+
+
+def _box(f: _Fields) -> None:
+    for name, width in (("flags", 6), ("supplies", 32), ("condition", 32), ("zero", 65)):
+        f.number(name, width)
+    f.number("stands", 8)
+    f.signed("time", 32)
+    f.position("position")
+    f.position("other_position")
+    f.number("moved", 32)
 
 
 def _car(f: _Fields, model: CarModel) -> None:
@@ -341,8 +371,8 @@ def _settings(f: _Fields) -> None:
 
 
 def _rules(f: _Fields) -> None:
-    f.session.style = f.number("style", 8, _GAME_TYPES)
     f.number("flags", 8)
+    f.session.style = f.number("style", 8, _GAME_TYPES)
     for name in _SETTINGS:
         f.signed(name, 16)
 
@@ -357,10 +387,9 @@ def _clock(f: _Fields) -> None:
     for team in ("total", "second_total"):
         f.note("score", team)
         _score(f)
-    f.number("occupation_1", 10)
-    f.number("occupation_2", 10)
-    f.number("occupation_3", 8)
-    f.number("occupation_4", 8)
+    for name, width in (("points", 10), ("rounds_won", 8)):
+        for side in ("axis", "allies"):
+            f.number(f"{side}_{name}", width)
 
 
 def _team_list(f: _Fields) -> None:
@@ -447,7 +476,8 @@ _FROM_SERVER: dict[int, _Layout] = {
     12: ("teams", _team_list),
     13: ("round over", _numbers(("winner", 2, _TEAMS))),
     14: ("team assigned", _numbers(("slot", 5, None), ("team", 2, _TEAMS))),
-    15: ("objective of player", _numbers(("slot", 5, None), ("done", 1, None))),
+    15: ("no start", _numbers(("slot", 5, None), ("first", 1, None))),
+    16: ("wave", _numbers()),
     17: ("disconnected", _numbers(("reason", 32, _REASONS), ("slot", 32, None))),
     18: ("new rules", _rules),
     19: ("admin password answer", _numbers(("accepted", 32, None))),
@@ -639,6 +669,9 @@ def _entity(f: _Fields) -> None:
     elif isinstance(thing, Gun):
         f.constant("gun_part", 2, 0)
         _magazines(f)
+    elif isinstance(thing, Zone):
+        if f.number("zone", 2, _ZONE_NEWS) == ZoneNews.OWNER:
+            f.number("owner", 2, _OWNERS)
     elif isinstance(thing, Car):
         _car_part(f)
     elif entity in f.session.birds:

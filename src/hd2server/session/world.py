@@ -16,6 +16,7 @@ from struct import pack, unpack
 from hd2server.bits import BitWriter
 from hd2server.gamefiles.cars import CarModel
 from hd2server.gamefiles.game_map import Place
+from hd2server.gamefiles.map_objects import ZoneArea
 from hd2server.session.explosions import Mine
 from hd2server.session.snapshot import Geometry, Vector
 
@@ -30,6 +31,10 @@ FUEL_SCALE = 65535 / 5000
 _NO_GROUPS = -32  # The end of the list of groups, less one for each group on the map.
 _CLOSED, _OPEN = 1, 0
 _GUN_READY = 1
+_BARRIER_READY = 1
+# Of a supply box; in the first second the original has other numbers of how it stands.
+_BOX_CONDITION, _BOX_STANDS, _BOX_TIME = 6000, 5, 0xFFFFFFFF
+_BOX_MOVED = 1000
 _ITEMS_PART = 0
 # Parts of a message to a car.
 _CAR_GLASS, _CAR_PIECE, _CAR_WHEEL_OFF, _CAR_TYRE, _CAR_WRECKED, _CAR_BURNS = range(6)
@@ -150,6 +155,75 @@ class Car:
         writer.add(_END_OF_ITEMS, 16)
 
 
+@dataclass(frozen=True, slots=True)
+class Barrier:
+    """A turnpike. [UNKNOWN] what opens it; here it stays as the original had it at the start."""
+
+    entity: int
+
+    def write(self, writer: BitWriter, used: Collection[int]) -> None:
+        writer.add(_BARRIER_READY, 2)
+
+
+@dataclass(frozen=True, slots=True)
+class SupplyBox:
+    """A box with ammunition or grenades, which nobody can take yet."""
+
+    entity: int
+    flags: int
+    supplies: int  # How many are left.
+    position: Vector
+    geometry: Geometry
+
+    def write(self, writer: BitWriter, used: Collection[int]) -> None:
+        for value, width in (
+            (self.flags, 6),
+            (self.supplies, 32),
+            (_BOX_CONDITION, 32),
+            (0, 65),  # [UNKNOWN], always 0 in the recordings, like the last number.
+            (_BOX_STANDS, 8),
+            (_BOX_TIME, 32),
+        ):
+            writer.add(value, width)
+        self.geometry.write(writer, *self.geometry.quantize(self.position))
+        # The middle of the map, or the height of its floor if that is above it.
+        nowhere = (0.0, max(0.0, self.geometry.origin[1]), 0.0)
+        self.geometry.write(writer, *self.geometry.quantize(nowhere))
+        writer.add(_BOX_MOVED, 32)
+
+
+@dataclass(frozen=True, slots=True)
+class Zone:
+    """A part of the map that the sides of an occupation fight for."""
+
+    entity: int
+    owner: int  # 0 Axis, 1 Allied, 2 nobody.
+    area: ZoneArea
+
+    def write(self, writer: BitWriter, used: Collection[int]) -> None:
+        writer.add(self.owner, 2)
+
+
+class ZoneNews(IntEnum):
+    """What the messages about a zone say."""
+
+    TAKING = 0
+    STOPPED = 1
+    OWNER = 2
+
+
+def zones_changed(news: Iterable[tuple[ZoneNews, Zone]]) -> bytes:
+    """Build the record of what happened to some zones."""
+    writer = BitWriter()
+    for what, zone in news:
+        writer.add(_ENTITY_MESSAGE, 5)
+        writer.add(zone.entity, 10)
+        writer.add(what, 2)
+        if what is ZoneNews.OWNER:
+            writer.add(zone.owner, 2)
+    return _finish(writer)
+
+
 def _fuel_units(litres: float) -> int:
     """Round down as the original, but not what floating point numbers only just miss."""
     return int(litres * FUEL_SCALE + 1e-6)
@@ -176,7 +250,7 @@ def car_glass(entity: int, number: int, health: int, direction: Vector) -> bytes
     writer.add(number, 10)
     writer.add(health, 10)
     x, y, z = direction
-    yaw, pitch = _fine_angle(atan2(z, x)), _fine_angle(asin(max(-1.0, min(1.0, y))))
+    yaw, pitch = fine_angle(atan2(z, x)), fine_angle(asin(max(-1.0, min(1.0, y))))
     writer.add(yaw, 8)
     writer.add(int(pitch != _LEVEL), 1)
     if pitch != _LEVEL:
@@ -184,7 +258,7 @@ def car_glass(entity: int, number: int, health: int, direction: Vector) -> bytes
     return _finish(writer)
 
 
-def _fine_angle(radians: float) -> int:
+def fine_angle(radians: float) -> int:
     return int((radians / pi + 1) * _FINE_HALF_TURN)
 
 
@@ -290,7 +364,10 @@ def _write_float(writer: BitWriter, value: float) -> None:
 
 @dataclass(frozen=True, slots=True)
 class Lying:
-    """Something that a player dropped, where it left the hand; angles in 8 bits."""
+    """Something that a player dropped, where it left the hand, or that lies there from the start.
+
+    The angles have 8 bits.
+    """
 
     number: int  # Among the things on the map.
     item: int
@@ -332,12 +409,12 @@ def write_mine(writer: BitWriter, mine: Mine, geometry: Geometry) -> None:
         writer.add(value, 16)
     geometry.write(writer, *geometry.quantize(mine.position))
     x, y, z = mine.normal
-    writer.add(_fine_angle(atan2(z, x)), 8)
+    writer.add(fine_angle(atan2(z, x)), 8)
     writer.add(1, 1)
-    writer.add(_fine_angle(asin(max(-1.0, min(1.0, y)))), 8)
+    writer.add(fine_angle(asin(max(-1.0, min(1.0, y)))), 8)
 
 
-type Thing = Door | Gun | Animation | Switch | Car
+type Thing = Door | Gun | Animation | Switch | Car | Barrier | SupplyBox | Zone
 
 
 @dataclass(frozen=True, slots=True)
@@ -349,16 +426,27 @@ class World:
     wires: int = 0  # Wires that can be cut; their numbers begin at 0.
     weather: Weather | None = None
     sounds: tuple[str, ...] = ()  # Names of the sounds that a script starts.
+    lying: tuple[Lying, ...] = ()  # From the start, with the numbers after the wires.
 
     @property
     def doors(self) -> frozenset[int]:
         return frozenset(thing.entity for thing in self.things if isinstance(thing, Door))
 
     @property
+    def zones(self) -> tuple[Zone, ...]:
+        return tuple(thing for thing in self.things if isinstance(thing, Zone))
+
+    @property
+    def own_things(self) -> int:
+        """How many numbers of things on the ground the map takes for itself."""
+        return self.wires + len(self.lying)
+
+    @property
     def object_count(self) -> int:
         """Number of objects that lie on the map before anybody plays."""
         guns = sum(len(thing.magazines) for thing in self.things if isinstance(thing, Gun))
-        return guns + sum(len(thing.items) for thing in self.things if isinstance(thing, Car))
+        cars = sum(len(thing.items) for thing in self.things if isinstance(thing, Car))
+        return guns + cars + len(self.lying)
 
     def write(
         self,

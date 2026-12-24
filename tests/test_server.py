@@ -27,7 +27,7 @@ from hd2server.session import datagram
 from hd2server.session import host as gs
 from hd2server.session.maps import AFRICA1, SpawnPoints
 from hd2server.session.messages import settings
-from hd2server.session.settings import SessionSettings, build_settings
+from hd2server.session.settings import SessionSettings, Style, build_settings
 
 MAP_LIST = """<MAP_LIST>
 <GAMESTYLE type="deathmatch">
@@ -118,6 +118,26 @@ def test_round_limit_reaches_the_settings(map_list: Path) -> None:
     assert SessionSettings().round_limit == 0
 
 
+def test_style_brings_its_maps_and_limits(tmp_path: Path) -> None:
+    listing = tmp_path / "maps.txt"
+    listing.write_text(
+        '<MAP_LIST><GAMESTYLE type="teamplay"><MAP name="Alps1" dir="Alps1_mp_zone" '
+        'mode="FRONTLINE"><ALLOWEDPRESETS>"A"</ALLOWEDPRESETS></MAP></GAMESTYLE></MAP_LIST>',
+        encoding="utf-8",
+    )
+    common = ["--style", "occupation", "--map-list", str(listing)]
+    with pytest.raises(SystemExit):
+        _parse_args(common)  # The zones are in the files of the map.
+    for extra, limits in (([], (30, 0)), (["--round-limit", "0", "--point-limit", "9"], (0, 9))):
+        session = gs.GameSessionHost()
+        _, rotation = _parse_args([*common, "--game-dir", str(tmp_path), *extra])
+        rotation.apply(session)
+        assert (rotation.map_name, rotation.style) == ("Alps1", Style.OCCUPATION)
+        assert (session._round_limit, session._point_limit) == limits
+        assert session._map_settings[13] == 1
+        assert session._occupation._front_line
+
+
 def test_patience_reaches_the_host_and_the_settings() -> None:
     session = gs.GameSessionHost()
     _parse_args([])[1].apply(session)
@@ -163,13 +183,13 @@ def test_game_dir_gives_walls(
 
 
 def test_load_maps_selects_deathmatch_only(map_list: Path, tmp_path: Path) -> None:
-    assert [m.name for m in _load_maps(map_list, [])] == ["Africa1", "Normandy"]
+    assert [m.name for m in _load_maps(map_list, [], "deathmatch")] == ["Africa1", "Normandy"]
     with pytest.raises(ValueError, match="Alps1"):
-        _load_maps(map_list, ["Alps1"])
+        _load_maps(map_list, ["Alps1"], "deathmatch")
     broken = tmp_path / "broken.txt"
     broken.write_text("<MAP_LIST>", encoding="utf-8")
     with pytest.raises(ValueError, match="cannot read"):
-        _load_maps(broken, [])
+        _load_maps(broken, [], "deathmatch")
 
 
 async def _until(condition: Callable[[], bool]) -> None:
@@ -201,7 +221,9 @@ def test_server_takes_players_to_the_next_map(
         port = _free_port()
         host = DP8Host("127.0.0.1", port)
         session = gs.GameSessionHost("127.0.0.1", port + 1)
-        rotation = MapRotation(_load_maps(map_list, ["Africa1", "Normandy"]), round_count=1)
+        rotation = MapRotation(
+            _load_maps(map_list, ["Africa1", "Normandy"], "deathmatch"), round_count=1
+        )
         task = asyncio.create_task(
             _run(host, session, "Rotation", rotation=rotation, master_address=None)
         )
@@ -240,7 +262,7 @@ def test_player_count_and_rotation(
         port = _free_port()
         host = DP8Host("127.0.0.1", port)
         session = gs.GameSessionHost("127.0.0.1", port + 1)
-        maps = _load_maps(map_list, ["Africa1", "Normandy"])
+        maps = _load_maps(map_list, ["Africa1", "Normandy"], "deathmatch")
         monkeypatch.setattr(rotation_module, "randrange", lambda stop: 7)
         rotation = MapRotation(maps)
         task = asyncio.create_task(
@@ -310,7 +332,7 @@ def test_player_count_and_rotation(
 def test_players_skip_maps_that_cannot_be_played(
     map_list: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    maps = _load_maps(map_list, ["Africa1", "Normandy", "Africa1"])
+    maps = _load_maps(map_list, ["Africa1", "Normandy", "Africa1"], "deathmatch")
     broken = False
 
     def read(game_dir: Path | None, game_map: Map) -> tuple[SpawnPoints | None, GameMap | None]:

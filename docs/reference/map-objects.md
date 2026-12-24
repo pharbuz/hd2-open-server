@@ -8,6 +8,8 @@ turn it into messages. Labels as in `AGENTS.md`; the chunks are described in `ma
 per map, Africa5 48 of 52: one place differs by one step, 5 mm, from rounding) and, bit for bit, the state
 of the map in the roster (Africa5 except the places of its four cars). The tests hold a few of these
 numbers. Real client: Burma1 and Africa5, see `STATUS.md`.
+2026-12-24: the same with the 12 maps of the occupation style. The state of the map is bit for bit the same on seven; on the five with cars only their places
+differ, by up to 0.6 m: the original lets them come to rest, this server leaves them as in the files.
 
 ## Things and their numbers [CONFIRMED: experiment]
 
@@ -21,10 +23,13 @@ the map; the original server ignores a client with another number.
 |---|---|---|---|
 | 4 | car | — | 3 `f32` position, 4 `f32` axis and angle, magazines like a gun, `f32` condition (100, a wreck 0), `u1` destroyed, `u1` lost per wheel, `u16` fuel x 65535 / 5000 (a wreck 0) |
 | 6 | door | `u32` at 4: 0 or 3 closed, 1 or 2 open; `u8` at 32: locked | `u1` locked, `u3` 1 closed, 0 open |
+| 9 | box with supplies | — | `u6` flags `110111`, `u32` supplies, `u32` 6000, 65 zero bits, `u8` 5, `u32` -1, two positions, `u32` 1000 |
 | 10 | start | sub-chunks 1: kind (1 multiplayer), 2: team (0 any, 1, 2) | — |
 | 13 | switch | sub-chunk 0: state | `u8` state |
 | 21 | gun | `items.dat` | `u2` 1, per magazine `u16` object and `u8` item, `ffff` |
 | 25 | animation | — | `u1` runs |
+| 28 | barrier ("Pike" in the program) | — | `u2` 1 at the start |
+| 37 | zone | `occupation.md` | `u2` owner |
 | 5, 8, 29, 32, 33 | barrel, ladder, birds, fish, spectator | — | — |
 
 * Deathmatch starts are those of kind 1 with team 0 or 2: 32 on every map. The original server chooses at random
@@ -39,7 +44,12 @@ the map; the original server ignores a client with another number.
   reads all this from the game copy (`gamefiles/cars.py`).
 * The name "locked" is a [HYPOTHESIS]. A map with a kind of thing that is not in this table is refused: nobody can start there.
 * `items.dat`: `u32` 16, then per item `u32` length and name of the owner, `u32`, `u8` [UNKNOWN], `u32` item,
-  `u32` object number, 12 zero bytes. The players' objects begin behind these numbers.
+  `u32` object number, `u32` 1 if it lies on the map, 8 bytes. One that lies has 32 bytes more: 3 `f32` position, `f32` scale, 4 `f32` rotation. The players' objects
+  begin behind these numbers. The original numbers the items by their order: on `africa2_mp_zone` and `africa5_mp_zone` the numbers in the file are others
+  [CONFIRMED: experiment]. What lies on the map is a dropped item (kind 11) of the roster and of session message 20.
+* **Boxes with supplies** [CONFIRMED: experiment]. In the first second after the map has loaded the original sends other values (6 for 5, 500 or 800 for -1, 200 or 500 for 1000), later
+  these; this server always sends these. What the flags and numbers mean is [UNKNOWN].
+* **Barrier.** What a client sends for it: 0 moves it to 1, 1 to 0 [CONFIRMED: static]; this server leaves it as it is.
 
 ## Scale of the positions [CONFIRMED: experiment]
 
@@ -54,7 +64,8 @@ A height below 0.0013 is left out (`u1` 0). Heading: `trunc((a + 3.145) * 255 / 
 direction in which the start looks, the rotation of its parent included.
 
 Arctic2 reaches 0.64 m farther to low z than its models; the reason is [UNKNOWN]. The value, 14.978, was
-measured from the recorded positions (all fit only between 14.9776 and 14.9786).
+measured from the recorded positions (all fit only between 14.9776 and 14.9786). `czech5_mp_zone` reaches 1.65 m farther to high x and a little farther to low y and
+z; the values, 290.94855, -0.00346 and -357.777, were measured in the same way from the places of its boxes (fit within 0.5 mm).
 
 ## State of the map in the roster
 

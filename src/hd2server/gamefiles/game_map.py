@@ -321,7 +321,7 @@ def chunks(data: bytes, start: int, end: int) -> Iterator[tuple[int, int, int]]:
 
 
 CHUNK_HEADER = 6  # Bytes; also the size of the header of the whole file.
-_SCENE, _OBJECT, NAME, POSITION, _ROTATION, _SCALE, _PARENT, _MODEL = (
+_SCENE, _OBJECT, NAME, POSITION, _ROTATION, SCALE, _PARENT, _MODEL = (
     *(0x4000, 0x4010, 0x0010, 0x002C, 0x0022, 0x002D, 0x4020, 0x2012),
 )
 
@@ -356,9 +356,9 @@ def read_scene(data: bytes, turned: dict[str, Quaternion]) -> dict[str, SceneObj
         name = text(fields.get(NAME, b""))
         x, y, z = floats(fields, POSITION, (0.0, 0.0, 0.0))
         w, qx, qy, qz = floats(fields, _ROTATION, (1.0, 0.0, 0.0, 0.0))
-        sx, sy, sz = floats(fields, _SCALE, (1.0, 1.0, 1.0))
+        sx, sy, sz = floats(fields, SCALE, (1.0, 1.0, 1.0))
         rotation = stored_quaternion(w, qx, qy, qz)
-        parent = text(fields.get(_PARENT, b"")[CHUNK_HEADER:])
+        parent = parent_of(fields)
         if (above := turned.get(parent)) is not None:
             rotation = _combined(above, rotation)
         turned[name] = rotation
@@ -370,6 +370,11 @@ def read_scene(data: bytes, turned: dict[str, Quaternion]) -> dict[str, SceneObj
 
 def text(raw: bytes) -> str:
     return raw.split(b"\0")[0].decode("cp1250", "replace").lower()
+
+
+def parent_of(fields: dict[int, bytes]) -> str:
+    """Return the name of the object that an object of the scene belongs to."""
+    return text(fields.get(_PARENT, b"")[CHUNK_HEADER:])
 
 
 def floats(fields: dict[int, bytes], number: int, default: tuple[float, ...]) -> tuple[float, ...]:

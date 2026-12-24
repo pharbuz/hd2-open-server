@@ -308,9 +308,22 @@ warnings: server log at the start "part of the map was not found" (Normandy, 6 t
 capture: none; server log and screenshots captures/operator-2026-12-23-* (local)
 ```
 
+- B5, occupation (2026-12-24): `--style occupation` with zones, points, rounds and waves like the original server, which was recorded with scripted clients on all 12
+  maps and in four longer games (`docs/reference/occupation.md`). The operator played it with the real client:
+
+```text
+INTEROP B5 2026-12-24 windows/native (one HD2.exe), Burma1 occupation, commit=8a41f9f, --master none (second run --point-limit 3); operated by the game-operator
+reached: lan-list (style "Okupacja"); both sides start in their zone; neutral zone taken in 7.5 s, +5, flags change; scoreboard of the sides; two rounds won by the Axis,
+  zones back with their first owners; death, countdown of the wave, start map, start in the zone chosen there
+not tried: two sides in one zone, taking a zone of the enemy, hurting a friend, a refused side, maps with a front line (all of these with scripted clients only)
+warnings: change of side during the game was ignored (mended, seen at 18bf684: alive and dead, the next life is on the other side); after a restart the HUD shows the old points until the next clock;
+  "part of the map was not found" (Burma1, 229 triangles)
+capture: none; server log and screenshots (local)
+```
+
 ## In progress
 
-- B22, the windows: does the original also show them cracked after the first and third wreck only? Needs the human's approval to start it.
+- B22, the windows: does the original also show them cracked after the first and third wreck only? The human allows starting the original server at any time (2026-12-24), LAN mode only.
 
 ## Blockers
 

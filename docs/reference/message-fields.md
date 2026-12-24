@@ -64,15 +64,15 @@ modules:
 | 5 | debug lines | rows of `u32` 1 and 7 `f32`, `u32` 0 ends | no |
 | 6 | next map | *map* | yes |
 | 7 | round restart | *things* | yes |
-| 8 | clock | per player `u6` slot, *score*; `u6` 33; `u32` round ms, `u32` map ms; two team *scores*; `u10`, `u10`, `u8`, `u8` for occupation; in cooperative games lives stand before the team scores (the decoder does not read them) | yes |
+| 8 | clock | per player `u6` slot, *score*; `u6` 33; `u32` round ms, `u32` map ms; two team *scores*, Axis first; for occupation `u10`, `u10` points and `u8`, `u8` rounds won; in cooperative games lives stand before the team scores (the decoder does not read them) | yes |
 | 9 | player joined | name | yes |
 | 10 | objective | `u5` objective, `u4` status | no |
 | 11 | round started | none | yes |
 | 12 | teams | per player `u6` slot, `u2` team; `u6` 33 | yes |
 | 13 | round over | `u2` winner, 0 Axis; shown in team styles only | yes |
 | 14 | team assigned | `u5` slot, `u2` team | yes |
-| 15 | objective of a player | `u5` slot, `u1` | no |
-| 16 | [UNKNOWN] | none | no |
+| 15 | the player cannot start there | `u5` slot, `u1` 1 the first start, 0 a respawn | yes |
+| 16 | a wave of players may start (`occupation.md`) | none | yes |
 | 17 | disconnected | `u32` reason: 0 administrator, 1 team kills, 2 ping, 3 inactivity; `u32` slot | yes |
 | 18 | new rules | *rules* | yes |
 | 19 | answer to the administrator's password | `u32` 0 wrong | no |
@@ -98,11 +98,11 @@ modules:
 
 ## Shared structures
 
-* ***rules***: `u8` style (0 deathmatch, 3 cooperative), `u8`, then 25 `s16` in the order of the server's commands: maxclients,
+* ***rules***: `u8` flags [UNKNOWN], `u8` style (0 deathmatch, 1 occupation, 3 cooperative), then 25 `s16` in the order of the server's commands: maxclients,
   pointlimit, roundlimit, roundcount, warmup, respawntime, allowrespawn, friendlyfire, autoteambalance, 3rdpersonview,
   spawnprotection, inversedamage, fallingdmg, floodprotect, one whose command has an empty name, allowvehicles, autorestart,
   coopdifficulty, cooplives, allowcrosshair, spawnonstart, teamlives, maxfreq, maxping, maxinactivity.
-* ***map***: name, directory, 4 `u8` limits of players and lives (`ff` none), `u8` mode, `s16` limit (-1 none), presets as one
+* ***map***: name, directory, 4 `u8` limits of players and shares of the sides (`ff` none), `u8` mode (1 front line), `s16` limit (-1 none), presets as one
   text, `u8` objectives (each `u16`, `u16`, `u16`, `u8`, `u2`, `u16`), `u8` items (each `u16` item, `u8` count, `u8` ammunition, `ff` none).
 * ***score*** (46 bits): `s11` points, `u10` kills, `u10` deaths, `u10` ping, `u5` rank. The rank is points / 10, from 0 to 7
   [CONFIRMED: static]; 42 recorded scores of 11 points have rank 1 and all others, up to 9 points, 0
@@ -110,7 +110,7 @@ modules:
 * **side** in the settings: that of the uniform (1 Allied, otherwise 0), 0 also without a uniform; before the first spawn the
   chosen team, or 2. The client puts "Pte." or "Stz." and so on before the name. [CONFIRMED: experiment, 2026-12-23] with the
   uniforms 114 and 119 (Allied), 139, 143 and 157; the item table has the side at 0x90 (`u32`, 0 Allied).
-* ***soldier***: name, `u1` flag, `u8` soldier, `u10` zone (`3ff` none), `u1`, `u1` VIP, `u10` health; five places of `s16` object, `u16`
+* ***soldier***: name, `u1` side (1 Allied; the original sends 0 in deathmatch),  `u8` soldier, `u10` zone (`3ff` none), `u1`, `u1` VIP, `u10` health; five places of `s16` object, `u16`
   item, `u8` count: head, uniform, back, shoulder, hands; `u8` number and as many entries for the holsters; the same for the
   backpack (always empty so far); eight `u32` that the server only copies.
 * ***abilities***: `u10` health, then `u7` stamina, strength, reactions, shooting, morale, stealth, first aid, lock picking, and

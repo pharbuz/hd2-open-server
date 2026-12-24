@@ -35,6 +35,7 @@ def test_choice_fields() -> None:
     choice = parse_loadout(_CHOICE)
     assert choice is not None
     assert choice.preset == b"Douglas Lauer"
+    assert choice.side == 1
     assert choice.slots == (69, 114, 0xFFFF, 0xFFFF, 28)
     assert choice.stacks == ((197, 6), (60, 1), (1, 1), (54, 1), (171, 1))
     assert choice.object_count == 13
@@ -49,7 +50,7 @@ def test_spawn_record_matches_capture_up_to_its_padding() -> None:
         dpnid,
         b"Test",
         next(s for s in AFRICA1.spawns if s.x == 25596),
-        choice,
+        replace(choice, side=0),  # As the server does in a deathmatch.
         37,
         AFRICA1.geometry,
         42,

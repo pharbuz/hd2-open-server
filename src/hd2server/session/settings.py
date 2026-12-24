@@ -9,19 +9,32 @@ five leading bits, then byte-sized fields.
 from __future__ import annotations
 
 from dataclasses import astuple, dataclass
+from enum import IntEnum
 from struct import Struct
 from struct import error as StructError
 
 from hd2server.gamefiles.maplist import Item, Map
 
 _START = Struct("<3I2B")  # Subtype 0, the seed, zero, zero and the style of the game.
-_SUBTYPE, _DEATHMATCH = 0, 0
+_SUBTYPE = 0
 _SETTINGS = Struct("<18Hh6H")
-_LIMITS = Struct("<4BBh")  # Players and lives of the teams, a mode and a limit; none, 0 and -1.
+_LIMITS = Struct("<4BBh")  # Two unused, the percent of players per side, a mode and a limit.
 _NO_LIMIT = 0xFF
 MAP_PART = _START.size + _SETTINGS.size  # Where the map begins in the settings.
 _ITEM = Struct("<HBB")
 _NO_AMMO = 0xFF
+
+
+class Style(IntEnum):
+    """What the players fight for, by the numbers in the settings."""
+
+    DEATHMATCH = 0
+    OCCUPATION = 1
+
+    @property
+    def map_type(self) -> str:
+        """The name of its maps in ``mpmaplist.txt``."""
+        return "teamplay" if self is Style.OCCUPATION else "deathmatch"
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,6 +71,12 @@ class SessionSettings:
     max_inactivity: int = 300
 
 
+# [CONFIRMED: experiment] What the original server uses for occupation without other commands.
+OCCUPATION_SETTINGS = SessionSettings(
+    point_limit=0, round_limit=30, respawn_time=30, friendly_fire=1, auto_team_balance=1
+)
+
+
 def _text(value: str) -> bytes:
     raw = value.encode("latin-1")
     if not raw or b"\0" in raw:
@@ -70,8 +89,13 @@ def _item(item: Item) -> bytes:
     return _ITEM.pack(item.item_id, item.item_num, ammo)
 
 
-def build_settings(game_map: Map, settings: SessionSettings | None = None, seed: int = 0) -> bytes:
-    """Build the part of record 0 before the list of players, for a deathmatch map.
+def build_settings(
+    game_map: Map,
+    settings: SessionSettings | None = None,
+    seed: int = 0,
+    style: Style = Style.DEATHMATCH,
+) -> bytes:
+    """Build the part of record 0 before the list of players.
 
     The original server draws the seed when it starts. Raises ``ValueError`` when the map entry
     cannot be represented.
@@ -79,14 +103,18 @@ def build_settings(game_map: Map, settings: SessionSettings | None = None, seed:
     items = game_map.allowed_items.items if game_map.allowed_items is not None else ()
     if len(items) > 0xFF:
         raise ValueError(f"map {game_map.name!r} has too many items")
+    shares = (_NO_LIMIT, _NO_LIMIT)
+    if game_map.balanced is not None:
+        # [UNKNOWN] which side comes first: they are equal on all maps of this style.
+        shares = game_map.balanced
     try:
         return b"".join(
             (
-                _START.pack(_SUBTYPE, seed, 0, 0, _DEATHMATCH),
+                _START.pack(_SUBTYPE, seed, 0, 0, style),
                 _SETTINGS.pack(*astuple(settings or SessionSettings())),
                 _text(game_map.name),
                 _text(game_map.directory),
-                _LIMITS.pack(*[_NO_LIMIT] * 4, 0, -1),
+                _LIMITS.pack(_NO_LIMIT, _NO_LIMIT, *shares, game_map.front_line, -1),
                 _text(" ".join(f'"{preset}"' for preset in game_map.allowed_presets)),
                 bytes((0,)),  # Number of objectives.
                 bytes((len(items),)),

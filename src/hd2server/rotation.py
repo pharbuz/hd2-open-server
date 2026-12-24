@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 from random import randrange
 
@@ -15,7 +16,12 @@ from hd2server.gamefiles.map_objects import load_objects
 from hd2server.gamefiles.maplist import Map
 from hd2server.session.host import GameSessionHost
 from hd2server.session.maps import AFRICA1, SpawnPoints, playable
-from hd2server.session.settings import SessionSettings, build_settings
+from hd2server.session.settings import (
+    OCCUPATION_SETTINGS,
+    SessionSettings,
+    Style,
+    build_settings,
+)
 
 _LOG = logging.getLogger(__name__)
 
@@ -64,29 +70,32 @@ class MapRotation:
     def __init__(
         self,
         maps: Sequence[Map] = (),
-        round_limit: int = 0,
-        point_limit: int = 20,
+        round_limit: int | None = None,
+        point_limit: int | None = None,
         game_dir: Path | None = None,
         round_count: int = 3,
         max_ping: int = 0,
         max_inactivity: int = 300,
+        style: Style = Style.DEATHMATCH,
     ) -> None:
-        settings = SessionSettings(
-            round_limit=round_limit,
-            point_limit=point_limit,
+        """Without limits of the rounds those of the original server for the style count."""
+        usual = OCCUPATION_SETTINGS if style is Style.OCCUPATION else SessionSettings()
+        settings = replace(
+            usual,
+            round_limit=usual.round_limit if round_limit is None else round_limit,
+            point_limit=usual.point_limit if point_limit is None else point_limit,
             round_count=round_count,
             max_ping=max_ping,
             max_inactivity=max_inactivity,
         )
         seed = randrange(1 << 32)
-        self._round_limit = round_limit
-        self._point_limit = point_limit
+        self.style = style
+        self._settings = settings
         self._game_dir = game_dir
-        self._round_count = round_count
         self._patience = max_ping, max_inactivity
         # Build all settings up front so a bad entry fails at startup.
         self._entries = [
-            (game_map, build_settings(game_map, settings, seed))
+            (game_map, build_settings(game_map, settings, seed, style))
             for game_map in maps or (DEFAULT_MAP,)
         ]
         self._items: dict[int, Item] | None = None
@@ -134,7 +143,14 @@ class MapRotation:
             session.set_items(self._items)
         session.set_patience(*self._patience)
         session.set_map(
-            settings, points, self._round_limit, self._point_limit, walls, self._round_count
+            settings,
+            points,
+            self._settings.round_limit,
+            self._settings.point_limit,
+            walls,
+            self._settings.round_count,
+            front_line=game_map.front_line,
+            respawn_time=self._settings.respawn_time,
         )
         if points is not None:
             _LOG.info(
