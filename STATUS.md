@@ -348,7 +348,7 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6, `
   transport document.
 - Cars, mounted guns and taking things need `--game-dir`. A car without a driver stands still at once; the original lets it roll. The rate of fire of mounted guns is not checked. Things do not go into a backpack, whose limits are unknown.
 - A full server gives no answer; one address can hold all slots with handshakes for 30 s.
-- The ping on the scoreboard is measured with the game's probes, not by DirectPlay as on the original; More than two real clients were not tested.
+- The ping on the scoreboard is measured with the game's probes, not by DirectPlay as on the original. More than two real clients at once were not tested.
 - A map that is refused (or any other than Africa1 without `--game-dir`) can be chosen with `--map`; clients then get the
   world state of Africa1 and cannot start.
 - Scripts of the maps do not run: weather and sounds are those of the beginning.

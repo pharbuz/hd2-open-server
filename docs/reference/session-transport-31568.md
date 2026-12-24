@@ -209,8 +209,11 @@ answered probe's time, not smoothed; an answer that comes after the next questio
 
 The server only sends the notice, to everybody. The client named in it ends its DirectPlay connection itself: recorded 5.7 s later, and
 the notice came 300.3 s after the player's last turn. A client that stays is not removed by force, here neither. This server does the same for
-the ping and for inactivity; it hears of a new direction up to a second late. Its own choices, not checked on the original: a driver is active while the car moves, and
-who sits in a car or behind a gun also when the gun fires. Turning a gun alone does not count.
+the ping and for inactivity; it hears of a new direction up to a second late. Differences, or not checked on the original:
+
+- A driver is active while the car moves, and anybody in a car or behind a gun when it fires or the player looks elsewhere.
+- Doors, seats, moves in the equipment and a change of stance do not count by themselves.
+- An answer that comes after the next probe (2 s) is ignored, so the last time in range stays and counts again at the next look.
 
 **Roster (21).** `u1` 1, `u8` count, then per player in the order of joining: `u32` DPNID, name, NUL,
 `u32` slot (`ffffffff` if not in the game), the 46-bit score as in the clock. A player in the game adds three

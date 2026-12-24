@@ -37,7 +37,13 @@ from hd2server.session.loadout import IN_HANDS, ON_HEAD, ON_SHOULDER
 from hd2server.session.maps import AFRICA1
 from hd2server.session.peer import Peer
 from hd2server.session.settings import build_settings
-from hd2server.session.snapshot import Shot, VehicleState, empty_snapshot, encode_snapshot
+from hd2server.session.snapshot import (
+    PlayerState,
+    Shot,
+    VehicleState,
+    empty_snapshot,
+    encode_snapshot,
+)
 from hd2server.session.world import Car, Ground, Gun, Lying, Weather, World, car_fuel
 
 # UDP payloads from tshark -r captures/hd2_v4_loopback.pcapng.
@@ -1099,10 +1105,31 @@ def test_what_counts_as_doing_something(monkeypatch: pytest.MonkeyPatch) -> None
                 (_at(0, 30000, 100, 30000), True, False),  # Clients at rest repeat it.
                 (_at(0, 30001, 100, 30000), True, True),
                 (shot, False, True),
+                # hd2_v4_loopback.pcapng, before the removal: the last steps, the last turn, rest.
+                (bytes.fromhex("01dca59c0c2f65f01f"), True, True),
+                (bytes.fromhex("01e438be64f09f"), True, True),
+                (bytes.fromhex("010432f86f"), True, False),
             ):
                 now += 10
                 host._relay_state(anna, body, newest=newest)
                 assert (anna.active_at == now) == counts, body.hex()
+
+            assert anna.is_moved_by(PlayerState(0, 0, yaw=1.0))
+            assert anna.is_moved_by(PlayerState(0, 0, pitch=1.0))
+            here = PlayerState(0, 0, position=(1.0, 2.0, 3.0))
+            assert anna.is_moved_by(here)
+            monkeypatch.setattr(host._vehicles, "ammunition", lambda state: None)
+            monkeypatch.setattr(host._fight, "fire", lambda *shot: None)
+            anna.seat = 5, 1  # The place is the car's.
+            assert not anna.is_moved_by(here)
+            for state, counts in (
+                (VehicleState(5, 0, 0, 1), False),
+                (VehicleState(5, 0, 0, 1, step=(1.0, 0.0, 0.0)), True),
+                (VehicleState(5, 0, 0, 1, shots=(Shot((1.0, 0.0, 0.0), (0.0, 0.0, 0.0)),)), True),
+            ):
+                now += 10
+                host._relay_vehicle(anna, state, newest=False)
+                assert (anna.active_at == now) == counts, state
 
     _run(exchange)
 

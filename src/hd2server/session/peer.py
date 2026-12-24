@@ -202,10 +202,13 @@ class Peer:
         self.awaits_round = False
 
     def is_moved_by(self, state: PlayerState) -> bool:
-        """Tell whether the player does something. A client at rest repeats its place too."""
+        """Tell whether the player does something. A client at rest repeats its place too.
+
+        The server knows the place of somebody in a car by the car, not by the state.
+        """
         return (
             state.is_active
-            or state.position not in (None, self.position)
+            or (self.seat is None and state.position not in (None, self.position))
             or state.yaw not in (None, self.yaw)
             or state.pitch not in (None, self.pitch)
         )
