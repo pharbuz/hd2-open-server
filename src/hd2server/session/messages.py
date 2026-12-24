@@ -55,7 +55,7 @@ _WRECKED_CAR = 5  # Another one: the car around the player was destroyed.
 _ACTION_PART, _ITEM_MOVED, _ITEMS_SWAPPED, _DAMAGE_REPORT = 3, 7, 8, 17  # From clients.
 _TAKEN_PART, _DROPPED_PART, _SUPPLIES_PART = 9, 10, 11
 GET_IN, CHANGE_SEAT, GET_OUT = 3, 4, 5  # Numbers of actions. The second one moves nobody.
-_LAY_MINE, _USE_DOOR_ACTION = 17, 27
+_LAY_MINE, _OPEN_DOOR, _CLOSE_DOOR = 17, 27, 28
 _DOOR_REQUEST_SIZE = 8  # See session-transport-31568.md, "Player action requests".
 _ITEM_ON_MAP, _NEW_ITEM = 12, 1  # A message, and what it is about; 0 is an item already there.
 # Lines of the soldier's voice: "injury" and "short death" in the program's list. The original
@@ -601,9 +601,9 @@ def blown_up(slot: int, health: int, by: int, weapon: Dropped | None = None) -> 
     return _finish_hit(writer, _INJURY_VOICE if health else _DEATH_VOICE)
 
 
-def killed_in_wreck(slot: int, by: int) -> bytes:
-    """Build the record of who dies in a car that is destroyed."""
-    writer = _hit(slot, 0, _WRECKED_CAR, 0, by, None)
+def killed_in_wreck(slot: int, by: int, weapon: Dropped | None = None) -> bytes:
+    """Build the record of who dies in a car that is destroyed, or because a friend did."""
+    writer = _hit(slot, 0, _WRECKED_CAR, 0, by, weapon)
     writer.add(0, 1)
     return _finish_hit(writer, _DEATH_VOICE)
 
@@ -729,19 +729,19 @@ def took_supplies(slot: int, what: TakingSupplies, number: int, place: int) -> b
     return _finish(writer)
 
 
-def used_door(body: bytes, slot: int) -> int | None:
-    """Return the object number if the player in this slot asks to use a door."""
+def used_door(body: bytes, slot: int) -> tuple[int, bool] | None:
+    """Return the door that the player in this slot asks to move, and whether to open it."""
     if len(body) != _DOOR_REQUEST_SIZE:
         return None
     value = int.from_bytes(body, "little")
-    kind = (value & 0x1F, value >> 5 & 0x3FF, value >> 15 & 0x1F, value >> 20 & 0x3F)
-    if kind != (_ENTITY_MESSAGE, slot, _ACTION_PART, _USE_DOOR_ACTION):
+    kind, action = (value & 0x1F, value >> 5 & 0x3FF, value >> 15 & 0x1F), value >> 20 & 0x3F
+    if kind != (_ENTITY_MESSAGE, slot, _ACTION_PART) or action not in (_OPEN_DOOR, _CLOSE_DOOR):
         return None
     # The parameter was 0 in every recorded request; after it come the ends of list and message.
     if value >> 42 != _END_OF_PARTS << 8 | _END_OF_MESSAGES << 13:
         return None
     door = value >> 26 & 0xFFFF
-    return door if FIRST_ENTITY <= door < 1 << 10 else None
+    return (door, action == _OPEN_DOOR) if FIRST_ENTITY <= door < 1 << 10 else None
 
 
 def parse_reports(body: bytes, slot: int) -> tuple[Report, ...]:

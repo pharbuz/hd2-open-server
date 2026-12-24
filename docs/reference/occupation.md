@@ -58,6 +58,9 @@ Every second the server looks which sides have living players in the zone. How m
 Damage to a friend comes back: the one who shot gets the same hit with the same damage, in the same datagram, before the friend's. The one who kills a friend gets
 -10; the third time that player has to leave, reason 1 [CONFIRMED: static]. This is the same in all styles but deathmatch.
 
+Who destroys a car with a friend in it dies too: the damage in a wreck is "all that is left", and so is what comes back [CONFIRMED: static, 0x5AE520; experiment,
+Czech4]. One datagram has the one who did it (cause 5, own slot, with the weapon that falls), the friend, then the wreck; the points are -11.
+
 ## Start of a player (0x6DEAB0)
 
 * **Choosing the side.** The numbers of players, the new one included, can differ by at most 1.5: 2 to 1 is allowed, 2 to 0 is not. Only the difference counts
@@ -83,6 +86,7 @@ Code: `session/supplies.py`, `session/maps.py`. Recorded on Burma1 with two scri
   side (the one of this life: who has chosen the other side gets its things only after a new life with new equipment [CONFIRMED: experiment]), or without lists one piece of ammunition for the weapon in the hands (`items.sav`), whatever place the client names. It goes where a thing from the ground would go, with the same limits of weight
   and room (`session-transport-31568.md`, "Dropped things"); if it does not fit nothing happens and nothing is said. Everybody gets the same part with `u1` 1, the number of the new object (the next
   free one) and its place. The server does not ask how far away the box is.
+* Who joins while a box is away sees it standing there open, on the original too [CONFIRMED: experiment, HD2.exe on both servers, 2026-12-24].
 * Magazines that are used up make room again: `session-transport-31568.md`, action 5.
 * Every piece takes 1 of the supplies. **An empty box** (0x40BCB2, 0x621550) vanishes in 2.4 s, stays away for its seconds, falls on a parachute with 5 m/s, and can be used 4 s
   after it has landed. It begins 85 m above its place, or as many metres above it as the `y` of the map's upper corner less 0.1 if that is less (0x61DEB0; Burma1: 57.07 m, recorded). No message tells
@@ -103,9 +107,7 @@ Code: `session/supplies.py`, `session/maps.py`. Recorded on Burma1 with two scri
 ## What this server does not do yet
 
 * A box swings on its parachute: on the original it landed 0.43 m beside its place, both times. Who joins later sees it at its place here; the others see it where their own program let it land.
-  Who joins while the box is away sees it standing there open, on the original too [CONFIRMED: experiment, HD2.exe on both servers, 2026-12-24].
   A roof or a hill in the way would stop it earlier; this server counts the time to its place.
-* Damage to a friend by a shot at the wreck in which the friend sits kills the friend only.
 * Who changes sides and goes on sending the old equipment stays on the old side, while the balance counts that player on the new one. A client that is modified to do so for
   ever could let one player more join the old side; accepted, because the original does the same.
 * Whether a start position is taken is decided by the distance of the players; the original looks with a ray.

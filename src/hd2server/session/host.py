@@ -769,21 +769,27 @@ class GameSessionHost(asyncio.DatagramProtocol):
 
     def _use_door(self, peer: Peer, body: bytes) -> None:
         """Show everybody the use of a door, then the end of its movement."""
-        door = messages.used_door(body, peer.number)
-        if door is None:
+        request = messages.used_door(body, peer.number)
+        if request is None:
             _LOG.debug("in-game record ignored", extra={"slot": peer.number, "body": body.hex()})
             return
+        door, opening = request
         if self._spawn_points is None or door not in self._spawn_points.world.usable:
             _LOG.debug("not a door", extra={"slot": peer.number, "door": door})
             return
         if not peer.message_allowance.take():
             return
         world = self._spawn_points.world
-        self._fight.used.update(world.opened_by(door))
-        _LOG.info("door used", extra={"slot": peer.number, "door": door})
+        for moved in world.moved_by(door):
+            if moved.is_open == opening:
+                self._fight.used.discard(moved.entity)
+            else:
+                self._fight.used.add(moved.entity)
+        _LOG.info("door used", extra={"slot": peer.number, "door": door, "opening": opening})
+        end = world.end_of_use(door, opening=opening)
         self._broadcast(body)
         asyncio.get_running_loop().call_later(
-            _DOOR_MOVE_TIME, self._finish_door, world.end_of_use(door), self._fight.restarts
+            _DOOR_MOVE_TIME, self._finish_door, end, self._fight.restarts
         )
 
     def _finish_door(self, body: bytes, restarts: int) -> None:

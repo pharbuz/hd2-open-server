@@ -113,6 +113,13 @@ def test_messages_match_the_recordings() -> None:
     # Recorded together with what followed; the last 5 bits only end the message.
     recorded = bytes.fromhex("0d8000404100803907")
     assert messages.killed_in_wreck(0, 1)[: len(recorded)] == recorded
+    # Who destroyed a car with a friend in it, on Czech4 of the original server; the friend follows.
+    recorded = bytes.fromhex("0d002500f0f773020004000a0000cc39b809100028000030e7e009")
+    value = int.from_bytes(recorded, "little")
+    weapon = messages.Dropped(2, value >> 36 & 255, value >> 45 & 255, value >> 53 & 15, 0)
+    width = 74 + 5 + 10 + 4 + 4 + 16 + 1 + 5 + 8 + 1 + 5  # Without the end of all messages.
+    own = int.from_bytes(messages.killed_in_wreck(0, 0, weapon), "little")
+    assert (own ^ value) & (1 << width) - 1 == 0
     burns = int.from_bytes(car_burns(130, 0), "little")
     together = int.from_bytes(bytes.fromhex("4d90d000001b7ab03c86c02b8fc1f2d8042998"), "little")
     assert together >> 124 & (1 << 28) - 1 == burns & (1 << 28) - 1
@@ -287,6 +294,32 @@ def test_death_without_a_known_cause_gives_nobody_a_point() -> None:
         stage.fight.wrecks._wreck(_CAR, by)
         assert driver.health == 0 and stage.sent[0] == messages.killed_in_wreck(0, 0)
         assert (driver.score.deaths, driver.score.points, by.score.kills) == (1, 0, 0)
+
+    _run(action)
+
+
+@pytest.mark.parametrize("killer_rides", [False, True])
+def test_who_destroys_a_car_with_a_friend_dies_too(killer_rides: bool) -> None:
+    def action() -> None:
+        stage = _Stage()
+        stage.fight.occupation.are_friends = (  # type: ignore[method-assign]
+            lambda peer, other: peer is not other and other.number != 2
+        )
+        by, friend, enemy = stage.peers[3], stage.ride(0, 0), stage.ride(2, 2)
+        if killer_rides:
+            stage.ride(3, 1)
+        by.health, by.items, by.worn = 100, {7: _BREN}, {IN_HANDS: 7}
+        stage.fight.wrecks._wreck(_CAR, by)
+        own = messages.killed_in_wreck(3, 3)
+        assert (stage.sent[0] == own) == killer_rides  # Otherwise the weapon is lost too.
+        assert stage.sent[0][0] == own[0] and (by.held is None or killer_rides)
+        assert stage.sent[1:3] == [
+            messages.killed_in_wreck(0, 3),
+            messages.killed_in_wreck(2, 3),
+        ]
+        assert not by.health and not friend.health and not enemy.health
+        assert messages.killed_in_wreck(3, 3) not in stage.sent[1:]
+        assert (by.score.deaths, by.score.kills, by.score.points) == (1, 1, -10)
 
     _run(action)
 
