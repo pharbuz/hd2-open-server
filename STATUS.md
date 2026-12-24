@@ -34,6 +34,7 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
+- B20 (2026-12-24): the biggest test file is split by topic (`PLAN.md`); only names and places changed.
 - A full server says so, and other versions are refused, part of B17 (2026-12-24): reasons 3 and 7 of the original program (static). A real client (Windows,
   commit 058a010, the refusal forced by a wrapper): "Za dużo graczy." and "Niewłaściwa wersja", it left by itself and its menu worked. **Not seen:** a server
   that is really full, a client of another version, and the reason byte in a recording of the original.
@@ -330,9 +331,8 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6, `
 
 ## Next actions
 
-1. B20 (`PLAN.md`): split `tests/session/test_gamesession.py`.
-2. B4 — record the original server's GameSpy answer with players in the round.
-3. B8 — `docs/runbooks/client-interop-test.md` with `launch --sabre client`: on Windows the `game-operator` can do it.
+1. B4 — record the original server's GameSpy answer with players in the round.
+2. B8 — `docs/runbooks/client-interop-test.md` with `launch --sabre client`: on Windows the `game-operator` can do it.
 
 ## Known limitations (honest scope)
 
