@@ -19,8 +19,9 @@ All `HD2DS.exe`, `HD2DS_SabreSquadron.exe`, `HD2.exe`, `HD2_SabreSquadron.exe`,
 - `stripped false` → symbols/debug info present [CONFIRMED: static].
 - `canary true`, `nx false`, `pic false`, `crypto false`.
 
-Sizes: HD2.exe = HD2_SabreSquadron.exe = 6,889,472 B (identical client binaries);
-HD2DS.exe = HD2DS_SabreSquadron.exe = 5,214,242 B (identical server binaries).
+Sizes: HD2.exe and HD2_SabreSquadron.exe 6,889,472 B, HD2DS.exe and HD2DS_SabreSquadron.exe 5,214,242 B. Correction (2026-12-24): each pair has
+equal sizes but is two builds of one program, linked minutes apart. Only the Sabre Squadron builds name `SabreSquadron.dta` and `PatchX01.dta` to
+`PatchX03.dta`, and `hd2ds_sabresquadron.exe`. Both servers have the same version numbers 1 and 12.
 `H&D2.exe` / `HD2SS.exe` = 12,288 B each — tiny launchers.
 
 ## 3. Networking stack [CONFIRMED: static — import tables + strings]

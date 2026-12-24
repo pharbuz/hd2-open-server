@@ -95,3 +95,4 @@ At most 25 lessons (checked by the gates): merge or drop the least useful one in
 - 2026-12-23 windows: after the choice of the side the first click on the equipment list was lost every time; click, look, click again — screenshots.
 - 2026-12-23 windows: the seat menu of a car opens only from close by with the cross on the hull; in a Tiger `move:3200,0` turns about 2 rad and the turret needs seconds to follow — screenshots and server state.
 - 2026-12-24 windows: to hit a mine at speed, let a script lay it about 9 m ahead of the wheel from the truck's live position; holding "up" alone drifts by half a metre within 10 m — server state.
+- 2026-12-24 windows: the Bren fires only lying down, like the ZB 26 — the round count and the server's records.
