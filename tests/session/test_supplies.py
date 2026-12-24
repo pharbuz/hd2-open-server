@@ -13,6 +13,7 @@ from hd2server.session.fight import Fight
 from hd2server.session.loadout import IN_HANDS, ON_HEAD, parse_loadout
 from hd2server.session.maps import AFRICA1
 from hd2server.session.messages import ALLIES, AXIS, TakingSupplies
+from hd2server.session.occupation import Occupation
 from hd2server.session.peer import Peer
 from hd2server.session.snapshot import Geometry
 from hd2server.session.supplies import Supplies
@@ -82,7 +83,8 @@ class _Game:
         self.sent: list[bytes] = []
         peers: dict[int, Peer] = {}
         broadcast = self.sent.append
-        fight = Fight(peers, broadcast, Vehicles(peers, broadcast), lambda: True)
+        occupation = Occupation(peers, broadcast)
+        fight = Fight(peers, broadcast, Vehicles(peers, broadcast), occupation, lambda: True)
         fight.things.table = _TABLE
         self.supplies: Supplies = fight.supplies
         self.world = World(things=boxes, first_start=200)

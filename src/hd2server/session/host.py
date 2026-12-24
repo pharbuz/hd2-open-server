@@ -39,6 +39,7 @@ from hd2server.session.datagram import (
 from hd2server.session.fight import Fight
 from hd2server.session.loadout import ON_SHOULDER, Loadout, parse_loadout
 from hd2server.session.maps import AFRICA1, SpawnPoints
+from hd2server.session.occupation import Occupation
 from hd2server.session.peer import Peer, Unacked
 from hd2server.session.snapshot import (
     VehicleState,
@@ -128,10 +129,14 @@ class GameSessionHost(asyncio.DatagramProtocol):
         self._map_settings = b""
         self._spawn_points: SpawnPoints | None = None
         self._vehicles = Vehicles(self._peers, self._broadcast)
+        self._occupation = Occupation(self._peers, self._broadcast)
         self._fight = Fight(
-            self._peers, self._broadcast, self._vehicles, lambda: self._phase is _Phase.PLAYING
+            self._peers,
+            self._broadcast,
+            self._vehicles,
+            self._occupation,
+            lambda: self._phase is _Phase.PLAYING,
         )
-        self._occupation = self._fight.occupation
         self._round_limit = 0
         self._point_limit = 0
         self._round_count = 0

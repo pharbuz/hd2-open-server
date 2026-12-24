@@ -23,6 +23,7 @@ from hd2server.session import explosions, messages
 from hd2server.session.fight import Fight
 from hd2server.session.loadout import IN_HANDS
 from hd2server.session.maps import AFRICA1
+from hd2server.session.occupation import Occupation
 from hd2server.session.peer import Peer
 from hd2server.session.snapshot import Shot, VehicleState
 from hd2server.session.vehicles import Vehicles
@@ -77,7 +78,10 @@ class _Stage:
         self.sent: list[bytes] = []
         self.vehicles = Vehicles(self.peers, self.sent.append)
         self.vehicles.set_world(World((car,), 200))
-        self.fight = Fight(self.peers, self.sent.append, self.vehicles, lambda: True)
+        self.occupation = Occupation(self.peers, self.sent.append)
+        self.fight = Fight(
+            self.peers, self.sent.append, self.vehicles, self.occupation, lambda: True
+        )
         self.fight.points = replace(AFRICA1, world=World((car,), 200))
         self.fight.clear()
         self.fight.random.random = lambda: 0.0  # type: ignore[method-assign]
@@ -302,7 +306,7 @@ def test_death_without_a_known_cause_gives_nobody_a_point() -> None:
 def test_who_is_protected_survives_the_friend_in_the_car() -> None:
     def action() -> None:
         stage = _Stage()
-        stage.fight.occupation.are_friends = (  # type: ignore[method-assign]
+        stage.occupation.are_friends = (  # type: ignore[method-assign]
             lambda peer, other: peer is not other
         )
         by, friend = stage.peers[3], stage.ride(0, 0)
@@ -319,7 +323,7 @@ def test_who_is_protected_survives_the_friend_in_the_car() -> None:
 def test_the_driver_answers_for_a_friend_on_deadly_ground(driver: int, friend: int) -> None:
     def action() -> None:
         stage = _Stage()
-        stage.fight.occupation.are_friends = (  # type: ignore[method-assign]
+        stage.occupation.are_friends = (  # type: ignore[method-assign]
             lambda peer, other: peer is not other
         )
         by, other = stage.ride(driver, 0), stage.ride(friend, 1)
@@ -337,7 +341,7 @@ def test_the_driver_answers_for_a_friend_on_deadly_ground(driver: int, friend: i
 def test_who_destroys_a_car_with_a_friend_dies_too(killer_rides: bool) -> None:
     def action() -> None:
         stage = _Stage()
-        stage.fight.occupation.are_friends = (  # type: ignore[method-assign]
+        stage.occupation.are_friends = (  # type: ignore[method-assign]
             lambda peer, other: peer is not other and other.number != 2
         )
         by, friend, enemy = stage.peers[3], stage.ride(0, 0), stage.ride(2, 2)
