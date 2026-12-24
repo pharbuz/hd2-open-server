@@ -97,8 +97,9 @@ class Supplies:
         if box.items is None:
             held = None if peer.held_item is None else self._things.table.get(peer.held_item)
             return None if held is None else held.ammunition
-        items = box.items[messages.ALLIES if peer.team == messages.ALLIES else messages.AXIS]
-        return items[index] if index < len(items) else None
+        # Not of the side chosen for the next life.
+        items = box.items[0 if peer.loadout is None else peer.loadout.side]
+        return items[index] if index < len(items) and items[index] >= 0 else None
 
     def now(self, world: World, now: float) -> World:
         """Return the map with the boxes as they are, for a player who joins."""

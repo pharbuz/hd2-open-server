@@ -823,6 +823,9 @@ class GameSessionHost(asyncio.DatagramProtocol):
                 self._fight.shoot(peer, shot)
             for throw in state.throws[:1]:
                 self._fight.throw(peer, throw)
+            for magazine in state.used_up[:1]:
+                if magazine in peer.items and magazine not in peer.worn.values():
+                    peer.use_up(magazine)
         elif peer.seat is None and (state.position is not None or state.step is not None):
             self._fight.step_on_mine(peer)
 

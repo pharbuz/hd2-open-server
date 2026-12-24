@@ -293,7 +293,9 @@ state, -0.3 to 0.3 m in 7 bits, fitted to 141 stretches between absolute positio
 
 A client sends three `f32` for the direction of a shot (length one, spread included), the position of
 the muzzle in map coordinates, a `u8` time since the previous shot in 0.1 s and an
-optional `u4` (the strength of a throw) after the actions 2-9 and 16, and `u16`, `u8` after action 5. The original server
+optional `u4` (the strength of a throw) after the actions 2-9 and 16, and `u16`, `u8` after action 5 (a weapon was loaded: the magazine that is used up and gone from the bags, 65535 if
+none is, and the rounds now in the weapon; the server takes it out of the equipment too, and ignores one the player does not have
+[CONFIRMED: experiment, 2026-12-24, `docs/reference/occupation.md`, "Boxes with supplies"]). The original server
 passes the aim on for 4, 6, 7 and 16 only. All 25,748 recorded bodies parse, except two about object
 41 of the map.
 
@@ -531,7 +533,7 @@ are [UNKNOWN].
 * An exploding tank on Africa5 also made the original call a start position 4.7 m away (entity 120) destroyed. [UNKNOWN] what that does; left out.
 * The game itself names 0xFFFF when a player gets out, and reports the shots of the gun in reliable states (HD2.exe on this server, 2026-12-23).
 * [UNKNOWN] whether a seated player can drop something or fall on the original; here both work. Mines cannot be laid from a seat.
-* [UNKNOWN] and left out: reloading as the server sees it.
+* [UNKNOWN] and left out: reloading of guns on cars and of mounted guns as the server sees it.
 
 **Damage to cars** [CONFIRMED: static, experiment with scripted clients and a debugger on the original server, 2026-12-23;
 `gamefiles/armour.py`, `bodywork.py`, `turrets.py`, `session/wrecks.py`]. Only Africa5 and Normandy3 have cars.

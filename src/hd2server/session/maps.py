@@ -170,11 +170,8 @@ def _things(objects: MapObjects, geometry: Geometry) -> Iterator[Thing]:
 
 def _supply_box(entity: int, actor: Actor, objects: MapObjects, geometry: Geometry) -> SupplyBox:
     has_items, flags, _, supplies, seconds, *items = _BOX.unpack_from(actor.data)
-    axis, allies = (
-        tuple(item for item in own if item >= 0) for own in (items[:_BOX_LIST], items[_BOX_LIST:])
-    )
     place = objects.places[actor.name].place.position
-    lists = (axis, allies) if has_items else None
+    lists = (tuple(items[:_BOX_LIST]), tuple(items[_BOX_LIST:])) if has_items else None
     return SupplyBox(
         entity, flags & _BOX_FLAGS, supplies, place, geometry, seconds=seconds, items=lists
     )

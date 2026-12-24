@@ -8,9 +8,9 @@ import pytest
 
 from hd2server.bits import BitReader, BitWriter
 from hd2server.gamefiles.items import Item, Kind
-from hd2server.session import messages
+from hd2server.session import datagram, messages
 from hd2server.session.fight import Fight
-from hd2server.session.loadout import IN_HANDS, parse_loadout
+from hd2server.session.loadout import IN_HANDS, ON_HEAD, parse_loadout
 from hd2server.session.maps import AFRICA1
 from hd2server.session.messages import ALLIES, AXIS, TakingSupplies
 from hd2server.session.peer import Peer
@@ -27,7 +27,7 @@ _BURMA = Geometry(
 )
 _PLACE = (-9.703093528747559, -1.1925441026687622, 94.857177734375)
 _AMMUNITION = SupplyBox(94, 1, 20, _PLACE, _BURMA, seconds=20)
-_GRENADES = replace(_AMMUNITION, entity=95, seconds=30, items=((54, 61), (54, 62, 60)))
+_GRENADES = replace(_AMMUNITION, entity=95, seconds=30, items=((54, 61, -1), (54, 62, 60)))
 # What the recorded players carried, and what they found: from the game's table of items.
 _TABLE = {
     29: Item(10.13, 2, Kind.WEAPON, ammunition=198),
@@ -52,6 +52,9 @@ _RECORDED = [
     (35.75, 1, 20, 0, 5, 4, 400, 1200),
     (38.19, 1, 20, 0, 5, 0, None, 1000),
 ]
+
+
+_LOADED = bytes.fromhex("014899002800000000000000000000000048f02340a47006ffcd")
 
 
 def _light() -> bytes:
@@ -139,6 +142,15 @@ def test_nothing_is_taken_when_it_cannot_be() -> None:
     assert len(game.sent) == 1
 
 
+def test_a_player_who_chose_the_other_side_gets_things_of_the_old_one() -> None:
+    game = _Game(_GRENADES)
+    player = game.player(0, AXIS)
+    player.team = ALLIES
+    assert not game.take(player, 95, 2)
+    assert game.take(player, 95, 1)
+    assert player.items[31] == 61
+
+
 def test_an_empty_box_comes_back() -> None:
     game = _Game(_AMMUNITION)
     game.emptied()
@@ -194,10 +206,9 @@ def test_a_box_falls_from_the_height_of_the_map() -> None:
 
 def test_supplies_over_the_network() -> None:
     async def exchange() -> None:
-        box = replace(_GRENADES, position=(0.0, 0.0, 0.0), geometry=AFRICA1.geometry)
-        world = replace(AFRICA1.world, things=(*AFRICA1.world.things, box))
+        world = replace(AFRICA1.world, things=(*AFRICA1.world.things, _GRENADES))
         async with hosting() as host:
-            host.set_map(SETTINGS, replace(AFRICA1, world=world))
+            host.set_map(SETTINGS, replace(AFRICA1, geometry=_BURMA, world=world))
             host.set_items(_TABLE)
             client = ScriptedClient(host)
             await client.join()
@@ -213,5 +224,21 @@ def test_supplies_over_the_network() -> None:
             await client.until(lambda: seen in client.reliable)
             assert peer.items[before] == 54
             assert host._next_object == before + 1
+
+            # A recorded message about loading the gun, after which the magazine is gone.
+            gun, helmet = peer.worn[IN_HANDS], peer.worn[ON_HEAD]
+            peer.items[before] = 198
+            for number in (0xFFFF, gun, helmet, before + 1, before):
+                assert before in peer.items
+                value = int.from_bytes(_LOADED, "little") & ~(0xFFFF << 19) | number << 19
+                body = (value | client.number << 1).to_bytes(len(_LOADED), "little")
+                client.sent += 1
+                record = datagram.Record(2, 4, client.sent, body, client.other_round)
+                await client.send(
+                    datagram.encode_datagram(client.received, (record,), client.number)
+                )
+                await client.settle()
+            assert before not in peer.items
+            assert {gun, helmet} <= peer.items.keys()
 
     run_exchange(exchange)
