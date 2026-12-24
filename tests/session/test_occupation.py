@@ -473,6 +473,33 @@ def test_the_side_is_the_one_that_was_given() -> None:
     run_exchange(exchange)
 
 
+def test_a_player_changes_sides_during_the_game() -> None:
+    """As recorded: the answer comes at once, the other side counts from the next life on."""
+
+    async def exchange() -> None:
+        async with hosting() as host:
+            _open(host, _points(ALLIES, AXIS))
+            anna = await _enter(host, "Anna", ALLIES, _FIRST)
+            await _enter(host, "Bert", AXIS, _FIRST + 1)
+            peer = host._peers[anna.number]
+            await anna.choose(AXIS)
+            await anna.settle()
+            answers = [body for body in anna.reliable if subtype_of(body) == 14]
+            assert answers[-1] == messages.team_assigned(anna.number, ALLIES)  # 2 to 0.
+            assert peer.team == ALLIES
+            await _enter(host, "Carl", ALLIES, _FIRST)
+            await anna.choose(AXIS)
+            await anna.until(lambda: peer.team == AXIS)
+            assert peer.loadout is not None
+            assert (peer.health, peer.loadout.side) == (585, ALLIES)
+            peer.health = 0
+            await anna.say(_choice(anna.number, AXIS, _FIRST + 1, again=True))
+            await anna.until(lambda: peer.health > 0)
+            assert (peer.loadout.side, peer.loadout.zone) == (AXIS, _FIRST + 1)
+
+    run_exchange(exchange)
+
+
 def test_refused_starts_are_not_sent_without_end() -> None:
     async def exchange() -> None:
         async with hosting() as host:

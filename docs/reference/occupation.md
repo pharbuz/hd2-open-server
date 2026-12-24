@@ -63,6 +63,8 @@ Damage to a friend comes back: the one who shot gets the same hit with the same 
 * **Choosing the side.** The numbers of players, the new one included, can differ by at most 1.5: 2 to 1 is allowed, 2 to 0 is not. Only the difference counts
   (0x78A6F0): at 4 to 0 the choice of the smaller side is refused too, and only the automatic choice helps. The answer to a refused
   choice is message 14 with the side of before (2 none). Automatic: the Allies if the Axis have as many or more players.
+* A player can choose again at any time, dead or alive ("Ustawienia gracza" in the menu of the Polish client). The answer comes at once by the same rule; the other side counts
+  from the next life on [CONFIRMED: experiment].
 * The original takes the side from the equipment, also when the player was given the other one [CONFIRMED: experiment]. This server takes the one that was given (local policy).
 * The client names the zone (`u10` in *soldier*, `message-fields.md`). If it does not belong to the player's side, the server takes the only zone of that
   side; if the side has none or more than one, everybody gets message 15 with the player's slot and `u1` 1 (0 when it was a respawn), and the player does not start.

@@ -682,6 +682,11 @@ class GameSessionHost(asyncio.DatagramProtocol):
             return
         if old_round and peer.changed_map:
             return  # It was meant for the map before.
+        if isinstance(message, messages.TeamChoice):
+            # Also during the game, dead or alive; it counts from the next life on.
+            if peer.loaded and message.slot == peer.number and peer.choice_allowance.take():
+                self._assign_team(peer, message.team)
+            return
         if peer.in_game:
             self._handle_in_game(peer, body, old_round=old_round)
         elif isinstance(message, messages.MapLoaded):
@@ -692,9 +697,6 @@ class GameSessionHost(asyncio.DatagramProtocol):
                 self._drop([peer], "player loaded the map before")
             else:
                 self._send_roster(peer)
-        elif isinstance(message, messages.TeamChoice):
-            if peer.loaded and message.slot == peer.number and peer.choice_allowance.take():
-                self._assign_team(peer, message.team)
         elif peer.loaded:
             # A first choice counts also when the round began again on its way: players may
             # spawn in the warm-up.
