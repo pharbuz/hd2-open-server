@@ -419,7 +419,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
             peer.asked_at = now  # The first probe follows an interval later.
             players = [
                 (other.name, other.side, other.score.rank)
-                for other in self._peers.values()
+                for _, other in sorted(self._peers.items())
                 if other is peer or other.record_zero is not None
             ]
             peer.record_zero = messages.settings(self._map_settings, players)
@@ -429,7 +429,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
 
     def _send_roster(self, peer: Peer) -> None:
         """Answer a loaded map with all players and, for the first one, start the round."""
-        players = [(p.dpnid, p.name, p.score, p.soldier()) for p in self._peers.values()]
+        players = {p.number: (p.dpnid, p.name, p.score, p.soldier()) for p in self._peers.values()}
         points = self._spawn_points or AFRICA1  # Without a known map nobody can play anyway.
         world = points.world
         peer.loaded = True

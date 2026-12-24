@@ -30,6 +30,7 @@ from scripted_players import (
     hits_seen,
     hosting,
     idle_state,
+    roster_entries,
     round_again,
     run_exchange,
     shoot_record,
@@ -509,7 +510,7 @@ def test_hands_after_a_restart_and_for_late_players(monkeypatch: pytest.MonkeyPa
             assert peer.items[soldier.worn[IN_HANDS]] == 60
             carl = ScriptedClient(host, "Carl", 1003)
             await carl.load()
-            players = [(p.dpnid, p.name, p.score, p.soldier()) for p in host._peers.values()]
+            players = roster_entries(host)
             assert AFRICA1.world is not None
             assert messages.roster(players, AFRICA1.world) in carl.reliable
             peer.score.points = 1

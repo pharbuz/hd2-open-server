@@ -76,7 +76,8 @@ reliability (six tag-2 records carry `04`).
 The server gives each client a number in the last byte of its DirectPlay connect-info reply (the
 "reply data" of Core `0xC2`). It is byte 4 of every datagram in both directions and also the
 player's slot. The original server finds the player by this number alone. It counts upwards: nine
-clients got 0-8, and after number 1 had left the next client got 2. This server does the same, and
+clients got 0-8, and after number 1 had left the next client got 2. Once, 41 s after 0 had left and with 5 as the highest, the next client got 0 [CONFIRMED: experiment, 2026-12-24]; the rule is [UNKNOWN]. This server always counts on
+and begins again after 31, and
 in addition drops datagrams from another IP address than the DirectPlay connection's (local policy).
 
 ### Fragments [CONFIRMED: experiment, 2026-12-22]

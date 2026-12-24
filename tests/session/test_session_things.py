@@ -37,6 +37,7 @@ from scripted_players import (
     duel,
     hits_seen,
     hosting,
+    roster_entries,
     run_exchange,
     shoot_record,
     to_hands,
@@ -252,7 +253,7 @@ def test_mine_kills_whoever_steps_on_it_but_not_its_owner(monkeypatch: pytest.Mo
             await anna.until(lambda: messages.laying_mine(0) in anna.reliable)
             late = ScriptedClient(host, "Carl", 1003)
             await late.load()
-            players = [(p.dpnid, p.name, p.score, p.soldier()) for p in host._peers.values()]
+            players = roster_entries(host)
             assert AFRICA1.world is not None
             ground = Ground(mine.number + 1, (), AFRICA1.geometry, (mine,))
             assert messages.roster(players, AFRICA1.world, (), ground) in late.reliable
@@ -394,7 +395,7 @@ def test_dropped_gun_can_be_taken_by_somebody_else() -> None:
             # A late player learns of the gun in the other hands and of the one on the ground.
             carl = ScriptedClient(host, "Carl", 1003)
             await carl.load()
-            players = [(p.dpnid, p.name, p.score, p.soldier()) for p in host._peers.values()]
+            players = roster_entries(host)
             assert AFRICA1.world is not None
             ground = Ground(2, tuple(things.lying.values()), AFRICA1.geometry)
             assert messages.roster(players, AFRICA1.world, (), ground) in carl.reliable

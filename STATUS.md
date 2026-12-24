@@ -386,8 +386,18 @@ reached: LAN list, map, both charges laid by the real player, explosions, object
 failed: joining a running round (frozen), list of objectives blank; mended after this record
 INTEROP B5-late-join 2026-12-24, same setup, at 243924e; the original server was seen with the same client before
 reached: start map, soldier for the first player; after 30 s of a round only looks on, list right (SUKCES / NIE UKONCZONO); soldier and open objectives in the next round
-failed: B27 and B28 below
+failed: B27 (mended) and B28 in PLAN.md
 not tried: defusing, the Axis, the time limit, a change of map in time, joining within 30 s, two real clients, other maps
+capture: local only
+```
+
+- B27, players who left: the roster has an empty entry for each. Recorded on the original (six scripted players, two left), bytes in unit tests, and seen by a real client:
+
+```text
+INTEROP B27/B28 2026-12-24 windows/native, HD2.exe 1.12.0 on this server at 0a7fc7f, Czech1 objectives, --round-limit 10 --round-count 0 --master none, one real client and three scripted players; operated by the game-operator
+reached: with one, two and three empty slots names, sides, points, numbers in the corner and the line about a kill are right, also in the next round; a join within 30 s of a round gives a soldier at once
+not reproduced in 2 tries: B28, the hang after a restart during the equipment screen
+not tried: a change of the map during the equipment screen
 capture: local only
 ```
 
@@ -425,8 +435,8 @@ capture: local only
 
 ## Next actions
 
-1. B27 — names and numbers of players after somebody has left; then B28, B29.
-2. B5 — the maps with objectives that are left out (VIP, documents), then cooperative.
+1. B28 — try the old code once more in the same steps, to know whether B27 mended it.
+2. B5 — the maps with objectives that are left out (VIP, documents), then cooperative; B17; B29.
 3. B4 — needs the human's yes: the original server answers GameSpy only with `domain internet`, which announces it to the public master.
 
 ## Known limitations (honest scope)
@@ -444,7 +454,7 @@ capture: local only
 - When the last player leaves within seconds after a map change, reading the next map can stop all answers for 1-3 s.
 - The script calls of Normandy (lighthouse, weather that stays off) are not sent.
 - Without `--game-dir` Africa1 has room for 16 players and the other maps cannot be played.
-- Only Burma1 and Africa5 were tried with a real client besides Africa1.
+- Of the maps besides Africa1 only some were tried with a real client, among them Burma1, Africa5, Czech4 and Czech1 (objectives).
 - After a map change a client that still loads the next map can get the states of its cars; the effect is not known.
 - Damage to cars: a player who joins late sees no broken windows or parts (as on the original), and a parked truck
   stands 13 cm lower than on the original, so shots just above its side pass. All differences: "Damage to cars" in the

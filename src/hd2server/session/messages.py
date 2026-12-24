@@ -316,17 +316,25 @@ def clock(
     return _finish(writer)
 
 
+_NOBODY: tuple[int, bytes, Score, None] = (0, b"", Score(), None)
+
+
 def roster(
-    players: Sequence[tuple[int, bytes, Score, Soldier | None]],
+    players: Mapping[int, tuple[int, bytes, Score, Soldier | None]],
     world: World,
     used: Collection[int] = (),
     ground: Ground | None = None,
 ) -> bytes:
-    """Build the answer to a loaded map: all players (DPNID, name, ...) and the world."""
+    """Build the answer to a loaded map: the players (DPNID, name, ...) by slot, and the world.
+
+    The client counts the entries and takes that for the slot, so an empty one stands for
+    everybody who has left [CONFIRMED: experiment].
+    """
+    entries = [players.get(slot, _NOBODY) for slot in range(max(players, default=-1) + 1)]
     writer = _message(_ROSTER)
     writer.add(1, 1)  # The client has as many things on its map as the server.
-    writer.add(len(players), 8)
-    for dpnid, name, score, soldier in players:
+    writer.add(len(entries), 8)
+    for dpnid, name, score, soldier in entries:
         writer.add(dpnid, 32)
         writer.text(name)
         writer.add(_NO_SLOT if soldier is None else soldier.slot, 32)
@@ -342,7 +350,7 @@ def roster(
                     soldier.worn,
                 )
             )
-    seats = [soldier.seat for *_, soldier in players if soldier is not None]
+    seats = [soldier.seat for *_, soldier in entries if soldier is not None]
     world.write(writer, seats, used, ground)
     return writer.to_bytes()
 
