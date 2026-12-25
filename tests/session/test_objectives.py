@@ -94,7 +94,7 @@ class _Game:
         self.style = Objectives({0: self.axis, 1: self.allied}, self.sent.append)
         zone = Zone(_ZONE, AXIS, area or _area(None))
         first = replace(AFRICA1.world, things=(zone,))
-        self.style.set_world(first, front_line=False, respawn_time=0)
+        self.style.set_world(first, front_line=False)
         self.style.set_objectives(objectives)
         self.style.begin_round(0.0)
         self.tenths = 0
@@ -328,7 +328,7 @@ def test_who_only_looks_on_can_be_the_vip() -> None:
 
 
 def test_the_vip_through_the_host(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(gs, "_SPAWN_PROTECTION", 0)
+    monkeypatch.setattr("hd2server.session.fight._SPAWN_PROTECTION", 0)
 
     async def exchange() -> None:
         async with _playing(monkeypatch, _charge()) as (host, anna, bert):

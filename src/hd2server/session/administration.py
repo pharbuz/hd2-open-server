@@ -12,9 +12,10 @@ from collections.abc import Callable, Mapping
 from hmac import compare_digest
 from time import monotonic
 
-from hd2server.session import messages, reports
+from hd2server.session import messages, reports, rules
 from hd2server.session.peer import Peer
 from hd2server.session.rounds import Rounds
+from hd2server.session.settings import SessionSettings
 
 # How often the original looks for players who have to go, and how often a ping may be too high.
 _CHECK_INTERVAL, _SLOW_CHECKS = 3.0, 2  # [CONFIRMED: static, 0x786320]
@@ -45,6 +46,10 @@ class Administration:
         self._checked_at = 0.0
         # Called with the name of the wanted map, or None for the next one. False: no such map.
         self.choose_map: Callable[[str | None], bool] | None = None
+
+        # The present rules, and what is called with new ones and how often to tell the players.
+        self.rules: Callable[[], SessionSettings] = SessionSettings
+        self.change_rules: Callable[[SessionSettings, int], None] | None = None
 
     def look(self, now: float) -> None:
         """Look from time to time for players who have to go."""
@@ -102,6 +107,8 @@ class Administration:
             case b"asay" if 0 < len(rest) <= reports.MAX_CHAT:
                 # With the space before the text, as recorded.
                 self._broadcast(messages.chat(reports.Chat(_ADMINISTRATOR_SLOT, 0, False, rest)))
+            case other if rules.is_rule(other):
+                done = self._change_rules(line)
             case _:
                 command, done = b"unknown", False
         # Not what else was typed: it may be a password in the wrong place.
@@ -118,6 +125,23 @@ class Administration:
         if found is not None:
             self._send_away(found, messages.ADMINISTRATOR)
         return found is not None
+
+    def _change_rules(self, line: bytes) -> bool:
+        """Change one rule or, like the original, all that the line has, up to another word."""
+        present = self.rules()
+        new, times, done = present, 0, False
+        while True:
+            command, line = _first_word(line.lstrip(_BEFORE_WORDS))
+            if not rules.is_rule(command):
+                break
+            argument, line = _first_word(line.lstrip(_BEFORE_WORDS))
+            change = rules.changed(new, command, argument)
+            if change is not None:
+                (new, is_told), done = change, True
+                times += is_told
+        if done and self.change_rules is not None:
+            self.change_rules(new, times)
+        return done
 
     def _next_map(self, name: bytes) -> bool:
         if self.choose_map is None or not self.choose_map(name.decode("latin-1") or None):

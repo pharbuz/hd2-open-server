@@ -194,9 +194,8 @@ async def hosting(
     host.set_map(
         SETTINGS,
         AFRICA1 if points else None,
-        round_limit,
-        point_limit,
     )
+    host.rounds.minutes, host.rounds.points = round_limit, point_limit
     # Tests need known places; test_first_places_are_random has the real choice.
     host._random.choice = lambda free: free[0]  # type: ignore[method-assign, assignment]
     await host.start()

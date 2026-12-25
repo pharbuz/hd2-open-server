@@ -102,7 +102,6 @@ class MapRotation:
         self.style = style
         self._settings = settings
         self._game_dir, self.sabre = game_dir, sabre
-        self._patience = max_ping, max_inactivity
         # Build all settings up front so a bad entry fails at startup.
         self._entries = [
             (game_map, build_settings(game_map, settings, seed, style))
@@ -168,17 +167,13 @@ class MapRotation:
         if self._items is None:
             self._items = _read_items(self._game_dir, sabre=self.sabre)
             session.set_items(self._items)
-        rules = session.administration
-        rules.max_ping, rules.max_inactivity = self._patience
+        if session.rules is None:  # Later the administrator may have changed them.
+            session.set_rules(self._settings)
         session.set_map(
             settings,
             points,
-            self._settings.round_limit,
-            self._settings.point_limit,
             walls,
-            self._settings.round_count,
             front_line=game_map.front_line,
-            respawn_time=self._settings.respawn_time,
             objectives=game_map.objectives,
         )
         if points is not None:

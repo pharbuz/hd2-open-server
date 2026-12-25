@@ -108,6 +108,7 @@ no rights away. The client takes a word that begins with a digit or a minus for 
 | `kickplayer SLOT` or `NAME` | 17 with reason 0. The name is the whole one, with capitals, in quotation marks if it has spaces. The client leaves by itself; the original did nothing to scripted players who stayed |
 | `restart` | what comes after a round (7 and so on), at once and without 8 and 13; the next round 10.2 s later |
 | `nextmap`, `nextmap NAME` | 6 and what follows it at the end of the last round, at once; nothing for an unknown name |
+| a rule and a number, as `pointlimit 7` | 18 with all rules, see below |
 | `asay TEXT` | 4 from slot `ffffffff`, not to the team; the text keeps the space before it |
 
 Without effect or answer: an unknown command, slot or name. The recording has `restart` and `nextmap` only during a round; in the break and the
@@ -115,9 +116,33 @@ warm-up, and whether the round that is left counts for `-roundcount`, is [UNKNOW
 
 * The original's server does **not** ask who sends message 8: a scripted player who had given no password was obeyed (`asay`). This server obeys only players who gave the right one.
 * Without `-adminpass` the original compares with an empty password, so an empty one is right [CONFIRMED: static]. Here nobody is the administrator without `--admin-password`.
-* The original has more commands, such as `pointlimit 7`, which changes a rule and sends 18 to everybody. They are left out here.
+* Some rules cannot be changed here, see below.
 * After a wrong password this server does not look at another one for 3 s.
 * If the map of `nextmap NAME` cannot be played, the one after it comes. A player who is still loading does not get 17.
+
+### Commands for the rules
+
+[CONFIRMED: static, 0x7A23E0; experiment, every command on the original server, Africa2 and Czech3, 2026-12-25, local only.] Code: `session/rules.py`.
+One line may have several, with a number after each; each sends 18, already with all of them. The number is what a word begins with (`08x` is 8), and the command may have capitals. Without a number nothing happens.
+The new rules stay for the next maps. In the message a number is cut to 16 bits, the server goes on with the whole one.
+
+| Rule | Allowed | What the change does |
+|---|---|---|
+| `maxclients` | up to 32 | who comes when so many play is refused |
+| `pointlimit` | any | counts at once: the round ends if somebody has that much already, so with every negative number. 0: no limit |
+| `roundlimit` | 1-99 | counts at once, in the round that runs |
+| `roundcount` | any | the map ends with the round that reaches it; with 0 and less [static] with the present one |
+| `warmup` | 1-5940 | also a warm-up that runs; the round began 4.15 s after `restart` with 4 |
+| `respawntime` | 3-5940 | also the wait that has begun: waves 6.07 s apart with 5, the next one 10.1 s later after a change to 9 |
+| `spawnprotection` | up to 15 | counts from the start of each life, also of those that run |
+| `friendlyfire` | any | 0: bullets do nothing to friends or to who shot. Friends in a car that is destroyed die all the same [static] |
+| `inversedamage` | any | percent of the damage to a friend that comes back: of 550 with 0, 10, 50, 100: 0, 54, 275, all. A hundredth in single precision, therefore 54 |
+| `3rdpersonview`, `allowcrosshair`, `fallingdmg` | any | only the clients follow them; the server took a fall that a client reported also with `fallingdmg 0` |
+| `maxping`, `maxinactivity` | any | without 18 |
+
+Not here, because nothing would follow them: `allowrespawn`, `autoteambalance`, `floodprotect`, `allowvehicles`, `coopdifficulty` (1-4 in cooperative), `cooplives` (up to 99), `spawnonstart`, `teamlives` and
+`maxfreq`. The original takes `autorestart` only before the game. `friendlyfire 0` was recorded with bullets; that knives and explosions follow the same rule is [CONFIRMED: static, 0x5AE520]. One difference: the operator's
+`--round-count 0` means no end here.
 
 ## Shared structures
 

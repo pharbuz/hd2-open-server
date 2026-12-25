@@ -491,7 +491,7 @@ capture: local only
 
 ## Next actions
 
-1. The administrator's commands for the rules (B17), B31, B30, B29, B34; cooperative (B33) is far larger.
+1. B34, B31, B30, B29; cooperative (B33) is far larger.
 2. B28 — more restarts while a real client is on the equipment screen.
 3. B4 — needs the human's yes: the original server answers GameSpy only with `domain internet`, which announces it to the public master.
 
@@ -522,7 +522,7 @@ capture: local only
 - The ping on the scoreboard is measured with the game's probes, not by DirectPlay as on the original. More than two real clients at once were not tested.
 - A map that is refused (or any other than Africa1 without `--game-dir`) can be chosen with `--map`; clients then get the
   world state of Africa1 and cannot start.
-- Scripts of the maps do not run: weather and sounds are those of the beginning.
+- Of the scripts of the maps only those of the objectives run (all at once, B34); weather and sounds are those of the beginning.
 - Who destroys a car with a friend in it dies too: recorded with scripted clients, not seen with a real one.
 - Requests to lock or unlock a door are ignored; HD2.exe did not offer them on Czech4 (`docs/reference/map-objects.md`, "Locks").
 - Public listing, GameSpy answers with players against a recording, ISD1 audio,

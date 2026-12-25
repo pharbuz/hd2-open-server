@@ -18,6 +18,7 @@ from hd2server.session.charges import Charges
 from hd2server.session.maps import AFRICA1, SpawnPoints
 from hd2server.session.occupation import FOR_FRIEND, Occupation
 from hd2server.session.peer import Peer
+from hd2server.session.settings import SessionSettings
 from hd2server.session.snapshot import Geometry, Shot, Throw, Vector
 from hd2server.session.supplies import Supplies
 from hd2server.session.things import Things
@@ -28,6 +29,7 @@ from hd2server.session.wrecks import Wrecks, stands_on
 # Local policy. Every mine is one record for whoever joins, and those may not pile up.
 _MAX_MINES = 64
 _MAX_TEAM_KILLS = 3  # In a round. [CONFIRMED: static] Then a player has to leave.
+_SPAWN_PROTECTION = 5  # Seconds without damage in a new life; a rule.
 _MAX_FLYING = 8  # Grenades of one player.
 # Metres between a shooter and the muzzle: the weapon's height and length, and what the last
 # known position may be behind.
@@ -57,6 +59,9 @@ class Fight:
         self._counts = counts  # Whether a death changes the score now.
         self.points: SpawnPoints | None = None
         self.walls: GameMap | None = None
+        self.friendly_fire = True  # Whether friends can hurt each other,
+        self.inverse_damage = 100  # and the percentage of that which comes back.
+        self.spawn_protection = _SPAWN_PROTECTION
         self.restarts = 0  # How often everything on the map was put back.
         self.used: set[int] = set()  # Doors not as at the start and destroyed tanks, by entity.
         self.targets: list[explosions.Target] = []
@@ -65,6 +70,15 @@ class Fight:
         self.supplies = Supplies(self.things)
         self.wrecks = Wrecks(self, vehicles)
         self.charges = Charges(self)
+
+    def set_rules(self, rules: SessionSettings) -> None:
+        """Let other rules count from now on."""
+        self.friendly_fire = rules.friendly_fire != 0
+        self.inverse_damage = rules.inverse_damage
+        # [CONFIRMED: static, 0x5AE7C4; experiment] Also in a life that has begun.
+        for peer in self.peers.values():
+            peer.protected_until += rules.spawn_protection - self.spawn_protection
+        self.spawn_protection = rules.spawn_protection
 
     def clear(self) -> None:
         """Restore the map; what was timed for flying grenades and mines does nothing."""
@@ -192,7 +206,12 @@ class Fight:
         if weapon is not None:
             self._hit_by_shot(shooter, victim, shot, hit, weapon.damage(hit.distance) - absorbed)
         # That anything in the way stops a knife is local policy.
-        elif blow is not None and hit.reached <= combat.STAB_REACH and not absorbed:
+        elif (
+            blow is not None
+            and hit.reached <= combat.STAB_REACH
+            and not absorbed
+            and not self._is_spared(shooter, victim)
+        ):
             lost = combat.truncated(blow * hit.part.factor)
             if self._comes_back(shooter, victim, lost):
                 self.broadcast(
@@ -243,7 +262,7 @@ class Fight:
     ) -> None:
         """Let a bullet that came through a car hurt who sits there; it always hits the trunk."""
         lost = combat.truncated(damage)
-        if lost <= 0 or monotonic() < victim.protected_until:
+        if lost <= 0 or monotonic() < victim.protected_until or self._is_spared(by, victim):
             return
         x, y, z = (a - b for a, b in zip(place, victim.position, strict=True))
         self._shot_comes_back(by, victim, lost, combat.TRUNK, (x, y, z), direction)
@@ -265,11 +284,11 @@ class Fight:
         """Let somebody die in a car that is destroyed.
 
         [CONFIRMED: static, 0x5AE520; experiment] The damage is "whatever is left", and so is what comes
-        back to who did that to a friend. Who has just begun a life survives.
+        back to who did that to a friend. Without friendly fire friends die as well [static]. Who has just begun a life survives.
         """
         if monotonic() < victim.protected_until:
             return
-        if by is not None and self._comes_back(by, victim, by.health):
+        if by is not None and self._comes_back(by, victim, None):
             lost = self._lost_things(by)
             self.broadcast(messages.killed_in_wreck(by.number, by.number, lost))
             self.count_death(by, by)
@@ -282,7 +301,7 @@ class Fight:
     def _hit_by_shot(
         self, shooter: Peer, victim: Peer, shot: Shot, hit: combat.Hit, damage: float
     ) -> None:
-        if damage <= 0:
+        if damage <= 0 or self._is_spared(shooter, victim):
             return
         if (
             hit.part.number == combat.HEAD
@@ -310,11 +329,22 @@ class Fight:
         )
         self.count_death(shooter, victim)
 
-    def _comes_back(self, shooter: Peer, victim: Peer, lost: int) -> bool:
-        """Take the same health from who hurts the own side; True when that happened.
+    def _is_spared(self, shooter: Peer, victim: Peer) -> bool:
+        """Tell whether the rules keep friends from hurting each other."""
+        return not self.friendly_fire and self.occupation.are_friends(shooter, victim)
 
-        [CONFIRMED: experiment] It comes before the damage of the victim.
+    def _comes_back(self, shooter: Peer, victim: Peer, lost: int | None) -> bool:
+        """Take health from who hurts the own side; True when that happened.
+
+        [CONFIRMED: experiment] It comes before the damage of the victim. Of 550 the original took
+        275 with ``inversedamage 50`` and 54 with 10, so it counts with single precision.
+        ``lost``: None for whatever is left, which no percentage but 0 changes.
         """
+        share = combat.percentage(self.inverse_damage) if self.friendly_fire else 0.0
+        if lost is None:
+            lost = shooter.health if share > 0 else 0
+        else:
+            lost = combat.truncated(lost * share)
         if (
             not self.occupation.are_friends(shooter, victim)
             or lost <= 0
@@ -501,6 +531,8 @@ class Fight:
         """Let an explosion hurt a player, who may have died of a wreck a moment before."""
         lost = combat.truncated(damage)
         if lost <= 0 or not victim.health or monotonic() < victim.protected_until:
+            return
+        if by is not None and self._is_spared(by, victim):
             return
         if by is not None and self._comes_back(by, victim, lost):
             self.broadcast(
