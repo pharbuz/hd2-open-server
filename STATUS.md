@@ -442,9 +442,13 @@ capture: local only
 ```
 
 
+- When scripts run, B34 (2026-12-25): one thing every 0.1 s and in the order of the original, instead of all at once (`docs/reference/objectives.md`, "When scripts run"; `session/script_runs.py`). Read from
+  the program and checked against recordings of six maps. The same scripted games on Ardennes1, Alps3, Africa1, Arctic3 and Czech1 end the same on both servers; objective 2 of Ardennes1 now fails like there,
+  and so does objective 3 of Alps3 when the tank is lost after it came to the end.
+  Not seen with a real client; no message is new.
 - The rules by the administrator, B17 (2026-12-25): `svcmd pointlimit 7` and 14 other rules (`docs/reference/message-fields.md`, "Commands for the rules"), limits of the values and message 18 as
   on the original. Every command recorded there on Africa2 and Czech3 (LAN mode). The same scripted plans here gave the same supported rules, damage among friends (0, 10 and 100 percent; 30 and 50 only
-  recorded there, unit test here), warm-up of 4 s, intervals of the waves, and end of the round by `roundlimit 1`, `pointlimit 1` and `-3`. Not the same: `pointlimit -3` for only 0.7 s ended the round here and not there (it looks less often); the first wave and the first round come earlier here, because the first
+  recorded there, unit test here), warm-up of 4 s, intervals of the waves, and end of the round by `roundlimit 1`, `pointlimit 1` and `-3`. Not the same: `pointlimit -3` for only 0.7 s ended the round here and not there (it probably looks less often); the first wave and the first round come earlier here, because the first
   player waits for no warm-up; and a scripted player whose side was refused can play there, here not.
   INTEROP B17-rules 2026-12-25 windows/native, HD2.exe on this server at 5c6d4c5, Africa1 deathmatch, `--master none --round-limit 20 --admin-password ...`, joined through the LAN list; operated by the
   game-operator: `pointlimit` (scoreboard), `allowcrosshair`, `3rdpersonview`, `roundlimit` 1 (round over at once), `warmup` 20 with `restart`, `fallingdmg` 0 and 1 (6 m; for this one the start position was replaced) all took effect. PASS.
@@ -498,7 +502,7 @@ capture: local only
 
 ## Next actions
 
-1. B34, B31, B35, B30, B29; cooperative (B33) is far larger.
+1. B31, B35, B30, B29; cooperative (B33) is far larger.
 2. B28 — more restarts while a real client is on the equipment screen.
 3. B4 — needs the human's yes: the original server answers GameSpy only with `domain internet`, which announces it to the public master.
 
@@ -529,7 +533,7 @@ capture: local only
 - The ping on the scoreboard is measured with the game's probes, not by DirectPlay as on the original. More than two real clients at once were not tested.
 - A map that is refused (or any other than Africa1 without `--game-dir`) can be chosen with `--map`; clients then get the
   world state of Africa1 and cannot start.
-- Of the scripts of the maps only those of the objectives run (all at once, B34); weather and sounds are those of the beginning.
+- Of the scripts of the maps only those of the objectives run; weather and sounds are those of the beginning.
 - Who destroys a car with a friend in it dies too: recorded with scripted clients, not seen with a real one.
 - Differences with an entry of their own in `PLAN.md`: parts that explosions exchange (B29), voices of the wounded (B30), grenades at a tank of Arctic3 (B31), sides that are not evened out when the map begins again (B35).
 - Requests to lock or unlock a door are ignored; HD2.exe did not offer them on Czech4 (`docs/reference/map-objects.md`, "Locks").

@@ -13,7 +13,9 @@ from hd2server.gamefiles.scripts import (
     Call,
     Carried,
     Script,
+    Step,
     Watch,
+    calls_of,
     parse_script,
     without_comments,
 )
@@ -28,11 +30,12 @@ def test_what_follows_the_end_of_a_thing() -> None:
     SetObjectiveStatus(2, 0);
     """
     script = parse_script("tank", source)
-    assert script.on_death is not None
-    assert [call for call in script.on_death if call.name.startswith("set")] == [
+    at_once = (
         Call("setactorstate", ("place_01", "3")),
+        Call("if", ("x",)),
         Call("setobjectivestatus", ("2", "1")),
-    ]
+    )
+    assert script.on_death == (Step(), Step(at_once), Step((Call("endscript", ()),)))
     assert script.changes_something and not script.watches
 
 
@@ -46,8 +49,8 @@ def test_what_follows_the_end_of_a_thing() -> None:
 )
 def test_what_waits_for_a_state(condition: str, state: int, is_other: bool) -> None:
     source = f'FRAME place; FRM_FindFrame(place, "P"); Whenever it ({condition}) {{ Act(1); }}'
-    calls = (Call("act", ("1",)),)
-    assert parse_script("a", source) == Script("a", None, (Watch("p", state, is_other, calls),))
+    steps = (Step(), Step((Call("act", ("1",)),)))
+    assert parse_script("a", source) == Script("a", None, (Watch("p", state, is_other, steps),))
 
 
 def test_what_a_signal_causes() -> None:
@@ -64,18 +67,22 @@ def test_what_a_signal_causes() -> None:
     Label END:
     """
     script = parse_script("tank", source)
+    jump = (Step(), Step(ends=True), Step())
     (answer,) = script.answers
-    assert isinstance(answer, Answer) and answer.signal == 10
-    assert answer.unless == (
-        Call("_loadgamevalue", ("1",)),
-        Call("_actor_getstate", ("tank_02",)),
+    assert answer == Answer(
+        10,
+        (
+            Step(),
+            *(Step(question=Call("_loadgamevalue", ("1",)), skip=3), *jump),
+            *(Step(question=Call("_actor_getstate", ("tank_02",)), skip=3), *jump),
+            Step(question=Call("_loadgamevalue", ("7",)), skip=3),
+            *(Step(), Step((Call("setobjectivestatus", ("3", "1")),)), Step()),
+            Step((Call("setobjectivestatus", ("1", "1")),)),
+        ),
     )
-    # The limit of the reader: it does not see that the first one has a condition.
-    reached = [call.arguments for call in answer.calls if call.name == "setobjectivestatus"]
-    assert reached == [("3", "1"), ("1", "1")]
     assert script.at_start == (Call("savegamevalue", ("1", "1")),)
     assert script.on_death is not None
-    assert script.on_death[-1] == Call("setactorstate", ("tank", "0"))
+    assert [*calls_of(script.on_death)][-1] == Call("setactorstate", ("tank", "0"))
 
 
 def test_a_script_that_looks_for_an_item() -> None:
@@ -87,8 +94,8 @@ def test_a_script_that_looks_for_an_item() -> None:
     { SetObjectiveStatus(2, 1); }
     """
     assert parse_script("goal", source).carried == (
-        Carried(1, 254, (Call("setobjectivestatus", ("2", "1")),)),
-        Carried(1, 254, (Call("setobjectivestatus", ("3", "1")),), 30, 10),
+        Carried(1, 254, (Step(), Step((Call("setobjectivestatus", ("2", "1")),)))),
+        Carried(1, 254, (Step(), Step((Call("setobjectivestatus", ("3", "1")),))), 30, 10),
     )
 
 
@@ -152,14 +159,18 @@ def test_what_follows_when_something_comes_near() -> None:
     }
     """
     script = parse_script("place", source)
-    assert script.approaches == (Approach("tank", 15, (Call("act", ("1",)),), is_last=True),)
+    act = Step((Call("act", ("1",)),))
+    assert script.approaches == (Approach("tank", 15, (Step(), act, Step(ends=True))),)
     (watch,) = script.watches
-    assert not watch.is_last  # Only when the saved value says so.
-    assert [call for call in watch.calls if call.name != "_loadgamevalue"] == [
-        Call("setobjectivestatus", ("1", "2"), unless=50),
-        Call("delay", ("200",)),
-        Call("setobjectivestatus", ("3", "2")),
-    ]
+    assert watch.steps == (
+        Step(),
+        Step(question=Call("_loadgamevalue", ("50",)), wanted=False, skip=3),
+        *(Step(), Step((Call("setobjectivestatus", ("1", "2")),)), Step()),
+        Step(question=Call("_loadgamevalue", ("51",)), skip=3),
+        *(Step(), Step(ends=True), Step()),
+        Step((Call("delay", ("200",)),)),
+        Step((Call("setobjectivestatus", ("3", "2")),)),
+    )
     assert script.uses == {"tank"}
 
 
@@ -169,3 +180,18 @@ def test_maps_of_sabre_squadron_can_be_won(directory: str) -> None:
     with GameFiles(GAME_DIR, sabre=True) as files:
         points = playable(load_objects(MapModels(files, directory)), directory)
     assert points.objectives == {1, 2, 3}
+
+
+def test_unusual_conditions() -> None:
+    source = """
+    OnDeath(){
+      if (!_LoadGameValue(3)) { Act(1); } else { Act(2); }
+      if (!done) { Act(3) }
+      if (done) Act(4);
+      if (_LoadGameValue(3)) { Act(5); }
+    }"""
+    steps = parse_script("a", source).on_death
+    assert steps is not None
+    assert steps[1] == Step(question=Call("_loadgamevalue", ("3",)), wanted=False, skip=3)
+    assert [c.arguments for c in calls_of(steps) if c.name == "act"] == [*zip("1345", strict=True)]
+    assert steps[-4] == Step(question=Call("_loadgamevalue", ("3",)), skip=3)

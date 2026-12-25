@@ -10,12 +10,13 @@
     Whenever back ((_FrameInRange(who) < 30) AND (_LoadGameValue(10))) { SetObjectiveStatus(3, 1); }
     Whenever near (_FrameInRange(tank) < 15) { SetObjectiveStatus(3, 1); goto END; }
 
-Only these kinds of blocks are read, and in them the calls with plain arguments; of what is
-outside them only the values that a script saves at once. Conditions count only where a signal
-is answered, when they end the block, and where they ask whether a saved value is 0. What stands
-under any other condition is read as if it always happened; no script of the maps that are played
-reaches an objective wrongly by that. A jump outside of a condition ends the script. Other jumps,
-and what only the clients show, such as lights, are not read.
+Only these kinds of blocks are read, and of what is outside them only the values that a script
+saves at once. A block becomes a row of steps, one for each thing that the original does in a pass
+of its own (``session/script_runs.py``): a call, an ``if``, a brace, or a whole ``block``.
+Of the conditions those that ask for one saved value or the state of one thing are understood;
+what stands under any other, and in a ``block`` under every one, is read as if it always happened,
+and ``else`` is left out; no script of the maps that are played reaches an objective wrongly by that.
+A jump ends the row. What only the clients show, such as lights, is not known here but takes its time.
 Evidence: docs/reference/objectives.md.
 """
 
@@ -49,18 +50,20 @@ _NEAR = re.compile(
     r"\bWhenever\s+\w+\s*\(\s*_FrameInRange\s*\(\s*(\w+)\s*\)\s*<\s*(\d+)\s*\)\s*\{",
     re.IGNORECASE,
 )
-_IF_ZERO = re.compile(
-    r"\bif\s*\(\s*_LoadGameValue\s*\(\s*(\d+)\s*\)\s*==\s*0\s*\)\s*\{", re.IGNORECASE
+_CONDITION = re.compile(
+    r"\(\s*(!?)\s*(_LoadGameValue|_ACTOR_GetState)\s*\(\s*(\w+)\s*\)\s*(==\s*0\s*)?\)",
+    re.IGNORECASE,
 )
-_JUMP = re.compile(r"\bgoto\b", re.IGNORECASE)
+_IF = re.compile(
+    r"if\s*(\([^{};]*\))\s*\{", re.IGNORECASE
+)  # Without a brace: a call like any other.
+_ELSE = re.compile(r"\s*else\s*\{", re.IGNORECASE)
+_AT_ONCE = re.compile(r"block\s*\{", re.IGNORECASE)
+_JUMP = re.compile(r"goto\b", re.IGNORECASE)
+_BETWEEN = re.compile(r"[\s;]+")
 _SIGNAL = re.compile(r"\bOnSignal\s*\(\s*(\d+)\s*\)\s*\{", re.IGNORECASE)
 _BLOCK = re.compile(r"\b(?:On\w+|Whenever\s+\w+)\s*\([^{]*\{", re.IGNORECASE)
 _SELF = re.compile(r"\bFRM_GetMyFrame\s*\(\s*(\w+)\s*\)", re.IGNORECASE)
-# Only a condition of one value that must not be there, and with nothing but the way out in it.
-_UNLESS = re.compile(
-    r"\bif\s*\(\s*((?:_LoadGameValue|_ACTOR_GetState)\s*\(\s*\w+\s*\))\s*\)\s*\{\s*goto\s+\w+\s*;\s*\}",
-    re.IGNORECASE,
-)
 SAVE_VALUE = "savegamevalue"
 _CHANGES = ("setactorstate", "setobjectivestatus", "sendsignal")
 _CALL = re.compile(r"\b(\w+)\s*\(([^()]*)\)")
@@ -70,7 +73,20 @@ _CALL = re.compile(r"\b(\w+)\s*\(([^()]*)\)")
 class Call:
     name: str  # In lower case.
     arguments: tuple[str, ...]  # Names of things in lower case instead of the script's own.
-    unless: int | None = None  # The number of a saved value; it happens only while that is 0.
+
+
+@dataclass(frozen=True, slots=True)
+class Step:
+    """What a script does in one pass."""
+
+    calls: tuple[Call, ...] = ()
+    question: Call | None = None  # It asks for a saved value or a state, and
+    wanted: bool = True  # leaves out the next ones if that is 0, or if it is not.
+    skip: int = 0
+    ends: bool = False  # A jump: nothing of this block follows.
+
+
+type Steps = tuple[Step, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,8 +96,7 @@ class Watch:
     thing: str
     state: int
     is_other: bool  # Every state but this one.
-    calls: tuple[Call, ...]
-    is_last: bool = False  # The script does nothing more afterwards.
+    steps: Steps
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,8 +105,7 @@ class Approach:
 
     thing: str
     within: int  # Metres.
-    calls: tuple[Call, ...]
-    is_last: bool = False
+    steps: Steps
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,8 +113,7 @@ class Answer:
     """What happens when another script sends a signal."""
 
     signal: int
-    unless: tuple[Call, ...]  # Nothing happens if one of these values is not 0.
-    calls: tuple[Call, ...]
+    steps: Steps
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,7 +122,7 @@ class Carried:
 
     side: int
     item: int
-    calls: tuple[Call, ...]
+    steps: Steps
     within: int | None = None  # Metres.
     value: int | None = None  # The number of a saved value that must not be 0.
 
@@ -117,7 +130,7 @@ class Carried:
 @dataclass(frozen=True, slots=True)
 class Script:
     thing: str  # The one that it belongs to, in lower case.
-    on_death: tuple[Call, ...] | None  # None: it does not wait for the end of its thing.
+    on_death: Steps | None  # None: it does not wait for the end of its thing.
     watches: tuple[Watch, ...] = ()
     answers: tuple[Answer, ...] = ()
     at_start: tuple[Call, ...] = ()  # The values that it saves when the map begins.
@@ -127,12 +140,12 @@ class Script:
     @property
     def changes_something(self) -> bool:
         """Whether the end of its thing matters for the charges or the objectives."""
-        return any(call.name in _CHANGES for call in self.on_death or ())
+        return any(call.name in _CHANGES for call in calls_of(self.on_death or ()))
 
     @property
     def uses(self) -> frozenset[str]:
         """The things whose state it asks for or sets when something else changes."""
-        calls = (call for watch in self.watches for call in watch.calls)
+        calls = (call for watch in self.watches for call in calls_of(watch.steps))
         set_states = {call.arguments[0] for call in calls if call.name == "setactorstate"}
         return frozenset(set_states | {watch.thing for watch in self.watches})
 
@@ -176,23 +189,14 @@ def parse_script(thing: str, source: str) -> Script:
         name = frames.get(frame.lower())
         if name is None or (isnt and state is not None):
             continue
-        block = _block(source, found.end())
         # Alone it means any state but 0, with "!" 0 itself.
-        watches.append(
-            Watch(
-                name,
-                int(state or 0),
-                state is None and not isnt,
-                tuple(_calls(block, frames)),
-                _ends(block),
-            )
-        )
-    calls = None if death is None else tuple(_calls(_block(source, death.end()), frames))
-    answers = []
-    for found in _SIGNAL.finditer(source):
-        block = _block(source, found.end())
-        unless = tuple(call for guard in _UNLESS.findall(block) for call in _calls(guard, frames))
-        answers.append(Answer(int(found[1]), unless, tuple(_calls(block, frames))))
+        steps = _steps(source, found.end(), frames)
+        watches.append(Watch(name, int(state or 0), state is None and not isnt, steps))
+    calls = None if death is None else _steps(source, death.end(), frames)
+    answers = [
+        Answer(int(found[1]), _steps(source, found.end(), frames))
+        for found in _SIGNAL.finditer(source)
+    ]
     at_start = (call for call in _calls(_outside(source), frames) if call.name == SAVE_VALUE)
     carried = tuple(_carried(source, frames))
     near = tuple(_approaches(source, frames))
@@ -203,8 +207,7 @@ def _approaches(source: str, frames: dict[str, str]) -> Iterator[Approach]:
     for found in _NEAR.finditer(source):
         frame, metres = found.groups()
         if (thing := frames.get(frame.lower())) is not None:
-            block = _block(source, found.end())
-            yield Approach(thing, int(metres), tuple(_calls(block, frames)), _ends(block))
+            yield Approach(thing, int(metres), _steps(source, found.end(), frames))
 
 
 def _carried(source: str, frames: dict[str, str]) -> Iterator[Carried]:
@@ -212,13 +215,12 @@ def _carried(source: str, frames: dict[str, str]) -> Iterator[Carried]:
     for found in _CARRIED.finditer(source):
         side, item, who = found.groups()
         items[who.lower()] = int(side), int(item)
-        calls = tuple(_calls(_block(source, found.end()), frames))
-        yield Carried(int(side), int(item), calls)
+        yield Carried(int(side), int(item), _steps(source, found.end(), frames))
     for found in _BROUGHT.finditer(source):
         who, metres, value = found.groups()
         if who.lower() in items:
-            calls = tuple(_calls(_block(source, found.end()), frames))
-            yield Carried(*items[who.lower()], calls, int(metres), int(value))
+            steps = _steps(source, found.end(), frames)
+            yield Carried(*items[who.lower()], steps, int(metres), int(value))
 
 
 def _outside(source: str) -> str:
@@ -239,23 +241,52 @@ def _block(source: str, start: int) -> str:
     return source[start:]
 
 
-def _ends(block: str) -> bool:
-    """Tell whether a block jumps out of its script whatever happens."""
-    while (start := block.find("{")) >= 0:
-        block = block[:start] + block[start + len(_block(block, start + 1)) + 2 :]
-    return _JUMP.search(block) is not None
+def calls_of(steps: Steps) -> Iterator[Call]:
+    return (call for step in steps for call in step.calls)
 
 
-def _calls(block: str, frames: dict[str, str]) -> Iterator[Call]:
-    guarded = [
-        (found.end(), found.end() + len(_block(block, found.end())), int(found[1]))
-        for found in _IF_ZERO.finditer(block)
-    ]
-    for found in _CALL.finditer(block):
+def _steps(source: str, start: int, frames: dict[str, str]) -> Steps:
+    """Return what the block does that begins at ``start``, its opening brace first."""
+    return (Step(), *_inside(_block(source, start), frames))
+
+
+def _inside(block: str, frames: dict[str, str]) -> Iterator[Step]:
+    at = 0
+    while at < len(block):
+        if found := _BETWEEN.match(block, at):
+            at = found.end()
+        elif found := _AT_ONCE.match(block, at):
+            inner = _block(block, found.end())
+            yield Step(tuple(_calls(inner, frames)))
+            at = found.end() + len(inner) + 1
+        elif found := _IF.match(block, at):
+            inner = _block(block, found.end())
+            below = tuple(_inside(inner, frames))
+            yield _asks(found[1], len(below) + 2, frames)
+            yield from (Step(), *below, Step())
+            at = found.end() + len(inner) + 1
+            if other := _ELSE.match(block, at):
+                at = other.end() + len(_block(block, other.end())) + 1
+        else:
+            end = block.find(";", at)
+            statement = block[at : end if end >= 0 else len(block)]
+            is_jump = _JUMP.match(statement) is not None
+            yield Step(tuple(_calls(statement, frames)), ends=is_jump)
+            at += len(statement)
+
+
+def _asks(condition: str, skip: int, frames: dict[str, str]) -> Step:
+    found = _CONDITION.fullmatch(condition.strip())
+    if found is None:
+        return Step()
+    isnt, name, argument, is_zero = found.groups()
+    asked = argument.lower()
+    question = Call(name.lower(), (frames.get(asked, asked),))
+    return Step(question=question, wanted=bool(isnt) == bool(is_zero), skip=skip)
+
+
+def _calls(statements: str, frames: dict[str, str]) -> Iterator[Call]:
+    for found in _CALL.finditer(statements):
         name, arguments = found.groups()
         parts = [part.strip().lower() for part in arguments.split(",")]
-        yield Call(
-            name.lower(),
-            tuple(frames.get(part, part) for part in parts if part),
-            next((value for a, b, value in guarded if a <= found.start() < b), None),
-        )
+        yield Call(name.lower(), tuple(frames.get(part, part) for part in parts if part))
