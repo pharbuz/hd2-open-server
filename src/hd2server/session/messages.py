@@ -48,10 +48,10 @@ _SETTINGS, _PLAYER_LEFT, _CLOCK, _PLAYER_JOINED, _ROUND_STARTED = 0, 2, 8, 9, 11
 _TEAM_ASSIGNED, _MAP_READY, _ROSTER = 14, 20, 21
 _NEXT_MAP, _ROUND_RESTART, _TEAMS, _ROUND_OVER = 6, 7, 12, 13
 _RESPAWNED, _NO_START, _WAVE, _REMOVED = 3, 15, 16, 17
-# Why a client has to leave. The program also knows 0, the administrator.
-TEAM_KILLS, HIGH_PING, INACTIVITY = 1, 2, 3
+# Why a client has to leave.
+ADMINISTRATOR, TEAM_KILLS, HIGH_PING, INACTIVITY = 0, 1, 2, 3
 _NO_SLOT = 0xFFFFFFFF
-_CHAT, _OBJECTIVE = 4, 10
+_CHAT, _OBJECTIVE, _PASSWORD_ANSWER = 4, 10, 19
 _POINTS_BITS, _COUNT_BITS, _RANK_BITS = 11, 10, 5
 _MAX_COUNT = 1023  # Of points, kills and deaths.
 _POINTS_PER_RANK, _MAX_RANK = 10, 7
@@ -193,6 +193,13 @@ def removed(slot: int, reason: int) -> bytes:
     writer = _message(_REMOVED)
     writer.add(reason, 32)
     writer.add(slot, 32)
+    return _finish(writer)
+
+
+def password_answer(accepted: bool) -> bytes:
+    """Tell a player whether the administrator's password was right."""
+    writer = _message(_PASSWORD_ANSWER)
+    writer.add(int(accepted), 32)
     return _finish(writer)
 
 

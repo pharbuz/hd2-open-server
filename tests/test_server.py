@@ -91,6 +91,10 @@ def _free_port() -> int:
         ["--map-list", "/nonexistent/mpmaplist.txt"],
         ["--max-ping", "-1"],
         ["--max-inactivity", "65536"],
+        ["--admin-password", "short"],
+        ["--admin-password", "1st-word"],  # The client takes it for a number.
+        ["--admin-password", "two words"],
+        ["--admin-password", "a" * 33],
         ["--unknown"],
     ],
 )
@@ -187,10 +191,11 @@ def test_a_map_with_an_objective_out_of_reach_is_refused(
 def test_patience_reaches_the_host_and_the_settings() -> None:
     session = gs.GameSessionHost()
     _parse_args([])[1].apply(session)
-    assert (session._max_ping, session._max_inactivity) == (0, 300)  # As the original's.
+    rules = session.administration
+    assert (rules.max_ping, rules.max_inactivity) == (0, 300)  # As the original's.
     assert session._map_settings.to_bytes()[60:64] == b"\0\0\x2c\x01"
     _parse_args(["--max-ping", "150", "--max-inactivity", "60"])[1].apply(session)
-    assert (session._max_ping, session._max_inactivity) == (150, 60)
+    assert (rules.max_ping, rules.max_inactivity) == (150, 60)
     assert session._map_settings.to_bytes()[60:64] == b"\x96\0\x3c\0"
 
 
@@ -271,7 +276,14 @@ def test_server_takes_players_to_the_next_map(
             _load_maps(map_list, ["Africa1", "Normandy"], "deathmatch"), round_count=1
         )
         task = asyncio.create_task(
-            _run(host, session, "Rotation", rotation=rotation, master_address=None)
+            _run(
+                host,
+                session,
+                "Rotation",
+                rotation=rotation,
+                master_address=None,
+                admin_password=b"hd2adm",
+            )
         )
         try:
             await _until(lambda: "listening" in caplog.messages)
@@ -281,6 +293,19 @@ def test_server_takes_players_to_the_next_map(
             await _until(lambda: rotation.map_name == "Normandy")
             assert (host.map_name, host.capacity) == ("Normandy", 5)
             assert session.peer_count == 1
+            assert session.administration.password == b"hd2adm"
+            admin = session._peers[0]
+            admin.is_administrator = True
+            session.administration.run(admin, b"nextmap Nowhere")
+            assert not session.rounds._leaving
+            session.administration.run(admin, b"nextmap Africa1")
+            await _until(lambda: rotation.map_name == "Africa1")
+            session.administration.run(admin, b"nextmap normandy")
+            await _until(lambda: rotation.map_name == "Normandy")
+            session.administration.run(admin, b"nextmap")
+            await _until(lambda: rotation.map_name == "Africa1")
+            session.administration.run(admin, b"nextmap")
+            await _until(lambda: rotation.map_name == "Normandy")
             loop = asyncio.get_running_loop()
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as browser:
                 browser.bind(("127.0.0.1", 0))

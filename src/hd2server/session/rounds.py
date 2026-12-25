@@ -58,11 +58,12 @@ class Rounds:
         self.next_object = 0  # Given to the next thing; the numbers begin again with the map.
         # Called after the last round on the map, until it selects the next map.
         self.on_map_over: Callable[[], None] | None = None
+        self._leaving = False  # The administrator does not want to wait for that.
 
     def set_map(self, map_settings: MapSettings, minutes: int, points: int, count: int) -> None:
         """Begin the map just given to the others; connected players go there at once."""
         self.minutes, self.points = minutes, points
-        self.count, self.over = count, 0
+        self.count, self.over, self._leaving = count, 0, False
         self.next_object = self.first_object
         if self.started_at is not None:
             self._move_players(monotonic(), map_settings)
@@ -76,6 +77,7 @@ class Rounds:
     def forget(self) -> None:
         """Put everything back when nobody is left."""
         self.phase, self.started_at, self.over = Phase.PLAYING, None, 0
+        self._leaving = False
         self.next_object = self.first_object
         self._occupation.begin_map()
         self._fight.clear()
@@ -116,8 +118,13 @@ class Rounds:
 
     def advance(self, now: float) -> None:
         """End the round at its limits, begin the map again and start the next round."""
-        if self.started_at is None or self._world is None:
-            return  # Nobody plays, or nobody can on this map.
+        if self.started_at is None:
+            return  # Nobody plays.
+        if self._leaving and self.on_map_over is not None:
+            self.on_map_over()
+            return
+        if self._world is None:
+            return  # Nobody can play on this map.
         if self.phase is Phase.PLAYING:
             played = now - self.started_at
             if self._occupation.is_on:
@@ -136,6 +143,20 @@ class Rounds:
                 self.on_map_over()  # Nothing changes while it still reads the map.
             else:
                 self._restart_map(now)
+
+    def restart(self, now: float) -> bool:
+        """Begin the map again at once; False if nobody can play.
+
+        That the round which is left does not count is this server's choice.
+        """
+        if self.started_at is None or self._world is None:
+            return False
+        self._restart_map(now)
+        return True
+
+    def leave_map(self) -> None:
+        """Go to the next map as soon as it is read, without an end of the round."""
+        self._leaving = True
 
     def _end_round(self, now: float) -> None:
         self._final_time = self.time(now)

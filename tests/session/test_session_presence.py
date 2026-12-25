@@ -121,13 +121,14 @@ def test_idle_players_and_slow_ones_are_told_to_go(monkeypatch: pytest.MonkeyPat
             await duel(host)
             anna, bert = host._peers[0], host._peers[1]
             told: list[bytes] = []
+            monkeypatch.setattr(host.administration, "_broadcast", told.append)
             monkeypatch.setattr(host, "_broadcast", told.append)
 
-            host._send_away(now + 1000)
+            host.administration.check(now + 1000)
             assert told == []  # No limits.
-            host.set_patience(0, 300)
+            host.administration.max_inactivity = 300
             now += 299
-            host._send_away(now)
+            host.administration.check(now)
             assert told == []
             writer = BitWriter()  # As a client sends a line of chat.
             for value, width in ((20, 5), (3, 32), (1, 32), (0, 32), (0, 1)):
@@ -139,23 +140,23 @@ def test_idle_players_and_slow_ones_are_told_to_go(monkeypatch: pytest.MonkeyPat
             assert len(told) == 1
             told.clear()
             now += 1
-            host._send_away(now)
+            host.administration.check(now)
             assert told == [messages.removed(0, messages.INACTIVITY)]
-            host._send_away(now + 299)
+            host.administration.check(now + 299)
             assert told[1:] == [messages.removed(1, messages.INACTIVITY)]
             assert list(host._peers) == [0, 1]  # The clients leave by themselves.
 
             told.clear()
-            host.set_patience(90, 0)
+            host.administration.max_ping, host.administration.max_inactivity = 90, 0
             anna.answer_time, bert.answer_time = 91, 90
             for _ in range(2):
-                host._send_away(now)
+                host.administration.check(now)
             assert told == []
             anna.answer_time = 1
-            host._send_away(now)
+            host.administration.check(now)
             assert told == []
             anna.answer_time = 91
-            host._send_away(now)
+            host.administration.check(now)
             assert told == [messages.removed(0, messages.HIGH_PING)]
 
     run_exchange(exchange)

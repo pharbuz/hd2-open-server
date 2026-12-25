@@ -418,7 +418,7 @@ capture: local only
 - A restart lists the wires that can be cut again, as recorded on Arctic3; here the list was empty.
 - B5, the last three maps of the objectives style (2026-12-25): a photograph (Czech3), documents that are brought to a radio set (Burma2), documents that are carried (Burma1). Four scripted games on the original and here gave
   the same objectives (`docs/reference/objectives.md`, "Photographs and documents"). A dead player drops charges and documents, which never vanish.
-  A real client saw all of it but the VIP and the charges of Africa1 and Arctic3:
+  A real client saw all of it, and entered Africa1 and Arctic3 (entry below) without trying their charges and the VIP:
 
 ```text
 INTEROP B5-documents 2026-12-25 windows/native, HD2.exe 1.12.0 on this server at f864797, objectives on Burma1, Burma2, Czech3, Arctic3, Africa1, --round-limit 15 --round-count 0 --master none, one real client and up to three scripted players; operated by the game-operator
@@ -426,6 +426,18 @@ reached: loads, objectives listed, spawned on all five; Burma1: rain, a scripted
 reached: Burma2 documents at the radio set, Czech3 photograph (both by a scripted player, seen by the real one)
 not tried: the real player with the camera or at the radio set; charges and the VIP's death on Africa1 and Arctic3
 seen: "part of the map was not found" in the server's log (Burma1 206 triangles, Czech3 44, Burma2 10, Arctic3 8), no gap in the parts of the maps looked at
+capture: local only
+```
+
+- The administrator, B17 (2026-12-25): `--admin-password`, then `adminlogin` and `svcmd` with `kickplayer`, `restart`, `nextmap` and `asay` in the client's console (`docs/reference/message-fields.md`, "The administrator").
+  Two scripted games on the original and here: the same messages but for what differs on purpose, those to the administrator byte-exact. On the original anybody can give such orders without the password; here not.
+
+```text
+INTEROP B17-admin 2026-12-25 windows/native, HD2.exe 1.12.0 on this server at 1f49968, deathmatch on Africa1 and Burma1, --admin-password set, --master none, one real client and one scripted player; operated by the game-operator
+reached: refusal without rights (by the client), wrong and right password, asay, kickplayer by number and by name, restart (also in the warm-up), nextmap with and without a name; spawned and walked after each
+reached: the real client sent away says so and leaves by itself after 5.6 s; it can come back at once, without the rights
+seen: "Nierozpoznane polecenie" (unknown command) after an svcmd with an argument that the server obeyed; also without this server's part, so it is the client's own
+not tried: names with spaces, a player who is still loading, nextmap in the warm-up, other styles
 capture: local only
 ```
 
@@ -464,7 +476,7 @@ capture: local only
 
 ## Next actions
 
-1. B17 (removal by an administrator), cooperative (B5), B31, B30, B29.
+1. The maps of Sabre Squadron (B32), the administrator's commands for the rules (B17), B31, B30, B29; cooperative (B33) is far larger.
 2. B28 — more restarts while a real client is on the equipment screen.
 3. B4 — needs the human's yes: the original server answers GameSpy only with `domain internet`, which announces it to the public master.
 
@@ -475,7 +487,7 @@ capture: local only
   head counts as trunk. Rate of fire and ammunition are not checked. A client tells itself how hard it fell.
   Items that a player moves to the back or the head are not shown to others (nor by the original).
 - Laid explosives (items 67 and 68) work only at the places for charges of the maps with objectives, as on the original.
-- Objectives: Africa3, Africa4 and Arctic1 were not played with a real client; who leaves the game with the documents of Burma1 takes them along, as on the original.
+- Objectives: Africa3, Africa4 and Arctic1 were not played with a real client, Africa1 and Arctic3 only entered; who leaves the game with the documents of Burma1 takes them along, as on the original.
 - Tanks and
   barrels explode only with `--game-dir`. A grenade ends about where the clients see it, not exactly, and
   without `--game-dir` there is no ground, so grenades do no damage on contact and those with a fuse go off far below.

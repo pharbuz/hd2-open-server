@@ -98,9 +98,8 @@ At most 25 lessons (checked by the gates): merge or drop the least useful one in
 - 2026-12-24 windows: the Bren fires only lying down, like the ZB 26 — the round count and the server's records.
 - 2026-12-25 windows: on the start map (occupation and objectives) the pointer goes 2.5 times as far, as in the inventory: first `at:300,150 wait:.4`, then the circle of the zone in the picture divided by 2.5, `click:.2` — screenshots of six maps.
 - 2026-12-24 windows: after a change of side (Esc, player settings) only a new preset and AKCEPTUJ leave the screen; while dead do it right after a wave, 31 s are barely enough — screenshots.
-- 2026-12-24 windows: a box with supplies is used from about 1.5 m with its name under the cross: right click opens the menu, digits choose; bags must have room (drop things first) — seen.
+- 2026-12-24 windows: a box with supplies is used from about 1.5 m with its name under the cross (aim at its near end): right click opens the menu, digits choose; bags must have room (drop things first) — seen.
 - 2026-12-24 windows: a door is used from about 1.5 m with "Drzwi" under the cross: right click, then 1 opens and 2 closes; `MapModels.named(<name>)` gives its place on the map. After closing step back 1 m: your own soldier can hold the wing partly open — seen.
-- 2026-12-24 windows: aim at the near end of a supply box until its name appears — seen.
 - 2026-12-24 windows: from joining to standing on the map takes about 21 s — seen.
 - 2026-12-24 windows: on the original server `-roundcount 0` changes the map after every round; `-pointlimit 1 -roundcount 20` gives a new round about 15 s after a death — recording.
 - 2026-12-24 windows: a script that turns and walks by the server's player position crosses Burma1 from zone 5 to 4 in 32 s — server state.
@@ -109,3 +108,4 @@ At most 25 lessons (checked by the gates): merge or drop the least useful one in
 - 2026-12-24 windows: the map changes after 3 rounds (`--round-count`), and a scripted pair does not come through it: keep a check within them — server log.
 - 2026-12-25 windows: a small thing on the ground shows its name only from about 1 m, crouched and with the cross on it; "Weź" is grey while the bags are full: in the inventory `at:76,90 drag:-29,0` drops a magazine, then `rclick`, `key:1` — screenshots.
 - 2026-12-25 windows: who joins objectives late, while somebody of the own side lives, only looks on through him: good for watching a scripted player; let none of that side live if the real player shall spawn — screenshots.
+- 2026-12-25 windows: the console is the key left of 1, scan code 0x29; `tools/game_input.py` has neither it nor capitals, so a scratch script adds `"grave": 0x29` to its `SCAN_CODES` and holds 0x2A for capitals. Enter keeps the console open, but a new round or map closes it, and then letters go into the game — screenshots.

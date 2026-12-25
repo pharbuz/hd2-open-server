@@ -68,6 +68,8 @@ class Peer:
     asked_at: float = 0.0
     answer_time: int = 0  # Milliseconds that the last answer took.
     slow_checks: int = 0  # How often that was too long.
+    is_administrator: bool = False
+    password_after: float = 0.0  # No password is looked at before; the last one was wrong.
     active_at: float = 0.0  # When the player last did something.
     last_received: int = -1
     last_sent: int = 0  # Reliable record 0 opens the session.

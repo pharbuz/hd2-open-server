@@ -142,6 +142,17 @@ class MapRotation:
             None, self._next_playable, self._index
         )
 
+    def choose(self, name: str | None) -> bool:
+        """Read a map that is wanted next, or the usual next one; False if there is no such map."""
+        names = [game_map.name.lower() for game_map, _ in self._entries]
+        if name is None:
+            return True
+        if name.lower() not in names:
+            return False
+        before = names.index(name.lower()) - 1  # If it cannot be played, the one after it is.
+        self._next = asyncio.get_running_loop().run_in_executor(None, self._next_playable, before)
+        return True
+
     def apply(self, session: GameSessionHost) -> None:
         """Select the present map for the game session."""
         game_map, settings = self._entries[self._index]
@@ -149,7 +160,8 @@ class MapRotation:
         if self._items is None:
             self._items = _read_items(self._game_dir)
             session.set_items(self._items)
-        session.set_patience(*self._patience)
+        rules = session.administration
+        rules.max_ping, rules.max_inactivity = self._patience
         session.set_map(
             settings,
             points,
