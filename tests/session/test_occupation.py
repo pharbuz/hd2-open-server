@@ -310,29 +310,24 @@ def test_players_start_in_a_zone_of_their_side() -> None:
     assert begin(_FIRST, ALLIES, geometry) == (_FIRST, place(2.0, 0.0))
 
 
+def test_the_place_of_the_player_who_starts_is_free() -> None:
+    """Recorded on Arctic3: who lived in the warm-up begins the round in the same place."""
+    game = _Game(ALLIES, AXIS)
+    player, other = game.peers[1], game.add(ALLIES)
+    first = game.occupation.start(_FIRST, ALLIES, AFRICA1.geometry)
+    player.position = game.occupation._zones[0].area.starts[-1].position
+    other.position = (50.0, 0.0, 50.0)
+    game.occupation.begin_round(1.0)
+    assert game.occupation.start(_FIRST, ALLIES, AFRICA1.geometry, player) == first
+    game.occupation.begin_round(2.0)
+    assert game.occupation.start(_FIRST, ALLIES, AFRICA1.geometry, other) != first
+
+
 def test_nobody_starts_where_everybody_stands() -> None:
     game = _Game(ALLIES, AXIS)
     for x in range(3):
         game.add(AXIS, (float(x), 0.0, 0.0))
     assert game.occupation.start(_FIRST, ALLIES, AFRICA1.geometry) is None
-
-
-def test_sides_are_balanced() -> None:
-    """[CONFIRMED: experiment] 1:0 and 2:1 are allowed, 2:0 and 3:1 are not."""
-    game = _Game(ALLIES, AXIS)
-    newcomer = game.add(ALLIES)
-    assert not game.occupation.refuses(newcomer, ALLIES)
-    fourth = game.add(ALLIES)
-    assert game.occupation.refuses(fourth, ALLIES)
-    assert not game.occupation.refuses(fourth, AXIS)
-    # The original compares the difference only [CONFIRMED: static].
-    for _ in range(2):
-        game.add(ALLIES)
-    late = game.add(AXIS)
-    assert game.occupation.refuses(late, AXIS)
-    game.occupation.evens_teams = False  # autoteambalance 0
-    assert not game.occupation.refuses(late, AXIS)
-    game.occupation.evens_teams = True
 
 
 def test_scores_of_the_sides() -> None:
@@ -354,7 +349,6 @@ def test_without_zones_nothing_happens() -> None:
     assert not occupation.is_on
     assert occupation.side_scores is None
     assert not occupation.are_friends(_peer(0, 1), _peer(1, 1))
-    assert not occupation.refuses(_peer(0, 1), 1)
 
 
 # --- Through the server ------------------------------------------------------------------
@@ -391,6 +385,7 @@ def _choice(slot: int, side: int, zone: int, *, again: bool = False) -> bytes:
 
 def _open(host: gs.GameSessionHost, points: SpawnPoints, point_limit: int = 0) -> None:
     host.set_map(SETTINGS, points)
+    host._sides.are_evened = True  # As this style has it.
     host.rounds.points = point_limit
     host._occupation.set_respawn_time(30)
 

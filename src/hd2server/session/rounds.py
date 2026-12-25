@@ -11,7 +11,9 @@ from hd2server.session import messages
 from hd2server.session.fight import Fight
 from hd2server.session.occupation import Occupation
 from hd2server.session.peer import Peer
+from hd2server.session.reports import AUTO_TEAM
 from hd2server.session.settings import MapSettings, SessionSettings
+from hd2server.session.sides import Sides
 from hd2server.session.vehicles import Vehicles
 from hd2server.session.world import Ground, World
 
@@ -41,12 +43,14 @@ class Rounds:
         fight: Fight,
         vehicles: Vehicles,
         occupation: Occupation,
+        sides: Sides,
     ) -> None:
         self._peers = peers  # The host's own, by connection number.
         self._broadcast = broadcast
         self._fight = fight
         self._vehicles = vehicles
         self._occupation = occupation
+        self._sides = sides
         self.phase = Phase.PLAYING
         self.started_at: float | None = None  # None: nobody plays.
         self._phase_ends_at = 0.0  # Unless playing.
@@ -214,8 +218,10 @@ class Rounds:
             self._broadcast_if(world.weather_state())
 
     def _send_teams(self) -> None:
-        teams = [(p.number, p.team) for p in self._peers.values() if p.team is not None]
-        self._broadcast(messages.teams(teams))
+        """Tell everybody all sides, evened out if the rules say so; a player may have none."""
+        self._sides.even_out()
+        teams = [(p.number, AUTO_TEAM if p.team is None else p.team) for p in self._peers.values()]
+        self._broadcast(messages.teams(sorted(teams)))
 
     def _move_players(self, now: float, map_settings: MapSettings) -> None:
         """Let the clients load the map just selected; they choose team and equipment again."""

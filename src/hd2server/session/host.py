@@ -46,6 +46,7 @@ from hd2server.session.occupation import Occupation
 from hd2server.session.peer import Peer, Unacked
 from hd2server.session.rounds import Phase, Rounds
 from hd2server.session.settings import MapSettings, SessionSettings, Style
+from hd2server.session.sides import Sides
 from hd2server.session.snapshot import (
     VehicleState,
     appeared,
@@ -124,8 +125,9 @@ class GameSessionHost(asyncio.DatagramProtocol):
             lambda: self.rounds.phase is not Phase.WARM_UP,
         )
         self._doors = Doors(self._fight)
+        self._sides = Sides(self._peers)
         self.rounds = Rounds(
-            self._peers, self._broadcast, self._fight, self._vehicles, self._occupation
+            self._peers, self._broadcast, self._fight, self._vehicles, self._occupation, self._sides
         )
         self._random = Random()  # Start positions.
         self.administration = Administration(
@@ -146,11 +148,13 @@ class GameSessionHost(asyncio.DatagramProtocol):
         *,
         front_line: bool = False,
         objectives: Sequence[Objective] = (),
+        balanced: tuple[int, int] | None = None,
     ) -> None:
         """Select the map; connected players go there at once.
 
         ``front_line`` tells whether zones can only be taken one after the other; ``objectives``
-        are for the style of that name. Without ``walls`` shots go through everything.
+        are for the style of that name; ``balanced`` has the shares of the Allies and the Axis.
+        Without ``walls`` shots go through everything.
         """
         self._map_settings = (
             map_settings if self.rules is None else map_settings.with_rules(self.rules)
@@ -163,6 +167,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         self._fight.supplies.set_world(world)
         self._occupation.set_world(world, front_line=front_line)
         self._occupation.set_objectives(objectives)
+        self._sides.set_shares(balanced)
         self.rounds.set_map(self._map_settings)
 
     def set_rules(self, rules: SessionSettings) -> None:
@@ -171,7 +176,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         self._map_settings = self._map_settings.with_rules(rules)
         self.rounds.set_rules(rules)
         self._occupation.set_respawn_time(rules.respawn_time)
-        self._occupation.evens_teams = rules.auto_team_balance != 0
+        self._sides.are_evened = rules.auto_team_balance != 0
         self._fight.set_rules(rules)
         self.administration.max_ping = rules.max_ping
         self.administration.max_inactivity = rules.max_inactivity
@@ -454,7 +459,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         self._peers_changed()
 
     def _assign_team(self, peer: Peer, wanted: int) -> None:
-        team = self._occupation.side_for(peer, wanted)
+        team = self._sides.side_for(peer, wanted)
         if team is not None:
             peer.team = team
         # A refusal names the side before, or none.

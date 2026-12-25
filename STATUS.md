@@ -442,6 +442,9 @@ capture: local only
 ```
 
 
+- Sides evened out, B35 (2026-12-25): with `autoteambalance` the last players of a side that is too large change it when the map begins or begins again, the shares of the map (60/40 on Africa1, Africa4 and
+  Czech2) count, also for a refused side, and the automatic choice counts like the original (`docs/reference/sides.md`, `session/sides.py`). Six recordings with up to six scripted
+  players; the same plans end the same here. No real client was moved yet.
 - Tanks, planes and guns of the map stand in the way, B31 (2026-12-25): bullets and grenades went through them before. Bullets hurt them, their material takes a part of every
   hit, and their own explosion counts for nobody (`docs/reference/session-transport-31568.md`, "Things that explode"; `session/solids.py`). Numbers read from the running original on
   Arctic1, Arctic3 and Africa1; seven scripted games here destroy the same things after the same number of shots and grenades; who is hurt differs once tanks nearby are gone (B37). Not seen with a real client; no message is new.
@@ -505,7 +508,7 @@ capture: local only
 
 ## Next actions
 
-1. B35, B36, B37, B30, B29; cooperative (B33) is far larger.
+1. B36, B37, B30, B29; cooperative (B33) is far larger.
 2. B28 — more restarts while a real client is on the equipment screen.
 3. B4 — needs the human's yes: the original server answers GameSpy only with `domain internet`, which announces it to the public master.
 - For the human: `win_play/ServerList.bin` (2606 bytes, a list of community servers, used by no code) is in the public repository since b01c3d8. Removing it leaves it in
@@ -540,7 +543,7 @@ capture: local only
   world state of Africa1 and cannot start.
 - Of the scripts of the maps only those of the objectives run; weather and sounds are those of the beginning.
 - Who destroys a car with a friend in it dies too: recorded with scripted clients, not seen with a real one.
-- Differences with an entry of their own in `PLAN.md`: parts that explosions exchange (B29), voices of the wounded (B30), what else stands in the way (B36), who is hurt near tanks that were destroyed before (B37), sides that are not evened out when the map begins again (B35).
+- Differences with an entry of their own in `PLAN.md`: parts that explosions exchange (B29), voices of the wounded (B30), what else stands in the way (B36), who is hurt near tanks that were destroyed before (B37).
 - Requests to lock or unlock a door are ignored; HD2.exe did not offer them on Czech4 (`docs/reference/map-objects.md`, "Locks").
 - Public listing, GameSpy answers with players against a recording, ISD1 audio,
   most of the equipment that Sabre Squadron adds, other maps/styles: not verified.
