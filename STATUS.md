@@ -430,7 +430,17 @@ capture: local only
 ```
 
 - The administrator, B17 (2026-12-25): `--admin-password`, then `adminlogin` and `svcmd` with `kickplayer`, `restart`, `nextmap` and `asay` in the client's console (`docs/reference/message-fields.md`, "The administrator").
-  Two scripted games on the original and here: the same messages but for what differs on purpose, those to the administrator byte-exact. On the original anybody can give such orders without the password; here not. Not tried with a real client.
+  Two scripted games on the original and here: the same messages but for what differs on purpose, those to the administrator byte-exact. On the original anybody can give such orders without the password; here not.
+
+```text
+INTEROP B17-admin 2026-12-25 windows/native, HD2.exe 1.12.0 on this server at 1f49968, deathmatch on Africa1 and Burma1, --admin-password set, --master none, one real client and one scripted player; operated by the game-operator
+reached: refusal without rights (by the client), wrong and right password, asay, kickplayer by number and by name, restart (also in the warm-up), nextmap with and without a name; spawned and walked after each
+reached: the real client sent away says so and leaves by itself after 5.6 s; it can come back at once, without the rights
+seen: "Nierozpoznane polecenie" (unknown command) after an svcmd with an argument that the server obeyed; also without this server's part, so it is the client's own
+not tried: names with spaces, a player who is still loading, nextmap in the warm-up, other styles
+capture: local only
+```
+
 
 ## In progress
 
@@ -466,7 +476,7 @@ capture: local only
 
 ## Next actions
 
-1. Cooperative (B5), B31, B30, B29; a real client as the administrator (B17).
+1. The maps of Sabre Squadron (B32), the administrator's commands for the rules (B17), B31, B30, B29; cooperative (B33) is far larger.
 2. B28 — more restarts while a real client is on the equipment screen.
 3. B4 — needs the human's yes: the original server answers GameSpy only with `domain internet`, which announces it to the public master.
 

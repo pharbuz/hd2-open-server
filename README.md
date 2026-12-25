@@ -85,6 +85,7 @@ equipment again; 0 means never. Maps that cannot be played are skipped.
 `--admin-password PASSWORD`: a player who types `adminlogin PASSWORD` in the game's console (`~`) can then use `svcmd kickplayer NAME` (or the slot), `svcmd restart`,
 `svcmd nextmap` (or `nextmap MAP`) and `svcmd asay TEXT`. The password goes over the network as plain text, as in the original: use one that you use nowhere else.
 It has 6 to 32 characters, begins with a letter and has no spaces. `kickplayer` asks the client to leave, as on the original: a changed client could stay.
+The client may answer "unknown command" to an `svcmd` that the server has obeyed.
 
 `--max-inactivity SECONDS` (default 300, as in the original) and `--max-ping MILLISECONDS` (default 0): players who do nothing
 for so long, or whose connection is slower, have to leave; 0 means never.
