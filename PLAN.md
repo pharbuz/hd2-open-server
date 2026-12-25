@@ -74,4 +74,4 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
 - Remaining game-session semantics are reverse-engineered from few captures; each new feature
   needs a fresh capture with the original server.
 - The community master's availability is outside the project's control.
-- DirectPlay under CrossOver/Wine is unproven.
+- DirectPlay under Wine on Linux is unproven; under CrossOver it works with the original DirectPlay (`docs/platforms.md`).

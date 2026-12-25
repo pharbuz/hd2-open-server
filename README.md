@@ -20,7 +20,9 @@ Early development. Implemented and covered by tests:
 - Grenades and mines (with `--game-dir`), and the gun that a player hangs on the shoulder.
 - Walls and other things that weaken or stop bullets, read from your own copy of the game (`--game-dir`).
 - Deathmatch and occupation: zones that a side takes and holds, points of the sides, no way to hurt a friend without being hurt.
-- Objectives on Czech1, Czech2, Arctic1, Arctic3, Africa1, Africa3 and Africa4: charges that players lay and defuse, a VIP, zones, points and rounds.
+- Objectives on all ten maps: charges that players lay and defuse, a VIP, zones, points and rounds.
+- The maps, weapons and items of Sabre Squadron (`--sabre-squadron`).
+- An administrator who sends players away, changes the map, begins it again and changes the rules during the game.
 - All eight deathmatch maps and all twelve occupation maps with their own start positions, doors, guns, cars and weather, read from your copy of the game.
 - Driving cars and firing mounted guns, cars that can be shot and blown up, also by heavy mines (with `--game-dir`); weapons that players drop, lose and take up.
 - Rounds that end by time or points and begin again after a warm-up; the next map after some rounds.
@@ -28,7 +30,7 @@ Early development. Implemented and covered by tests:
 Verified with real clients: two Windows clients on one LAN played Africa1 deathmatch together,
 saw each other move and shoot, killed each other, respawned, chatted, and left and rejoined. One client also started and walked on Burma1 and started on Africa5.
 More than two were only tested with scripted clients.
-Two real clients sat in one moving truck and in a Tiger, and saw its cannon wreck another tank. One real client also drove a truck, fired mounted guns and dropped and took up its weapon, and took grenades and ammunition out of the boxes of Burma1. Not verified: public server-list visibility. Not possible yet: cooperative. One real client laid both charges of Czech1; one was the VIP of Czech2 and saw it from the other side; one brought the documents of Burma1, and saw the objectives of Burma2 and Czech3 reached by scripted clients. Arctic3 and Africa1 were only entered; Africa3, Africa4 and Arctic1 were not seen by a real client. The Sabre Squadron client was tried once on Africa1 (Windows); the maps and equipment of Sabre Squadron were not.
+Two real clients sat in one moving truck and in a Tiger, and saw its cannon wreck another tank. One real client also drove a truck, fired mounted guns and dropped and took up its weapon, and took grenades and ammunition out of the boxes of Burma1. Not verified: public server-list visibility. Not possible yet: cooperative. One real client laid both charges of Czech1; one was the VIP of Czech2 and saw it from the other side; one brought the documents of Burma1, and saw the objectives of Burma2 and Czech3 reached by scripted clients. Arctic3 and Africa1 were only entered; Africa3, Africa4 and Arctic1 were not seen by a real client. With the Sabre Squadron client Africa1, Libya1, Poland, Alps3 and Ardennes1 were tried (Windows). Burgundy3, Ardennes2 and Normandy4 were played by scripted clients only, and most of the equipment that the add-on brings was not tried. The administrator's commands were typed in the console of a real client.
 Details: [`STATUS.md`](STATUS.md) and [`PLAN.md`](PLAN.md).
 
 ## Platforms
