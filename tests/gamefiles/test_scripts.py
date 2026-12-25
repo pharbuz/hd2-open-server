@@ -111,7 +111,7 @@ def test_what_is_not_understood_is_left_out() -> None:
         ("africa3_obj", {1, 2}, 0, {15.0, 20.0}),
         ("africa4_obj", {1, 2}, 0, {15.0}),
         ("burma1_obj", {1, 2, 3}, 0, set()),  # Documents.
-        ("burma2_obj", {1, 2, 3}, 0, set()),  # The third one with a radio.
+        ("burma2_obj", {1, 2, 3}, 0, set()),  # Documents at a radio set.
         ("czech3_obj", {2}, 0, set()),  # A photograph; the first one is a VIP.
     ],
 )

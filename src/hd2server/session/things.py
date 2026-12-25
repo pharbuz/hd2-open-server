@@ -77,7 +77,8 @@ class Things:
         """Let a dead player lose what was in the hands, then what objectives are about.
 
         [CONFIRMED: experiment] The last of these comes first; each flies up and ahead. Recorded
-        in the objectives style only, assumed in the others. Who dies in a car loses nothing (never recorded with documents), but the seat is free again.
+        in the objectives style only, assumed in the others. Who dies in a car loses nothing
+        (never recorded with documents), but the seat is free again.
         """
         if peer.seat is not None:
             peer.seat = None

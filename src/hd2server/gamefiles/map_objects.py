@@ -74,7 +74,7 @@ class ActorType(IntEnum):
     CAR = 4
     BARREL = 5
     DOOR = 6
-    PLACE = 7  # Where a script waits for something, such as a radio.
+    PLACE = 7  # Where a script waits for something, such as documents.
     LADDER = 8
     SUPPLY_BOX = 9
     START = 10

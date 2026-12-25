@@ -368,14 +368,14 @@ def test_a_dead_player_drops_what_objectives_are_about(monkeypatch: pytest.Monke
     async def exchange() -> None:
         async with hosting() as host:
             anna, _ = await duel(host)
-            radio, papers, camera = 239, 254, 229
+            plans, papers, camera = 239, 254, 229
             host.set_items(
-                {n: Item(1.0, 0, Kind.MISSION) for n in (radio, papers)}
+                {n: Item(1.0, 0, Kind.MISSION) for n in (plans, papers)}
                 | {camera: Item(0.5, 0, Kind.OTHER)}
             )
             peer, things = host._peers[0], host._fight.things
             gun = peer.held
-            peer.items |= {500: radio, 501: papers, 502: camera}
+            peer.items |= {500: plans, 501: papers, 502: camera}
             peer.health = 0
             lost = things.drop_at_death(peer)
             assert [thing.object for thing in lost] == [gun, 501, 500]

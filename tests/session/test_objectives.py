@@ -719,7 +719,7 @@ def _done_with(mission: Mission, *things: Delivery | Photo) -> gs.SpawnPoints:
     return replace(points, world=here, mission=mission, bombs=())
 
 
-_PLACE, _CAMERA, _RADIO = 212, 229, 239
+_PLACE, _CAMERA, _PAPERS = 212, 229, 239
 
 
 @pytest.mark.parametrize("dies", [False, True])
@@ -753,16 +753,16 @@ def test_something_is_brought(monkeypatch: pytest.MonkeyPatch) -> None:
 
     async def exchange() -> None:
         async with _playing(monkeypatch, _charge()) as (host, anna, bert):
-            points = _done_with(Mission(watches=(watch,)), Delivery(_PLACE, _RADIO, ALLIES))
+            points = _done_with(Mission(watches=(watch,)), Delivery(_PLACE, _PAPERS, ALLIES))
             host.set_map(SETTINGS, points, objectives=(_objective(), _objective()))
             allied, axis = host._peers[anna.number], host._peers[bert.number]
             scripts, done = host._fight.charges, messages.objective(1, DONE)
-            axis.items[500] = _RADIO
+            axis.items[500] = _PAPERS
             for peer in (allied, axis):
                 assert scripts.act(peer, reports.USE, _PLACE)
             shown = [messages.acted(p.number, reports.USE, _PLACE, 0) for p in (allied, axis)]
             await anna.until(lambda: anna.reliable[-2:] == shown)
-            allied.items[501] = _RADIO
+            allied.items[501] = _PAPERS
             for _ in range(2):
                 assert scripts.act(allied, reports.USE, _PLACE)
             brought = messages.delivered(_PLACE, anna.number, reports.USE, 0)

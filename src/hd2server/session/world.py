@@ -483,7 +483,7 @@ class Charge:
 
 @dataclass(frozen=True, slots=True)
 class Delivery:
-    """Where something has to be brought, such as a radio."""
+    """Where something has to be brought, such as documents to a radio set."""
 
     entity: int
     item: int | None  # What the player has to have.

@@ -31,7 +31,7 @@ class Kind(IntEnum):
     MEDICAL_KIT = 7
     BACK = 8  # Worn on the back: backpacks and radios.
     HEAD_GEAR = 9
-    MISSION = 10  # What objectives are about: charges, documents, a radio.
+    MISSION = 10  # What objectives are about: charges, documents.
 
 
 @dataclass(frozen=True, slots=True)

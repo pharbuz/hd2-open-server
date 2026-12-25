@@ -17,7 +17,7 @@ and winners, times within 0.3 s but for what is said about delays below.
 | Arctic1 | five charges to be taken away | yes |
 | Africa3, Africa4 | a zone, a radio: charge | yes; not recorded, rules of the other maps |
 | Burma1 | a zone; documents (item 254) are taken and carried to a place | yes |
-| Burma2 | two zones; a radio (item 239) is brought to a place | yes |
+| Burma2 | two zones; documents (item 239) are brought to a radio set | yes |
 | Czech2 | a VIP, a zone | yes |
 | Africa1, Arctic3 | a VIP; things destroyed by charges, some of them all together | yes |
 | Czech3 | a VIP; something is photographed | yes |
@@ -71,14 +71,14 @@ The entity message has `u2`: 0 explodes, 1 taken away, 2 laid with `u10` slot an
 [UNKNOWN]: whether the original asks how far away the player is; this server does not. A player who dies or begins other work during these seconds lays and defuses nothing here; that
 was not recorded.
 
-## Photographs, a radio, documents
+## Photographs and documents
 
 [CONFIRMED: static, 0x58CBF0, 0x58B950, 0x633BD0; experiment, scripted players on the original server 2026-12-25: `p1` to `p5`, local only.] A client uses such a thing with action 3
 (`message-fields.md`), the one that gets into a car. The original does not ask how far away the player is; neither does this server.
 
 * **Photograph** (kind 15; Czech3, `m_a1_plakat_01`). The player needs a camera (item 229); without one the server says nothing at all. Otherwise everybody gets the action back, and 2.0 s later the
   state is 1 for the rest of the round, if the player still lives. Either side can do it. The camera stays. The script follows after another 0.2 to 0.6 s, here at once.
-* **A place for something** (kind 7; Burma2, `m_prist_a03b_01`). Fields: 100 `u32` a sound and `s32` the item (239, a radio on the map; -1 none), 101 `u32` the side, 2 both. With the item and of the right
+* **A place for something** (kind 7; Burma2, `m_prist_a03b_01`). Fields: 100 `u32` a sound and `s32` the item (239, the client calls it documents too, and the place is a radio set; -1 none), 101 `u32` the side, 2 both. With the item and of the right
   side: one record with `u5` 13, `u10` the place, `u2` state 2, then the action, also when it is there already. Otherwise only the action. The player keeps the item. The state before is 1.
 * **Documents** (Burma1, item 254 at the start zone of the Axis). `_MP_IsItemInTeamInventory(side, item, who)`: somebody of the side has the item, 1 are the Allies. The Axis can carry it off without
   any effect. The program looks 3 to 4 times a second, this server at every update. `_FrameInRange(who) < 30`: nearer than 30 m to the thing of the script, `dummy_obj_organizer`; at 31 m nothing
