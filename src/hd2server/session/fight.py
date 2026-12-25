@@ -74,7 +74,20 @@ class Fight:
 
     @property
     def solids(self) -> Solids:
-        return Solids(self.walls, self.targets)
+        return Solids(self.walls, self.targets, self.points.obstacles if self.points else ())
+
+    def _in_the_way_of(self, shooter: Peer, victim: Peer | None = None) -> Solids:
+        """Return what can stop the shots of a player.
+
+        [CONFIRMED: experiment] A mounted gun takes nothing from them when the shooter or the one
+        who is hit sits at it.
+        """
+        solids = self.solids
+        manned = {peer.seat[0] - FIRST_ENTITY for peer in (shooter, victim) if peer and peer.seat}
+        if not manned:
+            return solids
+        others = [obstacle for obstacle in solids.obstacles if obstacle.index not in manned]
+        return Solids(solids.walls, solids.targets, others)
 
     def set_rules(self, rules: SessionSettings) -> None:
         """Let other rules count from now on."""
@@ -160,9 +173,9 @@ class Fight:
             if surface is not None:
                 reached.append(surface.distance)
         # [HYPOTHESIS] It meets a thing as a bullet does.
-        reached += [
-            found[0] for found in self.solids.struck(shot.muzzle, shot.direction, _SHELL_REACH)[:1]
-        ]
+        thing = self._in_the_way_of(gunner).first_seen(shot.muzzle, shot.direction, _SHELL_REACH)
+        if thing is not None:
+            reached.append(thing)
         if met is not None and met.distance < min(reached, default=_SHELL_REACH):
             reached = [met.distance]
             self.wrecks.mark(shot, shell.power, is_bullet=False, car=met.car)
@@ -182,21 +195,21 @@ class Fight:
             self._strike_first(shooter, shot, weapon, blow, hits, met)
             return
         ends = [hit.reached for hit, _ in hits] + ([met.distance] if met else [])
-        losses = self._losses_of_things(shot, weapon, min(ends, default=_SHELL_REACH))
+        losses = self._losses_of_things(shooter, shot, weapon, min(ends, default=_SHELL_REACH))
         self._strike_first(shooter, shot, weapon, blow, hits, met)
         # What flew apart in the meantime is not destroyed twice.
         self._damage_targets([found for found in losses if not found[0].is_gone], shooter)
 
     def _losses_of_things(
-        self, shot: Shot, weapon: combat.Weapon, reach: float
+        self, shooter: Peer, shot: Shot, weapon: combat.Weapon, reach: float
     ) -> list[tuple[explosions.Target, float]]:
         """Return what a bullet does to the things that it meets [CONFIRMED: static, experiment]."""
+        solids = self._in_the_way_of(shooter)
         losses = []
         taken = 0.0
-        for distance, skin, target in self.solids.struck(shot.muzzle, shot.direction, reach):
-            power = weapon.damage(distance) - taken
-            if self.walls is not None:
-                power -= self.walls.power_lost(shot.muzzle, shot.direction, distance)
+        for distance, skin, target in solids.struck(shot.muzzle, shot.direction, reach):
+            kept = solids.power_kept(shot.muzzle, shot.direction, distance)
+            power = weapon.damage(distance) - taken - kept
             if power <= skin.armour:
                 break
             losses.append((target, power - skin.armour))
@@ -214,7 +227,7 @@ class Fight:
     ) -> None:
         if met is not None and all(met.distance < hit.reached for hit, _ in hits):
             if weapon is not None:
-                damage = self._left_at(met.distance, shot, weapon)
+                damage = self._left_at(met.distance, shooter, shot, weapon)
                 self.wrecks.mark(shot, damage, is_bullet=True, car=met.car)
                 self.wrecks.hit_by_bullet(met, shot, damage, shooter)
             return  # That a car stops a knife is local policy.
@@ -225,7 +238,7 @@ class Fight:
             reach = min((hit.reached for hit, _ in hits), default=inf)
             seen = self.wrecks.see(shot, shooter)
             if seen is not None and seen[1].distance < reach:
-                damage = self._left_at(seen[1].distance, shot, weapon)
+                damage = self._left_at(seen[1].distance, shooter, shot, weapon)
                 self.wrecks.mark(shot, damage, is_bullet=True, car=seen[0], seen=seen[1])
 
     def _strike_player(
@@ -241,7 +254,8 @@ class Fight:
         hit, victim = min(hits, key=lambda found: found[0].reached)
         if monotonic() < victim.protected_until:
             return
-        absorbed = self.solids.power_lost(shot.muzzle, shot.direction, hit.reached)
+        solids = self._in_the_way_of(shooter, victim)
+        absorbed = solids.power_lost(shot.muzzle, shot.direction, hit.reached)
         if weapon is not None:
             self._hit_by_shot(shooter, victim, shot, hit, weapon.damage(hit.distance) - absorbed)
         # That anything in the way stops a knife is local policy.
@@ -287,9 +301,9 @@ class Fight:
             and (hit := combat.trace(shot, other.position, other.stance)) is not None
         ]
 
-    def _left_at(self, distance: float, shot: Shot, weapon: combat.Weapon) -> float:
+    def _left_at(self, distance: float, shooter: Peer, shot: Shot, weapon: combat.Weapon) -> float:
         """Return the power of a bullet at some distance, less what was in the way took."""
-        return weapon.damage(distance) - self.solids.power_lost(
+        return weapon.damage(distance) - self._in_the_way_of(shooter).power_lost(
             shot.muzzle, shot.direction, distance
         )
 
@@ -600,7 +614,7 @@ class Fight:
                     self.destroy(entity)
                 self.charges.thing_destroyed(entity, by)
                 if target.bomb.power:
-                    loop.call_later(target.delay, self._blow_up, target, by, self.restarts)
+                    loop.call_later(target.delay, self._blow_up, target, self.restarts)
 
     def destroy(self, entity: int) -> None:
         """Show everybody that a thing is destroyed, unless they know; it stops nothing any more."""
@@ -611,15 +625,13 @@ class Fight:
             self.used.add(entity)
             self.broadcast(messages.destroyed(entity))
 
-    def _blow_up(self, target: explosions.Target, by: Peer | None, restarts: int) -> None:
+    def _blow_up(self, target: explosions.Target, restarts: int) -> None:
         """Let a destroyed thing explode.
 
-        [CONFIRMED: experiment] That of a tank or plane is one of the map and counts for nobody. [HYPOTHESIS]
-        That of a barrel counts for the one who destroyed it.
+        [CONFIRMED: experiment] It is one of the map and counts for nobody.
         """
         if restarts == self.restarts:
-            by = None if target.is_announced else by
-            self.explode(target.bomb.position, target.explosive, by)
+            self.explode(target.bomb.position, target.explosive, None)
 
     def car(self, entity: int) -> Car | None:
         return self._vehicles.car(entity)

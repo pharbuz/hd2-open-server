@@ -1,8 +1,8 @@
-"""What stops shots and grenades: the walls of the map and the things on it that can be destroyed.
+"""What stops shots and grenades: the walls of the map and the things on it.
 
-``tree.klz`` has only the walls. The tanks, planes and guns that explosions destroy stand in the way by the
-shapes of their own models, until they are gone. Evidence: docs/reference/session-transport-31568.md,
-"Things that explode".
+``tree.klz`` has only the walls. Barrels, mounted guns, ladders and the like stand in the way by the shapes
+of their own models; tanks, planes and barrels until they are destroyed. Evidence:
+docs/reference/session-transport-31568.md, "Things in the way".
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
 from hd2server.gamefiles.game_map import GameMap, Surface
-from hd2server.gamefiles.map_bombs import Skin
+from hd2server.gamefiles.obstacles import Obstacle, Skin
 from hd2server.session.explosions import Target
 from hd2server.session.snapshot import Vector
 
@@ -20,10 +20,12 @@ from hd2server.session.snapshot import Vector
 class Solids:
     walls: GameMap | None
     targets: Sequence[Target]
+    obstacles: Sequence[Obstacle] = ()
 
     def first_surface(self, origin: Vector, direction: Vector, length: float) -> Surface | None:
         """Return what a grenade meets first; it touches the boxes around a thing."""
         maps = [target.bomb.body for target in self.targets if not target.is_gone]
+        maps += (obstacle.body for obstacle in self.obstacles)
         if self.walls is not None:
             maps.append(self.walls)
         met = (solid.first_surface(origin, direction, length) for solid in maps)
@@ -31,13 +33,26 @@ class Solids:
 
     def power_lost(self, origin: Vector, direction: Vector, length: float) -> float:
         """Return what a bullet loses on its way, ``inf`` when something stops it."""
+        of_things = sum(skin.cost for _, skin, _ in self.struck(origin, direction, length))
+        return of_things + self.power_kept(origin, direction, length)
+
+    def power_kept(self, origin: Vector, direction: Vector, length: float) -> float:
+        """Return what a bullet loses to walls and to things that it cannot destroy."""
         walls = 0.0 if self.walls is None else self.walls.power_lost(origin, direction, length)
-        return walls + sum(skin.cost for _, skin, _ in self.struck(origin, direction, length))
+        met = (_nearest(obstacle.skins, origin, direction, length) for obstacle in self.obstacles)
+        return walls + sum(found[1].cost for found in met if found is not None)
+
+    def first_seen(self, origin: Vector, direction: Vector, length: float) -> float | None:
+        """Return how far it is to the first visible thing, without the walls."""
+        skins = [obstacle.skins for obstacle in self.obstacles]
+        skins += (target.bomb.skins for target in self.targets if not target.is_gone)
+        met = (_nearest(those, origin, direction, length) for those in skins)
+        return min((found[0] for found in met if found is not None), default=None)
 
     def struck(
         self, origin: Vector, direction: Vector, length: float
     ) -> list[tuple[float, Skin, Target]]:
-        """Return the things in the way of a shot in order; it needs to meet what can be seen."""
+        """Return what a shot can destroy on its way, in order."""
         return sorted(self._struck(origin, direction, length), key=lambda found: found[0])
 
     def _struck(
@@ -46,10 +61,18 @@ class Solids:
         for target in self.targets:
             if target.is_gone:
                 continue
-            met = [
-                (surface.distance, skin)
-                for skin in target.bomb.skins
-                if (surface := skin.shape.first_surface(origin, direction, length)) is not None
-            ]
-            if met:
-                yield (*min(met, key=lambda found: found[0]), target)
+            found = _nearest(target.bomb.skins, origin, direction, length)
+            if found is not None:
+                yield (*found, target)
+
+
+def _nearest(
+    skins: Sequence[Skin], origin: Vector, direction: Vector, length: float
+) -> tuple[float, Skin] | None:
+    """Return the first part of a thing that a shot meets, which has to be one that can be seen."""
+    met = (
+        (surface.distance, skin)
+        for skin in skins
+        if (surface := skin.shape.first_surface(origin, direction, length)) is not None
+    )
+    return min(met, key=lambda found: found[0], default=None)

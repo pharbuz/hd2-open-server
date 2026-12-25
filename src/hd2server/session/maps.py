@@ -11,6 +11,7 @@ from hd2server.bits import BitWriter
 from hd2server.gamefiles.game_map import Place, chunks, damage_reported, rotate, text
 from hd2server.gamefiles.map_bombs import MapBomb, Part
 from hd2server.gamefiles.map_objects import Actor, ActorType, MapObjects
+from hd2server.gamefiles.obstacles import Obstacle
 from hd2server.session.messages import Spawn
 from hd2server.session.mission import Mission, read_mission
 from hd2server.session.snapshot import Geometry
@@ -109,6 +110,7 @@ class SpawnPoints:
     bombs: tuple[MapBomb, ...] = ()
     doors: tuple[Part, ...] = ()
     mission: Mission = Mission()
+    obstacles: tuple[Obstacle, ...] = ()
 
     @property
     def objectives(self) -> frozenset[int]:
@@ -155,7 +157,9 @@ def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
             actor.name.lower(): entity for entity, actor in enumerate(objects.actors, FIRST_ENTITY)
         }
         mission = read_mission(objects.scripts, entities, world.things, objects.goals)
-    return SpawnPoints(geometry, spawns, world, objects.bombs, objects.doors, mission)
+    return SpawnPoints(
+        geometry, spawns, world, objects.bombs, objects.doors, mission, objects.obstacles
+    )
 
 
 def _lying(objects: MapObjects) -> Iterator[Lying]:

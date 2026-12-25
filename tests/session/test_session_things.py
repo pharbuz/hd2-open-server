@@ -18,7 +18,8 @@ from hd2server.gamefiles.bodywork import Bodywork, Branch
 from hd2server.gamefiles.cars import CarModel
 from hd2server.gamefiles.game_map import GameMap, Place, _Triangle
 from hd2server.gamefiles.items import Item, Kind
-from hd2server.gamefiles.map_bombs import ANIMATION, BARREL, MapBomb, Part, Skin
+from hd2server.gamefiles.map_bombs import ANIMATION, MapBomb, Part
+from hd2server.gamefiles.obstacles import BARREL, Obstacle, Skin
 from hd2server.gamefiles.turrets import Step
 from hd2server.session import fight, messages, reports
 from hd2server.session import host as gs
@@ -262,23 +263,82 @@ def test_grenade_passes_the_body_in_which_it_begins() -> None:
     run_exchange(exchange)
 
 
-def test_barrel_of_an_earlier_round_or_of_a_player_who_left_hurts_nobody() -> None:
+def test_barrel_explodes_for_nobody_and_not_in_the_next_round() -> None:
+    """As recorded on Normandy: the one who shot it died of an explosion of the map."""
+
     async def exchange() -> None:
         async with hosting() as host:
             _, _ = await duel(host)
             thrower, victim = host._peers[0], host._peers[1]
             victim.protected_until = 0
+            thrower.position = (300.0, 0.0, 0.0)
             target = fight.explosions.Target(_bomb(48, BARREL, victim.position, 2000))
-            host._fight._blow_up(target, thrower, host._fight.restarts - 1)
+            host._fight._blow_up(target, host._fight.restarts - 1)
+            assert victim.health == 585
             other = fight.explosions.Target(_bomb(49, ANIMATION, victim.position, 2000))
             host._fight.targets = [other]
-            del host._peers[0]
-            host._fight._blow_up(target, thrower, host._fight.restarts)
-            host._peers[0] = thrower
-            assert victim.health == 585
-            assert other.is_gone  # What the clients let explode themselves is gone here too.
-            host._fight._blow_up(target, thrower, host._fight.restarts)
+            host._fight._blow_up(target, host._fight.restarts)
             assert victim.health == 0
+            assert other.is_gone
+            assert (thrower.score, victim.score.deaths) == (messages.Score(), 1)
+
+    run_exchange(exchange)
+
+
+def _wall_at(x: float) -> GameMap:
+    shape = GameMap()
+    shape.add_face(((x, -9.0, -9.0), (x, 9.0, 0.0), (x, -9.0, 9.0)))
+    return shape
+
+
+def test_second_shot_destroys_a_barrel(monkeypatch: pytest.MonkeyPatch) -> None:
+    """As recorded on Normandy: its material keeps 50 of 550, and 1000 lost of 1000 are enough."""
+
+    async def exchange() -> None:
+        async with hosting() as host:
+            await duel(host)
+            shooter = host._peers[0]
+            skin = Skin(_wall_at(-1.0), 50, 120)
+            barrel = replace(_bomb(48, BARREL, (0.0, 0.0, 0.0), 0), health=1000, skins=(skin,))
+            assert host._spawn_points is not None
+            host._fight.points = replace(host._spawn_points, bombs=(barrel,))
+            host._fight.clear()
+            host._fight.walls = None
+            shooter.position = (-5.0, 0.0, 0.0)
+            monkeypatch.setattr(fight.combat.Weapon, "damage", lambda weapon, distance: 550.0)
+            (target,) = host._fight.targets
+            for lost, is_gone in ((500, False), (1000, True)):
+                host._fight.shoot(shooter, Shot((1.0, 0.0, 0.0), (-4.5, 1.3, 0.0)))
+                assert (target.lost, target.is_gone) == (lost, is_gone)
+
+    run_exchange(exchange)
+
+
+def test_mounted_gun_weakens_shots_but_not_of_or_at_its_gunner(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def exchange() -> None:
+        async with hosting() as host:
+            await duel(host)
+            shooter, victim = host._peers[0], host._peers[1]
+            victim.protected_until = 0
+            assert host._spawn_points is not None
+            gun = Obstacle(48 - 32, (Skin(_wall_at(-1.0), 50, 120),))
+            host._fight.points = replace(host._spawn_points, bombs=(), obstacles=(gun,))
+            host._fight.clear()
+            host._fight.walls = None
+            shooter.position, victim.position = (-5.0, 0.0, 0.0), (3.0, 0.0, 0.0)
+            monkeypatch.setattr(fight.combat.Weapon, "damage", lambda weapon, distance: 550.0)
+            at_gun, elsewhere = (48, 0), (49, 0)
+            for seats, left in (
+                ((None, None), 155),
+                ((at_gun, None), 35),
+                ((None, at_gun), 35),  # As recorded on Africa1.
+                ((elsewhere, elsewhere), 155),
+            ):
+                victim.health, (shooter.seat, victim.seat) = 585, seats
+                host._fight.shoot(shooter, Shot((1.0, 0.0, 0.0), (-4.5, 1.3, 0.0)))
+                assert victim.health == left
 
     run_exchange(exchange)
 

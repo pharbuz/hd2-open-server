@@ -41,6 +41,7 @@ from hd2server.gamefiles.game_map import (
     text,
 )
 from hd2server.gamefiles.map_bombs import MapBomb, Part, load_bombs, load_doors
+from hd2server.gamefiles.obstacles import Obstacle, Shapes, load_obstacles
 from hd2server.gamefiles.scripts import Script, load_sources, parse_script
 
 _ACTORS, _ACTOR, _ACTOR_TYPE, _ACTOR_NAME, _ACTOR_DATA = 0xAE20, 0xAE21, 0xAE22, 0xAE23, 0xAE24
@@ -153,6 +154,7 @@ class MapObjects:
     scripts: tuple[Script, ...] = ()
     # Where the things are to which something has to be brought, by name.
     goals: dict[str, Vector] = field(default_factory=dict)
+    obstacles: tuple[Obstacle, ...] = ()  # What else stops shots and grenades.
 
 
 def load_objects(models: MapModels) -> MapObjects:
@@ -165,6 +167,9 @@ def load_objects(models: MapModels) -> MapObjects:
         places = models.objects | read_scene(placed, models.turned, models.stretched)
         sources = load_sources(models)
         scripts = {thing: parse_script(thing, source) for thing, source in sources.items()}
+        shapes = Shapes(models)
+        bombs = tuple(load_bombs(models, shapes, actors, places, sources, scripts))
+        others = frozenset(bomb.index for bomb in bombs)
         return MapObjects(
             low,
             high,
@@ -173,13 +178,14 @@ def load_objects(models: MapModels) -> MapObjects:
             starts,
             places,
             *_physics(models, places),
-            tuple(load_bombs(models, actors, places, sources, scripts)),
+            bombs,
             tuple(load_doors(models, actors, places)),
             dict(_cars(models, actors, places)),
             dict(_gunners(models, actors, places)),
             tuple(_zones(models, placed, actors)),
             tuple(scripts.values()),
             dict(_goals(models, placed, scripts.values(), actors)),
+            tuple(load_obstacles(shapes, actors, places, others)),
         )
 
 
