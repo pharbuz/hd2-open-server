@@ -67,6 +67,7 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
 | B32 | DONE 2026-12-25. The eight maps that Sabre Squadron adds (its own `mpmaplist.txt` in `SabreSquadron.dta`: deathmatch Burgundy3, Libya1, Poland; occupation Ardennes2, Alps3, Normandy4; objectives Alps3, Ardennes1) and its 26 more items. | B5 | recordings of `HD2DS_SabreSquadron.exe` in LAN mode; its real client on one of them |
 | B33 | Cooperative. Only Sabre Squadron has such maps, nine `Co_*` missions; `mpmaplist.txt` of the base game has none. Their soldiers are led by scripts (140 files on Co_Libye1: walking, alarm, aiming), so the server would have to play all enemies. To be split up before any code | B32 | specification first |
 | B34 | When scripts run: the original's come 0.2 to 0.6 s after what they wait for and step by step, ours at once. On Ardennes1 that decided an objective: the last attacker died of the charge, there the round was over before the gun counted, here not (`docs/reference/objectives.md`) | review of B32 | the delays measured on several maps; the same game ends the same |
+| B35 | With `autoteambalance` the original moves players to the smaller side when the map begins again, the last slots first [static, 0x78A850]; this server only refuses a side that would be too large | B5 | recording with four players on two servers; test |
 | B11 | ~~Normalize line endings~~ DONE 2026-12-21 (`.gitattributes`, `* text=auto`) | — | no CRLF-only diffs across Windows/macOS |
 
 ## Cross-cutting risks

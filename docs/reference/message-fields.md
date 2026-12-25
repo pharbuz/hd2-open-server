@@ -136,11 +136,12 @@ The new rules stay for the next maps. In the message a number is cut to 16 bits,
 | `respawntime` | 3-5940 | also the wait that has begun: waves 6.07 s apart with 5, the next one 10.1 s later after a change to 9 |
 | `spawnprotection` | up to 15 | counts from the start of each life, also of those that run |
 | `friendlyfire` | any | 0: bullets do nothing to friends or to who shot. Friends in a car that is destroyed die all the same [static] |
+| `autoteambalance` | any | 0: no side is refused. The original also evens the sides out when the map begins again [static, 0x78A850]; not here yet (B35) |
 | `inversedamage` | any | percent of the damage to a friend that comes back: of 550 with 0, 10, 50, 100: 0, 54, 275, all. A hundredth in single precision, therefore 54 |
 | `3rdpersonview`, `allowcrosshair`, `fallingdmg` | any | only the clients follow them; the server took a fall that a client reported also with `fallingdmg 0` |
 | `maxping`, `maxinactivity` | any | without 18 |
 
-Not here, because nothing would follow them: `allowrespawn`, `autoteambalance`, `floodprotect`, `allowvehicles`, `coopdifficulty` (1-4 in cooperative), `cooplives` (up to 99), `spawnonstart`, `teamlives` and
+Not here, because nothing would follow them: `allowrespawn`, `floodprotect`, `allowvehicles`, `coopdifficulty` (1-4 in cooperative), `cooplives` (up to 99), `spawnonstart`, `teamlives` and
 `maxfreq`. The original takes `autorestart` only before the game. `friendlyfire 0` was recorded with bullets; that knives and explosions follow the same rule is [CONFIRMED: static, 0x5AE520]. One difference: the operator's
 `--round-count 0` means no end here.
 

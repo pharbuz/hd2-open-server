@@ -442,6 +442,8 @@ capture: local only
 ```
 
 
+- The rules by the administrator, B17 (2026-12-25): `svcmd pointlimit 7` and 14 other rules (`docs/reference/message-fields.md`, "Commands for the rules"), limits of the values and message 18 as
+  on the original. Every command recorded there on Africa2 and Czech3 (LAN mode); the same scripted plans here gave the same rules, damage among friends, warm-up, waves and end of the round. **Not seen:** a real client.
 - Sabre Squadron, B32 (2026-12-25): `--sabre-squadron` plays its eight maps with its items (`docs/reference/map-objects.md`, "Sabre Squadron"; `objectives.md`, "Scripts of Sabre Squadron").
   Scripted games on `HD2DS_SabreSquadron.exe` in LAN mode and here; what still differs is written there.
 

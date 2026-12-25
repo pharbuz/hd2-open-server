@@ -328,7 +328,11 @@ def test_sides_are_balanced() -> None:
     # The original compares the difference only [CONFIRMED: static].
     for _ in range(2):
         game.add(ALLIES)
-    assert game.occupation.refuses(game.add(AXIS), AXIS)
+    late = game.add(AXIS)
+    assert game.occupation.refuses(late, AXIS)
+    game.occupation.evens_teams = False  # autoteambalance 0
+    assert not game.occupation.refuses(late, AXIS)
+    game.occupation.evens_teams = True
 
 
 def test_scores_of_the_sides() -> None:

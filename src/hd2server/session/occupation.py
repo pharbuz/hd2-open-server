@@ -66,6 +66,7 @@ class Occupation:
         self._zones: list[ZoneState] = []
         self._first: tuple[Zone, ...] = ()  # As the map begins.
         self._front_line = False
+        self.evens_teams = True  # Whether a side that would be too large is refused.
         self._wave_interval = 0.0
         self._next_wave = 0.0  # Seconds of play until then.
         self._before = 0.0  # When the points were counted last,
@@ -185,7 +186,9 @@ class Occupation:
         """
         teams = [other.team for other in self._peers.values() if other is not peer]
         teams.append(team)
-        return self.is_on and abs(teams.count(AXIS) - teams.count(ALLIES)) > _MAX_DIFFERENCE
+        if not self.is_on or not self.evens_teams:
+            return False
+        return abs(teams.count(AXIS) - teams.count(ALLIES)) > _MAX_DIFFERENCE
 
     def side_for(self, peer: Peer, wanted: int) -> int | None:
         """Return the side that a player gets, or None if the wanted one is refused."""

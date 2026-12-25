@@ -171,6 +171,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         self._map_settings = self._map_settings.with_rules(rules)
         self.rounds.set_rules(rules)
         self._occupation.set_respawn_time(rules.respawn_time)
+        self._occupation.evens_teams = rules.auto_team_balance != 0
         self._fight.set_rules(rules)
         self.administration.max_ping = rules.max_ping
         self.administration.max_inactivity = rules.max_inactivity
