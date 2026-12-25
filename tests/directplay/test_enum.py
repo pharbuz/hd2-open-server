@@ -123,3 +123,11 @@ def test_lan_list_shows_the_map() -> None:
         ("Burma1", "08d5c9b585c5003004200878da1300"),
     ):
         assert host_module._listing(name, 0, 32).hex() == answer
+
+
+def test_lan_list_tells_the_edition() -> None:
+    base, sabre = (
+        int.from_bytes(host_module._listing("Libya1", 0, 32, edition=edition), "little")
+        for edition in (host_module.BASE_GAME, host_module.SABRE_SQUADRON)
+    )
+    assert (base ^ sabre).bit_count() == 2  # 1 and 2.

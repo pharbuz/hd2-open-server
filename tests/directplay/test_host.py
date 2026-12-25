@@ -343,14 +343,26 @@ def test_connection_number_comes_from_the_game_session() -> None:
 
 
 @pytest.mark.parametrize(
-    ("version", "refused"), [((1, 12), False), ((1, 11), True), ((0, 12), True)]
+    ("version", "server", "refused"),
+    [
+        ((1, 12, 1), 1, False),
+        ((1, 11, 1), 1, True),
+        ((0, 12, 1), 1, True),
+        # Editions, as the two original servers did on 2026-12-25.
+        ((1, 12, 2), 1, False),
+        ((1, 12, 1), 2, True),
+        ((1, 12, 2), 2, False),
+    ],
 )
-def test_other_versions_are_refused(version: tuple[int, int], refused: bool) -> None:
+def test_other_versions_are_refused(
+    version: tuple[int, int, int], server: int, refused: bool
+) -> None:
     # hd2_v4_loopback.pcapng: a real client of version 1.12 sends 84 bytes that begin like this.
-    data = (bytes(20) + pack("<3I", *version, 1)).ljust(84, b"\0")
+    data = (bytes(20) + pack("<3I", *version)).ljust(84, b"\0")
 
     async def exchange(data: bytes, refused: bool) -> None:
         host = DP8Host("127.0.0.1", 0)
+        host.edition = server
         released: list[int] = []
         host.release = released.append
         await host.start()

@@ -266,7 +266,7 @@ class Wrecks:
     def is_open(self, walls: GameMap | None, car: Car, place: Vector) -> bool:
         return walls is None or explosions.is_clear(walls, car.position, place)
 
-    def hit_by_blast(self, car: Car, place: Vector, damage: float, by: Peer) -> None:
+    def hit_by_blast(self, car: Car, place: Vector, damage: float, by: Peer | None) -> None:
         """Let an explosion hurt the plate that is nearest to it, on whatever side that is."""
         armour = car.model.armour
         if armour is None or not armour.plates:
@@ -317,6 +317,7 @@ class Wrecks:
             if victim.health:  # Who killed a friend in the same car is dead already.
                 self._fight.kill_in_wreck(victim, driver or cause)
         self._fight.broadcast(car_wrecked(now.entity, wheels))
+        self._fight.charges.thing_destroyed(now.entity, driver or cause)
         x, y, z = now.position
         place = (x, y + _WRECK_HEIGHT, z)
         for victim in list(self._fight.peers.values()):

@@ -88,6 +88,7 @@ class ActorType(IntEnum):
     FISH = 32
     SPECTATOR = 33
     ZONE = 37
+    BLAST = 38  # An explosion that only a script sets off.
 
 
 @dataclass(frozen=True, slots=True)
@@ -161,7 +162,7 @@ def load_objects(models: MapModels) -> MapObjects:
         actors = (*read_actors(models.scenery), *read_actors(placed))
         low, high = _bounds(models, placed)
         starts = tuple(_starts(models, placed, actors))
-        places = models.objects | read_scene(placed, models.turned)
+        places = models.objects | read_scene(placed, models.turned, models.stretched)
         sources = load_sources(models)
         scripts = {thing: parse_script(thing, source) for thing, source in sources.items()}
         return MapObjects(
@@ -178,7 +179,7 @@ def load_objects(models: MapModels) -> MapObjects:
             dict(_gunners(models, actors, places)),
             tuple(_zones(models, placed, actors)),
             tuple(scripts.values()),
-            dict(_goals(models, placed, scripts.values())),
+            dict(_goals(models, placed, scripts.values(), actors)),
         )
 
 
@@ -300,13 +301,14 @@ def _zones(models: MapModels, placed: bytes, actors: tuple[Actor, ...]) -> Itera
 
 
 def _goals(
-    models: MapModels, placed: bytes, scripts: Iterable[Script]
+    models: MapModels, placed: bytes, scripts: Iterable[Script], actors: Iterable[Actor]
 ) -> Iterator[tuple[str, Vector]]:
     wanted = {
         script.thing
         for script in scripts
-        if any(carried.within is not None for carried in script.carried)
+        if script.approaches or any(carried.within is not None for carried in script.carried)
     }
+    wanted |= {actor.name.lower() for actor in actors if actor.kind == ActorType.BLAST}
     if wanted:
         for fields in (*scene_records(models.scenery), *scene_records(placed)):
             if (name := text(fields.get(NAME, b"")).lower()) in wanted:
@@ -380,7 +382,10 @@ def _bounds(models: MapModels, placed: bytes) -> tuple[Vector, Vector]:
     the map larger, and the original server and client do the same [CONFIRMED: experiment].
     """
     ends = list(_model_boxes(models.scene, None))
-    for thing in (*models.objects.values(), *read_scene(placed, models.turned).values()):
+    for thing in (
+        *models.objects.values(),
+        *read_scene(placed, models.turned, models.stretched).values(),
+    ):
         if thing.parent.startswith(_SKY):
             continue
         model = models.model(thing.model.removesuffix(".i3d"))

@@ -71,12 +71,13 @@ _VERSION = 1, 12
 _LISTED_MAX = 63
 # The port that the original server names here in LAN mode, whatever its own is.
 _LISTED_PORT = 31567
-_EDITION = 1
+# Which program it is: the base game or Sabre Squadron.
+BASE_GAME, SABRE_SQUADRON = 1, 2
 # Why the host declines a client [CONFIRMED: static, 0x77E020]; 4 is a wrong password.
 _FULL, _OTHER_VERSION = 3, 7
-# The client tells its version in its connect data: 84 bytes, the two numbers from byte 20 on.
+# The client tells its version and edition in its connect data: 84 bytes, three numbers from 20 on.
 _CONNECT_DATA_SIZE = 0x54
-_CONNECT_VERSION = Struct("<20x2I")
+_CONNECT_VERSION = Struct("<20x3I")
 
 
 @dataclass(slots=True)
@@ -87,7 +88,9 @@ class _Client:
     connect_info: bytes = b""  # The Core reply, repeated if the client asks again.
 
 
-def _listing(map_name: str, players: int, capacity: int, style: int = 0) -> bytes:
+def _listing(
+    map_name: str, players: int, capacity: int, style: int = 0, edition: int = BASE_GAME
+) -> bytes:
     """Return the application data of an enumeration answer."""
     if (players, capacity) == (0, 16):
         # The client shows exactly this pair as "0 / 33" and refuses to join, also with the
@@ -107,7 +110,7 @@ def _listing(map_name: str, players: int, capacity: int, style: int = 0) -> byte
         (0, 1),  # No password.
         (_LISTED_PORT, 16),
         (0, 1),  # No voice chat.
-        (_EDITION, 2),
+        (edition, 2),
     ):
         writer.add(value, width)
     return writer.to_bytes() + b"\0"  # The original sends one byte more than it fills.
@@ -140,6 +143,7 @@ class DP8Host(asyncio.DatagramProtocol):
         self.capacity = 32  # Shown in the client's LAN list.
         self.map_name = ""  # Also shown there,
         self.style = 0  # like the style of the game, by its number in the settings.
+        self.edition = BASE_GAME
 
     async def start(self) -> None:
         """Bind the UDP listener on the running event loop."""
@@ -201,7 +205,7 @@ class DP8Host(asyncio.DatagramProtocol):
         # [MC-DPLHP] §2.2.2: offsets start after the lead, command, and enum token.
         name_offset = _ENUM_RESPONSE_HEADER.size - 4
         players = sum(c.connection.state == "established" for c in self._clients.values())
-        listing = _listing(self.map_name, players, self.capacity, self.style)
+        listing = _listing(self.map_name, players, self.capacity, self.style, self.edition)
         header = _ENUM_RESPONSE_HEADER.pack(
             _ENUM_RESPONSE,
             data[2:4],  # Echo the query token unchanged.
@@ -349,9 +353,7 @@ class DP8Host(asyncio.DatagramProtocol):
         connection, player_id = client.connection, client.player_id
         info = ConnectInfo.decode(frame.payload)
         data = info.connect_data
-        if data and (
-            len(data) != _CONNECT_DATA_SIZE or _CONNECT_VERSION.unpack_from(data) != _VERSION
-        ):
+        if data and not self._can_play(data):
             self._refuse(addr, client, frame, _OTHER_VERSION)
             return
         number = self.admit(info.name, player_id, addr[0])
@@ -382,6 +384,14 @@ class DP8Host(asyncio.DatagramProtocol):
         ).encode()
         self._reply(addr, client, frame, response)
         connection.state = "awaiting_ack"
+
+    def _can_play(self, data: bytes) -> bool:
+        """Tell whether the client has this version of the game, and what this server plays."""
+        if len(data) != _CONNECT_DATA_SIZE:
+            return False
+        *version, edition = _CONNECT_VERSION.unpack_from(data)
+        # [CONFIRMED: experiment] The base game's server also takes clients of Sabre Squadron.
+        return tuple(version) == _VERSION and (edition == self.edition or self.edition == BASE_GAME)
 
     def _refuse(self, addr: Address, client: _Client, frame: DataFrame, reason: int) -> None:
         """Tell the client why it cannot play. It ends the connection itself, or goes silent."""

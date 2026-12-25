@@ -9,6 +9,7 @@ from hd2server.gamefiles.game_map import GameFiles, MapModels
 from hd2server.gamefiles.map_objects import load_objects
 from hd2server.gamefiles.scripts import (
     Answer,
+    Approach,
     Call,
     Carried,
     Script,
@@ -137,3 +138,34 @@ def test_what_objectives_are_about_lies_as_recorded() -> None:
             assert [(o.number, o.item, o.object, o.yaw, o.pitch) for o in world.lying] == expected
             assert (world.weather is not None) == (directory == "burma1_obj")
             assert not world.sounds
+
+
+def test_what_follows_when_something_comes_near() -> None:
+    source = """
+    FRAME car; FRM_FindFrame(car, "Tank");
+    Whenever near (_FrameInRange(car) < 15) { Act(1); goto END; }
+    Whenever other (_FrameInRange(unknown) < 5) { Act(2); }
+    Whenever gone (!_ACTOR_GetState(car)) {
+      if(_LoadGameValue(50) == 0) { SetObjectiveStatus(1, 2); }
+      if(_LoadGameValue(51)) { goto END; }
+      Delay(200); SetObjectiveStatus(3, 2);
+    }
+    """
+    script = parse_script("place", source)
+    assert script.approaches == (Approach("tank", 15, (Call("act", ("1",)),), is_last=True),)
+    (watch,) = script.watches
+    assert not watch.is_last  # Only when the saved value says so.
+    assert [call for call in watch.calls if call.name != "_loadgamevalue"] == [
+        Call("setobjectivestatus", ("1", "2"), unless=50),
+        Call("delay", ("200",)),
+        Call("setobjectivestatus", ("3", "2")),
+    ]
+    assert script.uses == {"tank"}
+
+
+@pytest.mark.skipif(not (GAME_DIR / "SabreSquadron.dta").exists(), reason="no Sabre Squadron")
+@pytest.mark.parametrize("directory", ["alps3_obj", "ardens1_obj"])
+def test_maps_of_sabre_squadron_can_be_won(directory: str) -> None:
+    with GameFiles(GAME_DIR, sabre=True) as files:
+        points = playable(load_objects(MapModels(files, directory)), directory)
+    assert points.objectives == {1, 2, 3}

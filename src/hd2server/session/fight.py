@@ -439,10 +439,10 @@ class Fight:
             grenade.go(direction, min(reached))
         return bool(reached)
 
-    def explode(self, place: Vector, explosive: explosions.Explosive, by: Peer) -> None:
+    def explode(self, place: Vector, explosive: explosions.Explosive, by: Peer | None) -> None:
         """Hurt everybody near an explosion, the one who caused it too, and what can explode.
 
-        Without the one who caused it, who has left, only other things explode.
+        When the one who caused it has left, only other things explode. None: it was the map.
         """
         near = [
             (peer, explosions.distance_squared(place, peer.position, peer.yaw, peer.held_item))
@@ -485,13 +485,17 @@ class Fight:
         for (car, _), loss in zip(cars, losses[len(near) :], strict=False):
             if self.wrecks.is_open(self.walls, car, place):
                 self.wrecks.hit_by_blast(car, place, loss * explosive.to_people, by)
-        if self.peers.get(by.number) is not by:
+        if by is not None and self.peers.get(by.number) is not by:
             return
         for (victim, _), damage in zip(near, losses[: len(near)], strict=True):
             if explosions.is_open(self.walls, place, victim.position):
-                self.hurt_by_blast(victim, damage * explosive.to_people, by)
+                self.hurt_by_blast(
+                    victim, damage * explosive.to_people, by, is_of_the_map=by is None
+                )
 
-    def hurt_by_blast(self, victim: Peer, damage: float, by: Peer | None) -> None:
+    def hurt_by_blast(
+        self, victim: Peer, damage: float, by: Peer | None, *, is_of_the_map: bool = False
+    ) -> None:
         """Let an explosion hurt a player, who may have died of a wreck a moment before."""
         lost = combat.truncated(damage)
         if lost <= 0 or not victim.health or monotonic() < victim.protected_until:
@@ -502,13 +506,13 @@ class Fight:
             )
             self.count_death(by, by)
         victim.lose_health(lost)
-        cause = victim if by is None else by
+        cause = messages.NOBODY if is_of_the_map else (by or victim).number
         self.broadcast(
-            messages.blown_up(victim.number, victim.health, cause.number, self._lost_things(victim))
+            messages.blown_up(victim.number, victim.health, cause, self._lost_things(victim))
         )
         self.count_death(by, victim)
 
-    def _damage_targets(self, hits: list[tuple[explosions.Target, float]], by: Peer) -> None:
+    def _damage_targets(self, hits: list[tuple[explosions.Target, float]], by: Peer | None) -> None:
         loop = asyncio.get_running_loop()
         for target, loss in hits:
             target.lost += loss
@@ -524,12 +528,15 @@ class Fight:
             self.used.add(entity)
             self.broadcast(messages.destroyed(entity))
 
-    def _blow_up(self, target: explosions.Target, by: Peer, restarts: int) -> None:
+    def _blow_up(self, target: explosions.Target, by: Peer | None, restarts: int) -> None:
         """Let the script of a destroyed thing run; it counts for the one who destroyed it."""
         if restarts == self.restarts:
             self.charges.thing_destroyed(FIRST_ENTITY + target.bomb.index, by)
             if target.bomb.power:
                 self.explode(target.bomb.position, target.explosive, by)
+
+    def car(self, entity: int) -> Car | None:
+        return self._vehicles.car(entity)
 
     @property
     def geometry(self) -> Geometry:

@@ -30,7 +30,7 @@ _WHOLE = 100.0  # The condition of a car.
 FUEL_SCALE = 65535 / 5000
 _NO_GROUPS = -32  # The end of the list of groups, less one for each group on the map.
 _CLOSED, _OPEN, _STAYS = 1, 0, 2
-_GUN_READY = 1
+_GUN_READY, _GUN_DESTROYED = 1, 2  # [CONFIRMED: experiment]
 _BARRIER_READY = 1
 _BOX_CONDITION, _NO_TIME = 6000, 0xFFFFFFFF
 _NOTHING_MOVES = 5  # Of a supply box.
@@ -38,7 +38,7 @@ _NOTHING_MOVES = 5  # Of a supply box.
 DELIVERY_WAITS, DELIVERED = 1, 2
 PHOTO_WAITS, PHOTOGRAPHED = 0, 1
 _CHUTE_HEIGHT = 3.0  # Metres from a supply box up to its parachute.
-_ITEMS_PART = 0
+_ITEMS_PART, _STATE_PART = 0, 1
 # Parts of a message to a car.
 _CAR_GLASS, _CAR_PIECE, _CAR_WHEEL_OFF, _CAR_TYRE, _CAR_WRECKED, _CAR_BURNS = range(6)
 _CAR_ITEMS_PART, _CAR_FUEL = 7, 10
@@ -81,9 +81,10 @@ class Gun:
     magazines: tuple[int, ...]  # Their object numbers.
     # Where who fires it sits. Without the game's files it is not known and nobody can.
     seats: tuple[tuple[int, Vector], ...] = field(default=(), compare=False)
+    is_destroyed: bool = False
 
     def write(self, writer: BitWriter, used: Collection[int]) -> None:
-        writer.add(_GUN_READY, 2)
+        writer.add(_GUN_DESTROYED if self.is_destroyed else _GUN_READY, 2)
         self.write_items(writer)
 
     def write_items(self, writer: BitWriter) -> None:
@@ -101,6 +102,20 @@ class Animation:
 
     def write(self, writer: BitWriter, used: Collection[int]) -> None:
         writer.add(int(self.entity in used), 1)  # Destroyed [CONFIRMED: experiment].
+
+
+@dataclass(frozen=True, slots=True)
+class Blast:
+    """An explosion that a script sets off."""
+
+    entity: int
+    position: Vector
+    power: float
+    radius: float
+    is_on: bool = False
+
+    def write(self, writer: BitWriter, used: Collection[int]) -> None:
+        writer.add(int(self.is_on), 1)
 
 
 @dataclass(frozen=True, slots=True)
@@ -512,6 +527,14 @@ def _charge_news(entity: int, *fields: tuple[int, int]) -> bytes:
     return _finish(writer)
 
 
+def blast_goes_off(entity: int) -> bytes:
+    return _charge_news(entity)
+
+
+def gun_destroyed(entity: int) -> bytes:
+    return _charge_news(entity, (_STATE_PART, 2), (_GUN_DESTROYED, 2))
+
+
 def charge_explodes(entity: int) -> bytes:
     return _charge_news(entity, (0, 2))
 
@@ -531,7 +554,18 @@ def charge_state(entity: int, state: ChargeState) -> bytes:
 
 
 type Thing = (
-    Door | Gun | Animation | Switch | Car | Barrier | SupplyBox | Zone | Charge | Delivery | Photo
+    Door
+    | Gun
+    | Animation
+    | Blast
+    | Switch
+    | Car
+    | Barrier
+    | SupplyBox
+    | Zone
+    | Charge
+    | Delivery
+    | Photo
 )
 
 

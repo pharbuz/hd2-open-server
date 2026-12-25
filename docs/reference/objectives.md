@@ -21,6 +21,8 @@ and winners, times within 0.3 s but for what is said about delays below.
 | Czech2 | a VIP, a zone | yes |
 | Africa1, Arctic3 | a VIP; things destroyed by charges, some of them all together | yes |
 | Czech3 | a VIP; something is photographed | yes |
+| Alps3 (Sabre Squadron) | a charge; a tank that has to come through | yes |
+| Ardennes1 (Sabre Squadron) | three guns: charges | yes |
 
 A map with an objective that this server cannot tell is left out by `rotation.py`, which says so in the log. No map of the game's list is now.
 
@@ -54,6 +56,29 @@ to it, with 282 health. Here the first one destroyed the tank, and the second ki
 
 **Order of the messages.** The original runs scripts in steps: 0.2 to 0.4 s after a thing is destroyed its charge is hidden, 0.2 s later the objective is reached.
 This server sends both 0.3 s after. It does not send the message about parts that are exchanged (type 7, group 166) that the original sends after some explosions.
+
+## Scripts of Sabre Squadron
+
+Alps3 and Ardennes1 use more of the script language [CONFIRMED: experiment, 2026-12-25, `HD2DS_SabreSquadron.exe` in LAN mode, up to eleven scripted clients; the same plans against this server gave the same
+messages, objectives and winners]:
+
+| In the script | What follows |
+|---|---|
+| `SetActorState(explosion, 1)` | the explosion goes off, once in a round |
+| `SetActorState(thing, 0 or 1)` | the thing (kind 25) is destroyed |
+| `SetActorState(gun, 2)` | the gun is destroyed: `u5` 13, `u10` gun, `u2` 1, `u2` state 2; in the roster its first `u2` is 2 instead of 1 |
+| `Delay(ms)` | the rest of the block comes later: 200 were 0.3 s, here 0.2 s |
+| `if (_LoadGameValue(n) == 0) { … }` | only while the saved value is 0 |
+| `Whenever … (_FrameInRange(car) < metres)` | when the car comes nearer to the script's own thing; nothing at 13 m for 10, at 17 m for 15 |
+| `!_ACTOR_GetState(car)` | when the car is a wreck |
+| `MP_EnableSpawnZone("zone2", 0)` | the zone belongs to the Axis from then on, told like a zone that is taken |
+| `goto` outside of a condition | the script does nothing more |
+
+**Alps3.** A charge at the anti-tank obstacles is objective 1 (0.3 s after it exploded); the tank has to come within 10 m of `dummy_zasrtank` (2) and within 15 m of `dummy_objective` (3). When the
+tank is lost, what is not done yet fails, one after the other within 0.7 s to 1.5 s, here at once. The second charge has no power of its own: two explosions of the map follow, then the PaK 40 is destroyed.
+**Ardennes1.** Three guns, each with a charge; either side can lay them. The original still sent an objective after the round was over, this server does not.
+
+A new round puts guns, explosions and things back. [UNKNOWN]: what happens to somebody who sits at a gun that is destroyed, and whether one can sit down at it; this server does nothing about either.
 
 ## Charges
 

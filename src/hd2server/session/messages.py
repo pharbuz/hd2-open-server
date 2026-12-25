@@ -51,6 +51,8 @@ _RESPAWNED, _NO_START, _WAVE, _REMOVED = 3, 15, 16, 17
 # Why a client has to leave.
 ADMINISTRATOR, TEAM_KILLS, HIGH_PING, INACTIVITY = 0, 1, 2, 3
 _NO_SLOT = 0xFFFFFFFF
+# Who caused an explosion of the map, and the kind of its hits [CONFIRMED: static, experiment].
+NOBODY, _BLAST_OF_MAP = 0xFFFF, 4
 _CHAT, _OBJECTIVE, _PASSWORD_ANSWER = 4, 10, 19
 _POINTS_BITS, _COUNT_BITS, _RANK_BITS = 11, 10, 5
 _MAX_COUNT = 1023  # Of points, kills and deaths.
@@ -504,7 +506,7 @@ def fallen(slot: int, health: int, part: int, lost: Sequence[Dropped] = ()) -> b
 
 def blown_up(slot: int, health: int, by: int, lost: Sequence[Dropped] = ()) -> bytes:
     """Build the record of an explosion's damage."""
-    writer = _hit(slot, health, _EXPLOSION, 0, by, lost)
+    writer = _hit(slot, health, _BLAST_OF_MAP if by == NOBODY else _EXPLOSION, 0, by, lost)
     writer.add(0, 1)
     return _finish_hit(writer, _INJURY_VOICE if health else _DEATH_VOICE)
 

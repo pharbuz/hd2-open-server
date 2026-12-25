@@ -125,5 +125,15 @@ text, `SCRIPTS\<MAP>\*.scr`. The server does not run them; what they do in death
 | Normandy | barrels (1500 within 5 m), lighthouse, switch, weather that is defined but not switched on |
 | Africa3, Arctic2, Czech3 | none |
 
+**Sabre Squadron** (2026-12-25, `HD2DS_SabreSquadron.exe` in LAN mode, scripted clients; `--sabre-squadron` here). Its maps are in `SabreSquadron.dta`, its item table in `PatchX01.dta`: 272 items instead of
+246. These archives come before the others, since some folders have the same name and other contents (`ardens1_obj`, `london_mp`). Its `mpmaplist.txt` is inside the archive; the original prefers a loose file
+of that name in the game folder, which is that of the base game. Libya1, Burgundy3, Poland, Ardennes2, Alps3 and Normandy4 were played on both servers with the same script: the same messages but for the
+known differences (time of the first supply boxes, parked cars that settle). Two things are new:
+
+* *Scale of a parent.* A thing's scale is multiplied by that of its parent, turned into its axes. On Poland a lamp with 49.23 stands in something with 0.0203; without that the map would be 252 m high and
+  every position in a message wrong.
+* *Kind 38, an explosion that only a script sets off* (Alps3 2, Ardennes1 6). Data: `u8` 1, `s32` -1, `s32` a delay, `s32` an effect, `f32` radius (15), `f32` power (2500), two `s32` sounds, `u32` 0. Roster: `u1`, 1 once
+  it went off. Message: `u5` 13, `u10` entity, nothing more. It goes off one metre above its place (0x639820). The delay is not used here: 100 at one of them, and nothing was seen of it [UNKNOWN].
+
 The bit of a scripted thing (kind 25) is 1 once it is destroyed; barrels have none
 (`session-transport-31568.md`, "Things that explode").

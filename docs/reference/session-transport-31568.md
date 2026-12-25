@@ -457,6 +457,9 @@ explosion. Clients work it out from the throw; the server sends only the damage:
 * Doors whose origin is within the radius, height not counted, are on the list too and raise `R`, up to 234 in a house of
   Normandy. Not on this server's list: dropped weapons, bodies, cupboards, tables and the like.
 
+* An explosion of the map (kind 38, `map-objects.md`) hurts in the same way, but the hits have kind 4 and the slot -1. The dead get a death and nobody a point, the own side's count of deaths rises
+  [CONFIRMED: static 0x726960; experiment, ten scripted players in a ring on Alps3, 2026-12-25].
+
 **Things that explode** [CONFIRMED: static and experiment; `original-tanks-`, `-barrels-`, `-plane-2026-12-23.log`, `.txt`].
 Fuel tanks, a plane and barrels, all read from the map files by `map_bombs.py`:
 

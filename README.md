@@ -76,6 +76,13 @@ uv run python -m hd2server.server --game-dir "game" --map-list "game/mpmaplist.t
 
 `--style objectives` works the same way; maps that this server cannot play yet are left out, and the log says why.
 
+`--sabre-squadron` plays the maps and items of the add-on, which your copy of the game must have. It brings its own map list, so
+without `--map-list`; only players with Sabre Squadron can join. Without the option a server also takes them, but plays the base game's maps:
+
+```bash
+uv run python -m hd2server.server --game-dir "game" --sabre-squadron --style objectives --map Alps3
+```
+
 The files are only read. Doors that players open do not stop bullets.
 
 `--round-limit MINUTES` (default 0, in occupation 30, with objectives 5) and `--point-limit POINTS` of one player (default 20; in occupation of a side for its zones, default 0)
