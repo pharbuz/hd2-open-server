@@ -31,7 +31,7 @@ from hd2server.session.settings import Style
 _MAX_ROUND_LIMIT = 1440
 _MAX_POINT_LIMIT = 1000  # The score field holds up to 1023 here.
 _MAX_ROUND_COUNT = 1000
-_MAX_PASSWORD = 32  # Local policy; the client can send 127.
+_MIN_PASSWORD, _MAX_PASSWORD = 6, 32  # Local policy; the client can send 127.
 _LOG = logging.getLogger("hd2server.server")  # Not __name__: this runs as __main__.
 
 
@@ -78,8 +78,14 @@ def _session_name(value: str) -> str:
 
 def _password(value: str) -> bytes:
     """The client takes a word that begins with a digit for a number and sends no such password."""
-    if not 0 < len(value) <= _MAX_PASSWORD or not value.isascii() or not value.isprintable():
-        raise argparse.ArgumentTypeError(f"must be 1-{_MAX_PASSWORD} printable ASCII characters")
+    if (
+        not _MIN_PASSWORD <= len(value) <= _MAX_PASSWORD
+        or not value.isascii()
+        or not value.isprintable()
+    ):
+        raise argparse.ArgumentTypeError(
+            f"must be {_MIN_PASSWORD}-{_MAX_PASSWORD} printable ASCII characters"
+        )
     if value[0] in "0123456789->" or " " in value or '"' in value:
         raise argparse.ArgumentTypeError("must be one word that begins with a letter")
     return value.encode()

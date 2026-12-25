@@ -10,13 +10,13 @@ from dataclasses import replace
 import pytest
 
 from hd2server.bits import BitWriter
+from hd2server.session import administration, messages, reports
 from hd2server.session import host as gs
-from hd2server.session import messages, reports
 from hd2server.session import peer as peer_module
 from hd2server.session.maps import AFRICA1
 from hd2server.session.rounds import Phase
 from hd2server.session.settings import build_settings
-from scripted_players import AFRICA1_ENTRY, SETTINGS, duel, hosting, run_exchange
+from scripted_players import AFRICA1_ENTRY, SETTINGS, ScriptedClient, duel, hosting, run_exchange
 
 
 def _line(subtype: int, text: bytes, slot: int | None = None) -> bytes:
@@ -59,6 +59,7 @@ def test_answers_match_the_recording() -> None:
 
 def test_only_who_knows_the_password_gives_orders(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(peer_module, "_MESSAGE_BURST", 20)
+    monkeypatch.setattr(administration, "_PASSWORD_PAUSE", 0.0)
 
     async def exchange() -> None:
         async with hosting() as host:
@@ -121,6 +122,68 @@ def test_players_are_told_to_go(line: bytes, slot: int | None) -> None:
             host.administration.run(peer, line)
             assert told == ([] if slot is None else [messages.removed(slot, 0)])
             assert list(host._peers) == [0, 1]  # The clients leave by themselves.
+
+    run_exchange(exchange)
+
+
+def test_passwords_cannot_be_guessed_quickly(monkeypatch: pytest.MonkeyPatch) -> None:
+    now = 100.0
+    monkeypatch.setattr(administration, "monotonic", lambda: now)
+
+    async def exchange() -> None:
+        nonlocal now
+        async with hosting() as host:
+            await duel(host)
+            rules, peer = host.administration, host._peers[0]
+            told: list[bytes] = []
+            rules._tell = lambda _, body: told.append(body)
+            rules.password = b"hd2adm"
+            rules.log_in(peer, b"wrong")
+            now += 2.9
+            rules.log_in(peer, b"hd2adm")
+            assert told == [messages.password_answer(False)] and not peer.is_administrator
+            now += 0.2
+            rules.log_in(peer, b"hd2adm")
+            assert told[1:] == [messages.password_answer(True)] and peer.is_administrator
+
+    run_exchange(exchange)
+
+
+def test_a_map_without_starts_can_be_left_but_not_restarted() -> None:
+    async def exchange() -> None:
+        async with hosting(points=False) as host:
+            await ScriptedClient(host).load()
+            chosen: list[int] = []
+            host.administration.choose_map = lambda name: True
+            host.rounds.on_map_over = lambda: chosen.append(1)
+            admin = host._peers[0]
+            admin.is_administrator = True
+            host.administration.run(admin, b"restart")
+            assert host.rounds.phase is Phase.PLAYING
+            host.rounds.advance(gs.monotonic())
+            assert not chosen
+            host.administration.run(admin, b"nextmap")
+            host.rounds.advance(gs.monotonic())
+            assert chosen
+
+    run_exchange(exchange)
+
+
+def test_the_log_tells_no_passwords(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO", logger="hd2server")
+
+    async def exchange() -> None:
+        async with hosting() as host:
+            await duel(host)
+            rules, peer = host.administration, host._peers[0]
+            rules.password = b"hd2adm"
+            for word in (b"hd2adn", b"hd2adm"):
+                rules.log_in(peer, word)
+                peer.password_after = 0.0
+            for line in (b"hd2adm", b"adminlogin hd2adm", b"kickplayer hd2adm"):
+                rules.run(peer, line)
+            told = " ".join(str(record.__dict__) for record in caplog.records)
+            assert "kickplayer" in told and "hd2ad" not in told
 
     run_exchange(exchange)
 

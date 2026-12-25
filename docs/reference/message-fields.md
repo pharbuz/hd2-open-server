@@ -110,11 +110,14 @@ no rights away. The client takes a word that begins with a digit or a minus for 
 | `nextmap`, `nextmap NAME` | 6 and what follows it at the end of the last round, at once; nothing for an unknown name |
 | `asay TEXT` | 4 from slot `ffffffff`, not to the team; the text keeps the space before it |
 
-Without effect or answer: an unknown command, slot or name. Three things differ here:
+Without effect or answer: an unknown command, slot or name. The recording has `restart` and `nextmap` only during a round; in the break and the
+warm-up, and whether the round that is left counts for `-roundcount`, is [UNKNOWN]: here both work at any time and it does not count. Five things differ here:
 
 * The original's server does **not** ask who sends message 8: a scripted player who had given no password was obeyed (`asay`). This server obeys only players who gave the right one.
 * Without `-adminpass` the original compares with an empty password, so an empty one is right [CONFIRMED: static]. Here nobody is the administrator without `--admin-password`.
 * The original has more commands, such as `pointlimit 7`, which changes a rule and sends 18 to everybody. They are left out here.
+* After a wrong password this server does not look at another one for 3 s.
+* If the map of `nextmap NAME` cannot be played, the one after it comes. A player who is still loading does not get 17.
 
 ## Shared structures
 

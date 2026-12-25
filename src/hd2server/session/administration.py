@@ -18,6 +18,7 @@ from hd2server.session.rounds import Rounds
 
 # How often the original looks for players who have to go, and how often a ping may be too high.
 _CHECK_INTERVAL, _SLOW_CHECKS = 3.0, 2  # [CONFIRMED: static, 0x786320]
+_PASSWORD_PAUSE = 3.0  # Seconds after a wrong password, against guessing; local policy.
 _WORD = re.compile(rb'"([^"]*)"?|([^ \t]+)')
 _BEFORE_WORDS = b" \t>"
 _ADMINISTRATOR_SLOT = 0xFFFFFFFF
@@ -69,8 +70,13 @@ class Administration:
 
     def log_in(self, peer: Peer, password: bytes) -> None:
         """Answer the password. A wrong one takes no rights away, as on the original."""
+        now = monotonic()
+        if now < peer.password_after:
+            return
         accepted = bool(self.password) and compare_digest(password, self.password)
         peer.is_administrator |= accepted
+        if not accepted:
+            peer.password_after = now + _PASSWORD_PAUSE
         self._tell(peer, messages.password_answer(accepted))
         _LOG.info("administrator's password", extra={"slot": peer.number, "accepted": accepted})
 
@@ -90,15 +96,15 @@ class Administration:
             case b"kickplayer":
                 done = self._kick(argument)
             case b"restart":
-                self._rounds.restart(monotonic())
+                done = self._rounds.restart(monotonic())
             case b"nextmap":
                 done = self._next_map(argument)
             case b"asay" if 0 < len(rest) <= reports.MAX_CHAT:
                 # With the space before the text, as recorded.
                 self._broadcast(messages.chat(reports.Chat(_ADMINISTRATOR_SLOT, 0, False, rest)))
             case _:
-                done = False
-        # Without the rest of the line, which may be a password typed in the wrong place.
+                command, done = b"unknown", False
+        # Not what else was typed: it may be a password in the wrong place.
         word = command.decode("latin-1")
         _LOG.info("command", extra={"slot": peer.number, "command": word, "done": done})
 

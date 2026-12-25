@@ -91,8 +91,8 @@ def _free_port() -> int:
         ["--map-list", "/nonexistent/mpmaplist.txt"],
         ["--max-ping", "-1"],
         ["--max-inactivity", "65536"],
-        ["--admin-password", ""],
-        ["--admin-password", "1st"],  # The client takes it for a number.
+        ["--admin-password", "short"],
+        ["--admin-password", "1st-word"],  # The client takes it for a number.
         ["--admin-password", "two words"],
         ["--admin-password", "a" * 33],
         ["--unknown"],
