@@ -56,8 +56,9 @@ class GameFiles:
         """Open the archives of the base game, with ``sabre`` also those of Sabre Squadron."""
         wanted = (*_SABRE_ARCHIVES, *_ARCHIVES) if sabre else _ARCHIVES
         present = {path.name.lower(): path for path in directory.iterdir()}
-        if sabre and _SABRE_ARCHIVES[-1] not in present:
-            raise FileNotFoundError(f"no {_SABRE_ARCHIVES[-1]} in {directory}")
+        for name in _SABRE_ARCHIVES if sabre else ():
+            if name not in present:
+                raise FileNotFoundError(f"no {name} in {directory}")
         keys = ISD0_KEYS | ISD1_KEYS
         self._archives = [
             DtaArchive.open(present[name], *keys[name]) for name in wanted if name in present

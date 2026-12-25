@@ -303,6 +303,20 @@ def test_death_without_a_known_cause_gives_nobody_a_point() -> None:
     _run(action)
 
 
+def test_a_new_life_survives_the_wreck() -> None:
+    """As recorded on Alps3: the tank was lost 3 s after its driver had begun."""
+
+    def action() -> None:
+        stage = _Stage()
+        driver = stage.ride(0, 0)
+        driver.protected_until = inf
+        stage.fight.wrecks._wreck(_CAR, None, driver)
+        assert (driver.health, driver.score.deaths) == (585, 0)
+        assert len(stage.sent) == 1  # Only the wreck.
+
+    _run(action)
+
+
 def test_who_is_protected_survives_the_friend_in_the_car() -> None:
     def action() -> None:
         stage = _Stage()

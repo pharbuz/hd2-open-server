@@ -8,14 +8,15 @@
     OnSignal(10){ if(_LoadGameValue(1)) { goto END; } SetObjectiveStatus(3, 1); }
     Whenever has (_MP_IsItemInTeamInventory(1, 254, who)) { SetObjectiveStatus(2, 1); }
     Whenever back ((_FrameInRange(who) < 30) AND (_LoadGameValue(10))) { SetObjectiveStatus(3, 1); }
-
     Whenever near (_FrameInRange(tank) < 15) { SetObjectiveStatus(3, 1); goto END; }
 
 Only these kinds of blocks are read, and in them the calls with plain arguments; of what is
 outside them only the values that a script saves at once. Conditions count only where a signal
-is answered, when they end the block, and where they ask whether a saved value is 0. What stands under any other condition is read as if it always
-happened; no script of the maps that are played reaches an objective wrongly by that. A jump
-outside of a condition ends the script. Other jumps, and what only the clients show, such as lights, are not read. Evidence: docs/reference/objectives.md.
+is answered, when they end the block, and where they ask whether a saved value is 0. What stands
+under any other condition is read as if it always happened; no script of the maps that are played
+reaches an objective wrongly by that. A jump outside of a condition ends the script. Other jumps,
+and what only the clients show, such as lights, are not read.
+Evidence: docs/reference/objectives.md.
 """
 
 from __future__ import annotations

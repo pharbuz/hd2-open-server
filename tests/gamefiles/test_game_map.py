@@ -13,7 +13,7 @@ import pytest
 
 from archives import write_archive
 from conftest import GAME_DIR
-from hd2server.gamefiles.dta import ISD0_KEYS
+from hd2server.gamefiles.dta import ISD0_KEYS, ISD1_KEYS
 from hd2server.gamefiles.game_map import (
     GameFiles,
     GameMap,
@@ -23,8 +23,10 @@ from hd2server.gamefiles.game_map import (
     _Triangle,
     load_map,
     read_costs,
+    read_scene,
 )
-from hd2server.session.maps import AFRICA1
+from hd2server.gamefiles.map_objects import load_objects
+from hd2server.session.maps import AFRICA1, playable
 
 _HALF = sqrt(0.5)
 _ONE = (0.0, 0.0, 0.0, 1.0)  # No rotation, as x, y, z, w.
@@ -258,3 +260,45 @@ def test_real_map() -> None:
         ((114.9, 1.2, 12.1), (-1.0, 0.0, 0.0), 350.0),  # A thin wall.
     ):
         assert africa.power_lost(origin, direction, 3.0) == lost
+
+
+def test_a_thing_grows_with_its_parent() -> None:
+    quarter = (
+        0.0,
+        sqrt(0.5),
+        0.0,
+        sqrt(0.5),
+    )  # Around the height: its x lies along the parent's z.
+    scene = bytes(6) + _chunk(
+        0x4000,
+        _scene_object("outer", (0, 0, 0), _ONE, "", scale=(2, 3, 5))
+        + _scene_object("inner", (0, 0, 0), quarter, "outer", scale=(1, 1, 4)),
+    )
+    found = read_scene(scene, {}, {})
+    assert found["outer"].place.scale == pytest.approx((2, 3, 5))
+    assert found["inner"].place.scale == pytest.approx((5, 3, 8))
+
+
+def test_files_of_sabre_squadron_come_first(tmp_path: Path) -> None:
+    names = {"missions.dta": b"base", "sabresquadron.dta": b"add-on", "patchx01.dta": None}
+    for name, content in names.items():
+        files = {"other.txt": b""} if content is None else {"both.txt": content}
+        write_archive(tmp_path / name, files, *(ISD0_KEYS | ISD1_KEYS)[name])
+    with GameFiles(tmp_path) as base, GameFiles(tmp_path, sabre=True) as sabre:
+        assert (base.read("both.txt"), sabre.read("BOTH.txt")) == (b"base", b"add-on")
+    (tmp_path / "patchx01.dta").unlink()
+    with pytest.raises(FileNotFoundError, match="patchx01"):
+        GameFiles(tmp_path, sabre=True)
+
+
+@pytest.mark.skipif(not (GAME_DIR / "SabreSquadron.dta").exists(), reason="no Sabre Squadron")
+def test_the_size_of_poland() -> None:
+    """A lamp there is large by itself and stands in something small."""
+    with GameFiles(GAME_DIR, sabre=True) as files:
+        points = playable(load_objects(MapModels(files, "london_mp")), "london_mp")
+    geometry = points.geometry
+    # Where the original server let a player begin on 2026-12-25.
+    assert any(
+        geometry.position(s.x, s.y, s.z) == pytest.approx((10.20, 10.51, 23.90), abs=0.02)
+        for s in points.spawns
+    )

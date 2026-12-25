@@ -265,8 +265,10 @@ class Fight:
         """Let somebody die in a car that is destroyed.
 
         [CONFIRMED: static, 0x5AE520; experiment] The damage is "whatever is left", and so is what comes
-        back to who did that to a friend.
+        back to who did that to a friend. Who has just begun a life survives.
         """
+        if monotonic() < victim.protected_until:
+            return
         if by is not None and self._comes_back(by, victim, by.health):
             lost = self._lost_things(by)
             self.broadcast(messages.killed_in_wreck(by.number, by.number, lost))

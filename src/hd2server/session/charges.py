@@ -181,8 +181,9 @@ class Charges:
         if self._charges.get(laid.entity) is not laid:
             return
         self._fight.broadcast(world.charge_explodes(laid.entity))
-        self._change(laid, ChargeState.EXPLODED, by)
+        # What it hurts counts for who laid it; the scripts come later [CONFIRMED: experiment].
         self._fight.explode(laid.position, Explosive(laid.power, laid.radius), by)
+        self._change(laid, ChargeState.EXPLODED, by)
 
     # --- Scripts -----------------------------------------------------------
 

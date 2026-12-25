@@ -30,6 +30,7 @@ from hd2server.session.mission import (
     SaveValue,
     SetCharge,
     SetObjective,
+    SetOff,
     StateWatch,
 )
 from hd2server.session.objectives import Objectives
@@ -963,3 +964,27 @@ def test_an_explosion_of_the_map_is_nobodys(monkeypatch: pytest.MonkeyPatch) -> 
     run_exchange(exchange)
     # Health 0, kind 4, no part, slot -1.
     assert bits_of(messages.blown_up(2, 0, messages.NOBODY), 20, 34) == 4 << 10 | 0xFFFF << 18
+
+
+def test_a_charge_kills_before_the_explosions_of_the_map(monkeypatch: pytest.MonkeyPatch) -> None:
+    """As recorded on Ardennes1: the kill is that of the player who laid the charge."""
+    blast = world.Blast(_PLACE, (2.0, 1.0, 0.0), 2500, 15)
+    watch = StateWatch(_CHARGE, ChargeState.EXPLODED, False, (SetOff(_PLACE),))
+
+    async def exchange() -> None:
+        async with _playing(monkeypatch, _charge(ChargeState.LAID)) as (host, anna, bert):
+            points = _points(_charge(ChargeState.LAID))
+            here = replace(points.world, things=(*points.world.things, blast))
+            points = replace(points, world=here, mission=Mission(watches=(watch,)), bombs=())
+            host.set_map(SETTINGS, points, objectives=(_objective(), _objective()))
+            layer, victim = host._peers[anna.number], host._peers[bert.number]
+            layer.position, layer.health = _FAR, 585
+            victim.position, victim.health, victim.protected_until = (3.0, 0.0, 0.0), 585, 0.0
+            sent: list[bytes] = []
+            host._fight.broadcast = sent.append  # type: ignore[assignment]
+            scripts = host._fight.charges
+            scripts._explode(scripts._charges[_CHARGE], layer)
+            assert sent[1] == messages.blown_up(victim.number, 0, layer.number)
+            assert sent[2] == world.blast_goes_off(_PLACE)
+
+    run_exchange(exchange)

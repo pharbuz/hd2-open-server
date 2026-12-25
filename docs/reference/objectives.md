@@ -47,6 +47,7 @@ Not read: everything that only the clients show.
 but a name. Its lines `if (value) { goto END; }` end it; the value is one that a script saved (`SaveGameValue`, on Africa1 1 for every tank from the start, 0 when it is gone) or the state of a
 thing (`_ACTOR_GetState`, on Arctic3; 0 is destroyed). So objective 1 of Africa1 is reached with the fifth tank and objective 3 of Arctic3 with the fourth, 0.8 and 1.1 s after it on the original,
 0.3 s here. `SetActorState(thing, 0)` destroys a thing: the transformer of Arctic3, when its charge has exploded.
+Its health in the map's files (field 1, like that of the fuel tanks) also makes it something that explosions can destroy here; on the original that was not tried [HYPOTHESIS].
 
 Two scripted games, one on each map with every charge laid, gave the same objectives, points and winners on both servers. The original announced some things up to 0.8 s after the explosion that
 destroyed them, this server at once; and on Arctic3 the charge at the tanks left the third one standing on the original, while here it loses 1228 of its 1200. One grenade destroyed it there.
