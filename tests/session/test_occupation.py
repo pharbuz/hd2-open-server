@@ -80,7 +80,8 @@ class _Game:
             self.peers, lambda body: self.sent.append((self.tenths / 10, body))
         )
         self.world = _points(*owners).world
-        self.occupation.set_world(self.world, front_line=front_line, respawn_time=1000)
+        self.occupation.set_world(self.world, front_line=front_line)
+        self.occupation.set_respawn_time(1000)
         self.occupation.begin_round(0.0)
         # Somebody far away on both sides, so that the round goes on.
         self.add(AXIS)
@@ -279,7 +280,8 @@ def test_all_zones_or_no_way_back_end_a_round() -> None:
 
 def test_waves_go_on_where_the_round_before_ended() -> None:
     game = _Game(ALLIES, AXIS)
-    game.occupation.set_world(game.world, front_line=False, respawn_time=30)
+    game.occupation.set_world(game.world, front_line=False)
+    game.occupation.set_respawn_time(30)
     game.occupation.begin_round(0.0)
     assert not game.play(20)
     game.occupation.clear()
@@ -326,7 +328,11 @@ def test_sides_are_balanced() -> None:
     # The original compares the difference only [CONFIRMED: static].
     for _ in range(2):
         game.add(ALLIES)
-    assert game.occupation.refuses(game.add(AXIS), AXIS)
+    late = game.add(AXIS)
+    assert game.occupation.refuses(late, AXIS)
+    game.occupation.evens_teams = False  # autoteambalance 0
+    assert not game.occupation.refuses(late, AXIS)
+    game.occupation.evens_teams = True
 
 
 def test_scores_of_the_sides() -> None:
@@ -343,7 +349,8 @@ def test_scores_of_the_sides() -> None:
 
 def test_without_zones_nothing_happens() -> None:
     occupation = Occupation({}, lambda body: None)
-    occupation.set_world(AFRICA1.world, front_line=False, respawn_time=5)
+    occupation.set_world(AFRICA1.world, front_line=False)
+    occupation.set_respawn_time(5)
     assert not occupation.is_on
     assert occupation.side_scores is None
     assert not occupation.are_friends(_peer(0, 1), _peer(1, 1))
@@ -383,7 +390,9 @@ def _choice(slot: int, side: int, zone: int, *, again: bool = False) -> bytes:
 
 
 def _open(host: gs.GameSessionHost, points: SpawnPoints, point_limit: int = 0) -> None:
-    host.set_map(SETTINGS, points, 0, point_limit, None, 0, respawn_time=30)
+    host.set_map(SETTINGS, points)
+    host.rounds.points = point_limit
+    host._occupation.set_respawn_time(30)
 
 
 def test_a_side_takes_the_zones_and_wins(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -546,7 +555,7 @@ def test_an_empty_server_forgets_who_won() -> None:
 
 
 def test_shots_at_the_own_side_come_back(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(gs, "_SPAWN_PROTECTION", 0)
+    monkeypatch.setattr("hd2server.session.fight._SPAWN_PROTECTION", 0)
 
     async def exchange() -> None:
         async with hosting() as host:

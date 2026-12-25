@@ -62,6 +62,7 @@ class Peer:
     last_seen: float
     address: Address | None = None  # Unknown until the first game-session datagram.
     record_zero: bytes | None = None  # Built once; a repetition must not change it.
+    known_rules: int = 0  # Those in record 0, as numbers of a message.
     record_zero_sent_at: float = 0.0
     questions: int = 0  # Probes sent to measure the ping.
     asked: Probe | None = None  # The last of them, if it has no answer.

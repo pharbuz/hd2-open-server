@@ -66,6 +66,7 @@ class Occupation:
         self._zones: list[ZoneState] = []
         self._first: tuple[Zone, ...] = ()  # As the map begins.
         self._front_line = False
+        self.evens_teams = True  # Whether a side that would be too large is refused.
         self._wave_interval = 0.0
         self._next_wave = 0.0  # Seconds of play until then.
         self._before = 0.0  # When the points were counted last,
@@ -74,12 +75,16 @@ class Occupation:
         self.scores = (Score(), Score())  # Of the fights of the Axis and the Allies.
         self._wins = [0, 0]
 
-    def set_world(self, world: World | None, *, front_line: bool, respawn_time: int) -> None:
+    def set_world(self, world: World | None, *, front_line: bool) -> None:
         """Take the zones of another map."""
         self._first = () if world is None else world.zones
         self._front_line = front_line
-        self._wave_interval = respawn_time + 1.0
         self.begin_map()
+
+    def set_respawn_time(self, seconds: int) -> None:
+        """Change how long the dead wait, also in the wait that has begun [experiment]."""
+        self._next_wave += seconds + 1.0 - self._wave_interval
+        self._wave_interval = seconds + 1.0
 
     def begin_map(self) -> None:
         """Forget the rounds before."""
@@ -181,7 +186,9 @@ class Occupation:
         """
         teams = [other.team for other in self._peers.values() if other is not peer]
         teams.append(team)
-        return self.is_on and abs(teams.count(AXIS) - teams.count(ALLIES)) > _MAX_DIFFERENCE
+        if not self.is_on or not self.evens_teams:
+            return False
+        return abs(teams.count(AXIS) - teams.count(ALLIES)) > _MAX_DIFFERENCE
 
     def side_for(self, peer: Peer, wanted: int) -> int | None:
         """Return the side that a player gets, or None if the wanted one is refused."""
@@ -347,7 +354,7 @@ class Occupation:
             if peer.health and peer.loadout is not None
         }
         return (
-            (0 < point_limit <= int(max(self._points)))
+            (point_limit != 0 and point_limit <= int(max(self._points)))
             or any(side not in owners and side not in alive for side in (AXIS, ALLIES))
             or any(owners.count(side) == len(owners) for side in (AXIS, ALLIES))
         )

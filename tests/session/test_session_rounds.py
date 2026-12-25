@@ -37,7 +37,7 @@ from scripted_players import (
 
 
 def test_round_ends_at_the_point_limit_and_begins_again(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(gs, "_SPAWN_PROTECTION", 0)
+    monkeypatch.setattr("hd2server.session.fight._SPAWN_PROTECTION", 0)
     monkeypatch.setattr(rounds, "_BREAK", 1.0)
     monkeypatch.setattr(rounds, "_RESTART_WARM_UP", 1.2)
 
@@ -156,10 +156,11 @@ def test_players_go_to_the_next_map_after_the_last_round(monkeypatch: pytest.Mon
                 nonlocal asked
                 asked += 1
                 if asked == 3:  # Its files were still being read.
-                    host.set_map(next_map, points, 1, 0, None, 2)
+                    host.set_map(next_map, points)
 
             host.rounds.on_map_over = map_over
-            host.set_map(SETTINGS, AFRICA1, 1, 0, None, 2)
+            host.set_map(SETTINGS, AFRICA1)
+            host.rounds.count = 2
             anna, bert = await duel(host)
             now += 60
             await anna.wait_for(7)

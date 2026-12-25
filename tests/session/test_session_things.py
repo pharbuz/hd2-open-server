@@ -83,7 +83,7 @@ class _Everywhere(dict[tuple[int, int], Any]):
 
 
 def test_grenade_hurts_everybody_near(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(gs, "_SPAWN_PROTECTION", 0)
+    monkeypatch.setattr("hd2server.session.fight._SPAWN_PROTECTION", 0)
     monkeypatch.setattr(fight.explosions, "GRENADES", {60: fight.explosions.Explosive(1500, 5)})
 
     async def exchange() -> None:
@@ -121,7 +121,7 @@ def test_grenade_hurts_everybody_near(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_wall_protects_from_a_grenade_and_a_restart_removes_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(gs, "_SPAWN_PROTECTION", 0)
+    monkeypatch.setattr("hd2server.session.fight._SPAWN_PROTECTION", 0)
 
     async def exchange() -> None:
         async with hosting() as host:
@@ -171,7 +171,7 @@ def _bomb(entity: int, kind: int, at: tuple[float, float, float], power: float) 
 
 
 def test_destroyed_tank_explodes_and_takes_others_along(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(gs, "_SPAWN_PROTECTION", 0)
+    monkeypatch.setattr("hd2server.session.fight._SPAWN_PROTECTION", 0)
 
     async def exchange() -> None:
         async with hosting() as host:
@@ -232,7 +232,7 @@ def test_tank_of_an_earlier_round_or_of_a_player_who_left_hurts_nobody() -> None
 
 
 def test_mine_kills_whoever_steps_on_it_but_not_its_owner(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(gs, "_SPAWN_PROTECTION", 0)
+    monkeypatch.setattr("hd2server.session.fight._SPAWN_PROTECTION", 0)
     monkeypatch.setattr(fight.explosions, "MINE_LAID_AFTER", 0)
     monkeypatch.setattr(fight.explosions, "MINE_ARMED_AFTER", 0)
 
@@ -521,7 +521,7 @@ def test_gun_turns_before_its_gunner_looks_elsewhere(monkeypatch: pytest.MonkeyP
 
 
 def test_gun_on_the_map_and_shells(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(gs, "_SPAWN_PROTECTION", 0)
+    monkeypatch.setattr("hd2server.session.fight._SPAWN_PROTECTION", 0)
 
     async def exchange() -> None:
         async with hosting() as host:

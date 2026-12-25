@@ -233,6 +233,8 @@ def test_patience_reaches_the_host_and_the_settings() -> None:
     rules = session.administration
     assert (rules.max_ping, rules.max_inactivity) == (0, 300)  # As the original's.
     assert session._map_settings.to_bytes()[60:64] == b"\0\0\x2c\x01"
+    session = gs.GameSessionHost()
+    rules = session.administration
     _parse_args(["--max-ping", "150", "--max-inactivity", "60"])[1].apply(session)
     assert (rules.max_ping, rules.max_inactivity) == (150, 60)
     assert session._map_settings.to_bytes()[60:64] == b"\x96\0\x3c\0"

@@ -11,7 +11,6 @@ import pytest
 from client_messages import fall_report
 from hd2server.gamefiles.game_map import GameMap
 from hd2server.session import fight, messages, reports, rounds
-from hd2server.session import host as gs
 from hd2server.session.loadout import IN_HANDS, ON_SHOULDER
 from hd2server.session.maps import AFRICA1
 from hd2server.session.snapshot import (
@@ -47,7 +46,7 @@ def _weapon(number: int, thing: int = 0) -> tuple[messages.Dropped]:
 
 
 def test_rank_follows_the_points(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(gs, "_SPAWN_PROTECTION", 0)
+    monkeypatch.setattr("hd2server.session.fight._SPAWN_PROTECTION", 0)
 
     async def exchange() -> None:
         async with hosting(point_limit=0) as host:
@@ -77,7 +76,7 @@ def test_rank_follows_the_points(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_player_is_wounded_dies_and_returns(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(gs, "_SPAWN_PROTECTION", 0)
+    monkeypatch.setattr("hd2server.session.fight._SPAWN_PROTECTION", 0)
 
     async def exchange() -> None:
         async with hosting(periodic_interval=0.1) as host:
@@ -165,7 +164,7 @@ def test_states_from_before_the_respawn_are_ignored() -> None:
 
 
 def test_shots_are_limited(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(gs, "_SPAWN_PROTECTION", 0)
+    monkeypatch.setattr("hd2server.session.fight._SPAWN_PROTECTION", 0)
     monkeypatch.setattr(fight.combat, "WEAPONS", {29: fight.combat.Weapon(1, 100, 0)})
 
     async def exchange() -> None:
@@ -298,7 +297,7 @@ def _blow(client: ScriptedClient, height: float = 1.4, action: int = 8) -> bytes
 
 
 def test_knife_needs_to_be_in_the_hands_and_near(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(gs, "_SPAWN_PROTECTION", 0)
+    monkeypatch.setattr("hd2server.session.fight._SPAWN_PROTECTION", 0)
     monkeypatch.setattr(fight.combat, "KNIVES", {60: 500})  # The recorded choice has no knife.
 
     async def exchange() -> None:
@@ -332,7 +331,7 @@ def test_knife_needs_to_be_in_the_hands_and_near(monkeypatch: pytest.MonkeyPatch
 
 
 def test_helmet_does_not_help_against_a_knife(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(gs, "_SPAWN_PROTECTION", 0)
+    monkeypatch.setattr("hd2server.session.fight._SPAWN_PROTECTION", 0)
     monkeypatch.setattr(fight.combat, "KNIVES", {60: 500})
     monkeypatch.setattr(fight.combat, "HELMET_CHANCE", 1.0)
 
@@ -351,7 +350,7 @@ def test_helmet_does_not_help_against_a_knife(monkeypatch: pytest.MonkeyPatch) -
 
 
 def test_gun_follows_the_hands(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(gs, "_SPAWN_PROTECTION", 0)
+    monkeypatch.setattr("hd2server.session.fight._SPAWN_PROTECTION", 0)
 
     async def exchange() -> None:
         async with hosting() as host:

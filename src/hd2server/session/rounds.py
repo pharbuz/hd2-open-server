@@ -11,7 +11,7 @@ from hd2server.session import messages
 from hd2server.session.fight import Fight
 from hd2server.session.occupation import Occupation
 from hd2server.session.peer import Peer
-from hd2server.session.settings import MapSettings
+from hd2server.session.settings import MapSettings, SessionSettings
 from hd2server.session.vehicles import Vehicles
 from hd2server.session.world import Ground, World
 
@@ -58,19 +58,42 @@ class Rounds:
         self.next_object = 0  # Given to the next thing; the numbers begin again with the map.
         # Called after the last round on the map, until it selects the next map.
         self.on_map_over: Callable[[], None] | None = None
+        self._round_count: int | None = None  # As in the rules; None before the first ones.
+        self._warm_up = 10  # seconds; a rule.
+        self._delay = _WARM_UP, _RESTART_WARM_UP
+        self._ahead = _WARM_UP  # Of the clock of the map, before that of this round.
         self._leaving = False  # The administrator does not want to wait for that.
 
-    def set_map(self, map_settings: MapSettings, minutes: int, points: int, count: int) -> None:
+    def set_rules(self, rules: SessionSettings) -> None:
+        """Let other limits count from now on, also in a round that runs."""
+        # Minutes, and points of one player or, on a map with zones, of a side; 0: nothing.
+        self.minutes, self.points = rules.round_limit, rules.point_limit
+        if self._round_count is None:
+            self.count = rules.round_count
+        elif self._round_count != rules.round_count:
+            # The operator's 0 means no end. The original's ends the map with this round
+            # [CONFIRMED: static, 0x6DBCD0], and so does the administrator's.
+            self.count = max(1, rules.round_count)
+        self._round_count = rules.round_count
+        self._set_warm_up(rules.warmup)
+
+    def _set_warm_up(self, seconds: int) -> None:
+        """Change the time before a round, also when it runs already [experiment]."""
+        change, self._warm_up = seconds - self._warm_up, seconds
+        self._delay = self._delay[0] + change, self._delay[1] + change
+        if self.phase is Phase.WARM_UP:
+            self._phase_ends_at += change
+
+    def set_map(self, map_settings: MapSettings) -> None:
         """Begin the map just given to the others; connected players go there at once."""
-        self.minutes, self.points = minutes, points
-        self.count, self.over, self._leaving = count, 0, False
+        self.over, self._leaving = 0, False
         self.next_object = self.first_object
         if self.started_at is not None:
             self._move_players(monotonic(), map_settings)
 
     def begin(self) -> None:
         """Start the clock for the first player, like joining the original after its warm-up."""
-        self.started_at = monotonic()
+        self.started_at, self._ahead = monotonic(), self._delay[0]
         self._occupation.clear()
         self._occupation.begin_round(self.started_at)
 
@@ -111,7 +134,7 @@ class Rounds:
         started = now if self.started_at is None else self.started_at
         return messages.clock(
             int(1000 * self.time(now)),
-            int(1000 * (now - started + _WARM_UP)),
+            int(1000 * (now - started + self._ahead)),
             [(peer.number, peer.score) for peer in self._peers.values() if peer.in_game],
             self._occupation.side_scores,
         )
@@ -128,10 +151,10 @@ class Rounds:
         if self.phase is Phase.PLAYING:
             played = now - self.started_at
             if self._occupation.is_on:
-                decided = self._occupation.advance(now, played + _WARM_UP, self.points)
+                decided = self._occupation.advance(now, played + self._ahead, self.points)
             else:
                 best = max((peer.score.points for peer in self._peers.values()), default=0)
-                decided = 0 < self.points <= best
+                decided = self.points != 0 and self.points <= best
             if decided or 0 < 60 * self.minutes <= played:
                 self._end_round(now)
         elif self.phase is Phase.OVER and now < self._phase_ends_at:
@@ -170,7 +193,7 @@ class Rounds:
         _LOG.info("round over", extra={"seconds": round(self._final_time)})
 
     def _restart_map(self, now: float) -> None:
-        self.phase, self._phase_ends_at = Phase.WARM_UP, now + _RESTART_WARM_UP
+        self.phase, self._phase_ends_at = Phase.WARM_UP, now + self._delay[1]
         world = self._world
         if world is not None:
             self._broadcast_if(world.open_doors())
@@ -196,7 +219,7 @@ class Rounds:
 
     def _move_players(self, now: float, map_settings: MapSettings) -> None:
         """Let the clients load the map just selected; they choose team and equipment again."""
-        self.phase, self._phase_ends_at = Phase.WARM_UP, now + _RESTART_WARM_UP
+        self.phase, self._phase_ends_at = Phase.WARM_UP, now + self._delay[1]
         self._broadcast(messages.next_map(map_settings))
         for peer in self._peers.values():
             peer.begin_round(new_map=True)
@@ -226,7 +249,7 @@ class Rounds:
             self._broadcast(body)
 
     def _start_round(self, now: float) -> None:
-        self.phase, self.started_at = Phase.PLAYING, now
+        self.phase, self.started_at, self._ahead = Phase.PLAYING, now, self._delay[0]
         for peer in self._peers.values():
             if not self._occupation.keeps_scores:
                 peer.score = messages.Score(ping=peer.score.ping)

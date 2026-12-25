@@ -36,7 +36,7 @@ from hd2server.session.reports import (
     Riding,
     TakingSupplies,
 )
-from hd2server.session.settings import MAP_PART, MapSettings
+from hd2server.session.settings import MAP_PART, RULES_BITS, MapSettings
 from hd2server.session.snapshot import Geometry, Vector
 from hd2server.session.world import DELIVERED, Ground, World, write_mine
 
@@ -53,7 +53,7 @@ ADMINISTRATOR, TEAM_KILLS, HIGH_PING, INACTIVITY = 0, 1, 2, 3
 _NO_SLOT = 0xFFFFFFFF
 # Who caused an explosion of the map, and the kind of its hits [CONFIRMED: static, experiment].
 NOBODY, _BLAST_OF_MAP = 0xFFFF, 4
-_CHAT, _OBJECTIVE, _PASSWORD_ANSWER = 4, 10, 19
+_CHAT, _OBJECTIVE, _NEW_RULES, _PASSWORD_ANSWER = 4, 10, 18, 19
 _POINTS_BITS, _COUNT_BITS, _RANK_BITS = 11, 10, 5
 _MAX_COUNT = 1023  # Of points, kills and deaths.
 _POINTS_PER_RANK, _MAX_RANK = 10, 7
@@ -261,6 +261,13 @@ def next_map(map_settings: MapSettings) -> bytes:
     """
     writer = _message(_NEXT_MAP)
     writer.add(map_settings.value >> 8 * MAP_PART, map_settings.width - 8 * MAP_PART)
+    return _finish(writer)
+
+
+def new_rules(map_settings: MapSettings) -> bytes:
+    """Build the message about rules that the administrator changed; it always has all of them."""
+    writer = _message(_NEW_RULES)
+    writer.add(map_settings.rules, RULES_BITS)
     return _finish(writer)
 
 

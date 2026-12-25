@@ -90,7 +90,7 @@ end a round; 0 means no limit. The next round begins about 15 seconds later, in 
 `--round-count ROUNDS` (default 3): after so many rounds the players go to the next map, where they choose team and
 equipment again; 0 means never. Maps that cannot be played are skipped.
 `--admin-password PASSWORD`: a player who types `adminlogin PASSWORD` in the game's console (`~`) can then use `svcmd kickplayer NAME` (or the slot), `svcmd restart`,
-`svcmd nextmap` (or `nextmap MAP`) and `svcmd asay TEXT`. The password goes over the network as plain text, as in the original: use one that you use nowhere else.
+`svcmd nextmap` (or `nextmap MAP`) and `svcmd asay TEXT`, or change a rule while the others play, as with `svcmd pointlimit 7` ([list](docs/reference/message-fields.md)). The password goes over the network as plain text, as in the original: use one that you use nowhere else.
 It has 6 to 32 characters, begins with a letter and has no spaces. `kickplayer` asks the client to leave, as on the original: a changed client could stay.
 The client may answer "unknown command" to an `svcmd` that the server has obeyed.
 

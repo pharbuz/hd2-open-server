@@ -8,7 +8,7 @@ five leading bits, then byte-sized fields.
 
 from __future__ import annotations
 
-from dataclasses import astuple, dataclass
+from dataclasses import astuple, dataclass, replace
 from enum import IntEnum
 from struct import Struct
 from struct import error as StructError
@@ -23,7 +23,11 @@ _SETTINGS = Struct("<18Hh6H")
 _LIMITS = Struct("<4BBh")
 _NO_LIMIT, _NO_UNIFORM = 0xFF, 0xFFFF
 _ANYTHING, _LIFE = 0xFF, 1  # What an objective is about: the life of a VIP or something else.
-MAP_PART = _START.size + _SETTINGS.size  # Where the map begins in the settings.
+_RULES_AT = _START.size
+_STYLE_AT = _RULES_AT - 2  # With the byte before it.
+MAP_PART = _RULES_AT + _SETTINGS.size  # Where the map begins in the settings.
+RULES_BITS = 8 * (MAP_PART - _STYLE_AT)
+_CHANGED_RULES = Struct(f"<{_SETTINGS.size // 2}H")
 _ITEM = Struct("<HBB")
 _NO_AMMO = 0xFF
 
@@ -106,6 +110,18 @@ class MapSettings:
 
     def to_bytes(self) -> bytes:
         return self.value.to_bytes((self.width + 7) // 8, "little")
+
+    @property
+    def rules(self) -> int:
+        """The part with the style and the rules, as in the message about new rules."""
+        return (self.value & (1 << 8 * MAP_PART) - 1) >> 8 * _STYLE_AT
+
+    def with_rules(self, rules: SessionSettings) -> MapSettings:
+        """Return the same settings with other rules, each cut to 16 bits as on the original."""
+        packed = _CHANGED_RULES.pack(*(value & 0xFFFF for value in astuple(rules)))
+        at, mask = 8 * _RULES_AT, (1 << 8 * len(packed)) - 1
+        value = self.value & ~(mask << at) | int.from_bytes(packed, "little") << at
+        return replace(self, value=value)
 
 
 def _text(value: str) -> bytes:

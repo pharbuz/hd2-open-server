@@ -45,7 +45,7 @@ from hd2server.session.objectives import Objectives
 from hd2server.session.occupation import Occupation
 from hd2server.session.peer import Peer, Unacked
 from hd2server.session.rounds import Phase, Rounds
-from hd2server.session.settings import MapSettings, Style
+from hd2server.session.settings import MapSettings, SessionSettings, Style
 from hd2server.session.snapshot import (
     VehicleState,
     appeared,
@@ -67,7 +67,6 @@ _MAX_OBJECTS = 1942
 _MAX_DATAGRAM = 1500
 _MAX_STATE = 128
 _NO_NEWS = empty_snapshot()
-_SPAWN_PROTECTION = 5.0  # seconds; the setting in the session configuration
 # The original server repeats an unacknowledged reliable record behind a fresh update record
 # (frames 214, 218 and 223). The timing here is local policy; the delay doubles up to the maximum.
 _RESEND_DELAY = 0.25
@@ -112,6 +111,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         # Called with the DPNID of a player this host removed on its own.
         self.on_dropped: Callable[[int], None] | None = None
         self._map_settings = MapSettings()
+        self.rules: SessionSettings | None = None  # None: nothing ends a round.
         self._spawn_points: SpawnPoints | None = None
         self._vehicles = Vehicles(self._peers, self._broadcast)
         sides = Objectives if style is Style.OBJECTIVES else Occupation
@@ -131,6 +131,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
         self.administration = Administration(
             self._peers, self._broadcast, self._send_reliable, self.rounds
         )
+        self.administration.change_rules = self.change_rules
+        self.administration.rules = lambda: self.rules or SessionSettings()
 
     def set_items(self, table: Mapping[int, Item]) -> None:
         """Tell what items weigh and where they fit. Without it nobody can take anything."""
@@ -140,42 +142,58 @@ class GameSessionHost(asyncio.DatagramProtocol):
         self,
         map_settings: MapSettings,
         spawn_points: SpawnPoints | None,
-        round_limit: int = 0,
-        point_limit: int = 0,
         walls: GameMap | None = None,
-        round_count: int = 0,
         *,
         front_line: bool = False,
-        respawn_time: int = 0,
         objectives: Sequence[Objective] = (),
     ) -> None:
-        """Select the map and what ends a round: minutes and points (0: nothing).
+        """Select the map; connected players go there at once.
 
-        The points are those of one player, or of a side on a map with zones. There ``front_line``
-        tells whether the zones can only be taken one after the other and ``respawn_time`` how
-        many seconds the dead wait. ``objectives`` are for the style of that name.
-        Without ``walls`` shots go through everything. After ``round_count`` rounds (0: never)
-        ``rounds.on_map_over`` is called. Connected players go to the new map at once.
+        ``front_line`` tells whether zones can only be taken one after the other; ``objectives``
+        are for the style of that name. Without ``walls`` shots go through everything.
         """
-        self._map_settings = map_settings
+        self._map_settings = (
+            map_settings if self.rules is None else map_settings.with_rules(self.rules)
+        )
         self._spawn_points = spawn_points
         self._fight.points, self._fight.walls = spawn_points, walls
         self._fight.clear()
         world = None if spawn_points is None else spawn_points.world
         self._vehicles.set_world(world)
         self._fight.supplies.set_world(world)
-        self._occupation.set_world(world, front_line=front_line, respawn_time=respawn_time)
+        self._occupation.set_world(world, front_line=front_line)
         self._occupation.set_objectives(objectives)
-        self.rounds.set_map(map_settings, round_limit, point_limit, round_count)
+        self.rounds.set_map(self._map_settings)
+
+    def set_rules(self, rules: SessionSettings) -> None:
+        """Let other rules count from now on, also in a round that runs."""
+        self.rules = rules
+        self._map_settings = self._map_settings.with_rules(rules)
+        self.rounds.set_rules(rules)
+        self._occupation.set_respawn_time(rules.respawn_time)
+        self._occupation.evens_teams = rules.auto_team_balance != 0
+        self._fight.set_rules(rules)
+        self.administration.max_ping = rules.max_ping
+        self.administration.max_inactivity = rules.max_inactivity
+        self._peers_changed()
+
+    def change_rules(self, rules: SessionSettings, times: int) -> None:
+        """Like the original, tell everybody once for each rule that the administrator gave."""
+        self.set_rules(rules)
+        for _ in range(times):
+            self._broadcast(messages.new_rules(self._map_settings))
 
     @property
     def capacity(self) -> int:
         """Number of players the current map has room for."""
         points = self._spawn_points
+        allowed = _CONNECTION_NUMBERS
+        if self.rules is not None:
+            allowed = min(allowed, max(0, self.rules.max_clients))
         if self._occupation.is_on:
-            return _CONNECTION_NUMBERS
+            return allowed
         limit = _UNSPAWNED_PLAYERS if points is None else len(points.spawns)
-        return min(limit, _CONNECTION_NUMBERS)
+        return min(limit, allowed)
 
     @property
     def peer_count(self) -> int:
@@ -400,6 +418,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
                 if other is peer or other.record_zero is not None
             ]
             peer.record_zero = messages.settings(self._map_settings, players)
+            peer.known_rules = self._map_settings.rules
         peer.record_zero_sent_at = now
         # The first record travels alone and acknowledges nothing.
         self._send(peer, (Record(RELIABLE_TAG, MESSAGE_CLASS, 0, peer.record_zero),))
@@ -429,6 +448,9 @@ class GameSessionHost(asyncio.DatagramProtocol):
         if self.rounds.started_at is None:
             self.rounds.begin()
             self._send_reliable(peer, messages.round_started())
+        if peer.known_rules != self._map_settings.rules:
+            # Changed while the player loaded the map. The original does not tell (experiment).
+            self._send_reliable(peer, messages.new_rules(self._map_settings))
         self._peers_changed()
 
     def _assign_team(self, peer: Peer, wanted: int) -> None:
@@ -506,7 +528,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         place = points.geometry.position(spawn.x, spawn.y, spawn.z)
         peer.begin_life(spawn, place, loadout, first_object)
         peer.active_at = monotonic()
-        peer.protected_until = peer.active_at + _SPAWN_PROTECTION
+        peer.protected_until = peer.active_at + self._fight.spawn_protection
         self.rounds.next_object = first_object + loadout.object_count
         state = appeared((spawn.x, spawn.y, spawn.z), points.geometry)
         self._broadcast(body, encode_snapshot(peer.number, *state))
