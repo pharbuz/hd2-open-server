@@ -309,7 +309,7 @@ def _goals(
     }
     if wanted:
         for fields in (*scene_records(models.scenery), *scene_records(placed)):
-            if (name := text(fields.get(NAME, b""))) in wanted:
+            if (name := text(fields.get(NAME, b"")).lower()) in wanted:
                 x, y, z = floats(fields, POSITION, (0.0, 0.0, 0.0))
                 yield name, (x, y, z)
 

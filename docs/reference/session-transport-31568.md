@@ -507,7 +507,7 @@ mines stood 0.12 m higher there than in its message ([UNKNOWN] why; the place of
 **Dropped things** [CONFIRMED: static and experiment, scripted clients on both servers 2026-12-23; `session/things.py`]. Messages:
 `message-fields.md`, "Dropped things". A thing leaves the hand 1.2 m above the feet, 0.12 m ahead and 0.21 m aside in every stance; the
 clients work out its flight. The server repeats a player's wish with the force n as `trunc((v - 1) * 15 / 4)`, v = 1 + 4 n / 15 in
-32-bit numbers (4 becomes 3), and leaves out a level pitch. Once 1 came back as 1, here as 0: a rounding that seems to depend on the direction. At death the weapon in the hands, and what objectives are about
+32-bit numbers (4 becomes 3), and leaves out a level pitch. Twice, both times straight back (-180°), 1 came back as 1, here as 0: a rounding that seems to depend on the direction. At death the weapon in the hands, and what objectives are about
 (`objectives.md`, "What a dead player drops"), flies with
 `2 * normalize(ahead + up) + random * 0.2 * k`, k = random * 2 for each axis; every hit on the head tears the helmet off with
 `2 * direction of the shot + up`. After 30 to 40 s it vanishes, but for items of kind 10: type 12, `u2` 0, `u10` number, `u3` 0. Things stay when their owner leaves.

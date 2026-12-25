@@ -82,11 +82,12 @@ was not recorded.
   side: one record with `u5` 13, `u10` the place, `u2` state 2, then the action, also when it is there already. Otherwise only the action. The player keeps the item. The state before is 1.
 * **Documents** (Burma1, item 254 at the start zone of the Axis). `_MP_IsItemInTeamInventory(side, item, who)`: somebody of the side has the item, 1 are the Allies. The Axis can carry it off without
   any effect. The program looks 3 to 4 times a second, this server at every update. `_FrameInRange(who) < 30`: nearer than 30 m to the thing of the script, `dummy_obj_organizer`; at 31 m nothing
-  happened, at 29 m the objective was reached 0.4 s later. Who begins a life with documents reaches both at once.
+  happened, at 29 m the objective was reached 0.4 s later. Who begins a life with documents near it reaches both, there 1.0 s apart, here at once. [UNKNOWN]: whether the original looks
+  only at the first carrier if a side has several; here any of them counts.
 * The roster tells the state of neither, only the objectives.
 
 **What a dead player drops.** After the weapon in the hands all items of kind 10 of the item table, the last one of the equipment first: seen with 67, 68 (charges), 239 and 254; not a camera, a knife or
-grenades. Each flies like the weapon. On the ground these never vanish (seen for 36 s, while two weapons vanished after 35 s). Who leaves the game takes them along, so then nobody can reach the objective in this
+grenades. Each flies like the weapon. On the ground these never vanish (still listed about 45 s later, while two weapons vanished after 35 s). Recorded only in this style; the same is assumed in the others. Who leaves the game takes them along, so then nobody can reach the objective in this
 round. [UNKNOWN]: whether somebody who dies in a car drops them; here nothing falls out of a car.
 
 ## The VIP
