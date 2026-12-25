@@ -136,7 +136,7 @@ The new rules stay for the next maps. In the message a number is cut to 16 bits,
 | `respawntime` | 3-5940 | also the wait that has begun: waves 6.07 s apart with 5, the next one 10.1 s later after a change to 9 |
 | `spawnprotection` | up to 15 | counts from the start of each life, also of those that run |
 | `friendlyfire` | any | 0: bullets do nothing to friends or to who shot. Friends in a car that is destroyed die all the same [static] |
-| `autoteambalance` | any | 0: no side is refused. The original also evens the sides out when the map begins again [static, 0x78A850]; not here yet (B35) |
+| `autoteambalance` | any | 0: no side is refused and nobody is moved when the map begins (again): `sides.md` |
 | `inversedamage` | any | percent of the damage to a friend that comes back: of 550 with 0, 10, 30, 50, 100: 0, 54, 164, 275, all. A hundredth in single precision, therefore 54 and 164 |
 | `3rdpersonview`, `allowcrosshair`, `fallingdmg` | any | only the clients follow them; the server took a fall that a client reported also with `fallingdmg 0` |
 | `maxping`, `maxinactivity` | any | without 18 |

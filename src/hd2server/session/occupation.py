@@ -16,7 +16,6 @@ from hd2server.session.loadout import Loadout
 from hd2server.session.maps import quantize_angle
 from hd2server.session.messages import ALLIES, AXIS, Score, SideScores, Spawn, promoted, wave
 from hd2server.session.peer import Peer
-from hd2server.session.reports import AUTO_TEAM
 from hd2server.session.snapshot import Geometry, Vector
 from hd2server.session.world import World, Zone, ZoneNews, zones_changed
 
@@ -30,7 +29,6 @@ _CORNER = sqrt(0.75)  # From the middle of a zone, whose sides have the length 1
 _START_TRIES = 32
 # Local policy: the original looks with a ray whether somebody stands there.
 _TAKEN_WITHIN, _TAKEN_HEIGHT = 0.5, 2.0  # Metres.
-_MAX_DIFFERENCE = 1.5  # Players that one side may have more, with equal shares.
 
 
 def holds(area: ZoneArea, position: Vector) -> bool:
@@ -66,7 +64,6 @@ class Occupation:
         self._zones: list[ZoneState] = []
         self._first: tuple[Zone, ...] = ()  # As the map begins.
         self._front_line = False
-        self.evens_teams = True  # Whether a side that would be too large is refused.
         self._wave_interval = 0.0
         self._next_wave = 0.0  # Seconds of play until then.
         self._before = 0.0  # When the points were counted last,
@@ -178,26 +175,6 @@ class Occupation:
 
     # --- Players -----------------------------------------------------------
 
-    def refuses(self, peer: Peer, team: int) -> bool:
-        """Tell whether the sides would differ too much.
-
-        The original compares without looking which side is the larger one: at 4 to 0 it refuses
-        both, and only the automatic choice helps.
-        """
-        teams = [other.team for other in self._peers.values() if other is not peer]
-        teams.append(team)
-        if not self.is_on or not self.evens_teams:
-            return False
-        return abs(teams.count(AXIS) - teams.count(ALLIES)) > _MAX_DIFFERENCE
-
-    def side_for(self, peer: Peer, wanted: int) -> int | None:
-        """Return the side that a player gets, or None if the wanted one is refused."""
-        if wanted == AUTO_TEAM:
-            # The original server gave its first nine clients the teams 1, 0, 1, 0, ...
-            teams = [other.team for other in self._peers.values() if other is not peer]
-            return ALLIES if teams.count(ALLIES) <= teams.count(AXIS) else AXIS
-        return None if self.refuses(peer, wanted) else wanted
-
     def life(
         self, peer: Peer, team: int, loadout: Loadout, geometry: Geometry, round_time: float
     ) -> tuple[Loadout, Spawn] | None:
@@ -209,15 +186,18 @@ class Occupation:
         """
         before = peer.loadout.side if peer.in_game and peer.loadout is not None else None
         side = loadout.side if loadout.side == before else team
-        start = self.start(loadout.zone, side, geometry)
+        start = self.start(loadout.zone, side, geometry, peer)
         if start is None:
             return None
         return replace(loadout, side=side, zone=start[0]), start[1]
 
-    def start(self, wanted: int, side: int, geometry: Geometry) -> tuple[int, Spawn] | None:
+    def start(
+        self, wanted: int, side: int, geometry: Geometry, starting: Peer | None = None
+    ) -> tuple[int, Spawn] | None:
         """Return the zone and the place where a player starts, or None if there is none.
 
         The wanted zone counts if the side has it. Otherwise it is the only one of the side.
+        [CONFIRMED: experiment] Where the ``starting`` player stood until now is free.
         """
         own = [zone for zone in self._zones if zone.owner == side]
         chosen = [zone for zone in own if zone.entity == wanted] or own
@@ -229,14 +209,15 @@ class Occupation:
             zone.used_starts += 1
             chosen_start = starts[-1 - (zone.used_starts - 1) % len(starts)]
             place = chosen_start.position
-            if not self._is_taken(place):
+            if not self._is_taken(place, starting):
                 x, y, z = geometry.nearest(place)
                 return zone.entity, Spawn(x, y, z, self._heading(chosen_start, side))
         return None
 
-    def _is_taken(self, place: Vector) -> bool:
+    def _is_taken(self, place: Vector, starting: Peer | None) -> bool:
         return any(
-            peer.health
+            peer is not starting
+            and peer.health
             and hypot(peer.position[0] - place[0], peer.position[2] - place[2]) < _TAKEN_WITHIN
             and abs(peer.position[1] - place[1]) < _TAKEN_HEIGHT
             for peer in self._peers.values()

@@ -174,6 +174,7 @@ class MapRotation:
             points,
             walls,
             front_line=game_map.front_line,
+            balanced=game_map.balanced,
             objectives=game_map.objectives,
         )
         if points is not None:

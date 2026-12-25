@@ -484,7 +484,7 @@ Fuel tanks, a plane and barrels, all read from the map files by `map_bombs.py`:
   behind a tank died of a grenade in front of it. That shells stop at the visible shape like bullets is a [HYPOTHESIS].
 * What a script destroys is gone in the same way.
 * The own explosion of a tank or plane is one of the map (kind 4, slot -1) [CONFIRMED: experiment]: the plane of Africa1 and a tank of Arctic1, shot by a player; the
-  tank killed somebody and nobody got a point. That of a barrel counts here for the player who caused it [HYPOTHESIS]. Both set off the next things.
+  tank killed somebody and nobody got a point in the three scores after it. That of a barrel counts here for the player who caused it [HYPOTHESIS]. Both set off the next things.
 * Not the same here (backlog B37): after tanks had been destroyed, the original's list had more things of the same type near them, with other places and boxes, which raised `R` to 41
   and 1219. Who threw a grenade from 6 m away was hurt or killed there, and not here. That these are the flying pieces is a [HYPOTHESIS].
 * Not done here: a bullet with less power than the armour can fly off at an angle [static].
@@ -502,8 +502,8 @@ gravity 9.8, steps of 0.1 s. Items 60 and 63 go off 0.2 m above what they touch;
 At a wall or a tank they do not come that far: the last sixtieth of a second before counts, 0.2 m higher (two throws at walls of Africa1, three at tanks, read from the
 running server, within 0.03 m). 61 and 62 go off after 3.5 and 4.0 s where they lie. They do not jump: the landing leaves about 0.7 of the
 speed along the ground, less when steep, and then they lose 3.2 m/s each second. The original has some chance in this. Of 18
-recorded throws this server ends within 0.8 m for 11, within 4 m for 17; one that turned aside is 10 m off. What a wall does was
-not measured: here the grenade slides along it. Which grenade the "quick" key takes from the bags is
+recorded throws this server ends within 0.8 m for 11, within 4 m for 17; one that turned aside is 10 m off. What a wall does
+to 61 and 62 was not measured: here they slide along it. Which grenade the "quick" key takes from the bags is
 not certain (once the last one in the order of objects); this server only counts them.
 
 **Mines** [CONFIRMED: static and experiment, `original-mines-2026-12-22.log` and `b`; shown and set off by a real client].
