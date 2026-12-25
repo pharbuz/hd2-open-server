@@ -15,6 +15,7 @@ from hd2server.gamefiles.game_map import (
     Place,
     Vector,
     _Triangle,
+    damage_reported,
     load_map,
 )
 from hd2server.gamefiles.map_bombs import ANIMATION, BARREL, MapBomb, Part, explosion
@@ -249,3 +250,9 @@ def test_explosion_in_the_cellar_reaches_the_recorded_players() -> None:
         walls = load_map(MapModels(files, "normandy_mp"))
     assert is_open(walls, place, (8.65, -0.3, 53.99))
     assert not is_open(walls, place, (13.95, -0.3, 48.0))
+
+
+def test_a_thing_without_size_is_damage() -> None:
+    flat = Place((0.0, 0.0, 0.0), _NO_TURN, (1.0, 0.0, 1.0))
+    with pytest.raises(ValueError, match="invalid map files in here"), damage_reported("here"):
+        GameMap().add_box((flat,), (-1, -1, -1), (1, 1, 1))

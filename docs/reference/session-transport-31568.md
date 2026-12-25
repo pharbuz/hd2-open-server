@@ -477,15 +477,18 @@ Fuel tanks, a plane and barrels, all read from the map files by `map_bombs.py`:
 * *Armour* [CONFIRMED: static `0x726960`, `0x467a20`; read from the running server on Arctic3 and Africa1, 2026-12-25]. The material of the part
   (`matid<n>` in the model, else 11) takes `u32` 0x28 of its row in `hdmaterials.def` from every explosion and bullet; only the rest hurts. For the steel
   of a tank (13) it is 300: a grenade of 1499.8 takes 1199.8 of the 1200 of a tank on Arctic3, so it needs two.
-* *Bullets* hurt them too: 550 of a Bren less 300 are 250, the fifth destroyed a tank with 1200, the seventh one with 1500 and the plane. A bullet stops there
+* *Bullets* hurt them too: 550 of a Bren less 300 are 250, the fifth destroyed a tank with 1200, the seventh one with 1500 and the plane of Africa1 with objectives (1500 there, 3000 in deathmatch). A bullet stops there
   if it has less than the cost of the material (0x2C, 600 for 13), else it loses that and flies on. It must meet the visible
   shape; one past the edge, but through the box of the part, hit a player behind. Once the thing is gone nothing stops, not even the wreck of the plane.
 * *Grenades* go off at the box (`BODYCOLB<nn>`), two of them where the bullet flew past. They do not shelter from an explosion: a player
   behind a tank died of a grenade in front of it. That shells stop at the visible shape like bullets is a [HYPOTHESIS].
-* The own explosion of a tank or plane is one of the map (kind 4, slot -1): seen for the plane, shot by a player. That of a barrel counts for
-  the player who caused it. Both set off the next things.
-* Not the same here: the pieces of a tank that flew apart raise `R` on the original as long as they are near. So who threw a grenade 6 m away was
-  hurt or killed there, and not here. Barrels: whether bullets hurt them and what their material takes was not looked at (backlog B36).
+* What a script destroys is gone in the same way.
+* The own explosion of a tank or plane is one of the map (kind 4, slot -1) [CONFIRMED: experiment]: the plane of Africa1 and a tank of Arctic1, shot by a player; the
+  tank killed somebody and nobody got a point. That of a barrel counts here for the player who caused it [HYPOTHESIS]. Both set off the next things.
+* Not the same here (backlog B37): after tanks had been destroyed, the original's list had more things of the same type near them, with other places and boxes, which raised `R` to 41
+  and 1219. Who threw a grenade from 6 m away was hurt or killed there, and not here. That these are the flying pieces is a [HYPOTHESIS].
+* Not done here: a bullet with less power than the armour can fly off at an angle [static].
+* Barrels: whether bullets hurt them and what their material takes was not looked at (backlog B36).
 * A tank or the plane is announced to all by `u5` 13, `u10` thing, `u1` 0: `0d0613` is thing 48. In the roster its bit is 1
   for players who join later. A barrel is **not** announced: every client works it out, only the damage of the victims is sent.
 
@@ -496,8 +499,8 @@ afterwards. This server ignores them.
 **Grenades** [CONFIRMED: experiment, `original-grenades-*-2026-12-22.log`, `original-grenade-ways-2026-12-22a.txt` and
 `b`]. Speed `max(5, 18 * strength / 15)` m/s from the place and in the direction of the state with action 6 or 4,
 gravity 9.8, steps of 0.1 s. Items 60 and 63 go off 0.2 m above what they touch; for the first 0.2 s they pass their thrower.
-At a wall or a tank they do not come that far: the last sixtieth of a second before counts, 0.2 m higher (three throws, read from the running server, within
-0.02 m). 61 and 62 go off after 3.5 and 4.0 s where they lie. They do not jump: the landing leaves about 0.7 of the
+At a wall or a tank they do not come that far: the last sixtieth of a second before counts, 0.2 m higher (two throws at walls of Africa1, three at tanks, read from the
+running server, within 0.03 m). 61 and 62 go off after 3.5 and 4.0 s where they lie. They do not jump: the landing leaves about 0.7 of the
 speed along the ground, less when steep, and then they lose 3.2 m/s each second. The original has some chance in this. Of 18
 recorded throws this server ends within 0.8 m for 11, within 4 m for 17; one that turned aside is 10 m off. What a wall does was
 not measured: here the grenade slides along it. Which grenade the "quick" key takes from the bags is

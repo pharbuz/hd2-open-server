@@ -45,7 +45,7 @@ def damage_reported(place: str) -> Iterator[None]:
     """Turn whatever a damaged map file causes into a ``ValueError`` that names the place."""
     try:
         yield
-    except (error, LookupError, OverflowError, RecursionError) as problem:
+    except (error, LookupError, ArithmeticError, RecursionError) as problem:
         raise ValueError(f"invalid map files in {place}: {problem}") from problem
 
 

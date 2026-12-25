@@ -189,10 +189,11 @@ class Target:
 
     bomb: MapBomb
     lost: float = 0.0
+    is_removed: bool = False  # Destroyed without being hurt, by a script.
 
     @property
     def is_gone(self) -> bool:
-        return self.lost > self.bomb.health
+        return self.is_removed or self.lost > self.bomb.health
 
     @property
     def explosive(self) -> Explosive:

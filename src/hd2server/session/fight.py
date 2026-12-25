@@ -603,7 +603,10 @@ class Fight:
                     loop.call_later(target.delay, self._blow_up, target, by, self.restarts)
 
     def destroy(self, entity: int) -> None:
-        """Show everybody that a thing is destroyed, unless they know."""
+        """Show everybody that a thing is destroyed, unless they know; it stops nothing any more."""
+        for target in self.targets:
+            if FIRST_ENTITY + target.bomb.index == entity:
+                target.is_removed = True
         if entity not in self.used:
             self.used.add(entity)
             self.broadcast(messages.destroyed(entity))
@@ -611,8 +614,8 @@ class Fight:
     def _blow_up(self, target: explosions.Target, by: Peer | None, restarts: int) -> None:
         """Let a destroyed thing explode.
 
-        [CONFIRMED: experiment] Behind that of a tank or plane is its script, so it is an explosion of the map and
-        counts for nobody. That of a barrel counts for the one who destroyed it.
+        [CONFIRMED: experiment] That of a tank or plane is one of the map and counts for nobody. [HYPOTHESIS]
+        That of a barrel counts for the one who destroyed it.
         """
         if restarts == self.restarts:
             by = None if target.is_announced else by

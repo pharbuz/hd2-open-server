@@ -43,6 +43,7 @@ from hd2server.session.peer import Peer
 from hd2server.session.script_runs import ScriptRuns
 from hd2server.session.settings import Style
 from hd2server.session.snapshot import Vector
+from hd2server.session.solids import Solids
 from hd2server.session.world import (
     FIRST_ENTITY,
     Charge,
@@ -852,11 +853,20 @@ def test_a_script_destroys_a_thing() -> None:
             for _ in range(2):  # Also in the next round, but only once in each.
                 host._fight.clear()
                 sent.clear()
+                (thing,) = [it for it in host._fight.targets if it.bomb.index + FIRST_ENTITY == 68]
+                x, y, z = thing.bomb.parts[0].middle
+                ray = (x - 20, y, z), (1.0, 0.0, 0.0), 40.0
+                solids = Solids(None, [thing])
+                assert solids.struck(*ray)
+                assert solids.first_surface(*ray)
                 for _ in range(2):
                     host._fight.charges._change(charge, ChargeState.EXPLODED, _peer(0, AXIS))
                     _passes(host, 10)
                 assert sent.count(messages.destroyed(68)) == 1
                 assert 68 in host._fight.used
+                assert thing.is_gone
+                assert not solids.struck(*ray)
+                assert solids.first_surface(*ray) is None
 
     run_exchange(exchange)
 
