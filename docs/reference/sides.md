@@ -34,7 +34,8 @@ share of `allied`. In what follows `first` is `allied` and `second` is `axis`; b
 | 11111 | 11100 | | 111011 | 111000 |
 | 01000 | 01011 | | | |
 
-* Who has not chosen a side, or is still loading the map, counts among the players, is in the list with 2 and stays without a side: with one such player 00000 became 00011 on Africa1.
+* Who has not chosen a side, or is still loading the map, counts among the players, is in the list with 2 and stays without a side: with one such player 00000 became 00011 on Africa1. Here that is so
+  from the DirectPlay connection on; from when on the original counts somebody is [UNKNOWN].
 * Without shares the Axis should have nobody: in a deathmatch with `autoteambalance 1` everybody became Allied, only a single Axis player stayed.
 * No message 14 tells of the change, only the list. A moved player who asks for a life with the equipment of the old side gets it on the old side, also the next time; with equipment of the new side it is
   the new one [CONFIRMED: experiment]. What a real client asks for then was not seen.

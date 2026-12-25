@@ -180,6 +180,13 @@ def test_style_brings_its_maps_and_limits(tmp_path: Path) -> None:
         assert session._occupation._front_line
 
 
+def test_the_shares_of_the_map_reach_the_session() -> None:
+    game_map = replace(DEFAULT_MAP, balanced=(60, 40))
+    session = gs.GameSessionHost()
+    MapRotation((game_map,)).apply(session)
+    assert (session._sides._first, session._sides._second) == (60, 40)
+
+
 def _with_objectives(name: str, **changes: object) -> Map:
     objective = Objective(None, 1, 2, 3, None, messages.ALLIES)
     changed = replace(objective, **changes)  # type: ignore[arg-type]
