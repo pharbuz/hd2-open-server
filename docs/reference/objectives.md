@@ -75,7 +75,8 @@ plans went on this server is below the table]:
 | `MP_EnableSpawnZone("zone2", 0)` | the zone belongs to the Axis from then on, told like a zone that is taken |
 | `goto` outside of a condition | the script does nothing more |
 
-**Compared** (six plans on both servers, the last four again on 2026-12-25 after the corrections of the review). Alps3: both charges, the tank that comes through, the tank that is lost with a driver
+**Compared** (seven plans on both servers; five of them again on 2026-12-25 after the corrections of the review, not those with both charges and
+with the tank that comes through). Alps3: both charges, the tank that comes through, the tank that is lost with a driver
 who has just begun (lives) or not (dies), three players near the explosions: the same deaths, objectives, points and winners. Not the same:
 
 * Ardennes1: the defender's charge kills the last attacker and hits the second gun. There the round ends first, objective 2 fails and the Axis have 7 points; here the script is quicker, objective 2 is

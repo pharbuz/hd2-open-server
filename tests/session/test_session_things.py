@@ -579,7 +579,7 @@ def test_driver_reports_that_the_ground_destroyed_the_car() -> None:
             driver, other = host._peers[0], host._peers[1]
             car = Car(130, CarModel(4, 50.0, 25.6, ()), (0.0, 0.0, 0.0), (0.0, -1.0, 0.0), 0.0)
             host._vehicles.set_world(World((car,), 200))
-            driver.seat = 130, 0
+            driver.seat, driver.protected_until = (130, 0), 0.0
             for sender, is_wrecked in ((other, False), (driver, True)):
                 host._handle_in_game(sender, bytes.fromhex("4d109c"), old_round=False)
                 now = host._vehicles.car(130)
@@ -631,6 +631,7 @@ def test_only_the_driver_sets_off_a_heavy_mine(monkeypatch: pytest.MonkeyPatch) 
             car = Car(130, model, (0.0, 0.0, 0.0), (0.0, -1.0, 0.0), 0.0)
             host._vehicles.set_world(World((car,), 200))
             driver.seat, other.seat = (130, 0), (130, 1)
+            driver.protected_until = other.protected_until = 0.0
             mine = Mine(5, 0, 71, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), 0.0)
             now += 0.1
             host._relay_vehicle(driver, VehicleState(130, 0, 0, 1), newest=True)
