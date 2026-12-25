@@ -713,7 +713,6 @@ def test_the_last_tank_reaches_the_objective(
     run_exchange(exchange)
 
 
-@pytest.mark.skipif(not (GAME_DIR / "Missions.dta").exists(), reason="game dir not present")
 def _done_with(mission: Mission, *things: Delivery | Photo) -> gs.SpawnPoints:
     points = _points(_charge())
     here = replace(points.world, things=(*points.world.things[:-1], *things))
@@ -813,6 +812,7 @@ def test_documents_are_carried_to_a_place(monkeypatch: pytest.MonkeyPatch) -> No
     run_exchange(exchange)
 
 
+@pytest.mark.skipif(not (GAME_DIR / "Missions.dta").exists(), reason="game dir not present")
 def test_a_script_destroys_a_thing() -> None:
     """The transformer of Arctic3, when its charge explodes; who joins later knows it too."""
 
