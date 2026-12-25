@@ -42,7 +42,8 @@ share of `allied`. In what follows `first` is `allied` and `second` is `axis`; b
 
 ## What a moved real client does
 
-Seen with HD2.exe on 2026-12-25 on Africa1, three times on this server and twice on the original, **the same on both**:
+Seen with HD2.exe on 2026-12-25 on Africa1, three times on this server and twice on the original, the points below were the same on both. Not the same: the view behind the countdown after a move, and the ping in
+the list of players, 0 here and 4 to 5 there [cause UNKNOWN].
 
 * The equipment screen opens by itself with the new side, its weapons and no equipment. Who chooses one starts on the new side when the round begins.
 * Who leaves the screen without choosing gets a green screen without boxes when the round begins, and leads out of it with Esc and the player's settings. With equipment chosen in the

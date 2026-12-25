@@ -444,10 +444,10 @@ capture: local only
 
 - Sides evened out, B35 (2026-12-25): with `autoteambalance` the last players of a side that is too large change it when the map begins or begins again, the shares of the map (60/40 on Africa1, Africa4 and
   Czech2) count, also for a refused side, and the automatic choice counts like the original (`docs/reference/sides.md`, `session/sides.py`). Six recordings with up to six scripted
-  players; the same plans end the same here. A real client was moved three times and behaves as on the original.
+  players; the same plans end the same here. A real client was moved three times; equipment screen, start and countdown as on the original, the view behind the countdown not (`sides.md`).
 - Tanks, planes and guns of the map stand in the way, B31 (2026-12-25): bullets and grenades went through them before. Bullets hurt them, their material takes a part of every
   hit, and their own explosion counts for nobody (`docs/reference/session-transport-31568.md`, "Things that explode"; `session/solids.py`). Numbers read from the running original on
-  Arctic1, Arctic3 and Africa1; seven scripted games here destroy the same things after the same number of shots and grenades; who is hurt differs once tanks nearby are gone (B37). Not seen with a real client; no message is new.
+  Arctic1, Arctic3 and Africa1; seven scripted games here destroy the same things after the same number of shots and grenades; who is hurt differs once tanks nearby are gone (B37). A real client saw a fuel tank explode, not a tank or gun of the map; no message is new.
 - When scripts run, B34 (2026-12-25): one thing every 0.1 s and in the order of the original, instead of all at once (`docs/reference/objectives.md`, "When scripts run"; `session/script_runs.py`). Read from
   the program and checked against recordings of six maps. The same scripted games on Ardennes1, Alps3, Africa1, Arctic3 and Czech1 end the same on both servers; objective 2 of Ardennes1 now fails like there,
   and so does objective 3 of Alps3 when the tank is lost after it came to the end.
@@ -465,7 +465,7 @@ capture: local only
 ```text
 INTEROP B35/B28/B31 2026-12-25 windows/native, HD2.exe 1.12.0 on this server at d2a669e and on the original HD2DS (LAN mode), Africa1 objectives, three scripted players; operated by the game-operator
 reached: a player moved to the other side, new equipment, start on the new side; without a choice a green, broken equipment screen, the same on the original (`docs/reference/sides.md`)
-reached: six restarts in five trials, some while the client was choosing equipment: no lasting hang at "ROZGRZEWKA 00:00" (B28)
+reached: six restarts in five trials, some (not counted) while the client was choosing equipment: the client always went on from "ROZGRZEWKA 00:00" (B28)
 seen: a fuel tank of the map shot by a scripted player burns, explodes and leaves a wreck (B31)
 seen: sent away for inactivity 300 s after the last start; choosing a side or equipment does not count, as documented for the original
 seen: the view behind the countdown after a move is another one than on the original, and the list of players shows ping 0 (original 4-5) [cause UNKNOWN]
