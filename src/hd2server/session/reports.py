@@ -15,8 +15,10 @@ from hd2server.session.world import FIRST_ENTITY, FUEL_SCALE
 ENTITY_MESSAGE, SESSION_MESSAGE = 13, 20
 END_OF_MESSAGES = 19
 _CHAT_FROM_CLIENT, _TEAM_CHOICE, _MAP_LOADED = 3, 5, 9
+_PASSWORD, _COMMAND = 7, 8
 AUTO_TEAM = 2  # The wish to be put on a side by the server.
-_MAX_CHAT = 99  # The longest line that the original client sends.
+MAX_CHAT = 99  # The longest line that the original client sends.
+_MAX_COMMAND = 127  # Also of a password: the program has 128 bytes for each.
 # Parts of an entity message, u5 each.
 ACTION_PART, ITEM_MOVED, ITEMS_SWAPPED, _DAMAGE_REPORT = 3, 7, 8, 17
 TAKEN_PART, DROPPED_PART, SUPPLIES_PART, END_OF_PARTS = 9, 10, 11, 24
@@ -45,6 +47,21 @@ class Chat:
     slot: int
     unused: int  # The client leaves it as it is and the server copies it [CONFIRMED: static].
     to_team: bool
+    text: bytes
+
+
+@dataclass(frozen=True, slots=True)
+class Password:
+    """The player wants to be the administrator."""
+
+    slot: int
+    text: bytes
+
+
+@dataclass(frozen=True, slots=True)
+class Command:
+    """A line for the server's console. It does not tell whose it is."""
+
     text: bytes
 
 
@@ -250,7 +267,9 @@ def _read_part(reader: BitReader, part: int, slot: int) -> Report | None:
     return None
 
 
-def parse_client_message(body: bytes) -> MapLoaded | TeamChoice | Chat | None:
+def parse_client_message(
+    body: bytes,
+) -> MapLoaded | TeamChoice | Chat | Password | Command | None:
     """Read a client's message; None for anything else."""
     reader = BitReader(body)
     try:
@@ -266,6 +285,12 @@ def parse_client_message(body: bytes) -> MapLoaded | TeamChoice | Chat | None:
             return choice if choice.team <= AUTO_TEAM else None
         if subtype == _CHAT_FROM_CLIENT:
             return _read_chat(reader)
+        if subtype == _PASSWORD:
+            slot, line = reader.take(5), _read_text(reader, _MAX_COMMAND)
+            return None if line is None else Password(slot, line)
+        if subtype == _COMMAND:
+            line = _read_text(reader, _MAX_COMMAND)
+            return None if line is None else Command(line)
     except EOFError:
         pass
     return None
@@ -273,11 +298,17 @@ def parse_client_message(body: bytes) -> MapLoaded | TeamChoice | Chat | None:
 
 def _read_chat(reader: BitReader) -> Chat | None:
     slot, unused, to_team = reader.take(32), reader.take(32), bool(reader.take(1))
+    text = _read_text(reader, MAX_CHAT)
+    return None if text is None else Chat(slot, unused, to_team, text)
+
+
+def _read_text(reader: BitReader, longest: int) -> bytes | None:
+    """Read the text at the end of a message; None if nobody could have typed it."""
     text = bytearray()
     while char := reader.take(8):
-        if char < 0x20:  # Cannot be typed.
+        if char < 0x20:
             return None
         text.append(char)
-    if not 0 < len(text) <= _MAX_CHAT or reader.take(5) != END_OF_MESSAGES or reader.left >= 8:
+    if not 0 < len(text) <= longest or reader.take(5) != END_OF_MESSAGES or reader.left >= 8:
         return None
-    return Chat(slot, unused, to_team, bytes(text))
+    return bytes(text)

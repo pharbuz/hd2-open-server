@@ -76,7 +76,7 @@ modules:
 | 16 | a wave of players may start (`occupation.md`) | none | yes |
 | 17 | disconnected | `u32` reason: 0 administrator, 1 team kills, 2 ping, 3 inactivity; `u32` slot | yes |
 | 18 | new rules | *rules* | yes |
-| 19 | answer to the administrator's password | `u32` 0 wrong | no |
+| 19 | answer to the administrator's password | `u32` 0 wrong, 1 right | yes |
 | 20 | things on the map | *things* | yes |
 | 21 | roster | `u1` the client has as many things as the server, `u8` slots up to the highest in use, for each: `u32` DPNID, name, `u32` slot (`ffffffff` not in the game), *score*, in the game also 6 `f32` and *soldier*; who has left leaves an empty entry (DPNID 0, no name) [CONFIRMED: experiment], because the client takes the place in this list for the slot (a real client mixed the players up without it and did not with it). The list in the settings has no such entries; it goes by slot too; then the world (`map-objects.md`) | yes |
 | 22 | vote | `u7` what, `u10` value | no |
@@ -92,10 +92,29 @@ modules:
 | 4 | suicide | `u32` slot | no |
 | 5 | team choice | `u32` slot, `u32` team, 2 automatic | yes |
 | 6 | a text that the server keeps with the player | `u5` slot, text up to 33 | no |
-| 7 | administrator's password | `u5` slot, text | no |
-| 8 | console command of the administrator | text up to 128 | no |
+| 7 | administrator's password | `u5` slot, text | yes |
+| 8 | console command of the administrator | text, 128 bytes with the zero | yes |
 | 9 | map loaded | `u5` slot, `u16` number of things | yes |
 | 10, 11 | call a vote, vote yes | `u7` what, `u10` value; none | no |
+
+## The administrator
+
+[CONFIRMED: static, 0x7A23E0, 0x77FA50, 0x789440; experiment, scripted players on the original server started with `-adminpass`, Burma1, 2026-12-25, local only.] Code: `session/administration.py`.
+In the client's console `adminlogin PASSWORD` sends message 7 and `svcmd COMMAND` message 8, this one only after a right password. The answer, 19, goes to that player alone; a wrong password takes
+no rights away. The client takes a word that begins with a digit or a minus for a number and does not send such a password.
+
+| Command | Effect, sent to everybody |
+|---|---|
+| `kickplayer SLOT` or `NAME` | 17 with reason 0. The name is the whole one, with capitals, in quotation marks if it has spaces. The client leaves by itself; the original did nothing to scripted players who stayed |
+| `restart` | what comes after a round (7 and so on), at once and without 8 and 13; the next round 10.2 s later |
+| `nextmap`, `nextmap NAME` | 6 and what follows it at the end of the last round, at once; nothing for an unknown name |
+| `asay TEXT` | 4 from slot `ffffffff`, not to the team; the text keeps the space before it |
+
+Without effect or answer: an unknown command, slot or name. Three things differ here:
+
+* The original's server does **not** ask who sends message 8: a scripted player who had given no password was obeyed (`asay`). This server obeys only players who gave the right one.
+* Without `-adminpass` the original compares with an empty password, so an empty one is right [CONFIRMED: static]. Here nobody is the administrator without `--admin-password`.
+* The original has more commands, such as `pointlimit 7`, which changes a rule and sends 18 to everybody. They are left out here.
 
 ## Shared structures
 

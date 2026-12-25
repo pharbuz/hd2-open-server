@@ -31,6 +31,7 @@ from hd2server.session.settings import Style
 _MAX_ROUND_LIMIT = 1440
 _MAX_POINT_LIMIT = 1000  # The score field holds up to 1023 here.
 _MAX_ROUND_COUNT = 1000
+_MAX_PASSWORD = 32  # Local policy; the client can send 127.
 _LOG = logging.getLogger("hd2server.server")  # Not __name__: this runs as __main__.
 
 
@@ -73,6 +74,15 @@ def _session_name(value: str) -> str:
     if not value.strip() or not value.isprintable():
         raise argparse.ArgumentTypeError("must be non-empty printable text")
     return value
+
+
+def _password(value: str) -> bytes:
+    """The client takes a word that begins with a digit for a number and sends no such password."""
+    if not 0 < len(value) <= _MAX_PASSWORD or not value.isascii() or not value.isprintable():
+        raise argparse.ArgumentTypeError(f"must be 1-{_MAX_PASSWORD} printable ASCII characters")
+    if value[0] in "0123456789->" or " " in value or '"' in value:
+        raise argparse.ArgumentTypeError("must be one word that begins with a letter")
+    return value.encode()
 
 
 def _master(value: str) -> tuple[str, int] | None:
@@ -167,6 +177,13 @@ def _parse_args(argv: Sequence[str] | None = None) -> tuple[argparse.Namespace, 
         help="Seconds without moving after which players have to leave (default 300); 0 means never",
     )
     parser.add_argument(
+        "--admin-password",
+        type=_password,
+        default=b"",
+        help="Lets a player who types adminlogin PASSWORD in the game's console use svcmd with "
+        "kickplayer, restart, nextmap and asay (default: nobody)",
+    )
+    parser.add_argument(
         "--master",
         type=_master,
         default=MASTER_ADDRESS,
@@ -253,6 +270,7 @@ async def _run(
     rotation: MapRotation | None = None,
     master_address: tuple[str, int] | None = MASTER_ADDRESS,
     heartbeat_interval: float = HEARTBEAT_INTERVAL,
+    admin_password: bytes = b"",
 ) -> None:
     rotation = rotation or MapRotation()
     master: GameSpyMaster | None = None
@@ -299,6 +317,8 @@ async def _run(
 
         session.on_peers_changed = peers_changed
         session.rounds.on_map_over = map_over
+        session.administration.password = admin_password
+        session.administration.choose_map = rotation.choose
         rotation.prepare()
         master = GameSpyMaster(
             ip, info, master_address=master_address, heartbeat_interval=heartbeat_interval
@@ -341,6 +361,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 rotation=rotation,
                 master_address=args.master,
                 heartbeat_interval=args.heartbeat_interval,
+                admin_password=args.admin_password,
             )
         )
     except KeyboardInterrupt:
