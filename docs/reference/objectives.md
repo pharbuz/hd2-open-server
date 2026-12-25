@@ -49,10 +49,10 @@ thing (`_ACTOR_GetState`, on Arctic3; 0 is destroyed). So objective 1 of Africa1
 Its health in the map's files (field 1, like that of the fuel tanks) also makes it something that explosions can destroy here; on the original that was not tried [HYPOTHESIS].
 
 Two scripted games, one on each map with every charge laid, gave the same objectives, points and winners on both servers. The original announced some things up to 0.8 s after the explosion that
-destroyed them, this server in the same moment; and on Arctic3 the charge at the tanks left the third one standing on the original, while here it loses 1228 of its 1200. One grenade destroyed it there.
+destroyed them, this server in the same moment; and on Arctic3 the charge at the tanks left the third one standing on the original, here too: its material keeps 300 of the 1228. One grenade destroyed it then.
 
-**Not the same** (backlog B31): in a third game on Arctic3 grenades were thrown at another tank (`m_nadrz_2`). On the original the first one did not destroy it, the second did, and that one left its thrower, close
-to it, with 282 health. Here the first one destroyed the tank, and the second killed the thrower and the VIP next to him, which decided objective 1. Repeated with the same result. Why: [UNKNOWN].
+**Grenades at a tank** (B31): in a third game on Arctic3 the first grenade at a tank (`m_nadrz_2`) did not destroy it and the second did, on both servers now. Why, and what
+else stops at a tank: `session-transport-31568.md`, "Things that explode". The second grenade wounded its thrower on the original, not here (B37).
 
 **When scripts run** [CONFIRMED: static, 0x435630 (one script), 0x43E910 (`block`), 0x435410 (signal), 0x44BE90 (all of them); experiment, 2026-12-25].
 The original goes through all scripts every 0.1 s. A script stands at one place and does one thing in each pass:
