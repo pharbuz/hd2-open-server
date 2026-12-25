@@ -337,7 +337,7 @@ class Fight:
         """Take health from who hurts the own side; True when that happened.
 
         [CONFIRMED: experiment] It comes before the damage of the victim. Of 550 the original took
-        275 with ``inversedamage 50`` and 54 with 10, so it counts with single precision.
+        275 with ``inversedamage 50``, 164 with 30 and 54 with 10, so it counts with single precision.
         ``lost``: None for whatever is left, which no percentage but 0 changes.
         """
         share = combat.percentage(self.inverse_damage) if self.friendly_fire else 0.0

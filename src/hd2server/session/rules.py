@@ -1,7 +1,7 @@
 """The commands with which the administrator changes the rules while others play.
 
 Names, limits and order are those of the original server [CONFIRMED: static, 0x7A23E0;
-experiment]. See docs/reference/message-fields.md, "The administrator".
+experiment]. See docs/reference/message-fields.md, "Commands for the rules".
 """
 
 from __future__ import annotations

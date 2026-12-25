@@ -418,6 +418,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
                 if other is peer or other.record_zero is not None
             ]
             peer.record_zero = messages.settings(self._map_settings, players)
+            peer.known_rules = self._map_settings.rules
         peer.record_zero_sent_at = now
         # The first record travels alone and acknowledges nothing.
         self._send(peer, (Record(RELIABLE_TAG, MESSAGE_CLASS, 0, peer.record_zero),))
@@ -447,6 +448,9 @@ class GameSessionHost(asyncio.DatagramProtocol):
         if self.rounds.started_at is None:
             self.rounds.begin()
             self._send_reliable(peer, messages.round_started())
+        if peer.known_rules != self._map_settings.rules:
+            # Changed while the player loaded the map. The original does not tell (experiment).
+            self._send_reliable(peer, messages.new_rules(self._map_settings))
         self._peers_changed()
 
     def _assign_team(self, peer: Peer, wanted: int) -> None:

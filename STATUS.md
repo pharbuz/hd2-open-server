@@ -443,7 +443,12 @@ capture: local only
 
 
 - The rules by the administrator, B17 (2026-12-25): `svcmd pointlimit 7` and 14 other rules (`docs/reference/message-fields.md`, "Commands for the rules"), limits of the values and message 18 as
-  on the original. Every command recorded there on Africa2 and Czech3 (LAN mode); the same scripted plans here gave the same rules, damage among friends, warm-up, waves and end of the round. **Not seen:** a real client.
+  on the original. Every command recorded there on Africa2 and Czech3 (LAN mode). The same scripted plans here gave the same supported rules, damage among friends (0, 10 and 100 percent; 30 and 50 only
+  recorded there, unit test here), warm-up of 4 s, intervals of the waves, and end of the round by `roundlimit 1`, `pointlimit 1` and `-3`. Not the same: the first wave and the first round come earlier here, because the first
+  player waits for no warm-up; and a scripted player whose side was refused can play there, here not.
+  INTEROP B17-rules 2026-12-25 windows/native, HD2.exe on this server at 5c6d4c5, Africa1 deathmatch, `--master none --round-limit 20 --admin-password ...`, joined through the LAN list; operated by the
+  game-operator: `pointlimit` (scoreboard), `allowcrosshair`, `3rdpersonview`, `roundlimit` 1 (round over at once), `warmup` 20 with `restart`, `fallingdmg` 0 and 1 (6 m; for this one the start position was replaced) all took effect. PASS.
+  **Not seen:** a second client, the server information screen, a round that ends by reaching a changed point limit.
 - Sabre Squadron, B32 (2026-12-25): `--sabre-squadron` plays its eight maps with its items (`docs/reference/map-objects.md`, "Sabre Squadron"; `objectives.md`, "Scripts of Sabre Squadron").
   Scripted games on `HD2DS_SabreSquadron.exe` in LAN mode and here; what still differs is written there.
 

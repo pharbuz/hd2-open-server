@@ -48,6 +48,8 @@ General desktop tools do not work: the game reads relative mouse movement and sc
 | `hold:s,FILE` | picture of the scoreboard; without `--round-limit` it shows no time, only the point limit |
 | `key:t`, `key:y`, then `text:WORDS key:enter` | say to all; to the team |
 | `hold:m,FILE` | picture of the map with the objectives and marks; a tap (`key:m`) did not open it |
+| `key:c` | third person and back, only with the rule `3rdpersonview 1` |
+| the key left of 1 (scan code 0x29) | the console, the same key closes it; Enter keeps it open. `tools/game_input.py` has neither this key nor capitals: a scratch script adds `"grave": 0x29` to its `SCAN_CODES` and holds 0x2A for capitals. A new round or map closes the console, and then letters go into the game. A rule's name alone (`pointlimit`) prints its present value |
 
 In the inventory the pointer goes 2.5 times as far as `at:` and `drag:` say: divide the pixels of the picture by 2.5. The first bag slots
 are at `77,38` and `77,55`; `drag:-60,0` takes the item into the hands. `at:18,40 drag:29,50` drops what is in the hands.
@@ -108,4 +110,3 @@ At most 25 lessons (checked by the gates): merge or drop the least useful one in
 - 2026-12-24 windows: the map changes after 3 rounds (`--round-count`), and a scripted pair does not come through it: keep a check within them — server log.
 - 2026-12-25 windows: a small thing on the ground shows its name only from about 1 m, crouched and with the cross on it; "Weź" is grey while the bags are full: in the inventory `at:76,90 drag:-29,0` drops a magazine, then `rclick`, `key:1` — screenshots.
 - 2026-12-25 windows: who joins objectives late, while somebody of the own side lives, only looks on through him: good for watching a scripted player; let none of that side live if the real player shall spawn — screenshots.
-- 2026-12-25 windows: the console is the key left of 1, scan code 0x29; `tools/game_input.py` has neither it nor capitals, so a scratch script adds `"grave": 0x29` to its `SCAN_CODES` and holds 0x2A for capitals. Enter keeps the console open, but a new round or map closes it, and then letters go into the game — screenshots.

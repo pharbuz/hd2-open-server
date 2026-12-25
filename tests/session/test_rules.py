@@ -13,6 +13,7 @@ import pytest
 from hd2server.gamefiles.game_map import Vector
 from hd2server.session import host as gs
 from hd2server.session import messages, rounds, rules
+from hd2server.session.peer import Peer
 from hd2server.session.rounds import Phase
 from hd2server.session.settings import OCCUPATION_SETTINGS, SessionSettings, Style, build_settings
 from scripted_players import AFRICA1_ENTRY, duel, hosting, run_exchange
@@ -52,8 +53,6 @@ def test_message_matches_the_recording(change: dict[str, int], recorded: str) ->
     [
         (b"pointlimit", b"-3", "point_limit", -3),
         (b"pointlimit", b"08x", "point_limit", 8),
-        (b"pointlimit", b"-", "point_limit", 0),
-        (b"pointlimit", b"9" * 100, "point_limit", (1 << 31) - 1),
         (b"roundlimit", b"0", "round_limit", 1),
         (b"roundlimit", b"500", "round_limit", 99),
         (b"ROUNDCOUNT", b"-2", "round_count", -2),
@@ -74,6 +73,12 @@ def test_values_are_those_of_the_recording(
     change = rules.changed(SessionSettings(), command, argument)
     is_told = not command.startswith((b"maxping", b"maxin"))
     assert change == (replace(SessionSettings(), **{field: value}), is_told)
+
+
+def test_numbers_that_were_not_recorded() -> None:
+    for argument, value in ((b"-", 0), (b"9" * 100, (1 << 31) - 1)):
+        change = rules.changed(SessionSettings(), b"pointlimit", argument)
+        assert change == (SessionSettings(point_limit=value), True)
 
 
 @pytest.mark.parametrize(
@@ -125,6 +130,25 @@ def test_everybody_and_who_comes_later_learns_the_rule() -> None:
             assert host._map_settings.to_bytes()[14:16] == b"\2\0"
             host.set_map(_SETTINGS, None)  # The next map has the same rules.
             assert host._map_settings.to_bytes()[14:16] == b"\2\0"
+
+    run_exchange(exchange)
+
+
+def test_who_was_loading_learns_the_rule() -> None:
+    async def exchange() -> None:
+        async with hosting() as host:
+            host.set_rules(SessionSettings())
+            await duel(host)
+            for changes, told in ((True, 1), (False, 0)):
+                peer = Peer(5, 1005, b"Carl", "127.0.0.1", 0.0, ("127.0.0.1", 9))
+                sent: list[bytes] = []
+                host._send_reliable = lambda _, body, *a, to=sent: to.append(body)  # type: ignore
+                host._send = lambda *a: None  # type: ignore[assignment, method-assign]
+                host._send_record_zero(peer, 0.0)
+                if changes:
+                    host.set_rules(SessionSettings(falling_damage=0))
+                host._send_roster(peer)
+                assert sent.count(messages.new_rules(host._map_settings)) == told
 
     run_exchange(exchange)
 
@@ -193,6 +217,7 @@ def test_warm_up_changes_while_it_runs(monkeypatch: pytest.MonkeyPatch) -> None:
     [
         ({"inverse_damage": 0}, 550, 0),
         ({"inverse_damage": 10}, 550, 54),  # Not 55: 0.1 is a bit less in single precision.
+        ({"inverse_damage": 30}, 550, 164),
         ({"inverse_damage": 50}, 550, 275),
         ({"inverse_damage": 100}, 550, 550),
         ({"friendly_fire": 0}, 0, 0),
