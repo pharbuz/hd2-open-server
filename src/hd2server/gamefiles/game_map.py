@@ -484,6 +484,27 @@ class GameMap:
             for z in range(floor(min(zs) / _CELL), floor(max(zs) / _CELL) + 1):
                 self._cells.setdefault((x, z), []).append(thing)
 
+    def add_box(self, places: Sequence[Place], low: Vector, high: Vector) -> None:
+        """Add a box in the coordinates of a node, from which the places lead to the map."""
+        rows = [(1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (0.0, 0.0, 0.0)]
+        corners = [
+            (x, y, z)
+            for x in (low[0], high[0])
+            for y in (low[1], high[1])
+            for z in (low[2], high[2])
+        ]
+        for place in places:
+            corners = [place.apply(corner) for corner in corners]
+        for place in reversed(places):
+            rows = [place.undo(row) for row in rows]
+        turned = (value for row in rows[:3] for value in (*_minus(row, rows[3]), 0.0))
+        self.add(_Box((*turned, *rows[3], 1.0), low, high, 0.0), corners)
+
+    def add_face(self, corners: tuple[Vector, Vector, Vector]) -> None:
+        """Add a triangle with two sides."""
+        edges = _minus(corners[1], corners[0]), _minus(corners[2], corners[0])
+        self.add(_Triangle(corners[0], *edges, _cross(*edges), True, 0.0, 0), corners)
+
     def power_lost(self, origin: Vector, direction: Vector, length: float) -> float:
         """Return what a shot loses on its way, ``inf`` when something stops it.
 

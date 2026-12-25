@@ -16,7 +16,8 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from math import cos, hypot, sin
+from math import cos, floor, hypot, sin
+from typing import Protocol
 
 from hd2server.gamefiles.game_map import GameMap, Surface
 from hd2server.gamefiles.map_bombs import ANIMATION, MapBomb
@@ -60,7 +61,8 @@ FULL_STRENGTH = 15
 _SPEED, _LEAST_SPEED = 18.0, 5.0  # Metres per second.
 _GRAVITY = 9.8
 LEAVES_THROWER_AFTER = 0.2  # Seconds in which a grenade without a fuse passes its thrower.
-_ABOVE_SURFACE = 0.2  # Where a grenade without a fuse goes off.
+_ABOVE_SURFACE = 0.2  # Where a grenade without a fuse goes off. It does not reach a wall:
+_FLIGHT_STEPS = 6  # the last of these steps of a tenth of a second before it counts.
 _MAX_FLIGHT = 20.0  # Seconds; local policy for one that leaves the map.
 # Fitted to 18 recorded ways on level ground: the share of the speed along the ground that is left
 # after the landing, less the steeper it is.
@@ -182,7 +184,7 @@ class Target:
     """A thing on the map that explodes when explosions have destroyed it.
 
     [CONFIRMED: static, experiment] An explosion hurts it once, by its nearest part that has a clear line;
-    it is destroyed when it has lost *more* than its health. Shots do nothing to it.
+    it is destroyed when it has lost *more* than its health. Bullets hurt it too.
     """
 
     bomb: MapBomb
@@ -213,11 +215,14 @@ class Target:
 
     def nearest(
         self, walls: GameMap | None, place: Vector, squares: Sequence[float]
-    ) -> float | None:
-        """Return the smallest square of a part with nothing in between."""
+    ) -> tuple[float, float] | None:
+        """Return the smallest square of a part with nothing in between, and the armour of the part.
+
+        Other things do not count as something in between [CONFIRMED: experiment].
+        """
         for square, part in sorted(zip(squares, self.bomb.parts, strict=True), key=lambda p: p[0]):
             if walls is None or is_clear(walls, part.middle, place):
-                return square
+                return square, part.armour
         return None
 
 
@@ -238,6 +243,10 @@ class Mine:
     def blast(self) -> Vector:
         x, y, z = self.position
         return x, y + _MINE_BLASTS[self.item], z
+
+
+class Surfaces(Protocol):
+    def first_surface(self, origin: Vector, direction: Vector, length: float) -> Surface | None: ...
 
 
 @dataclass(slots=True)
@@ -268,7 +277,7 @@ class Grenade:
             return (0.0, -1.0, 0.0), 0.0
         return (x / length, y / length, z / length), length * seconds
 
-    def advance(self, walls: GameMap | None, seconds: float = THROW_STEP) -> bool:
+    def advance(self, walls: Surfaces | None, seconds: float = THROW_STEP) -> bool:
         """Move on; return True when it goes off, at ``position``."""
         fuse = self.explosive.fuse
         if fuse is not None:
@@ -277,10 +286,16 @@ class Grenade:
         direction, length = self.way(seconds)
         surface = walls.first_surface(self.position, direction, length) if walls else None
         if fuse is None:
-            self.go(direction, length if surface is None else surface.distance)
             if surface is not None:
-                self.go(surface.normal, _ABOVE_SURFACE)
+                if surface.normal[1] >= _LEVEL:
+                    self.go(direction, surface.distance)
+                    self.go(surface.normal, _ABOVE_SURFACE)
+                else:
+                    steps = floor(_FLIGHT_STEPS * surface.distance / length)
+                    self.go(direction, length * steps / _FLIGHT_STEPS)
+                    self.go((0.0, 1.0, 0.0), _ABOVE_SURFACE)
             else:
+                self.go(direction, length)
                 self._fall(seconds)
             return surface is not None
         self.go(direction, length if surface is None else surface.distance)
@@ -317,7 +332,7 @@ class Grenade:
         self.lies = self.lies or lands
         self.go(surface.normal, _RESTS_ABOVE)
 
-    def _slide(self, walls: GameMap | None, seconds: float) -> None:
+    def _slide(self, walls: Surfaces | None, seconds: float) -> None:
         below = _RESTS_ABOVE + _FOLLOWS_GROUND
         ground = walls.first_surface(self.position, (0.0, -1.0, 0.0), below) if walls else None
         if ground is None:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from math import cos, hypot, radians, sin
 from struct import pack
 
 import pytest
@@ -19,7 +20,8 @@ from hd2server.gamefiles.game_map import (
 from hd2server.gamefiles.map_bombs import ANIMATION, BARREL, MapBomb, Part, explosion
 from hd2server.gamefiles.map_objects import load_objects
 from hd2server.gamefiles.scripts import read_bindings
-from hd2server.session.explosions import GRENADES, Target, damages, is_open
+from hd2server.session.explosions import GRENADES, Grenade, Target, damages, is_open
+from hd2server.session.solids import Solids
 
 _TURN = 0.5**0.5
 _NO_TURN = (0.0, 0.0, 0.0, 1.0)
@@ -109,7 +111,7 @@ _NEEDS_GAME = pytest.mark.skipif(
         ("africa3_mp", {}),
         ("africa5_mp", {(ANIMATION, 1500, 2000, 10): 7}),
         ("arctic1_mp", {(ANIMATION, 1500, 2000, 10): 4}),
-        ("normandy_mp", {(BARREL, 1000, 1500, 5): 29}),
+        ("normandy_mp", {(BARREL, 1000, 1500, 5): 29, (ANIMATION, 10000, 0, 0): 7}),
     ],
 )
 def test_bombs_of_real_maps(
@@ -165,6 +167,51 @@ def test_grenade_reaches_the_recorded_barrels_past_each_other() -> None:
 
 
 @_NEEDS_GAME
+def test_what_stops_shots_and_grenades_at_a_tank() -> None:
+    """Recorded on Arctic3: a bullet flew past the edge of a tank where a grenade went off."""
+    with GameFiles(GAME_DIR) as files:
+        bombs = load_objects(MapModels(files, "arctic3_obj")).bombs
+    (target,) = [Target(bomb) for bomb in bombs if bomb.index + 32 == 69]
+    solids = Solids(None, [target])
+    x, _, z = target.bomb.position
+    angle = radians(143.1)
+    along = (cos(angle), 0.0, sin(angle))
+
+    def beside(side: float, height: float) -> Vector:
+        return x - 6 * along[0] - side * along[2], height, z - 6 * along[2] + side * along[0]
+
+    for start, meets in ((beside(1.1, 3.47), False), (beside(0, 2.87), True)):
+        struck = solids.struck(start, along, 12)
+        assert [(skin.armour, skin.cost) for _, skin, _ in struck] == [(300, 600)] * meets
+        surface = solids.first_surface(start, along, 12)
+        assert surface is not None
+        assert surface.distance == pytest.approx(3.28, abs=0.03)
+    for start in (beside(1.1, 3.6), beside(-1.1, 3.6)):
+        grenade = Grenade.thrown(GRENADES[60], start, along, 15)
+        while not grenade.advance(solids):
+            pass
+        reached = hypot(grenade.position[0] - start[0], grenade.position[2] - start[2])
+        assert (reached, grenade.position[1]) == pytest.approx((2.99, 3.639), abs=0.03)
+    target.lost = 1201
+    assert not solids.struck(start, along, 12)
+    assert solids.first_surface(start, along, 12) is None
+
+
+@_NEEDS_GAME
+def test_first_grenade_at_a_tank_is_not_enough() -> None:
+    """Recorded: it takes 1499.8 and the material keeps 300 of it, so 1200 are not exceeded."""
+    with GameFiles(GAME_DIR) as files:
+        bombs = load_objects(MapModels(files, "arctic3_obj")).bombs
+    (target,) = [Target(bomb) for bomb in bombs if bomb.index + 32 == 62]
+    nearest = target.nearest(
+        None, (-26.69, 2.799, 85.929), target.squares((-26.69, 2.799, 85.929), 5)
+    )
+    assert nearest is not None
+    assert target.bomb.health == 1200
+    assert 1199 < 1500 * (1 - nearest[0] / 13.722) - nearest[1] <= 1200
+
+
+@_NEEDS_GAME
 def test_doors_of_a_house_stretch_the_radius_as_recorded() -> None:
     place = (8.625, -0.228, 45.853)
     with GameFiles(GAME_DIR) as files:
@@ -188,11 +235,11 @@ def test_only_the_front_of_a_wall_shelters() -> None:
     target, place, feet = Target(_bomb(at=(5.0, 0.0, 0.0))), (0.0, 0.0, 0.0), (5.0, 0.0, 0.0)
     faces = {normal: _wall(normal) for normal in (1.0, -1.0)}
     seen = {n: target.nearest(walls, place, [16.0]) for n, walls in faces.items()}
-    assert sorted(seen.values(), key=str) == [16.0, None]
+    assert sorted(seen.values(), key=str) == [(16.0, 0.0), None]
     for normal, walls in faces.items():
         assert is_open(walls, place, feet) is (seen[normal] is not None)
         assert is_open(walls, (3.0, 0.0, 0.0), feet)
-    assert target.nearest(None, place, [16.0]) == 16
+    assert target.nearest(None, place, [16.0]) == (16, 0)
 
 
 @_NEEDS_GAME

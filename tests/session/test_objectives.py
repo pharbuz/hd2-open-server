@@ -968,7 +968,8 @@ def test_a_tank_reaches_places_or_is_lost(has_passed: bool) -> None:
                     _passes(host, passes)
                     assert statuses == [FAILED] * failed + [OPEN] * (3 - failed)
             _passes(host, 20)
-            # Recorded too: what the tank reached at the end is lost with it.
+            # Recorded too: objective 3, reached at the end, is lost with the tank. That 2 is not
+            # comes from the script of the map.
             assert statuses == [FAILED, DONE if has_passed else FAILED, FAILED]
 
     run_exchange(lambda: _script_plays("alps3_obj", exercise))

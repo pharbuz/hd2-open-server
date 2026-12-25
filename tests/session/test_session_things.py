@@ -18,7 +18,7 @@ from hd2server.gamefiles.bodywork import Bodywork, Branch
 from hd2server.gamefiles.cars import CarModel
 from hd2server.gamefiles.game_map import GameMap, Place, _Triangle
 from hd2server.gamefiles.items import Item, Kind
-from hd2server.gamefiles.map_bombs import ANIMATION, BARREL, MapBomb, Part
+from hd2server.gamefiles.map_bombs import ANIMATION, BARREL, MapBomb, Part, Skin
 from hd2server.gamefiles.turrets import Step
 from hd2server.session import fight, messages, reports
 from hd2server.session import host as gs
@@ -195,7 +195,8 @@ def test_destroyed_tank_explodes_and_takes_others_along(monkeypatch: pytest.Monk
             await bert.until(lambda: victim.health == 0)
             assert bytes.fromhex("0d0613") in bert.reliable  # As recorded.
             assert host._fight.used == {48}  # The clients work out the barrel on their own.
-            assert thrower.score == messages.Score(points=1, kills=1)
+            # As recorded for the plane of Africa1: it is an explosion of the map.
+            assert (thrower.score, victim.score.deaths) == (messages.Score(), 1)
             late = ScriptedClient(host, "Late", 1003)
             await late.join()
             world = host._spawn_points.world
@@ -210,13 +211,64 @@ def test_destroyed_tank_explodes_and_takes_others_along(monkeypatch: pytest.Monk
     run_exchange(exchange)
 
 
-def test_tank_of_an_earlier_round_or_of_a_player_who_left_hurts_nobody() -> None:
+def test_bullets_stop_at_a_tank_and_destroy_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    """As recorded on Arctic3 and Africa1: 250 of a bullet's 550, until more than 1200 are lost."""
+    monkeypatch.setattr("hd2server.session.fight._SPAWN_PROTECTION", 0)
+
+    async def exchange() -> None:
+        async with hosting() as host:
+            _, bert = await duel(host)
+            shooter, victim = host._peers[0], host._peers[1]
+            shape = GameMap()
+            shape.add_face(((-1.0, -9.0, -9.0), (-1.0, 9.0, 0.0), (-1.0, -9.0, 9.0)))
+            tank = replace(
+                _bomb(48, ANIMATION, (0.0, 0.0, 0.0), 0),
+                health=1200,
+                skins=(Skin(shape, 300, 600),),
+            )
+            assert host._spawn_points is not None
+            host._spawn_points = host._fight.points = replace(host._spawn_points, bombs=(tank,))
+            host._fight.clear()
+            host._fight.walls = None
+            shooter.position, victim.position = (-5.0, 0.0, 0.0), (3.0, 0.0, 0.0)
+            monkeypatch.setattr(fight.combat.Weapon, "damage", lambda weapon, distance: 550.0)
+            for lost in (250, 500, 750, 1000, 1250):
+                host._fight.shoot(shooter, Shot((1.0, 0.0, 0.0), (-4.5, 1.3, 0.0)))
+                assert [target.lost for target in host._fight.targets] == [lost]
+            assert victim.health == 585
+            assert host._fight.used == {48}
+            await bert.until(lambda: bytes.fromhex("0d0613") in bert.reliable)
+            host._fight.shoot(shooter, Shot((1.0, 0.0, 0.0), (-4.5, 1.3, 0.0)))
+            assert victim.health < 585
+
+    run_exchange(exchange)
+
+
+def test_grenade_passes_the_body_in_which_it_begins() -> None:
+    """Recorded with two players in the same place: it went off at the tank in front of them."""
+
+    async def exchange() -> None:
+        async with hosting() as host:
+            await duel(host)
+            thrower, other = host._peers[0], host._peers[1]
+            x, y, z = other.position = thrower.position
+            throw = fight.explosions.Grenade.thrown
+            for ahead, meets in ((0.0, False), (-1.5, True)):
+                start = (x + ahead, y + 1.2, z)
+                grenade = throw(fight.explosions.GRENADES[60], start, (1.0, 0.0, 0.0), 15)
+                host._fight.walls = None
+                assert host._fight._touches_player(grenade, thrower) is meets
+
+    run_exchange(exchange)
+
+
+def test_barrel_of_an_earlier_round_or_of_a_player_who_left_hurts_nobody() -> None:
     async def exchange() -> None:
         async with hosting() as host:
             _, _ = await duel(host)
             thrower, victim = host._peers[0], host._peers[1]
             victim.protected_until = 0
-            target = fight.explosions.Target(_bomb(48, ANIMATION, victim.position, 2000))
+            target = fight.explosions.Target(_bomb(48, BARREL, victim.position, 2000))
             host._fight._blow_up(target, thrower, host._fight.restarts - 1)
             other = fight.explosions.Target(_bomb(49, ANIMATION, victim.position, 2000))
             host._fight.targets = [other]

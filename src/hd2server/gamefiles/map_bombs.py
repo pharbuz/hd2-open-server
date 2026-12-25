@@ -1,7 +1,7 @@
 """What explosions find on a map, read from the operator's own copy of the game.
 
 Fuel tanks, barrels and a plane explode when they are destroyed, others only change something for the
-objectives. Doors only count in the reach of an explosion.
+objectives or nothing at all. Doors only count in the reach of an explosion.
 
 The script of a thing tells what follows its end in ``OnDeath``. The explosion there is
 ``MakeExplosion(place, power, radius)``, both numbers in thousandths. How the original server
@@ -13,18 +13,21 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass
-from math import hypot
-from struct import unpack
+from dataclasses import dataclass, field
+from math import hypot, inf
+from struct import unpack, unpack_from
 from typing import TYPE_CHECKING
 
 from hd2server.gamefiles.game_map import (
+    MATERIAL_SIZE,
+    GameMap,
     MapModels,
     Node,
     Place,
     SceneObject,
     Vector,
     chunks,
+    read_costs,
 )
 from hd2server.gamefiles.scripts import Script, without_comments
 
@@ -39,6 +42,9 @@ _SCRIPT = re.compile(
     r"\bOnDeath\s*\(\s*\)\s*\{[^}]*?\bMakeExplosion\s*\(\s*\w+\s*,\s*(\d+)\s*,\s*(\d+)\s*\)"
 )
 _THOUSANDTHS = 1000
+_MATERIAL = re.compile(r"matid\s*(\d+)", re.IGNORECASE)
+_NO_MATERIAL = 11  # What counts for a part that names none [CONFIRMED: static, 0x5C81B0].
+_ARMOUR = 0x28  # In a row of ``hdmaterials.def``.
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,6 +55,7 @@ class Part:
     low: Vector
     high: Vector
     in_metres: bool  # Otherwise the distance is in the units of the node, as in the program.
+    armour: float = 0.0  # What its material takes from every explosion.
 
     @property
     def middle(self) -> Vector:
@@ -80,6 +87,15 @@ class Part:
 
 
 @dataclass(frozen=True, slots=True)
+class Skin:
+    """What can be seen of a thing, as far as it is of one material; bullets look for it."""
+
+    shape: GameMap
+    armour: float  # What it takes from a bullet that hurts the thing.
+    cost: float  # What a bullet loses that flies on; ``inf``: none does.
+
+
+@dataclass(frozen=True, slots=True)
 class MapBomb:
     index: int  # In the list of the map's things.
     kind: int
@@ -88,6 +104,8 @@ class MapBomb:
     power: float  # Of its own explosion; 0: none.
     radius: float
     parts: tuple[Part, ...]
+    skins: tuple[Skin, ...] = ()
+    body: GameMap = field(default_factory=GameMap)  # The parts, as grenades meet them.
 
 
 def explosion(script: str) -> tuple[float, float] | None:
@@ -105,7 +123,11 @@ def load_bombs(
     sources: Mapping[str, str],
     scripts: Mapping[str, Script],
 ) -> Iterator[MapBomb]:
-    """Yield the things that explosions destroy, when a script says what follows or asks for it."""
+    """Yield the things that explosions destroy.
+
+    A barrel is only one of them when a script says what follows or asks for it.
+    """
+    materials: _Materials | None = None
     in_scripts = {name for script in scripts.values() for name in script.uses}
     for index, actor in enumerate(actors):
         name, thing = actor.name.lower(), objects.get(actor.name)
@@ -113,11 +135,54 @@ def load_bombs(
             continue
         blast = explosion(sources[name]) if name in sources else None
         matters = name in scripts and scripts[name].changes_something
-        if blast is None and not matters and name not in in_scripts:
+        is_needed = actor.kind == ANIMATION or blast is not None or matters
+        if not is_needed and name not in in_scripts:
             continue
-        if parts := tuple(_parts(models, actor.kind, thing)):
-            place = thing.place.position
-            yield MapBomb(index, actor.kind, place, _health(actor), *(blast or (0.0, 0.0)), parts)
+        if materials is None:
+            materials = _Materials(models.files.read("tables\\hdmaterials.def"))
+        if parts := tuple(_parts(models, actor.kind, thing, materials)):
+            body, skins = GameMap(), list[Skin]()
+            if actor.kind == ANIMATION:
+                skins += _skins(models, thing, materials)
+                for part in parts:
+                    body.add_box(part.places, part.low, part.high)
+            place, blast = thing.place.position, blast or (0.0, 0.0)
+            yield MapBomb(
+                index, actor.kind, place, _health(actor), *blast, parts, tuple(skins), body
+            )
+
+
+class _Materials:
+    def __init__(self, data: bytes) -> None:
+        self._costs = read_costs(data)
+        self._armours = [
+            unpack_from("<I", data, MATERIAL_SIZE * number + _ARMOUR)[0]
+            for number in range(len(self._costs))
+        ]
+
+    def of(self, node: Node) -> tuple[float, float]:
+        """Return what the material of a node takes from a hit, and what flying on costs."""
+        found = _MATERIAL.search(node.properties)
+        number = int(found[1]) if found else _NO_MATERIAL
+        if number >= len(self._costs):
+            raise ValueError(f"there is no material {number}")
+        return float(self._armours[number]), self._costs[number]
+
+
+def _skins(models: MapModels, thing: SceneObject, materials: _Materials) -> Iterator[Skin]:
+    model = models.with_faces(thing.model.removesuffix(".i3d"))
+    shapes: dict[tuple[float, float], GameMap] = {}
+    for node in model.nodes if model else ():
+        if not node.faces:
+            continue
+        points = list(node.vertices)
+        for place in (*(model.places(node) if model else ()), thing.place):
+            points = [place.apply(point) for point in points]
+        shape = shapes.setdefault(materials.of(node), GameMap())
+        for a, b, c in node.faces:
+            shape.add_face((points[a], points[b], points[c]))
+    for (armour, cost), shape in shapes.items():
+        yield Skin(shape, armour, cost)
 
 
 def load_doors(
@@ -143,17 +208,20 @@ def _around(node: Node, places: tuple[Place, ...], *, in_metres: bool) -> Part:
 def _health(actor: Actor) -> float:
     fields = actor.fields()
     if actor.kind == ANIMATION:
-        return float(unpack("<f", fields[_ANIMATION_HEALTH])[0])
+        health = float(unpack("<f", fields[_ANIMATION_HEALTH])[0])
+        return health if health > 0 else inf  # [CONFIRMED: static, 0x5C8120]
     inner = fields[_BARREL_FIELDS]
     values = {number: inner[a:b] for number, a, b in chunks(inner, 0, len(inner))}
     return float(unpack("<I", values[_BARREL_HEALTH])[0])
 
 
-def _parts(models: MapModels, kind: int, thing: SceneObject) -> Iterator[Part]:
+def _parts(
+    models: MapModels, kind: int, thing: SceneObject, materials: _Materials
+) -> Iterator[Part]:
     model = models.model(thing.model.removesuffix(".i3d"))
     for node in model.nodes if model else ():
         places = (*(model.places(node) if model else ()), thing.place)
         if kind == ANIMATION and node.box and node.name.lower().startswith(_BODY):
-            yield Part(places, *node.box, in_metres=False)
+            yield Part(places, *node.box, in_metres=False, armour=materials.of(node)[0])
         elif kind == BARREL and node.vertices:
             yield _around(node, places, in_metres=True)
