@@ -29,7 +29,7 @@ is unchanged (`docs/workflows/hermes.md`).
 | WF-8  | coordinator       | DONE   | Pull requests that agents open and merge (user request, 2026-12-23): lifecycle §9, ADR 0004, `tools/merge_pr.py`, skill `hd2-pull-request`; three tests that kept the CI red. The first pull request (pharbuz/hd2-open-server#1) was merged with the script on 2026-12-23. The first release into `main` followed the same day (pharbuz/hd2-open-server#3). The human took the denials of push and `rm -rf` out of `.claude/settings.json`. |
 | B7    | coordinator | DONE | ISD1 reader; all blocks of the four archives' sampled files decode to their exact size. Compressed audio is reported as unsupported. |
 | B9    | coordinator | DONE | JSON logs, SIGINT/SIGTERM shutdown, option validation, `--master none`; tested through a real subprocess. |
-| B4–B6 | coordinator | PARTIAL | Record 0 builder (byte-exact for Africa1), rotation when empty, live player count. Remaining parts need captures or a client, see Blockers. |
+| B4–B6 | coordinator | B4 PARTIAL, B5 and B6 DONE | Of B4 the comparison with an answer of the original is missing (Next actions); the cooperative style, once in B5, is B33. |
 | B3    | coordinator | PARTIAL | Address re-confirmed from the community page; the challenge test is the human's to run. |
 
 ## Done (cumulative)
@@ -444,11 +444,11 @@ capture: local only
 
 - The rules by the administrator, B17 (2026-12-25): `svcmd pointlimit 7` and 14 other rules (`docs/reference/message-fields.md`, "Commands for the rules"), limits of the values and message 18 as
   on the original. Every command recorded there on Africa2 and Czech3 (LAN mode). The same scripted plans here gave the same supported rules, damage among friends (0, 10 and 100 percent; 30 and 50 only
-  recorded there, unit test here), warm-up of 4 s, intervals of the waves, and end of the round by `roundlimit 1`, `pointlimit 1` and `-3`. Not the same: the first wave and the first round come earlier here, because the first
+  recorded there, unit test here), warm-up of 4 s, intervals of the waves, and end of the round by `roundlimit 1`, `pointlimit 1` and `-3`. Not the same: `pointlimit -3` for only 0.7 s ended the round here and not there (it looks less often); the first wave and the first round come earlier here, because the first
   player waits for no warm-up; and a scripted player whose side was refused can play there, here not.
   INTEROP B17-rules 2026-12-25 windows/native, HD2.exe on this server at 5c6d4c5, Africa1 deathmatch, `--master none --round-limit 20 --admin-password ...`, joined through the LAN list; operated by the
   game-operator: `pointlimit` (scoreboard), `allowcrosshair`, `3rdpersonview`, `roundlimit` 1 (round over at once), `warmup` 20 with `restart`, `fallingdmg` 0 and 1 (6 m; for this one the start position was replaced) all took effect. PASS.
-  **Not seen:** a second client, the server information screen, a round that ends by reaching a changed point limit.
+  **Not seen:** message 18 right after the roster (added later, for who loads while a rule changes), a second client, the server information screen, a round that ends by reaching a changed point limit.
 - Sabre Squadron, B32 (2026-12-25): `--sabre-squadron` plays its eight maps with its items (`docs/reference/map-objects.md`, "Sabre Squadron"; `objectives.md`, "Scripts of Sabre Squadron").
   Scripted games on `HD2DS_SabreSquadron.exe` in LAN mode and here; what still differs is written there.
 
@@ -498,7 +498,7 @@ capture: local only
 
 ## Next actions
 
-1. B34, B31, B30, B29; cooperative (B33) is far larger.
+1. B34, B31, B35, B30, B29; cooperative (B33) is far larger.
 2. B28 — more restarts while a real client is on the equipment screen.
 3. B4 — needs the human's yes: the original server answers GameSpy only with `domain internet`, which announces it to the public master.
 
@@ -531,6 +531,7 @@ capture: local only
   world state of Africa1 and cannot start.
 - Of the scripts of the maps only those of the objectives run (all at once, B34); weather and sounds are those of the beginning.
 - Who destroys a car with a friend in it dies too: recorded with scripted clients, not seen with a real one.
+- Differences with an entry of their own in `PLAN.md`: parts that explosions exchange (B29), voices of the wounded (B30), grenades at a tank of Arctic3 (B31), sides that are not evened out when the map begins again (B35).
 - Requests to lock or unlock a door are ignored; HD2.exe did not offer them on Czech4 (`docs/reference/map-objects.md`, "Locks").
 - Public listing, GameSpy answers with players against a recording, ISD1 audio,
   most of the equipment that Sabre Squadron adds, other maps/styles: not verified.

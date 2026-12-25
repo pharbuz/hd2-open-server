@@ -129,7 +129,7 @@ The new rules stay for the next maps. In the message a number is cut to 16 bits,
 | Rule | Allowed | What the change does |
 |---|---|---|
 | `maxclients` | up to 32 | who comes when so many play is refused |
-| `pointlimit` | any | counts at once: the round ends if somebody has that much already, so with a negative number (-3: after 0.9 s). 0: no limit. The objectives do not look at it |
+| `pointlimit` | any | counts at once: the round ends if somebody has that much already, so with a negative number (-3: within a second). 0: no limit. The objectives do not look at it |
 | `roundlimit` | 1-99 | counts at once, in the round that runs |
 | `roundcount` | any | the map ends with the round that reaches it; with 0 and less [static] with the present one |
 | `warmup` | 1-5940 | also a warm-up that runs; the round began 4.15 s after `restart` with 4 |
