@@ -65,7 +65,7 @@ modules:
 | 5 | debug lines | rows of `u32` 1 and 7 `f32`, `u32` 0 ends | no |
 | 6 | next map | *map* | yes |
 | 7 | round restart | *things* | yes |
-| 8 | clock | per player `u6` slot, *score*; `u6` 33; `u32` round ms, `u32` map ms; two team *scores*, Axis first; for occupation `u10`, `u10` points and `u8`, `u8` rounds won; in cooperative games lives stand before the team scores (the decoder does not read them) | yes |
+| 8 | clock | per player `u6` slot, *score*; `u6` 33; `u32` round ms, `u32` map ms; two team *scores*, Axis first; for occupation `u10`, `u10` points and `u8`, `u8` rounds won; in cooperative games 15 signed bits, the lives used, stand before the team scores (`cooperative.md`; the decoder does not read them) | yes |
 | 9 | player joined | name | yes |
 | 10 | objective (`objectives.md`) | `u5` objective, `u4` status | yes |
 | 11 | round started | none | yes |

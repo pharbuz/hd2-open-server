@@ -1,7 +1,7 @@
 # The sides of the players
 
 What the original does with `autoteambalance`: when it refuses a side, what the automatic choice gives, and whom it moves. Here: `session/sides.py`. Read in `HD2DS.exe` and recorded on it on
-2026-12-25 with up to six scripted players (Arctic3 and Africa1 with objectives, Arctic1 in deathmatch). A real client has not been moved yet.
+2026-12-25 with up to six scripted players (Arctic3 and Africa1 with objectives, Arctic1 in deathmatch).
 
 ## The shares
 
@@ -38,4 +38,13 @@ share of `allied`. In what follows `first` is `allied` and `second` is `axis`; b
   from the DirectPlay connection on; from when on the original counts somebody is [UNKNOWN].
 * Without shares the Axis should have nobody: in a deathmatch with `autoteambalance 1` everybody became Allied, only a single Axis player stayed.
 * No message 14 tells of the change, only the list. A moved player who asks for a life with the equipment of the old side gets it on the old side, also the next time; with equipment of the new side it is
-  the new one [CONFIRMED: experiment]. What a real client asks for then was not seen.
+  the new one [CONFIRMED: experiment].
+
+## What a moved real client does
+
+Seen with HD2.exe on 2026-12-25 on Africa1, three times on this server and twice on the original, **the same on both**:
+
+* The equipment screen opens by itself with the new side, its weapons and no equipment. Who chooses one starts on the new side when the round begins.
+* Who leaves the screen without choosing gets a green screen without boxes when the round begins, and leads out of it with Esc and the player's settings. With equipment chosen in the
+  round that runs, the client does not start until the map begins again.
+* After a move the client's countdown of the warm-up is too short, by about as long as the equipment screen was open [HYPOTHESIS]. The round begins on time.

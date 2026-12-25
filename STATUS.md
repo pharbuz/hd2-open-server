@@ -29,7 +29,7 @@ is unchanged (`docs/workflows/hermes.md`).
 | WF-8  | coordinator       | DONE   | Pull requests that agents open and merge (user request, 2026-12-23): lifecycle §9, ADR 0004, `tools/merge_pr.py`, skill `hd2-pull-request`; three tests that kept the CI red. The first pull request (pharbuz/hd2-open-server#1) was merged with the script on 2026-12-23. The first release into `main` followed the same day (pharbuz/hd2-open-server#3). The human took the denials of push and `rm -rf` out of `.claude/settings.json`. |
 | B7    | coordinator | DONE | ISD1 reader; all blocks of the four archives' sampled files decode to their exact size. Compressed audio is reported as unsupported. |
 | B9    | coordinator | DONE | JSON logs, SIGINT/SIGTERM shutdown, option validation, `--master none`; tested through a real subprocess. |
-| B4–B6 | coordinator | B4 PARTIAL, B5 and B6 DONE | Of B4 the comparison with an answer of the original is missing (Next actions); the cooperative style, once in B5, is B33. |
+| B4–B6 | coordinator | B4 PARTIAL, B5 and B6 DONE | Of B4 the comparison with an answer of the original is missing (Next actions); the cooperative style, once in B5, is B38 to B43. |
 | B3    | coordinator | PARTIAL | Address re-confirmed from the community page; the challenge test is the human's to run. |
 
 ## Done (cumulative)
@@ -444,7 +444,7 @@ capture: local only
 
 - Sides evened out, B35 (2026-12-25): with `autoteambalance` the last players of a side that is too large change it when the map begins or begins again, the shares of the map (60/40 on Africa1, Africa4 and
   Czech2) count, also for a refused side, and the automatic choice counts like the original (`docs/reference/sides.md`, `session/sides.py`). Six recordings with up to six scripted
-  players; the same plans end the same here. No real client was moved yet.
+  players; the same plans end the same here. A real client was moved three times and behaves as on the original.
 - Tanks, planes and guns of the map stand in the way, B31 (2026-12-25): bullets and grenades went through them before. Bullets hurt them, their material takes a part of every
   hit, and their own explosion counts for nobody (`docs/reference/session-transport-31568.md`, "Things that explode"; `session/solids.py`). Numbers read from the running original on
   Arctic1, Arctic3 and Africa1; seven scripted games here destroy the same things after the same number of shots and grenades; who is hurt differs once tanks nearby are gone (B37). Not seen with a real client; no message is new.
@@ -463,6 +463,13 @@ capture: local only
   Scripted games on `HD2DS_SabreSquadron.exe` in LAN mode and here; what still differs is written there.
 
 ```text
+INTEROP B35/B28/B31 2026-12-25 windows/native, HD2.exe 1.12.0 on this server at d2a669e and on the original HD2DS (LAN mode), Africa1 objectives, three scripted players; operated by the game-operator
+reached: a player moved to the other side, new equipment, start on the new side; without a choice a green, broken equipment screen, the same on the original (`docs/reference/sides.md`)
+reached: six restarts in five trials, some while the client was choosing equipment: no lasting hang at "ROZGRZEWKA 00:00" (B28)
+seen: a fuel tank of the map shot by a scripted player burns, explodes and leaves a wreck (B31)
+seen: sent away for inactivity 300 s after the last start; choosing a side or equipment does not count, as documented for the original
+seen: the view behind the countdown after a move is another one than on the original, and the list of players shows ping 0 (original 4-5) [cause UNKNOWN]
+not tried: a tank destroyed by the real client's own shots (about 14 fired, hits not known); leaving the equipment screen during a restart without a move
 INTEROP B32-sabre 2026-12-25 windows/native, HD2_SabreSquadron.exe 1.12.0 on this server at 4cfa3c1, --sabre-squadron, --master none, one real client, joined through the LAN list; operated by the game-operator
 reached: Libya1 and Poland deathmatch, Alps3 occupation, Alps3 and Ardennes1 objectives: spawned and walked on each, fired on all but Alps3 objectives
 reached: real charges: the barricade of Alps3 (objective 1) and the middle gun of Ardennes1 (explosion, wreck of the gun, objective 2; there the start position was moved next to the charge)
@@ -508,9 +515,8 @@ capture: local only
 
 ## Next actions
 
-1. B36, B37, B30, B29; cooperative (B33) is far larger.
-2. B28 — more restarts while a real client is on the equipment screen.
-3. B4 — needs the human's yes: the original server answers GameSpy only with `domain internet`, which announces it to the public master.
+1. B36, B37, B30, B29; cooperative is specified (B33) and split into B38 to B43, `docs/reference/cooperative.md`.
+2. B4 — needs the human's yes: the original server answers GameSpy only with `domain internet`, which announces it to the public master.
 - For the human: `win_play/ServerList.bin` (2606 bytes, a list of community servers, used by no code) is in the public repository since b01c3d8. Removing it leaves it in
   the history; rewriting that needs the human's yes. Holds up nothing.
 
