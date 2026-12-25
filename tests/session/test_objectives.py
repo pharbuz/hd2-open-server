@@ -23,16 +23,27 @@ from hd2server.session.mission import (
     DONE,
     FAILED,
     OPEN,
-    ChargeWatch,
+    Carrying,
     Mission,
+    SaveValue,
     SetCharge,
     SetObjective,
+    StateWatch,
 )
 from hd2server.session.objectives import Objectives
 from hd2server.session.peer import Peer
 from hd2server.session.settings import Style
 from hd2server.session.snapshot import Vector
-from hd2server.session.world import FIRST_ENTITY, Charge, ChargeState, Zone, ZoneNews
+from hd2server.session.world import (
+    FIRST_ENTITY,
+    Charge,
+    ChargeState,
+    Delivery,
+    Ground,
+    Photo,
+    Zone,
+    ZoneNews,
+)
 from scripted_players import (
     CHOICE,
     SETTINGS,
@@ -457,11 +468,11 @@ def _points(charge: Charge) -> gs.SpawnPoints:
     return replace(
         AFRICA1,
         spawns=(),
-        world=replace(AFRICA1.world, things=things),
+        world=replace(AFRICA1.world, things=things, wires=2),
         bombs=(target,),
         mission=Mission(
             {_TARGET: (hidden, SetObjective(1, DONE))},
-            (ChargeWatch(_CHARGE, ChargeState.FREE, False, (SetObjective(2, DONE),)),),
+            (StateWatch(_CHARGE, ChargeState.FREE, False, (SetObjective(2, DONE),)),),
         ),
     )
 
@@ -525,6 +536,8 @@ def test_a_laid_charge_destroys_its_target(monkeypatch: pytest.MonkeyPatch) -> N
             await bert.wait_for(12)  # After the restart everything is to be done again.
             await bert.until(lambda: messages.objective(2, 0) in bert.reliable)
             assert messages.objective(1, 0) in bert.reliable
+            ground = Ground(2, (), AFRICA1.geometry, wires=2)
+            assert messages.round_restart(ground) in bert.reliable
             now = host._fight.charges.now(points.world).things[-1]
             assert isinstance(now, Charge) and now.state is ChargeState.FREE
             await bert.wait_for(11)
@@ -701,6 +714,105 @@ def test_the_last_tank_reaches_the_objective(
 
 
 @pytest.mark.skipif(not (GAME_DIR / "Missions.dta").exists(), reason="game dir not present")
+def _done_with(mission: Mission, *things: Delivery | Photo) -> gs.SpawnPoints:
+    points = _points(_charge())
+    here = replace(points.world, things=(*points.world.things[:-1], *things))
+    return replace(points, world=here, mission=mission, bombs=())
+
+
+_PLACE, _CAMERA, _RADIO = 212, 229, 239
+
+
+@pytest.mark.parametrize("dies", [False, True])
+def test_a_photograph(monkeypatch: pytest.MonkeyPatch, dies: bool) -> None:
+    """As recorded on Czech3: either side can take it, nobody sees who has no camera."""
+    watch = StateWatch(_PLACE, 0, True, (SetObjective(2, DONE),))
+
+    async def exchange() -> None:
+        async with _playing(monkeypatch, _charge()) as (host, anna, bert):
+            points = _done_with(Mission(watches=(watch,)), Photo(_PLACE))
+            host.set_map(SETTINGS, points, objectives=(_objective(), _objective()))
+            peer, scripts = host._peers[bert.number], host._fight.charges
+            monkeypatch.setitem(charges._WORK_TIMES, reports.USE, 0.1)
+            assert scripts.act(peer, reports.USE, _PLACE) and not scripts._working
+            peer.items[500] = _CAMERA
+            work = messages.acted(bert.number, reports.USE, _PLACE, 0)
+            assert scripts.act(peer, reports.USE, _PLACE)
+            assert scripts._working
+            peer.health = 0 if dies else 585
+            await anna.until(lambda: work in anna.reliable and not scripts._working)
+            await anna.settle()
+            assert (messages.objective(2, DONE) in anna.reliable) is not dies
+            assert _CAMERA in peer.items.values()
+
+    run_exchange(exchange)
+
+
+def test_something_is_brought(monkeypatch: pytest.MonkeyPatch) -> None:
+    """As recorded on Burma2: with the item and of the right side, from any distance, and again."""
+    watch = StateWatch(_PLACE, 2, False, (SetObjective(1, DONE),))
+
+    async def exchange() -> None:
+        async with _playing(monkeypatch, _charge()) as (host, anna, bert):
+            points = _done_with(Mission(watches=(watch,)), Delivery(_PLACE, _RADIO, ALLIES))
+            host.set_map(SETTINGS, points, objectives=(_objective(), _objective()))
+            allied, axis = host._peers[anna.number], host._peers[bert.number]
+            scripts, done = host._fight.charges, messages.objective(1, DONE)
+            axis.items[500] = _RADIO
+            for peer in (allied, axis):
+                assert scripts.act(peer, reports.USE, _PLACE)
+            shown = [messages.acted(p.number, reports.USE, _PLACE, 0) for p in (allied, axis)]
+            await anna.until(lambda: anna.reliable[-2:] == shown)
+            allied.items[501] = _RADIO
+            for _ in range(2):
+                assert scripts.act(allied, reports.USE, _PLACE)
+            brought = messages.delivered(_PLACE, anna.number, reports.USE, 0)
+            await anna.until(lambda: anna.reliable.count(brought) == 2)
+            assert anna.reliable.count(done) == 1
+            assert not scripts.act(allied, reports.LAY_CHARGE, _PLACE)
+
+    run_exchange(exchange)
+    # Of the original server, Burma2, 2026-12-25.
+    assert messages.delivered(47, 1, 3, 0).hex() == "ed055b0063780100c013"
+
+
+def test_documents_are_carried_to_a_place(monkeypatch: pytest.MonkeyPatch) -> None:
+    """As recorded on Burma1: the Allies have them, then somebody is near with them."""
+    papers = 254
+    mission = Mission(
+        carrying=(
+            Carrying(ALLIES, papers, (SetObjective(1, DONE), SaveValue(10, 1))),
+            Carrying(ALLIES, papers, (SetObjective(2, DONE),), (50.0, 0.0, 0.0), 30.0, 10),
+        ),
+        values={10: 0},
+    )
+
+    async def exchange() -> None:
+        async with _playing(monkeypatch, _charge()) as (host, anna, bert):
+            host.set_map(SETTINGS, _done_with(mission), objectives=(_objective(),) * 3)
+            allied, axis = host._peers[anna.number], host._peers[bert.number]
+            scripts, occupation = host._fight.charges, host._occupation
+            seen: list[list[int]] = []
+
+            def look() -> None:
+                scripts.look()
+                seen.append(occupation._statuses[:2])  # type: ignore[attr-defined]
+
+            axis.items[500], axis.position = papers, (50.0, 0.0, 0.0)
+            look()
+            del axis.items[500]
+            allied.items[500], allied.position = papers, (81.0, 0.0, 0.0)
+            allied.health = 1
+            look()
+            allied.position, allied.health = (79.0, 0.0, 0.0), 0
+            look()
+            allied.health = 1
+            look()
+            assert seen == [[OPEN, OPEN], [DONE, OPEN], [DONE, OPEN], [DONE, DONE]]
+
+    run_exchange(exchange)
+
+
 def test_a_script_destroys_a_thing() -> None:
     """The transformer of Arctic3, when its charge explodes; who joins later knows it too."""
 

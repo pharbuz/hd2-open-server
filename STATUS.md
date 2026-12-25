@@ -416,6 +416,8 @@ capture: local only
   winners and points (`docs/reference/objectives.md`, "Signals"; grenades at a tank differ, B31). Not seen by a real client.
 - Deaths while a round is over count until the map begins again, as recorded on the original in deathmatch and objectives (assumed for occupation); here they did not.
 - A restart lists the wires that can be cut again, as recorded on Arctic3; here the list was empty.
+- B5, the last three maps of the objectives style (2026-12-25): a photograph (Czech3), a radio that is brought to a place (Burma2), documents that are carried (Burma1). Four scripted games on the original and here gave
+  the same objectives (`docs/reference/objectives.md`, "Photographs, a radio, documents"). A dead player drops charges, documents and radios, which never vanish. Not seen by a real client.
 
 ## In progress
 
@@ -451,7 +453,7 @@ capture: local only
 
 ## Next actions
 
-1. B5 — signals and saved values of scripts (Africa1, Arctic3), the photograph (Czech3), documents (Burma1, Burma2), then cooperative; B17; B29.
+1. B5 — a real client on one of the maps with new objectives; then B17 (removal by an administrator), cooperative, B31, B30, B29.
 2. B28 — more restarts while a real client is on the equipment screen.
 3. B4 — needs the human's yes: the original server answers GameSpy only with `domain internet`, which announces it to the public master.
 
@@ -462,7 +464,7 @@ capture: local only
   head counts as trunk. Rate of fire and ammunition are not checked. A client tells itself how hard it fell.
   Items that a player moves to the back or the head are not shown to others (nor by the original).
 - Laid explosives (items 67 and 68) work only at the places for charges of the maps with objectives, as on the original.
-- Objectives: Africa1, Arctic3 (signals between scripts), Czech3 (a photograph), Burma1 and Burma2 (documents) are left out.
+- Objectives: only Czech1 and Czech2 were played with a real client; who leaves the game with the documents of Burma1 takes them along, as on the original.
 - Tanks and
   barrels explode only with `--game-dir`. A grenade ends about where the clients see it, not exactly, and
   without `--game-dir` there is no ground, so grenades do no damage on contact and those with a fuse go off far below.

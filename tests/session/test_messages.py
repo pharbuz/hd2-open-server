@@ -616,6 +616,6 @@ def test_vanished_thing_matches_recording() -> None:
 def test_death_with_a_gun_in_the_hands_matches_recording() -> None:
     raw = bytes.fromhex("2d00450360989322000400000200cc397842")
     weapon = messages.Dropped(52, 134, 156, 4, 8)
-    built = messages.fallen(1, 0, 0, weapon)
+    built = messages.fallen(1, 0, 0, (weapon,))
     # The original let the voice be heard this time, which comes after the hit.
     assert _bits(built, 0, 114) == _bits(raw, 0, 114)

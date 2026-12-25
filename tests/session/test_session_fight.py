@@ -41,9 +41,9 @@ from scripted_players import (
 )
 
 
-def _weapon(number: int, thing: int = 0) -> messages.Dropped:
+def _weapon(number: int, thing: int = 0) -> tuple[messages.Dropped]:
     """What a dead player loses who faces along x, if all random numbers are 0."""
-    return messages.Dropped(number, 127, 159, 3, thing)
+    return (messages.Dropped(number, 127, 159, 3, thing),)
 
 
 def test_rank_follows_the_points(monkeypatch: pytest.MonkeyPatch) -> None:

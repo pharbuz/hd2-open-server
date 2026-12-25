@@ -23,14 +23,17 @@ from hd2server.session import datagram as codec
 from hd2server.session.maps import AFRICA1, SpawnPoints, playable
 from hd2server.session.snapshot import Geometry
 from hd2server.session.world import (
+    DELIVERED,
     FIRST_ENTITY,
     Animation,
     Barrier,
     Car,
     Charge,
     ChargeState,
+    Delivery,
     Door,
     Gun,
+    Photo,
     SupplyBox,
     Switch,
     World,
@@ -326,6 +329,8 @@ def _world(f: _Fields, soldiers: int) -> None:
             f.number("vehicle", 10)
             f.number("seat", 5)
     for thing in world.things:
+        if isinstance(thing, Delivery | Photo):
+            continue  # The roster does not tell their state.
         f.note("thing", f"{type(thing).__name__.lower()}{thing.entity}")
         if isinstance(thing, Door):
             f.flag("locked")
@@ -710,6 +715,8 @@ def _entity(f: _Fields) -> None:
             f.signed("object", 16)
         elif news == 3:
             f.number("state", 2, _CHARGES)
+    elif isinstance(thing, Delivery):
+        f.number("state", 2, {DELIVERED: "delivered"})
     elif isinstance(thing, Car):
         _car_part(f)
     elif entity in f.session.birds:

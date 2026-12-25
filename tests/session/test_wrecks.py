@@ -123,7 +123,7 @@ def test_messages_match_the_recordings() -> None:
     value = int.from_bytes(recorded, "little")
     weapon = messages.Dropped(2, value >> 36 & 255, value >> 45 & 255, value >> 53 & 15, 0)
     width = 74 + 5 + 10 + 4 + 4 + 16 + 1 + 5 + 8 + 1 + 5  # Without the end of all messages.
-    own = int.from_bytes(messages.killed_in_wreck(0, 0, weapon), "little")
+    own = int.from_bytes(messages.killed_in_wreck(0, 0, (weapon,)), "little")
     assert (own ^ value) & (1 << width) - 1 == 0
     burns = int.from_bytes(car_burns(130, 0), "little")
     together = int.from_bytes(bytes.fromhex("4d90d000001b7ab03c86c02b8fc1f2d8042998"), "little")

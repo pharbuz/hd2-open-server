@@ -10,7 +10,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from enum import IntEnum
 from itertools import product
@@ -150,6 +150,8 @@ class MapObjects:
     gunners: dict[str, tuple[tuple[int, Vector], ...]] = field(default_factory=dict)
     zones: tuple[ZoneArea, ...] = ()
     scripts: tuple[Script, ...] = ()
+    # Where the things are to which something has to be brought, by name.
+    goals: dict[str, Vector] = field(default_factory=dict)
 
 
 def load_objects(models: MapModels) -> MapObjects:
@@ -176,6 +178,7 @@ def load_objects(models: MapModels) -> MapObjects:
             dict(_gunners(models, actors, places)),
             tuple(_zones(models, placed, actors)),
             tuple(scripts.values()),
+            dict(_goals(models, placed, scripts.values())),
         )
 
 
@@ -294,6 +297,21 @@ def _zones(models: MapModels, placed: bytes, actors: tuple[Actor, ...]) -> Itera
             None if objective == _NO_OBJECTIVE else objective,
             bool(is_defended),
         )
+
+
+def _goals(
+    models: MapModels, placed: bytes, scripts: Iterable[Script]
+) -> Iterator[tuple[str, Vector]]:
+    wanted = {
+        script.thing
+        for script in scripts
+        if any(carried.within is not None for carried in script.carried)
+    }
+    if wanted:
+        for fields in (*scene_records(models.scenery), *scene_records(placed)):
+            if (name := text(fields.get(NAME, b""))) in wanted:
+                x, y, z = floats(fields, POSITION, (0.0, 0.0, 0.0))
+                yield name, (x, y, z)
 
 
 def _items(models: MapModels) -> tuple[MapItem, ...]:

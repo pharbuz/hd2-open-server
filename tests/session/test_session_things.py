@@ -360,6 +360,37 @@ def _take(slot: int, number: int) -> bytes:
     return value.to_bytes(7, "little")
 
 
+def test_a_dead_player_drops_what_objectives_are_about(monkeypatch: pytest.MonkeyPatch) -> None:
+    """As recorded on Burma1: after the gun the last one first; and these never vanish."""
+    monkeypatch.setattr("hd2server.session.things._LEAST_TIME", 0.0)
+    monkeypatch.setattr("hd2server.session.things._MORE_TIME", 0.0)
+
+    async def exchange() -> None:
+        async with hosting() as host:
+            anna, _ = await duel(host)
+            radio, papers, camera = 239, 254, 229
+            host.set_items(
+                {n: Item(1.0, 0, Kind.MISSION) for n in (radio, papers)}
+                | {camera: Item(0.5, 0, Kind.OTHER)}
+            )
+            peer, things = host._peers[0], host._fight.things
+            gun = peer.held
+            peer.items |= {500: radio, 501: papers, 502: camera}
+            peer.health = 0
+            lost = things.drop_at_death(peer)
+            assert [thing.object for thing in lost] == [gun, 501, 500]
+            assert camera in peer.items.values()
+            await anna.until(lambda: messages.thing_gone(lost[0].number) in anna.reliable)
+            assert [thing.object for thing in things.lying.values()] == [501, 500]
+            monkeypatch.setattr("hd2server.session.things.MAX_LYING", 3)
+            peer.items |= {503: camera, 504: camera}
+            for number in (503, 504):  # No room: they give way to each other.
+                things._drop(peer, number, 0, None, 1)
+            assert [thing.object for thing in things.lying.values()] == [501, 500, 504]
+
+    run_exchange(exchange)
+
+
 def test_dropped_gun_can_be_taken_by_somebody_else() -> None:
     async def exchange() -> None:
         async with hosting() as host:
@@ -535,7 +566,7 @@ def test_gun_on_the_map_and_shells(monkeypatch: pytest.MonkeyPatch) -> None:
             # Who dies behind a gun frees it, and keeps what was in the hands.
             gunner.health, gunner.seat = 0, (42, 0)
             things = len(fight.things.lying)
-            assert fight.things.drop_at_death(gunner) is None
+            assert fight.things.drop_at_death(gunner) == ()
             assert (gunner.seat, len(fight.things.lying)) == (None, things)
 
     run_exchange(exchange)
