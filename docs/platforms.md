@@ -74,7 +74,7 @@ Live game runs follow `docs/workflows/live-game-validation.md`.
   agents that grant access per application cannot be allowed to control its window (2026-12-22).
 - The original dedicated server uses `domain internet` after a `port` command and then registers
   with the community master. Put `-domain local` after `-port`, and launch it only with the
-  human's approval. In LAN mode it always uses ports 31567 and 31568.
+  human's approval, given for the task at hand (an earlier task's yes does not count). In LAN mode it always uses ports 31567 and 31568.
 - Original dedicated server under CrossOver [CONFIRMED: experiment, 2026-12-22]: it crashed at
   `0x0079D17F` because DirectPlay `Host` returned `0x80158185` (`dpnsvr.exe` not available) while
   DirectPlay was talking UPnP to the router, and it chose an unreachable IPv6 tunnel address. It

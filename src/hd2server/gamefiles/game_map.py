@@ -33,9 +33,11 @@ _ON_PLANE = 0.05  # Metres; stored planes and vertices agree within 0.02.
 _GLOW = 6  # The kind of a visual node that is only a lamp's glow.
 _DUMMY = 6  # The kind of a node that is only a box.
 _CELL = 6.0  # Metres; the side of the cells in which triangles and boxes are looked up.
-# The patch comes before the files that it replaces. The archives of Sabre Squadron have no other
+# The patch comes before the files that it replaces. The archive of Sabre Squadron has no other
 # files of Africa1, and the same costs for all 98 materials of the base game.
 _ARCHIVES = ("patch.dta", "missions.dta", "models.dta", "others.dta", "scripts.dta")
+# The program of Sabre Squadron looks here first; its patch has only a table of items.
+_SABRE_ARCHIVES = ("patchx01.dta", "sabresquadron.dta")
 
 
 @contextmanager
@@ -50,11 +52,16 @@ def damage_reported(place: str) -> Iterator[None]:
 class GameFiles:
     """Files of the game copy, by their name inside the archives."""
 
-    def __init__(self, directory: Path) -> None:
+    def __init__(self, directory: Path, *, sabre: bool = False) -> None:
+        """Open the archives of the base game, with ``sabre`` also those of Sabre Squadron."""
+        wanted = (*_SABRE_ARCHIVES, *_ARCHIVES) if sabre else _ARCHIVES
         present = {path.name.lower(): path for path in directory.iterdir()}
+        for name in _SABRE_ARCHIVES if sabre else ():
+            if name not in present:
+                raise FileNotFoundError(f"no {name} in {directory}")
         keys = ISD0_KEYS | ISD1_KEYS
         self._archives = [
-            DtaArchive.open(present[name], *keys[name]) for name in _ARCHIVES if name in present
+            DtaArchive.open(present[name], *keys[name]) for name in wanted if name in present
         ]
         self._names = [{name.lower(): name for name in a.names()} for a in self._archives]
 
@@ -321,7 +328,7 @@ def chunks(data: bytes, start: int, end: int) -> Iterator[tuple[int, int, int]]:
 
 
 CHUNK_HEADER = 6  # Bytes; also the size of the header of the whole file.
-_SCENE, _OBJECT, NAME, POSITION, _ROTATION, _SCALE, _PARENT, _MODEL = (
+_SCENE, _OBJECT, NAME, POSITION, _ROTATION, SCALE, _PARENT, _MODEL = (
     *(0x4000, 0x4010, 0x0010, 0x002C, 0x0022, 0x002D, 0x4020, 0x2012),
 )
 
@@ -346,22 +353,42 @@ def _node_rotations(scene: Model) -> dict[str, Quaternion]:
     return turned
 
 
-def read_scene(data: bytes, turned: dict[str, Quaternion]) -> dict[str, SceneObject]:
+def _node_scales(scene: Model) -> dict[str, Vector]:
+    """Return how the nodes of the map's model are stretched on the map, by name."""
+    stretched: dict[str, Vector] = {}
+    for node in scene.nodes:
+        scale, rotation = node.place.scale, node.place.rotation
+        for place in scene.places(node)[1:]:
+            scale = _scaled(place.scale, rotation, scale)
+            rotation = _combined(place.rotation, rotation)
+        stretched.setdefault(node.name.lower(), scale)
+    return stretched
+
+
+def read_scene(
+    data: bytes, turned: dict[str, Quaternion], stretched: dict[str, Vector]
+) -> dict[str, SceneObject]:
     """Return the objects of ``scene2.bin`` or ``actors.bin`` that have a model of their own.
 
-    ``turned`` holds the rotations of what may be a parent; all objects are added to it.
+    ``turned`` holds the rotations of what may be a parent and ``stretched`` the scales; all
+    objects are added to them.
     """
     found: dict[str, SceneObject] = {}
     for fields in scene_records(data):
         name = text(fields.get(NAME, b""))
         x, y, z = floats(fields, POSITION, (0.0, 0.0, 0.0))
         w, qx, qy, qz = floats(fields, _ROTATION, (1.0, 0.0, 0.0, 0.0))
-        sx, sy, sz = floats(fields, _SCALE, (1.0, 1.0, 1.0))
+        scale = floats(fields, SCALE, (1.0, 1.0, 1.0))
         rotation = stored_quaternion(w, qx, qy, qz)
-        parent = text(fields.get(_PARENT, b"")[CHUNK_HEADER:])
+        parent = parent_of(fields)
+        around = stretched.get(parent, (1.0, 1.0, 1.0))
+        sx, sy, sz = _scaled(around, rotation, (scale[0], scale[1], scale[2]))
         if (above := turned.get(parent)) is not None:
             rotation = _combined(above, rotation)
-        turned[name] = rotation
+        if _ROTATION in fields or name not in turned:
+            turned[name] = rotation  # Otherwise it only adds to a node of the map's model.
+        if SCALE in fields or name not in stretched:
+            stretched[name] = sx, sy, sz
         if model := fields.get(_MODEL):
             place = Place((x, y, z), rotation, (sx, sy, sz))
             found.setdefault(name, SceneObject(text(model), place, parent))
@@ -372,9 +399,33 @@ def text(raw: bytes) -> str:
     return raw.split(b"\0")[0].decode("cp1250", "replace").lower()
 
 
+def parent_of(fields: dict[int, bytes]) -> str:
+    """Return the name of the object that an object of the scene belongs to."""
+    return text(fields.get(_PARENT, b"")[CHUNK_HEADER:])
+
+
 def floats(fields: dict[int, bytes], number: int, default: tuple[float, ...]) -> tuple[float, ...]:
     raw = fields.get(number)
     return default if raw is None else unpack_from(f"<{len(default)}f", raw)
+
+
+def _scaled(outer: Vector, rotation: Quaternion, inner: Vector) -> Vector:
+    """Return the scale along an object's own axes with that of its parent.
+
+    A parent that is stretched along one axis would also bend what stands at an angle in it. That
+    is left out.
+    """
+    if outer == (1.0, 1.0, 1.0):
+        return inner
+    x, y, z, w = rotation
+    back = -x, -y, -z, w
+    ax, ay, az = (
+        rotate(back, (outer[0] * a, outer[1] * b, outer[2] * c))[axis]
+        for axis, (a, b, c) in enumerate(
+            rotate(rotation, one) for one in ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
+        )
+    )
+    return ax * inner[0], ay * inner[1], az * inner[2]
 
 
 def _combined(outer: Quaternion, inner: Quaternion) -> Quaternion:
@@ -584,7 +635,8 @@ class MapModels:
             self.scene = Model(files.read(f"{self.folder}\\scene.4ds"))
             self.scenery = files.read(f"{self.folder}\\scene2.bin")
             self.turned = _node_rotations(self.scene)
-            self.objects = read_scene(self.scenery, self.turned)
+            self.stretched = _node_scales(self.scene)
+            self.objects = read_scene(self.scenery, self.turned, self.stretched)
         self._models: dict[str, Model | None] = {}
         self._known: dict[str, list[list[Vector]]] = {}
 

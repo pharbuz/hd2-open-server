@@ -4,27 +4,39 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import dataclass
-from math import acos, cos, sin, sqrt
-from struct import unpack_from
+from math import acos, asin, atan2, cos, sin, sqrt
+from struct import Struct, unpack_from
 
 from hd2server.bits import BitWriter
-from hd2server.gamefiles.game_map import Place, damage_reported
+from hd2server.gamefiles.game_map import Place, chunks, damage_reported, rotate, text
 from hd2server.gamefiles.map_bombs import MapBomb, Part
 from hd2server.gamefiles.map_objects import Actor, ActorType, MapObjects
 from hd2server.session.messages import Spawn
+from hd2server.session.mission import Mission, read_mission
 from hd2server.session.snapshot import Geometry
 from hd2server.session.world import (
     FIRST_ENTITY,
     Animation,
+    Barrier,
+    Blast,
     Car,
+    Charge,
+    ChargeState,
+    Delivery,
     Door,
     Gun,
+    Lying,
+    Photo,
+    SupplyBox,
     Switch,
     Thing,
     Weather,
     World,
+    Zone,
+    fine_angle,
 )
 
+_ANGLE_STEP = 6.29 / 255  # Radians, of an angle in 8 bits.
 # Kinds of things about which the roster says nothing.
 _WITHOUT_STATE = frozenset(
     {
@@ -36,9 +48,22 @@ _WITHOUT_STATE = frozenset(
         ActorType.SPECTATOR,
     }
 )
+_DOOR_CHUNKS, _DOOR_WING = 39, 0x67  # Where they begin; the one with the other wing's name.
 _DOOR_STATE, _DOOR_LOCKED = 4, 32  # Places in the data of a door,
 _OPEN_STATES = (1, 2)  # and the states that mean open.
 _SWITCH_STATE = 0  # The field of a switch that holds its state.
+# Fields of a place for a charge [CONFIRMED: static, 0x635800]; the fuse is in milliseconds.
+_CHARGE_ITEM, _CHARGE_FUSE, _CHARGE_EFFECT, _CHARGE_LAID = 101, 102, 103, 104
+# Fields of a place where something is brought [CONFIRMED: static, 0x633370, 0x633BD0]: a sound,
+# an item or -1; the side, or 2 for both.
+_DELIVERY_ITEM, _DELIVERY_SIDE, _BOTH_SIDES = 100, 101, 2
+# The data of a box: whether it has lists of items, flags, unknown, supplies, seconds until the next
+# box, and what the Axis and the Allies find there, -1 for nothing.
+_BOX, _BOX_LIST = Struct("<x5I10i10i"), 10
+# The data of an explosion: unknown, radius, power [CONFIRMED: experiment]; then what it looks like.
+_BLAST = Struct("<13x2f")
+_BLAST_HEIGHT = 1.0  # Metres above its place [CONFIRMED: static, 0x639820].
+_BOX_FLAGS = 0b110111  # [CONFIRMED: experiment] The original does not tell the fourth.
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,6 +96,8 @@ _SCRIPTED = {
         ),
     )
 }
+_SCRIPTED["burma1_mp_zone"] = _SCRIPTED["burma1_mp"]
+_SCRIPTED["burma1_obj"] = _Scripted(_SCRIPTED["burma1_mp"].weather)
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,6 +108,13 @@ class SpawnPoints:
     # Known only with the game's files: fuel tanks and the like, and the boxes around the doors.
     bombs: tuple[MapBomb, ...] = ()
     doors: tuple[Part, ...] = ()
+    mission: Mission = Mission()
+
+    @property
+    def objectives(self) -> frozenset[int]:
+        """The objectives of the map that this server can tell are reached."""
+        areas = (zone.area.objective for zone in self.world.zones)
+        return self.mission.objectives | {number for number in areas if number is not None}
 
 
 def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
@@ -96,8 +130,8 @@ def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
                 if geometry.holds(x, y, z)
             )
         )
-        if not spawns:
-            raise ValueError("the map has no start positions for a deathmatch")
+        if not spawns and not any(area.starts for area in objects.zones):
+            raise ValueError("the map has no start positions")
         first_start = next(
             entity
             for entity, actor in enumerate(objects.actors, FIRST_ENTITY)
@@ -105,25 +139,66 @@ def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
         )
         scripted = _SCRIPTED.get(directory.lower(), _Scripted())
         world = World(
-            tuple(_things(objects)),
+            tuple(_things(objects, geometry)),
             first_start,
             objects.groups,
             objects.can_fall,
             objects.wires,
             scripted.weather,
             scripted.sounds,
+            tuple(_lying(objects)),
         )
         # Numbers that do not fit the messages show here, not when somebody joins.
         world.write(BitWriter(), ())
         world.reset()
-    return SpawnPoints(geometry, spawns, world, objects.bombs, objects.doors)
+        entities = {
+            actor.name.lower(): entity for entity, actor in enumerate(objects.actors, FIRST_ENTITY)
+        }
+        mission = read_mission(objects.scripts, entities, world.things, objects.goals)
+    return SpawnPoints(geometry, spawns, world, objects.bombs, objects.doors, mission)
 
 
-def _things(objects: MapObjects) -> Iterator[Thing]:
+def _lying(objects: MapObjects) -> Iterator[Lying]:
+    """[CONFIRMED: experiment] The six on four maps of the original server's rosters.
+
+    [HYPOTHESIS] How small a tilt is not sent: a step of the angle, as in the records of hits.
+    One of 1.1 degrees is not, one of 65.7 is.
+    """
+    on_the_map = [item for item in objects.items if item.place is not None]
+    for number, item in enumerate(on_the_map, objects.wires):
+        assert item.place is not None
+        x, y, z = rotate(item.place.rotation, (0.0, 0.0, 1.0))
+        yaw = fine_angle(atan2(z, x))
+        tilt = asin(max(-1.0, min(1.0, y)))
+        pitch = quantize_angle(tilt) if abs(tilt) >= _ANGLE_STEP else None
+        yield Lying(number, item.item, item.number, item.place.position, yaw, pitch)
+
+
+def _other_wing(data: bytes) -> str:
+    """Return the name of a double door's other wing in lower case, or nothing."""
+    for number, start, end in chunks(data, min(_DOOR_CHUNKS, len(data)), len(data)):
+        if number == _DOOR_WING:
+            return text(data[start:end]).lower()
+    return ""
+
+
+def _things(objects: MapObjects, geometry: Geometry) -> Iterator[Thing]:
+    zones = {zone.name: zone for zone in objects.zones}
+    doors = {
+        actor.name.lower(): entity
+        for entity, actor in enumerate(objects.actors, FIRST_ENTITY)
+        if actor.kind == ActorType.DOOR
+    }
     for entity, actor in enumerate(objects.actors, FIRST_ENTITY):
         if actor.kind == ActorType.DOOR:
             (state,) = unpack_from("<I", actor.data, _DOOR_STATE)
-            yield Door(entity, bool(actor.data[_DOOR_LOCKED]), state in _OPEN_STATES)
+            wing = doors.get(_other_wing(actor.data))
+            yield Door(
+                entity,
+                bool(actor.data[_DOOR_LOCKED]),
+                state in _OPEN_STATES,
+                None if wing == entity else wing,
+            )
         elif actor.kind == ActorType.SWITCH:
             yield Switch(entity, unpack_from("<I", actor.fields()[_SWITCH_STATE])[0])
         elif actor.kind == ActorType.CAR:
@@ -135,8 +210,61 @@ def _things(objects: MapObjects) -> Iterator[Thing]:
             yield Gun(entity, own[0].item if own else 0, numbers, seats)
         elif actor.kind == ActorType.ANIMATION:
             yield Animation(entity)
+        elif actor.kind == ActorType.BLAST:
+            yield _blast(entity, actor, objects)
+        elif actor.kind == ActorType.BARRIER:
+            yield Barrier(entity)
+        elif actor.kind == ActorType.SUPPLY_BOX:
+            yield _supply_box(entity, actor, objects, geometry)
+        elif actor.kind == ActorType.CHARGE:
+            yield _charge(entity, actor, objects)
+        elif actor.kind == ActorType.PLACE:
+            yield _delivery(entity, actor)
+        elif actor.kind == ActorType.PHOTO:
+            yield Photo(entity)
+        elif actor.kind == ActorType.ZONE:
+            area = zones[actor.name]
+            yield Zone(entity, area.owner, area)
         elif actor.kind not in _WITHOUT_STATE:
             raise ValueError(f"the state of {actor.name} (kind {actor.kind}) is not known")
+
+
+def _supply_box(entity: int, actor: Actor, objects: MapObjects, geometry: Geometry) -> SupplyBox:
+    has_items, flags, _, supplies, seconds, *items = _BOX.unpack_from(actor.data)
+    place = objects.places[actor.name].place.position
+    lists = (tuple(items[:_BOX_LIST]), tuple(items[_BOX_LIST:])) if has_items else None
+    return SupplyBox(
+        entity, flags & _BOX_FLAGS, supplies, place, geometry, seconds=seconds, items=lists
+    )
+
+
+def _blast(entity: int, actor: Actor, objects: MapObjects) -> Blast:
+    radius, power = _BLAST.unpack_from(actor.data)
+    x, y, z = objects.goals[actor.name.lower()]
+    return Blast(entity, (x, y + _BLAST_HEIGHT, z), power, radius)
+
+
+def _charge(entity: int, actor: Actor, objects: MapObjects) -> Charge:
+    fields = actor.fields()
+    (item,), (fuse,) = (unpack_from("<I", fields[n]) for n in (_CHARGE_ITEM, _CHARGE_FUSE))
+    _, _, power, radius = unpack_from("<4i", fields[_CHARGE_EFFECT])
+    laid = bool(fields[_CHARGE_LAID][0])
+    return Charge(
+        entity,
+        objects.places[actor.name].place.position,
+        item,
+        fuse / 1000,
+        power,
+        radius,
+        ChargeState.LAID if laid else ChargeState.FREE,
+    )
+
+
+def _delivery(entity: int, actor: Actor) -> Delivery:
+    fields = actor.fields()
+    _, item = unpack_from("<Ii", fields[_DELIVERY_ITEM])
+    (side,) = unpack_from("<I", fields[_DELIVERY_SIDE])
+    return Delivery(entity, None if item < 0 else item, None if side == _BOTH_SIDES else side)
 
 
 def _car(entity: int, actor: Actor, objects: MapObjects) -> Car:
@@ -158,7 +286,7 @@ def _axis_and_angle(place: Place) -> tuple[tuple[float, float, float], float]:
 
 
 def quantize_angle(radians: float) -> int:
-    return int((radians + 3.145) * 255 / 6.29)
+    return int((radians + 3.145) / _ANGLE_STEP)
 
 
 _MG42_MAGAZINE = 216

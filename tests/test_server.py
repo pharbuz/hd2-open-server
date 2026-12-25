@@ -9,25 +9,27 @@ import socket
 import subprocess
 import sys
 from collections.abc import Callable
-from contextlib import suppress
+from contextlib import nullcontext, suppress
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
+from conftest import GAME_DIR
 from hd2server import rotation as rotation_module
 from hd2server.directplay.host import DP8Host
+from hd2server.gamefiles.default_map import AFRICA1 as DEFAULT_MAP
 from hd2server.gamefiles.game_map import GameMap
 from hd2server.gamefiles.map_objects import MapObjects
-from hd2server.gamefiles.maplist import Map
+from hd2server.gamefiles.maplist import Map, Objective
 from hd2server.gamespy.query import QUERY_PACKET
 from hd2server.rotation import MapRotation
 from hd2server.server import _load_maps, _parse_args, _run
-from hd2server.session import datagram
+from hd2server.session import datagram, messages, rounds
 from hd2server.session import host as gs
 from hd2server.session.maps import AFRICA1, SpawnPoints
 from hd2server.session.messages import settings
-from hd2server.session.settings import SessionSettings, build_settings
+from hd2server.session.settings import SessionSettings, Style, build_settings
 
 MAP_LIST = """<MAP_LIST>
 <GAMESTYLE type="deathmatch">
@@ -88,6 +90,12 @@ def _free_port() -> int:
         ["--master", "127.0.0.1:0"],
         ["--map", "Normandy"],
         ["--map-list", "/nonexistent/mpmaplist.txt"],
+        ["--max-ping", "-1"],
+        ["--max-inactivity", "65536"],
+        ["--admin-password", "short"],
+        ["--admin-password", "1st-word"],  # The client takes it for a number.
+        ["--admin-password", "two words"],
+        ["--admin-password", "a" * 33],
         ["--unknown"],
     ],
 )
@@ -106,22 +114,138 @@ def test_valid_arguments(map_list: Path) -> None:
     )
 
 
+def test_sabre_squadron_needs_a_game_copy_that_has_it(tmp_path: Path, map_list: Path) -> None:
+    sabre = "--sabre-squadron"
+    for argv in (
+        [sabre],
+        [sabre, "--game-dir", str(tmp_path), "--map-list", str(map_list)],
+        [sabre, "--game-dir", str(tmp_path)],  # Without the archive.
+    ):
+        with pytest.raises(SystemExit):
+            _parse_args(argv)
+
+
+@pytest.mark.skipif(not (GAME_DIR / "SabreSquadron.dta").exists(), reason="no Sabre Squadron")
+def test_the_maps_of_sabre_squadron_come_from_its_archive() -> None:
+    argv = ["--sabre-squadron", "--game-dir", str(GAME_DIR), "--map", "Libya1"]
+    rotation = _parse_args(argv)[1]
+    assert rotation.sabre and rotation.map_name == "Libya1"
+
+
+def test_a_chosen_first_map_is_read_itself(monkeypatch: pytest.MonkeyPatch) -> None:
+    read = []
+
+    def note(game_dir: Path | None, game_map: Map, *, sabre: bool) -> tuple[SpawnPoints, None]:
+        read.append(game_map.name)
+        return AFRICA1, None
+
+    monkeypatch.setattr(rotation_module, "_read_map", note)
+    rotation = MapRotation([_with_objectives(name) for name in ("One", "Two")])
+
+    async def exercise() -> None:
+        assert rotation.choose("one") and rotation._next is not None
+        await rotation._next
+
+    asyncio.run(exercise())
+    assert read[-1] == "One"
+
+
 def test_round_limit_reaches_the_settings(map_list: Path) -> None:
     for extra in ([], ["--map-list", str(map_list)]):
         session = gs.GameSessionHost()
         _parse_args(["--round-limit", "20", *extra])[1].apply(session)
-        assert session._round_limit == 20
-        assert session._point_limit == 20  # The default.
-        assert session._map_settings[18:20] == b"\x14\0"
+        assert session.rounds.minutes == 20
+        assert session.rounds.points == 20  # The default.
+        assert session._map_settings.to_bytes()[18:20] == b"\x14\0"
     assert SessionSettings().round_limit == 0
+
+
+def test_style_brings_its_maps_and_limits(tmp_path: Path) -> None:
+    listing = tmp_path / "maps.txt"
+    listing.write_text(
+        '<MAP_LIST><GAMESTYLE type="teamplay"><MAP name="Alps1" dir="Alps1_mp_zone" '
+        'mode="FRONTLINE"><ALLOWEDPRESETS>"A"</ALLOWEDPRESETS></MAP></GAMESTYLE></MAP_LIST>',
+        encoding="utf-8",
+    )
+    common = ["--style", "occupation", "--map-list", str(listing)]
+    with pytest.raises(SystemExit):
+        _parse_args(common)  # The zones are in the files of the map.
+    for extra, limits in (([], (30, 0)), (["--round-limit", "0", "--point-limit", "9"], (0, 9))):
+        session = gs.GameSessionHost()
+        _, rotation = _parse_args([*common, "--game-dir", str(tmp_path), *extra])
+        rotation.apply(session)
+        assert (rotation.map_name, rotation.style) == ("Alps1", Style.OCCUPATION)
+        assert (session.rounds.minutes, session.rounds.points) == limits
+        assert session._map_settings.to_bytes()[13] == 1
+        assert session._occupation._front_line
+
+
+def _with_objectives(name: str, **changes: object) -> Map:
+    objective = Objective(None, 1, 2, 3, None, messages.ALLIES)
+    changed = replace(objective, **changes)  # type: ignore[arg-type]
+    return replace(DEFAULT_MAP, name=name, objectives=(changed,))
+
+
+def test_objectives_style_plays_only_maps_that_can_be_won(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def read(
+        game_dir: Path | None, game_map: Map, *, sabre: bool
+    ) -> tuple[SpawnPoints | None, GameMap | None]:
+        return (None if game_map.name == "Papers" else AFRICA1), None
+
+    monkeypatch.setattr(rotation_module, "_read_map", read)
+    papers, good, other = (_with_objectives(name) for name in ("Papers", "Good", "Other"))
+    rotation = MapRotation((papers, good, other), style=Style.OBJECTIVES)
+
+    async def exercise() -> list[str]:
+        session = gs.GameSessionHost(style=Style.OBJECTIVES)
+        names = [rotation.map_name]
+        for _ in range(2):
+            rotation.advance(session)
+            names.append(rotation.map_name)
+        return names
+
+    assert asyncio.run(exercise()) == ["Good", "Other", "Good"]
+    with pytest.raises(ValueError, match="no map whose objectives"):
+        MapRotation((papers,), style=Style.OBJECTIVES)
+
+
+def test_a_map_with_an_objective_out_of_reach_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(rotation_module, "GameFiles", lambda path, sabre: nullcontext())
+    monkeypatch.setattr(rotation_module, "MapModels", lambda files, directory: directory)
+    monkeypatch.setattr(rotation_module, "load_objects", lambda models: None)
+    monkeypatch.setattr(rotation_module, "playable", lambda objects, directory: AFRICA1)
+    monkeypatch.setattr(rotation_module, "load_map", lambda models: None)
+    points, _ = rotation_module._read_map(tmp_path, _with_objectives("Papers"))
+    assert points is None
+    assert "start positions not read" in caplog.text
+    # The life of a player needs nothing on the map.
+    points, _ = rotation_module._read_map(tmp_path, _with_objectives("Person", type="VIP"))
+    assert points is AFRICA1
+
+
+def test_patience_reaches_the_host_and_the_settings() -> None:
+    session = gs.GameSessionHost()
+    _parse_args([])[1].apply(session)
+    rules = session.administration
+    assert (rules.max_ping, rules.max_inactivity) == (0, 300)  # As the original's.
+    assert session._map_settings.to_bytes()[60:64] == b"\0\0\x2c\x01"
+    session = gs.GameSessionHost()
+    rules = session.administration
+    _parse_args(["--max-ping", "150", "--max-inactivity", "60"])[1].apply(session)
+    assert (rules.max_ping, rules.max_inactivity) == (150, 60)
+    assert session._map_settings.to_bytes()[60:64] == b"\x96\0\x3c\0"
 
 
 def test_point_limit_reaches_the_settings(map_list: Path) -> None:
     for extra in ([], ["--map-list", str(map_list)]):
         session = gs.GameSessionHost()
         _parse_args(["--point-limit", "7", *extra])[1].apply(session)
-        assert session._point_limit == 7
-        assert session._map_settings[16:18] == b"\x07\0"
+        assert session.rounds.points == 7
+        assert session._map_settings.to_bytes()[16:18] == b"\x07\0"
 
 
 def test_game_dir_gives_walls(
@@ -151,13 +275,13 @@ def test_game_dir_gives_walls(
 
 
 def test_load_maps_selects_deathmatch_only(map_list: Path, tmp_path: Path) -> None:
-    assert [m.name for m in _load_maps(map_list, [])] == ["Africa1", "Normandy"]
+    assert [m.name for m in _load_maps(map_list, [], "deathmatch")] == ["Africa1", "Normandy"]
     with pytest.raises(ValueError, match="Alps1"):
-        _load_maps(map_list, ["Alps1"])
+        _load_maps(map_list, ["Alps1"], "deathmatch")
     broken = tmp_path / "broken.txt"
     broken.write_text("<MAP_LIST>", encoding="utf-8")
     with pytest.raises(ValueError, match="cannot read"):
-        _load_maps(broken, [])
+        _load_maps(broken, [], "deathmatch")
 
 
 async def _until(condition: Callable[[], bool]) -> None:
@@ -170,7 +294,7 @@ def test_round_count_reaches_the_session() -> None:
     for argv, count in (([], 3), (["--round-count", "0"], 0), (["--round-count", "1000"], 1000)):
         session = gs.GameSessionHost()
         _parse_args(argv)[1].apply(session)
-        assert session._round_count == count
+        assert session.rounds.count == count
 
 
 def test_server_takes_players_to_the_next_map(
@@ -181,26 +305,48 @@ def test_server_takes_players_to_the_next_map(
     monkeypatch.setattr(
         rotation_module,
         "_read_map",
-        lambda game_dir, game_map: (AFRICA1 if game_map.name == "Africa1" else small, None),
+        lambda game_dir, game_map, sabre: (AFRICA1 if game_map.name == "Africa1" else small, None),
     )
-    monkeypatch.setattr(gs, "_BREAK", 0)
+    monkeypatch.setattr(rounds, "_BREAK", 0)
 
     async def exercise() -> None:
         port = _free_port()
         host = DP8Host("127.0.0.1", port)
         session = gs.GameSessionHost("127.0.0.1", port + 1)
-        rotation = MapRotation(_load_maps(map_list, ["Africa1", "Normandy"]), round_count=1)
+        rotation = MapRotation(
+            _load_maps(map_list, ["Africa1", "Normandy"], "deathmatch"), round_count=1
+        )
         task = asyncio.create_task(
-            _run(host, session, "Rotation", rotation=rotation, master_address=None)
+            _run(
+                host,
+                session,
+                "Rotation",
+                rotation=rotation,
+                master_address=None,
+                admin_password=b"hd2adm",
+            )
         )
         try:
             await _until(lambda: "listening" in caplog.messages)
             assert host.admit("Test", 2, "127.0.0.1") == 0
-            session._round_started_at = 0.0
-            session._end_round(gs.monotonic())
+            session.rounds.started_at = 0.0
+            session.rounds._end_round(gs.monotonic())
             await _until(lambda: rotation.map_name == "Normandy")
             assert (host.map_name, host.capacity) == ("Normandy", 5)
             assert session.peer_count == 1
+            assert session.administration.password == b"hd2adm"
+            admin = session._peers[0]
+            admin.is_administrator = True
+            session.administration.run(admin, b"nextmap Nowhere")
+            assert not session.rounds._leaving
+            session.administration.run(admin, b"nextmap Africa1")
+            await _until(lambda: rotation.map_name == "Africa1")
+            session.administration.run(admin, b"nextmap normandy")
+            await _until(lambda: rotation.map_name == "Normandy")
+            session.administration.run(admin, b"nextmap")
+            await _until(lambda: rotation.map_name == "Africa1")
+            session.administration.run(admin, b"nextmap")
+            await _until(lambda: rotation.map_name == "Normandy")
             loop = asyncio.get_running_loop()
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as browser:
                 browser.bind(("127.0.0.1", 0))
@@ -228,7 +374,7 @@ def test_player_count_and_rotation(
         port = _free_port()
         host = DP8Host("127.0.0.1", port)
         session = gs.GameSessionHost("127.0.0.1", port + 1)
-        maps = _load_maps(map_list, ["Africa1", "Normandy"])
+        maps = _load_maps(map_list, ["Africa1", "Normandy"], "deathmatch")
         monkeypatch.setattr(rotation_module, "randrange", lambda stop: 7)
         rotation = MapRotation(maps)
         task = asyncio.create_task(
@@ -276,6 +422,8 @@ def test_player_count_and_rotation(
                 await _until(lambda: session.player_count == 1)
                 reply = await ask(QUERY_PACKET, 3, browser)
                 assert b"numplayers\x001\0maxplayers\x0016\0" in reply
+                assert b"\0\0\1player_\0" in reply
+                assert b"team_\0\0Test\x000\x000\x000\x002\0\0\1team_t\0" in reply
 
                 # The silent peer times out, the server empties and moves to the next map.
                 await expire_peers()
@@ -298,10 +446,12 @@ def test_player_count_and_rotation(
 def test_players_skip_maps_that_cannot_be_played(
     map_list: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    maps = _load_maps(map_list, ["Africa1", "Normandy", "Africa1"])
+    maps = _load_maps(map_list, ["Africa1", "Normandy", "Africa1"], "deathmatch")
     broken = False
 
-    def read(game_dir: Path | None, game_map: Map) -> tuple[SpawnPoints | None, GameMap | None]:
+    def read(
+        game_dir: Path | None, game_map: Map, *, sabre: bool
+    ) -> tuple[SpawnPoints | None, GameMap | None]:
         if broken:
             raise RuntimeError("unexpected")
         return (AFRICA1 if game_map.name == "Africa1" else None), None

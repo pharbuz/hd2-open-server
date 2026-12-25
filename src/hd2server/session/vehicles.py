@@ -9,17 +9,20 @@ from __future__ import annotations
 
 from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import replace
-from math import cos, pi, sin
+from math import cos, floor, pi, sin
 from time import monotonic
 
 from hd2server.gamefiles.turrets import Turns
-from hd2server.session import messages, snapshot
+from hd2server.session import messages, reports, snapshot
 from hd2server.session.peer import Peer
 from hd2server.session.snapshot import Form, Geometry, Vector, VehicleState
 from hd2server.session.world import Car, Gun, World, car_fuel
 
 _DRIVER = 0  # The driver's seat.
 _NOTHING = 0xFFFF  # The target that the game names when a player gets out.
+# [CONFIRMED: experiment] The original looks where the wheels of a car are ten times a second.
+_STEP = 0.1
+_LONGEST_WAY = 1.0  # Local policy: seconds between two states in which steps are counted.
 _POSE_INTERVAL = 1.0  # Seconds; the original server repeats where a car is about that often.
 
 
@@ -32,15 +35,15 @@ class Vehicles:
         self._world: World | None = None
         self._guns: dict[int, Gun] = {}
         self._cars: dict[int, Car] = {}  # As they stand now.
-        self._moved: set[int] = set()  # Cars that anybody drove or destroyed on this map.
         self._next_poses_at = 0.0
         self._turns: dict[int, dict[int, tuple[float, float]]] = {}  # Of the guns, by car and seat.
         self._turned_at: dict[int, float] = {}
+        self._drivers: dict[tuple[int, int], Peer] = {}  # Of this round, by car and number.
+        self._followed_at: dict[int, float] = {}  # When the last state of a driver came, by car.
 
     def set_world(self, world: World | None) -> None:
         """Take the cars and guns of another map."""
         self._world = world
-        self._moved.clear()
         self.clear()
 
     def clear(self) -> None:
@@ -50,6 +53,8 @@ class Vehicles:
         self._cars = {thing.entity: thing for thing in things if isinstance(thing, Car)}
         self._turns.clear()
         self._turned_at.clear()
+        self._followed_at.clear()
+        self._drivers.clear()
 
     def now(self, world: World) -> World:
         """Return the map with the cars where they are, for a player who joins."""
@@ -93,15 +98,13 @@ class Vehicles:
         self._cars[entity] = replace(
             self._cars[entity], is_wrecked=True, wheels_lost=frozenset(wheels)
         )
-        # A real client once showed the car turned in the round after; the cause is [UNKNOWN].
-        self._moved.add(entity)
 
     # --- Seats -------------------------------------------------------------
 
-    def act(self, peer: Peer, report: messages.Riding) -> None:
+    def act(self, peer: Peer, report: reports.Riding) -> None:
         """Let a player get in, change the seat or get out."""
         self.before_look(peer)
-        if report.action == messages.GET_OUT:
+        if report.action == reports.GET_OUT:
             if peer.seat is None:
                 return
             known = report.target in (0, _NOTHING, peer.seat[0])
@@ -111,7 +114,7 @@ class Vehicles:
             seat = report.target, report.seat
             if report.seat not in self._seats_of().get(report.target, {}):
                 return
-            if report.action == messages.GET_IN:
+            if report.action == reports.GET_IN:
                 # A taken seat gets no answer, and neither does a wreck [CONFIRMED: experiment].
                 car = self._cars.get(report.target)
                 if car is not None and car.is_wrecked:
@@ -124,10 +127,30 @@ class Vehicles:
                 self._carry(peer)
             elif peer.seat is None or peer.seat[0] != report.target:
                 return
+        if peer.seat is not None and peer.seat[1] == _DRIVER:
+            self._drivers[peer.seat[0], peer.number] = peer
         self._broadcast(messages.rode(peer.number, report))
         car = self._cars.get(report.target)
-        if car is not None and report.action == messages.GET_IN:
-            self._broadcast(car_fuel(car.entity, car.model.fuel))
+        if car is not None and report.action == reports.GET_IN:
+            self._broadcast(car_fuel(car.entity, car.fuel))
+
+    def use_fuel(self, peer: Peer, left: reports.FuelLeft) -> None:
+        """Believe who has driven the car what is left in the tank, and tell everybody.
+
+        The report comes just after getting out, when somebody else may drive already.
+
+        Local policy: the original believes everybody, and also that there is more than before.
+        """
+        car = self._cars.get(left.entity)
+        if (
+            car is None
+            or car.is_wrecked
+            or self._drivers.get((car.entity, peer.number)) is not peer
+        ):
+            return
+        litres = min(left.litres, car.fuel)
+        self._cars[car.entity] = replace(car, used_fuel=car.model.fuel - litres)
+        self._broadcast(car_fuel(car.entity, litres))
 
     def _seats_of(self) -> dict[int, dict[int, Vector]]:
         """Return the places of the seats, for a car in its own coordinates."""
@@ -165,14 +188,15 @@ class Vehicles:
             car.model.barrels,
         )
 
-    def follow(self, state: VehicleState) -> tuple[Car, Car] | None:
+    def follow(self, state: VehicleState) -> tuple[Car, ...]:
         """Remember where the driver has taken the car, and take everybody along.
 
-        Return the car before and after that. The state of a gunner moves nothing.
+        Return the car at every step of the original's physics since the previous state: only
+        there its wheels meet mines. The state of a gunner moves nothing.
         """
         car = self._cars.get(state.entity)
         if car is None or state.seat != _DRIVER:
-            return None
+            return ()
         x, y, z = state.position or car.position
         if state.step is not None:
             x, y, z = (a + b for a, b in zip((x, y, z), state.step, strict=True))
@@ -182,9 +206,20 @@ class Vehicles:
             axis = cos(steep) * cos(around), sin(steep), cos(steep) * sin(around)
         after = replace(car, position=(x, y, z), axis=axis, angle=angle)
         self._cars[car.entity] = after
-        self._moved.add(car.entity)
         self.carry_all()
-        return car, after
+        now = monotonic()
+        before = max(self._followed_at.get(car.entity, now), now - _LONGEST_WAY)
+        self._followed_at[car.entity] = now
+        return tuple(
+            replace(after, position=_between(car.position, after.position, share))
+            for step in range(floor(before / _STEP) + 1, floor(now / _STEP) + 1)
+            for share in ((step * _STEP - before) / (now - before),)
+        )
+
+    def put(self, entity: int, position: Vector) -> None:
+        """Let a car be where it was a moment ago, or back again."""
+        self._cars[entity] = replace(self._cars[entity], position=position)
+        self.carry_all()
 
     def carry_all(self) -> None:
         """Keep everybody who sits in something in the seat."""
@@ -207,7 +242,10 @@ class Vehicles:
         return kinds[0] if kinds and state.seat in car.model.barrels else None
 
     def poses(self, now: float, geometry: Geometry) -> Iterable[bytes]:
-        """Say once a second where the cars are that nobody drives any more."""
+        """Say once a second where the cars are that nobody drives, also those that never moved.
+
+        Without this a real client shows the Tigers of Africa5 turned by 90 degrees after a restart.
+        """
         if now < self._next_poses_at:
             return ()
         self._next_poses_at = now + _POSE_INTERVAL
@@ -215,8 +253,13 @@ class Vehicles:
         return [
             snapshot.car_at_rest(car.entity, car.position, car.axis, _turn(car.angle), geometry)
             for car in self._cars.values()
-            if car.entity in self._moved - driven
+            if car.entity not in driven
         ]
+
+
+def _between(start: Vector, end: Vector, share: float) -> Vector:
+    x, y, z = (a + (b - a) * share for a, b in zip(start, end, strict=True))
+    return x, y, z
 
 
 def _turn(angle: float) -> float:

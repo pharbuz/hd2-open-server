@@ -16,6 +16,8 @@ from struct import pack, unpack
 from hd2server.bits import BitWriter
 from hd2server.gamefiles.cars import CarModel
 from hd2server.gamefiles.game_map import Place
+from hd2server.gamefiles.map_objects import ZoneArea
+from hd2server.session.explosions import Mine
 from hd2server.session.snapshot import Geometry, Vector
 
 FIRST_ENTITY = 32  # Smaller numbers are the players' slots.
@@ -23,13 +25,20 @@ _SCRIPT_MESSAGE, _ENTITY_MESSAGE, _END_OF_MESSAGES = 4, 13, 19
 _FUNCTION_BITS = 9
 _END_OF_ITEMS = 0xFFFF
 _END_OF_FALLEN = 0xFFFF
-_DROPPED_THING, _WIRE = 11, 35  # Kinds of things that change; a wire can be cut.
+_MINE, _DROPPED_THING, _WIRE = 2, 11, 35  # Kinds of things that change; a wire can be cut.
 _WHOLE = 100.0  # The condition of a car.
-_FUEL_SCALE = 65535 / 5000
+FUEL_SCALE = 65535 / 5000
 _NO_GROUPS = -32  # The end of the list of groups, less one for each group on the map.
-_CLOSED, _OPEN = 1, 0
-_GUN_READY = 1
-_ITEMS_PART = 0
+_CLOSED, _OPEN, _STAYS = 1, 0, 2
+_GUN_READY, _GUN_DESTROYED = 1, 2  # [CONFIRMED: experiment]
+_BARRIER_READY = 1
+_BOX_CONDITION, _NO_TIME = 6000, 0xFFFFFFFF
+_NOTHING_MOVES = 5  # Of a supply box.
+# States of a place where something is brought and of what can be photographed.
+DELIVERY_WAITS, DELIVERED = 1, 2
+PHOTO_WAITS, PHOTOGRAPHED = 0, 1
+_CHUTE_HEIGHT = 3.0  # Metres from a supply box up to its parachute.
+_ITEMS_PART, _STATE_PART = 0, 1
 # Parts of a message to a car.
 _CAR_GLASS, _CAR_PIECE, _CAR_WHEEL_OFF, _CAR_TYRE, _CAR_WRECKED, _CAR_BURNS = range(6)
 _CAR_ITEMS_PART, _CAR_FUEL = 7, 10
@@ -54,13 +63,11 @@ class Door:
     entity: int
     locked: bool = False
     is_open: bool = False  # When the map begins.
+    other_wing: int | None = None  # Of a double door: its entity.
 
     def write(self, writer: BitWriter, used: Collection[int]) -> None:
-        """Write the state. A door that was used stays open, a locked one stays shut.
-
-        [CONFIRMED: experiment] That was so after one to four uses of the doors of Africa1.
-        """
-        is_open = self.is_open or (self.entity in used and not self.locked)
+        """Write the state. ``used`` has the doors that are not as when the map began."""
+        is_open = self.is_open != (self.entity in used and not self.locked)
         writer.add(int(self.locked), 1)
         writer.add(_OPEN if is_open else _CLOSED, 3)
 
@@ -74,9 +81,10 @@ class Gun:
     magazines: tuple[int, ...]  # Their object numbers.
     # Where who fires it sits. Without the game's files it is not known and nobody can.
     seats: tuple[tuple[int, Vector], ...] = field(default=(), compare=False)
+    is_destroyed: bool = False
 
     def write(self, writer: BitWriter, used: Collection[int]) -> None:
-        writer.add(_GUN_READY, 2)
+        writer.add(_GUN_DESTROYED if self.is_destroyed else _GUN_READY, 2)
         self.write_items(writer)
 
     def write_items(self, writer: BitWriter) -> None:
@@ -94,6 +102,20 @@ class Animation:
 
     def write(self, writer: BitWriter, used: Collection[int]) -> None:
         writer.add(int(self.entity in used), 1)  # Destroyed [CONFIRMED: experiment].
+
+
+@dataclass(frozen=True, slots=True)
+class Blast:
+    """An explosion that a script sets off."""
+
+    entity: int
+    position: Vector
+    power: float
+    radius: float
+    is_on: bool = False
+
+    def write(self, writer: BitWriter, used: Collection[int]) -> None:
+        writer.add(int(self.is_on), 1)
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,6 +137,11 @@ class Car:
     items: tuple[tuple[int, int], ...] = ()  # Object and item numbers of its magazines.
     is_wrecked: bool = False
     wheels_lost: frozenset[int] = frozenset()
+    used_fuel: float = 0.0  # Litres.
+
+    @property
+    def fuel(self) -> float:
+        return self.model.fuel - self.used_fuel
 
     @property
     def place(self) -> Place:
@@ -135,7 +162,7 @@ class Car:
         _write_float(writer, 0.0 if self.is_wrecked else _WHOLE)
         writer.add(int(self.is_wrecked), 1)
         writer.add(sum(1 << wheel for wheel in self.wheels_lost), self.model.wheels)
-        writer.add(0 if self.is_wrecked else int(self.model.fuel * _FUEL_SCALE), 16)
+        writer.add(0 if self.is_wrecked else _fuel_units(self.fuel), 16)
 
     def write_items(self, writer: BitWriter) -> None:
         for number, item in self.items:
@@ -144,11 +171,117 @@ class Car:
         writer.add(_END_OF_ITEMS, 16)
 
 
+@dataclass(frozen=True, slots=True)
+class Barrier:
+    """A turnpike. Only a script could move it; Czech4, the only map with one, has none."""
+
+    entity: int
+
+    def write(self, writer: BitWriter, used: Collection[int]) -> None:
+        writer.add(_BARRIER_READY, 2)
+
+
+@dataclass(frozen=True, slots=True)
+class BoxStand:
+    """What a supply box does: 0 is standing open, for the rest see ``supplies.py``.
+
+    In the first second on a map the original has other numbers for a box that stands open.
+    """
+
+    phase: int = 0
+    left: float | None = None  # Seconds to the next phase, if that is known.
+    moved: float = 1.0  # Seconds since something began to move, until it stopped.
+    moves: int = _NOTHING_MOVES
+    engine: bool = False  # The aeroplane that brings the next box is heard.
+    height: float | None = None  # Metres above its place, on a parachute.
+
+
+@dataclass(frozen=True, slots=True)
+class SupplyBox:
+    """A box with ammunition or grenades."""
+
+    entity: int
+    flags: int
+    supplies: int  # How many are left.
+    position: Vector
+    geometry: Geometry
+    seconds: int = 0  # Until the next box drops.
+    # What the Axis and the Allies find, -1 for nothing; None: ammunition for the weapon in the hands.
+    items: tuple[tuple[int, ...], tuple[int, ...]] | None = None
+    stand: BoxStand = BoxStand()
+
+    def write(self, writer: BitWriter, used: Collection[int]) -> None:
+        stand = self.stand
+        for value, width in (
+            (self.flags, 6),
+            (self.supplies, 32),
+            (_BOX_CONDITION, 32),
+            (int(stand.engine), 1),
+            (0, 64),  # [UNKNOWN], always 0 in the recordings.
+            (stand.moves, 4),
+            (stand.phase, 4),
+            (_NO_TIME if stand.left is None else _tenths(stand.left), 32),
+        ):
+            writer.add(value, width)
+        x, y, z = self.position
+        if stand.height is None:
+            # The middle of the map, or the height of its floor if that is above it.
+            places = self.position, (0.0, max(0.0, self.geometry.origin[1]), 0.0)
+        else:
+            y += stand.height
+            places = (x, y + _CHUTE_HEIGHT, z), (x, y, z)
+        for place in places:
+            self.geometry.write(writer, *self.geometry.nearest(place))
+        writer.add(_tenths(stand.moved), 32)
+
+
+def _tenths(seconds: float) -> int:
+    """Return milliseconds in the steps of the original's clock."""
+    return round(10 * seconds) * 100
+
+
+@dataclass(frozen=True, slots=True)
+class Zone:
+    """A part of the map that the sides of an occupation fight for."""
+
+    entity: int
+    owner: int  # 0 Axis, 1 Allied, 2 nobody.
+    area: ZoneArea
+
+    def write(self, writer: BitWriter, used: Collection[int]) -> None:
+        writer.add(self.owner, 2)
+
+
+class ZoneNews(IntEnum):
+    """What the messages about a zone say."""
+
+    TAKING = 0
+    STOPPED = 1
+    OWNER = 2
+
+
+def zones_changed(news: Iterable[tuple[ZoneNews, Zone]]) -> bytes:
+    """Build the record of what happened to some zones."""
+    writer = BitWriter()
+    for what, zone in news:
+        writer.add(_ENTITY_MESSAGE, 5)
+        writer.add(zone.entity, 10)
+        writer.add(what, 2)
+        if what is ZoneNews.OWNER:
+            writer.add(zone.owner, 2)
+    return _finish(writer)
+
+
+def _fuel_units(litres: float) -> int:
+    """Round down as the original, but not what floating point numbers only just miss."""
+    return int(litres * FUEL_SCALE + 1e-6)
+
+
 def car_fuel(entity: int, litres: float) -> bytes:
-    """Build the record of what is in the tank, which follows when somebody gets in."""
+    """Build the record of what is in the tank: when somebody gets in, or the driver out."""
     writer = BitWriter()
     _add_car_part(writer, entity, _CAR_FUEL)
-    writer.add(int(litres * _FUEL_SCALE), 16)
+    writer.add(_fuel_units(litres), 16)
     return _finish(writer)
 
 
@@ -165,7 +298,7 @@ def car_glass(entity: int, number: int, health: int, direction: Vector) -> bytes
     writer.add(number, 10)
     writer.add(health, 10)
     x, y, z = direction
-    yaw, pitch = _fine_angle(atan2(z, x)), _fine_angle(asin(max(-1.0, min(1.0, y))))
+    yaw, pitch = fine_angle(atan2(z, x)), fine_angle(asin(max(-1.0, min(1.0, y))))
     writer.add(yaw, 8)
     writer.add(int(pitch != _LEVEL), 1)
     if pitch != _LEVEL:
@@ -173,7 +306,7 @@ def car_glass(entity: int, number: int, health: int, direction: Vector) -> bytes
     return _finish(writer)
 
 
-def _fine_angle(radians: float) -> int:
+def fine_angle(radians: float) -> int:
     return int((radians / pi + 1) * _FINE_HALF_TURN)
 
 
@@ -279,7 +412,10 @@ def _write_float(writer: BitWriter, value: float) -> None:
 
 @dataclass(frozen=True, slots=True)
 class Lying:
-    """Something that a player dropped, where it left the hand; angles in 8 bits."""
+    """Something that a player dropped, where it left the hand, or that lies there from the start.
+
+    The angles have 8 bits.
+    """
 
     number: int  # Among the things on the map.
     item: int
@@ -296,9 +432,17 @@ class Ground:
     next_number: int
     things: Collection[Lying]
     geometry: Geometry
+    mines: Collection[Mine] = ()
+    wires: int = 0
 
     def write(self, writer: BitWriter) -> None:
-        for thing in self.things:
+        _write_wires(writer, self.wires)
+        everything: list[Lying | Mine] = [*self.things, *self.mines]
+        for thing in sorted(everything, key=lambda thing: thing.number):
+            if isinstance(thing, Mine):
+                writer.add(_MINE, 6)
+                write_mine(writer, thing, self.geometry)
+                continue
             writer.add(_DROPPED_THING, 6)
             for value in (thing.number, thing.item, thing.object):
                 writer.add(value, 16)
@@ -309,7 +453,120 @@ class Ground:
                 writer.add(thing.pitch, 8)
 
 
-type Thing = Door | Gun | Animation | Switch | Car
+def _write_wires(writer: BitWriter, count: int) -> None:
+    for number in range(count):
+        writer.add(_WIRE, 6)
+        writer.add(number, 16)
+        writer.add(0, 1)  # Not cut.
+
+
+def write_mine(writer: BitWriter, mine: Mine, geometry: Geometry) -> None:
+    """Write a mine as the original does, for everybody when it is laid and for who joins later."""
+    for value in (mine.number, mine.owner, mine.item):
+        writer.add(value, 16)
+    geometry.write(writer, *geometry.quantize(mine.position))
+    x, y, z = mine.normal
+    writer.add(fine_angle(atan2(z, x)), 8)
+    writer.add(1, 1)
+    writer.add(fine_angle(asin(max(-1.0, min(1.0, y)))), 8)
+
+
+class ChargeState(IntEnum):
+    """What is at a place for a charge [CONFIRMED: static, 0x6363A0]."""
+
+    FREE = 0
+    LAID = 1
+    EXPLODED = 2
+    HIDDEN = 3  # By a script, when what it was for is destroyed.
+
+
+@dataclass(frozen=True, slots=True)
+class Charge:
+    """A place where a player can lay a charge that destroys something."""
+
+    entity: int
+    position: Vector
+    item: int  # What the player has to have.
+    fuse: float  # Seconds.
+    power: int
+    radius: int  # Metres.
+    state: ChargeState = ChargeState.FREE
+
+    def write(self, writer: BitWriter, used: Collection[int]) -> None:
+        writer.add(self.state, 2)
+
+
+@dataclass(frozen=True, slots=True)
+class Delivery:
+    """Where something has to be brought, such as documents to a radio set."""
+
+    entity: int
+    item: int | None  # What the player has to have.
+    side: int | None  # Who can bring it; None: anybody.
+
+    def write(self, writer: BitWriter, used: Collection[int]) -> None:
+        """[CONFIRMED: experiment] The roster does not tell its state."""
+
+
+@dataclass(frozen=True, slots=True)
+class Photo:
+    """Something to take a picture of."""
+
+    entity: int
+
+    def write(self, writer: BitWriter, used: Collection[int]) -> None:
+        """[CONFIRMED: experiment] The roster does not tell its state."""
+
+
+def _charge_news(entity: int, *fields: tuple[int, int]) -> bytes:
+    writer = BitWriter()
+    writer.add(_ENTITY_MESSAGE, 5)
+    writer.add(entity, 10)
+    for value, width in fields:
+        writer.add(value, width)
+    return _finish(writer)
+
+
+def blast_goes_off(entity: int) -> bytes:
+    return _charge_news(entity)
+
+
+def gun_destroyed(entity: int) -> bytes:
+    return _charge_news(entity, (_STATE_PART, 2), (_GUN_DESTROYED, 2))
+
+
+def charge_explodes(entity: int) -> bytes:
+    return _charge_news(entity, (0, 2))
+
+
+def charge_taken_away(entity: int) -> bytes:
+    return _charge_news(entity, (1, 2))
+
+
+def charge_laid(entity: int, slot: int, item: int) -> bytes:
+    """Build the record of a charge at its place, which leaves the equipment of a player."""
+    return _charge_news(entity, (2, 2), (slot, 10), (item, 16))
+
+
+def charge_state(entity: int, state: ChargeState) -> bytes:
+    """Build the record of a state that a script gives to the place."""
+    return _charge_news(entity, (3, 2), (state, 2))
+
+
+type Thing = (
+    Door
+    | Gun
+    | Animation
+    | Blast
+    | Switch
+    | Car
+    | Barrier
+    | SupplyBox
+    | Zone
+    | Charge
+    | Delivery
+    | Photo
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -321,16 +578,57 @@ class World:
     wires: int = 0  # Wires that can be cut; their numbers begin at 0.
     weather: Weather | None = None
     sounds: tuple[str, ...] = ()  # Names of the sounds that a script starts.
+    lying: tuple[Lying, ...] = ()  # From the start, with the numbers after the wires.
+    objectives: tuple[int, ...] = ()  # What became of each: 0 to be done, 1 done, 2 failed.
 
     @property
-    def doors(self) -> frozenset[int]:
-        return frozenset(thing.entity for thing in self.things if isinstance(thing, Door))
+    def usable(self) -> frozenset[int]:
+        """What a player can use: doors and barriers, also those that do not move."""
+        return frozenset(thing.entity for thing in self.things if isinstance(thing, Door | Barrier))
+
+    def moved_by(self, entity: int) -> tuple[Door, ...]:
+        """Return the doors that move when this one is used, in the order of the message."""
+        return tuple(door for door in self._wings(entity) if not door.locked)
+
+    def _wings(self, entity: int) -> tuple[Door, ...]:
+        """Return a door after its other wing. Each obeys its own lock [CONFIRMED: static]."""
+        doors = {thing.entity: thing for thing in self.things if isinstance(thing, Door)}
+        door = doors.get(entity)
+        if door is None:
+            return ()
+        other = None if door.other_wing is None else doors.get(door.other_wing)
+        return (door,) if other is None else (other, door)
+
+    def end_of_use(self, entity: int, *, opening: bool) -> bytes:
+        """Build the message for when the player's hand has moved.
+
+        It names both wings, each with its own result. A locked door and the barrier stay as
+        they are when somebody opens them, and are called closed otherwise [CONFIRMED:
+        experiment; static for a pair with one lock].
+        """
+        writer = BitWriter()
+        wings = [(door.entity, door.locked) for door in self._wings(entity)]
+        for number, stays in wings or [(entity, True)]:
+            writer.add(_ENTITY_MESSAGE, 5)
+            writer.add(number, 10)
+            writer.add(_CLOSED if not opening else _STAYS if stays else _OPEN, 3)
+        return _finish(writer)
+
+    @property
+    def zones(self) -> tuple[Zone, ...]:
+        return tuple(thing for thing in self.things if isinstance(thing, Zone))
+
+    @property
+    def own_things(self) -> int:
+        """How many numbers of things on the ground the map takes for itself."""
+        return self.wires + len(self.lying)
 
     @property
     def object_count(self) -> int:
         """Number of objects that lie on the map before anybody plays."""
         guns = sum(len(thing.magazines) for thing in self.things if isinstance(thing, Gun))
-        return guns + sum(len(thing.items) for thing in self.things if isinstance(thing, Car))
+        cars = sum(len(thing.items) for thing in self.things if isinstance(thing, Car))
+        return guns + cars + len(self.lying)
 
     def write(
         self,
@@ -342,7 +640,7 @@ class World:
         """Write the end of the roster.
 
         ``seats`` has the car and the place in it for every player on the map, ``used`` are
-        opened doors and destroyed tanks.
+        doors that are not as at the start, and destroyed tanks.
         """
         if self.can_fall:
             writer.add(_END_OF_FALLEN, 16)  # Nothing has fallen.
@@ -356,11 +654,9 @@ class World:
         writer.add(_NO_GROUPS - self.groups & 0xFFFF, 16)
         # What lies on the map: the number of the next thing, then each with its kind.
         writer.add(self.wires if ground is None else ground.next_number, 16)
-        for number in range(self.wires):
-            writer.add(_WIRE, 6)
-            writer.add(number, 16)
-            writer.add(0, 1)  # Not cut.
-        if ground is not None:
+        if ground is None:
+            _write_wires(writer, self.wires)
+        else:
             ground.write(writer)
         writer.add(0, 6)  # The end of the things that change.
         for seat in seats:
@@ -370,10 +666,16 @@ class World:
                 writer.add(seat[1], 5)
         for thing in self.things:
             thing.write(writer, used)
+        for status in self.objectives:
+            writer.add(status, 4)
         writer.add(_END_OF_MESSAGES, 5)
 
-    def reset(self) -> bytes:
-        """Build the message that fills guns and cars when a round begins again."""
+    def reset(self) -> bytes | None:
+        """Build the message that fills guns and cars when a round begins again.
+
+        Nothing on a map without any: the original sends no empty record there [CONFIRMED:
+        experiment], and it may be what a client once hung on (B28).
+        """
         writer = BitWriter()
         for thing in self.things:
             if isinstance(thing, Gun):
@@ -386,7 +688,7 @@ class World:
                 writer.add(thing.entity, 10)
                 writer.add(_CAR_ITEMS_PART, 4)
                 thing.write_items(writer)
-        return _finish(writer)
+        return _finish(writer) if writer.width else None
 
     def open_doors(self) -> bytes | None:
         """Build the message about the doors that stand open when the map begins again."""

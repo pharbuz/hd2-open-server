@@ -14,23 +14,25 @@ from math import isfinite
 from pathlib import Path
 
 from hd2server import jsonlog
-from hd2server.directplay.host import DP8Host
+from hd2server.directplay.host import BASE_GAME, SABRE_SQUADRON, DP8Host
 from hd2server.gamefiles.default_map import AFRICA1 as DEFAULT_MAP
-from hd2server.gamefiles.maplist import Map, parse_map_list
+from hd2server.gamefiles.game_map import GameFiles
+from hd2server.gamefiles.maplist import MAP_LIST, Map, parse_map_list
 from hd2server.gamespy.master import (
     HEARTBEAT_INTERVAL,
     MASTER_ADDRESS,
     QUERY_PORT_OFFSET,
     GameSpyMaster,
 )
-from hd2server.gamespy.query import ServerInfo
+from hd2server.gamespy.query import PlayerInfo, ServerInfo, Status
 from hd2server.rotation import MapRotation
 from hd2server.session.host import GameSessionHost
+from hd2server.session.settings import Style
 
-_STYLE = "deathmatch"  # Record 0 is decoded for this style only.
 _MAX_ROUND_LIMIT = 1440
 _MAX_POINT_LIMIT = 1000  # The score field holds up to 1023 here.
 _MAX_ROUND_COUNT = 1000
+_MIN_PASSWORD, _MAX_PASSWORD = 6, 32  # Local policy; the client can send 127.
 _LOG = logging.getLogger("hd2server.server")  # Not __name__: this runs as __main__.
 
 
@@ -62,10 +64,32 @@ def _rounds(value: str) -> int:
     return rounds
 
 
+def _setting(value: str) -> int:
+    number = int(value)
+    if not 0 <= number <= 0xFFFF:  # The clients are told in 16 bits.
+        raise argparse.ArgumentTypeError("must be 0-65535")
+    return number
+
+
 def _session_name(value: str) -> str:
     if not value.strip() or not value.isprintable():
         raise argparse.ArgumentTypeError("must be non-empty printable text")
     return value
+
+
+def _password(value: str) -> bytes:
+    """The client takes a word that begins with a digit for a number and sends no such password."""
+    if (
+        not _MIN_PASSWORD <= len(value) <= _MAX_PASSWORD
+        or not value.isascii()
+        or not value.isprintable()
+    ):
+        raise argparse.ArgumentTypeError(
+            f"must be {_MIN_PASSWORD}-{_MAX_PASSWORD} printable ASCII characters"
+        )
+    if value[0] in "0123456789->" or " " in value or '"' in value:
+        raise argparse.ArgumentTypeError("must be one word that begins with a letter")
+    return value.encode()
 
 
 def _master(value: str) -> tuple[str, int] | None:
@@ -81,22 +105,31 @@ def _master(value: str) -> tuple[str, int] | None:
     return result
 
 
-def _load_maps(path: Path, names: Sequence[str]) -> list[Map]:
-    """Return the named deathmatch maps, or all of them, from ``mpmaplist.txt``."""
+def _sabre_map_list(game_dir: Path) -> str:
+    """Return the map list of Sabre Squadron, which only its archive holds."""
+    with GameFiles(game_dir, sabre=True) as files:
+        return files.read(MAP_LIST).decode("latin-1")
+
+
+def _load_maps(path: Path, names: Sequence[str], style: str, *, sabre: bool = False) -> list[Map]:
+    """Return the named maps of a style, or all of them, from ``mpmaplist.txt``.
+
+    With ``sabre`` the path is that of the game copy.
+    """
     try:
-        styles = parse_map_list(path).styles
+        styles = parse_map_list(_sabre_map_list(path) if sabre else path).styles
     except (OSError, ValueError, ET.ParseError) as error:
         raise ValueError(f"cannot read map list {path}: {error}") from error
-    available = [game_map for style in styles if style.type == _STYLE for game_map in style.maps]
+    available = [game_map for known in styles if known.type == style for game_map in known.maps]
     if not available:
-        raise ValueError(f"map list {path} has no {_STYLE} maps")
+        raise ValueError(f"map list {path} has no {style} maps")
     if not names:
         return available
     by_name = {key.lower(): m for m in available for key in (m.name, m.directory)}
     missing = [name for name in names if name.lower() not in by_name]
     if missing:
         known = ", ".join(m.name for m in available)
-        raise ValueError(f"unknown {_STYLE} map(s): {', '.join(missing)} (available: {known})")
+        raise ValueError(f"unknown {style} map(s): {', '.join(missing)} (available: {known})")
     return [by_name[name.lower()] for name in names]
 
 
@@ -113,33 +146,64 @@ def _parse_args(argv: Sequence[str] | None = None) -> tuple[argparse.Namespace, 
     parser.add_argument(
         "--game-dir",
         type=Path,
-        help="Folder of your game copy, only read; makes all deathmatch maps playable and lets "
+        help="Folder of your game copy, only read; makes all maps playable and lets "
         "walls stop shots",
+    )
+    parser.add_argument(
+        "--sabre-squadron",
+        action="store_true",
+        help="Play with the map list, maps and items of Sabre Squadron from --game-dir; the "
+        "players need it too",
     )
     parser.add_argument(
         "--map",
         action="append",
         default=[],
         dest="maps",
-        help="Deathmatch map from --map-list; repeat for a rotation (default: all)",
+        help="Map of the style from --map-list; repeat for a rotation (default: all)",
+    )
+    parser.add_argument(
+        "--style",
+        choices=[style.name.lower() for style in Style],
+        default=Style.DEATHMATCH.name.lower(),
+        help="What the players fight for (default deathmatch); the others need --map-list and "
+        "--game-dir",
     )
     parser.add_argument(
         "--round-limit",
         type=_minutes,
-        default=0,
-        help="Round length in minutes; 0 (default) means no limit",
+        help="Round length in minutes (default 0, in an occupation 30, with objectives 5); 0 means no limit",
     )
     parser.add_argument(
         "--point-limit",
         type=_points,
-        default=20,
-        help="Points of one player that end the round (default 20); 0 means no limit",
+        help="Points of one player that end the round (default 20), in an occupation those of a "
+        "side for its zones (default 0); 0 means no limit",
     )
     parser.add_argument(
         "--round-count",
         type=_rounds,
         default=3,
         help="Rounds on a map before the next one (default 3); 0 means no limit",
+    )
+    parser.add_argument(
+        "--max-ping",
+        type=_setting,
+        default=0,
+        help="Milliseconds of ping above which players have to leave; 0 (default) means no limit",
+    )
+    parser.add_argument(
+        "--max-inactivity",
+        type=_setting,
+        default=300,
+        help="Seconds without moving after which players have to leave (default 300); 0 means never",
+    )
+    parser.add_argument(
+        "--admin-password",
+        type=_password,
+        default=b"",
+        help="Lets a player who types adminlogin PASSWORD in the game's console use svcmd with "
+        "kickplayer, restart, nextmap and asay (default: nobody)",
     )
     parser.add_argument(
         "--master",
@@ -162,17 +226,35 @@ def _parse_args(argv: Sequence[str] | None = None) -> tuple[argparse.Namespace, 
     args = parser.parse_args(argv)
     if not 1 <= args.port <= 65535 - QUERY_PORT_OFFSET:
         parser.error(f"--port must be 1–{65535 - QUERY_PORT_OFFSET} (QR2 uses base + 3)")
-    if args.map_list is None and [name.lower() for name in args.maps] not in (
+    if args.sabre_squadron and (args.game_dir is None or args.map_list is not None):
+        parser.error("--sabre-squadron needs --game-dir and brings its own map list")
+    map_list = args.game_dir if args.sabre_squadron else args.map_list
+    if map_list is None and [name.lower() for name in args.maps] not in (
         [],
         [DEFAULT_MAP.name.lower()],
     ):
         parser.error(f"--map-list is required for maps other than {DEFAULT_MAP.name}")
     if args.game_dir is not None and not args.game_dir.is_dir():
         parser.error(f"--game-dir: no such folder: {args.game_dir}")
+    style = Style[args.style.upper()]
+    if style is not Style.DEATHMATCH and None in (map_list, args.game_dir):
+        parser.error(f"--style {args.style} needs --map-list and --game-dir")
     try:
-        maps = _load_maps(args.map_list, args.maps) if args.map_list is not None else []
+        maps = (
+            _load_maps(map_list, args.maps, style.map_type, sabre=args.sabre_squadron)
+            if map_list is not None
+            else []
+        )
         rotation = MapRotation(
-            maps, args.round_limit, args.point_limit, args.game_dir, args.round_count
+            maps,
+            args.round_limit,
+            args.point_limit,
+            args.game_dir,
+            args.round_count,
+            args.max_ping,
+            args.max_inactivity,
+            style,
+            sabre=args.sabre_squadron,
         )
     except ValueError as error:
         parser.error(str(error))
@@ -189,6 +271,23 @@ def _stop_on_signals(stop: asyncio.Event) -> None:
             return
 
 
+def _status(session: GameSessionHost) -> Status:
+    """Tell the server browser who plays and how the sides stand."""
+    return Status(
+        [
+            PlayerInfo(
+                peer.name,
+                peer.score.points,
+                peer.score.deaths,
+                peer.score.ping,
+                peer.last_uniform,
+            )
+            for peer in session.players
+        ],
+        session.zone_points or (0,),
+    )
+
+
 async def _run(
     host: DP8Host,
     session: GameSessionHost,
@@ -197,6 +296,7 @@ async def _run(
     rotation: MapRotation | None = None,
     master_address: tuple[str, int] | None = MASTER_ADDRESS,
     heartbeat_interval: float = HEARTBEAT_INTERVAL,
+    admin_password: bytes = b"",
 ) -> None:
     rotation = rotation or MapRotation()
     master: GameSpyMaster | None = None
@@ -209,6 +309,8 @@ async def _run(
         session.on_dropped = host.drop
         host.capacity = session.capacity
         host.map_name = rotation.map_name
+        host.style = rotation.style
+        host.edition = SABRE_SQUADRON if rotation.sabre else BASE_GAME
         await host.start()
         await session.start()
         ip, port = host.address[:2]
@@ -217,6 +319,9 @@ async def _run(
             host_port=port,
             mapname=rotation.map_name,
             maxplayers=session.capacity,
+            gametype=rotation.style.name.capitalize(),
+            expansion=host.edition,
+            status=lambda: _status(session),
         )
 
         played = False
@@ -239,7 +344,9 @@ async def _run(
                 show_map()
 
         session.on_peers_changed = peers_changed
-        session.on_map_over = map_over
+        session.rounds.on_map_over = map_over
+        session.administration.password = admin_password
+        session.administration.choose_map = rotation.choose
         rotation.prepare()
         master = GameSpyMaster(
             ip, info, master_address=master_address, heartbeat_interval=heartbeat_interval
@@ -272,7 +379,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     jsonlog.configure()
     args, rotation = _parse_args(argv)
     host = DP8Host(args.host, args.port, session_name=args.name, keepalive_interval=args.keepalive)
-    session = GameSessionHost(args.host, args.port + 1)
+    session = GameSessionHost(args.host, args.port + 1, style=rotation.style)
     try:
         asyncio.run(
             _run(
@@ -282,6 +389,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 rotation=rotation,
                 master_address=args.master,
                 heartbeat_interval=args.heartbeat_interval,
+                admin_password=args.admin_password,
             )
         )
     except KeyboardInterrupt:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import random
 import socket
 from contextlib import suppress
 
@@ -10,12 +11,13 @@ import pytest
 
 from hd2server.directplay.host import DP8Host
 from hd2server.gamespy.master import (
+    GameSpyMaster,
     build_challenge_response,
     build_heartbeat,
     gs_encode,
     gs_encrypt,
 )
-from hd2server.gamespy.query import ServerInfo
+from hd2server.gamespy.query import QUERY_PACKET, ServerInfo
 from hd2server.server import _run
 from hd2server.session.host import GameSessionHost
 
@@ -113,22 +115,24 @@ def test_invalid_challenge_is_ignored(packet: bytes) -> None:
     assert build_challenge_response(packet, INSTANCE) is None
 
 
+def _is_free(host: str, port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        try:
+            probe.bind((host, port))
+        except OSError:
+            return False
+    return True
+
+
 def _free_game_port(bind_host: str) -> int:
-    for _ in range(10):
-        with (
-            socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as game,
-            socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as session,
-            socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as query,
-        ):
-            game.bind((bind_host, 0))
-            port = game.getsockname()[1]
-            if port <= 65532:
-                try:
-                    session.bind((bind_host, port + 1))
-                    query.bind((bind_host, port + 3))
-                except OSError:
-                    continue
-                return port
+    """Return a port that is free with its neighbours.
+
+    Windows lets a server on all addresses share the port of a socket on 127.0.0.1, which then
+    gets the packets. So the port is not one that systems give to other tests of the same time.
+    """
+    for port in random.sample(range(20000, 30000), 10):
+        if all(_is_free(host, port + n) for n in (0, 1, 3) for host in (bind_host, "127.0.0.1")):
+            return port
     pytest.fail("No available set of UDP game, session, and query ports")
 
 
@@ -201,3 +205,28 @@ def test_server_qr2_registration_lifecycle(bind_host: str) -> None:
                 assert stop.endswith(b"gamename\0hd2\0\0")
 
     asyncio.run(exercise())
+
+
+def test_forged_requests_get_few_answers(monkeypatch: pytest.MonkeyPatch) -> None:
+    now = 7.0
+    monkeypatch.setattr("hd2server.gamespy.master.monotonic", lambda: now)
+
+    class Wire:
+        def __init__(self) -> None:
+            self.to: list[str] = []
+
+        def sendto(self, data: bytes, addr: tuple[str, int]) -> None:
+            self.to.append(addr[0])
+
+    wire = Wire()
+    server = GameSpyMaster("127.0.0.1", ServerInfo(), master_address=None)
+    server._transport = wire  # type: ignore[assignment]
+    for _ in range(100):
+        server.datagram_received(QUERY_PACKET, ("10.0.0.1", 1))
+    assert wire.to == ["10.0.0.1"] * 5
+    for n in range(1000):
+        server.datagram_received(QUERY_PACKET, (f"10.1.{n >> 8}.{n & 255}", 1))
+    assert len(wire.to) == 50 and len(server._answered) == 46
+    now += 1
+    server.datagram_received(QUERY_PACKET, ("10.0.0.1", 1))
+    assert wire.to[-1] == "10.0.0.1" and len(wire.to) == 51

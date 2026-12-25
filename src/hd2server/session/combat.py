@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from math import hypot, sqrt
+from struct import Struct
 
 from hd2server.session.snapshot import Shot, Vector
 
@@ -31,6 +32,7 @@ KNIVES = {56: 500, 57: 500}  # Power by item number: the German and the British 
 STAB_REACH = 1.2  # Metres [CONFIRMED: static].
 _HELMET_FACTOR, _HELMET_ABSORBS = 0.2, 30
 _MAX_DISTANCE = 1000.0  # Metres; far beyond the point where every weapon's damage is zero.
+_FLOAT = Struct("<f")
 
 
 @dataclass(frozen=True, slots=True)
@@ -183,6 +185,15 @@ def head(position: Vector, stance: int) -> Vector:
 def through_helmet(damage: float) -> int:
     """Return what is left of the weapon's damage when the helmet stops the shot."""
     return max(0, truncated(_HELMET_FACTOR * damage) - _HELMET_ABSORBS)
+
+
+def percentage(value: int) -> float:
+    """Return a hundredth of a rule, in the original's single precision: 0.1 becomes a bit less."""
+    return _single(value * _single(0.01))
+
+
+def _single(value: float) -> float:
+    return _FLOAT.unpack(_FLOAT.pack(value))[0]  # type: ignore[no-any-return]
 
 
 def truncated(damage: float) -> int:

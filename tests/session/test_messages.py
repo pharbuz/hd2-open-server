@@ -6,6 +6,7 @@ bits after a message's end, so only the bits up to it are compared.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from math import cos, pi, sin
 
 import pytest
@@ -13,10 +14,12 @@ import pytest
 from client_messages import fall_report
 from hd2server.bits import BitWriter
 from hd2server.gamefiles.default_map import AFRICA1 as DEFAULT_MAP
-from hd2server.session import messages
+from hd2server.session import messages, reports
+from hd2server.session.explosions import Mine
 from hd2server.session.loadout import Loadout, parse_loadout
 from hd2server.session.maps import AFRICA1
 from hd2server.session.settings import build_settings
+from hd2server.session.world import FUEL_SCALE, Ground, Lying, car_fuel
 from replay_records import ROSTER
 
 # "two-clients-actions": what both clients chose, both spawn records and the second roster.
@@ -64,7 +67,7 @@ def _same(built: bytes, captured: str | bytes, garbage: int) -> bool:
 def _loadout() -> Loadout:
     loadout = parse_loadout(_CHOICE)
     assert loadout is not None
-    return loadout
+    return replace(loadout, side=0)  # As the server does in a deathmatch.
 
 
 def test_player_messages_match_recordings() -> None:
@@ -129,6 +132,7 @@ def test_spawn_records_match_recordings() -> None:
     ):
         loadout = parse_loadout(choice, slot)
         assert loadout is not None
+        loadout = replace(loadout, side=0)
         spawn = next(s for s in AFRICA1.spawns if s.x == _bits(body, 33, 16))
         built = messages.spawned(
             slot,
@@ -161,10 +165,10 @@ def test_roster_with_a_player_in_the_game_matches_recording() -> None:
         0, position, _loadout(), 37, 585, _loadout().objects(37), _loadout().worn(37)
     )
     built = messages.roster(
-        [
-            (_bits(raw, 46, 32), b"Anna", messages.Score(), anna),
-            (_bits(raw, 1299, 32), b"Bert", messages.Score(), None),
-        ],
+        {
+            0: (_bits(raw, 46, 32), b"Anna", messages.Score(), anna),
+            1: (_bits(raw, 1299, 32), b"Bert", messages.Score(), None),
+        },
         AFRICA1.world,
     )
     # The position is a float computed from the quantized one: equal to 5 mm, not in all bits.
@@ -175,9 +179,27 @@ def test_roster_with_a_player_in_the_game_matches_recording() -> None:
     assert len(built) == len(raw)
 
 
+def test_who_has_left_keeps_an_entry_in_the_roster() -> None:
+    # Original server, 2026-12-24: player 0 has left, 1 and 2 play, 3 has just loaded the map.
+    raw = bytes.fromhex(
+        "b4020000200100000000c0ffffff3f0000000000f01a92d12e84878707100000" "0000000000000038"
+    )
+    worn = _loadout().worn(13)
+    bert = messages.Soldier(1, (0, 0, 0), _loadout(), 13, 585, _loadout().objects(13), worn)
+    built = messages.roster(
+        {
+            1: (_bits(raw, 164, 32), b"Bxxx", messages.Score(), bert),
+            3: (0, b"Dxxx", messages.Score(), None),
+        },
+        AFRICA1.world,
+    )
+    end = 164 + 32 + 40 + 32 + 46
+    assert _bits(built, 0, end) == _bits(raw, 0, end)
+
+
 def test_roster_without_soldiers_matches_recording() -> None:
     built = messages.roster(
-        [(_bits(ROSTER, 46, 32), b"Anna", messages.Score(), None)], AFRICA1.world
+        {0: (_bits(ROSTER, 46, 32), b"Anna", messages.Score(), None)}, AFRICA1.world
     )
     assert _same(built, ROSTER, 2)
 
@@ -193,11 +215,11 @@ def test_variable_names_keep_the_following_fields() -> None:
 
 def test_client_messages() -> None:
     # hd2_v4_loopback.pcapng (slot 0), and slot 2 from "join-leave".
-    parse = messages.parse_client_message
-    assert parse(bytes.fromhex("3401000000d800cc")) == messages.MapLoaded(0)
-    assert parse(bytes.fromhex("3401000040d800cc")) == messages.MapLoaded(2)
-    assert parse(bytes.fromhex("b400000000000000400000006003")) == messages.TeamChoice(0, 2)
-    assert parse(bytes.fromhex("b4000000400000004000000060ce")) == messages.TeamChoice(2, 2)
+    parse = reports.parse_client_message
+    assert parse(bytes.fromhex("3401000000d800cc")) == reports.MapLoaded(0)
+    assert parse(bytes.fromhex("3401000040d800cc")) == reports.MapLoaded(2)
+    assert parse(bytes.fromhex("b400000000000000400000006003")) == reports.TeamChoice(0, 2)
+    assert parse(bytes.fromhex("b4000000400000004000000060ce")) == reports.TeamChoice(2, 2)
     # "chat": the original server returns a line with the next subtype to everybody.
     for line, sent in (
         (
@@ -210,7 +232,7 @@ def test_client_messages() -> None:
         ("7400000000000000805978607a5e5dda1b1cc01c", "9400000000000000805978607a5e5dda1b1cc01c"),
     ):
         chat = parse(bytes.fromhex(line))
-        assert isinstance(chat, messages.Chat)
+        assert isinstance(chat, reports.Chat)
         assert chat.text.startswith(b"yuiop")
         assert _same(messages.chat(chat), sent, 5)
         for size in range(len(line) // 2):
@@ -290,6 +312,7 @@ def test_respawn_matches_recording() -> None:
     assert parse_loadout(choice, 1) is None
     loadout = parse_loadout(choice, 1, respawn=True)
     assert loadout is not None
+    loadout = replace(loadout, side=0)
     spawn = messages.Spawn(
         _bits(body, 69, 16), _bits(body, 86, 15), _bits(body, 101, 16), _bits(body, 117, 8)
     )
@@ -297,6 +320,19 @@ def test_respawn_matches_recording() -> None:
     content = 8 * len(body) - 7
     assert _bits(built, 0, content) == _bits(body, 0, content)
     assert len(built) == len(body)
+
+
+def test_clock_with_a_ping_matches_recordings() -> None:
+    # hd2_v4_loopback.pcapng: a real client on the original; the totals have no ping.
+    for ping, captured in (
+        (1, "140100000000000000040042ae92000068a6000000000000000000000000000000000080b9"),
+        (5, "14010000000000000014004286690100407d010000000000000000000000000000000080b9"),
+    ):
+        raw = bytes.fromhex(captured)
+        round_ms, map_ms = _bits(raw, 95, 32), _bits(raw, 127, 32)
+        assert _same(messages.clock(round_ms, map_ms, [(0, messages.Score(ping=ping))]), raw, 4)
+    most = messages.clock(0, 0, [(0, messages.Score(ping=5000))])
+    assert _bits(most, 37 + 6 + 31, 10) == 1023
 
 
 def test_clock_with_scores_matches_recording() -> None:
@@ -348,7 +384,7 @@ def test_roster_with_wounded_and_dead_players_matches_recording() -> None:
         soldier = messages.Soldier(
             (first - 37) // 13, (0.0, 0.0, 0.0), _loadout(), first, health, items, worn
         )
-        built = messages.roster([(_bits(raw, bit, 32), name, score, soldier)], AFRICA1.world)
+        built = messages.roster({0: (_bits(raw, bit, 32), name, score, soldier)}, AFRICA1.world)
         # Compared up to the position and after the direction, to the end of the equipment.
         before = 32 + 40 + 32 + 46
         assert _bits(built, 46, before) == _bits(raw, bit, before)
@@ -362,47 +398,79 @@ def test_roster_with_wounded_and_dead_players_matches_recording() -> None:
 # original server's record for everybody. The knife is object 44; the client's last byte ends
 # with bits of an older message.
 _HANDLED = (
-    ("0d80c30290013c01", "0d80c30290013c01", messages.Handling(44, None, 1, 3, 0, None)),
-    ("0d80230390013cc1", "0d80230390013c01", messages.Handling(50, None, 1, 3, 0, None)),
-    ("0d00c402d002b0c093", "0d00c402d002b0c013", messages.Handling(44, 45, 3, 1, 0, None)),
+    ("0d80c30290013c01", "0d80c30290013c01", reports.Handling(44, None, 1, 3, 0, None)),
+    ("0d80230390013cc1", "0d80230390013c01", reports.Handling(50, None, 1, 3, 0, None)),
+    ("0d00c402d002b0c093", "0d00c402d002b0c013", reports.Handling(44, 45, 3, 1, 0, None)),
 )
 
 
 @pytest.mark.parametrize(("sent", "answer", "report"), _HANDLED)
 def test_handling_of_equipment_matches_captures(
-    sent: str, answer: str, report: messages.Handling
+    sent: str, answer: str, report: reports.Handling
 ) -> None:
-    assert messages.parse_reports(bytes.fromhex(sent), 0) == (report,)
-    assert messages.parse_reports(bytes.fromhex(sent), 1) == ()
+    assert reports.parse_reports(bytes.fromhex(sent), 0) == (report,)
+    assert reports.parse_reports(bytes.fromhex(sent), 1) == ()
     assert messages.handled(0, report).hex() == answer
     assert report.is_known
     for size in range(len(sent) // 2):
-        assert messages.parse_reports(bytes.fromhex(sent)[:size], 0) == ()
-    assert messages.parse_reports(bytes.fromhex(sent) + b"\0", 0) == ()
+        assert reports.parse_reports(bytes.fromhex(sent)[:size], 0) == ()
+    assert reports.parse_reports(bytes.fromhex(sent) + b"\0", 0) == ()
 
 
 def test_handling_with_another_owner_survives() -> None:
     for report in (
-        messages.Handling(44, None, 3, 1, 15, 1023),
-        messages.Handling(44, 45, 1, 3, 0, 7),
+        reports.Handling(44, None, 3, 1, 15, 1023),
+        reports.Handling(44, 45, 1, 3, 0, 7),
     ):
-        assert messages.parse_reports(messages.handled(31, report), 31) == (report,)
+        assert reports.parse_reports(messages.handled(31, report), 31) == (report,)
         assert not report.is_known
 
 
 def test_what_is_in_the_hands_after_handling() -> None:
     def held(start: int, end: int, other: int | None = None) -> int | None:
-        return messages.Handling(44, other, start, end, 0, None).after(3, 9)
+        return reports.Handling(44, other, start, end, 0, None).after(3, 9)
 
     assert [held(1, 3), held(3, 1), held(1, 2)] == [44, None, 9]
     assert [held(3, 1, 45), held(1, 3, 45), held(1, 2, 45)] == [45, 44, 9]
 
 
+def test_car_lost_on_deadly_ground() -> None:
+    # A real driver on Africa5, 2026-12-24.
+    sent, lost = bytes.fromhex("4d109c"), reports.LostCar(130)
+    assert reports.parse_reports(sent, 1) == (lost,)
+    for other in (b"", sent[:2], sent + b"\0", b"\x4c\x10\x9c", b"\x4d\x90\x9c"):
+        assert reports.parse_reports(other, 1) == ()
+    # Together with something of the player, in both orders; the last 5 bits end a record.
+    fall = fall_report(1, 40, 8)
+    ended = 8 * len(fall)
+    while not int.from_bytes(fall, "little") >> ended - 1 & 1:
+        ended -= 1
+    first = int.from_bytes(fall, "little") & (1 << ended - 5) - 1
+    both = first | int.from_bytes(sent, "little") << ended - 5
+    data = both.to_bytes((both.bit_length() + 7) // 8, "little")
+    assert reports.parse_reports(data, 1) == (reports.Fall(40, 8), lost)
+    both = int.from_bytes(sent, "little") & (1 << 19) - 1 | int.from_bytes(fall, "little") << 19
+    data = both.to_bytes((both.bit_length() + 7) // 8, "little")
+    assert reports.parse_reports(data, 1) == (lost, reports.Fall(40, 8))
+
+
+def test_fuel_that_the_driver_leaves() -> None:
+    # A real driver who got out of a Tiger on Africa5, 2026-12-24.
+    (left,) = reports.parse_reports(bytes.fromhex("2d114db898"), 1)
+    assert isinstance(left, reports.FuelLeft) and left.entity == 137
+    assert left.litres == pytest.approx(449.912, abs=0.001)
+    for size in range(5):
+        assert reports.parse_reports(bytes.fromhex("2d114db898")[:size], 1) == ()
+    for units in range(0, 1 << 16, 7):  # Passed on as it came.
+        (left,) = reports.parse_reports(car_fuel(137, units / FUEL_SCALE), 1)
+        assert left == reports.FuelLeft(137, units / FUEL_SCALE)
+
+
 def test_reported_falls() -> None:
-    assert messages.parse_reports(fall_report(1, 40, 8), 1) == (messages.Fall(40, 8),)
-    assert messages.parse_reports(fall_report(1, 40), 2) == ()  # Somebody else.
-    assert messages.parse_reports(fall_report(1, 40, kind=1), 1) == ()  # Not a fall.
-    assert messages.parse_reports(fall_report(1, 40, by=2), 1) == ()
+    assert reports.parse_reports(fall_report(1, 40, 8), 1) == (reports.Fall(40, 8),)
+    assert reports.parse_reports(fall_report(1, 40), 2) == ()  # Somebody else.
+    assert reports.parse_reports(fall_report(1, 40, kind=1), 1) == ()  # Not a fall.
+    assert reports.parse_reports(fall_report(1, 40, by=2), 1) == ()
 
 
 def test_records_of_falls_and_stabs_match_captures() -> None:
@@ -411,13 +479,13 @@ def test_records_of_falls_and_stabs_match_captures() -> None:
     recorded = int.from_bytes(bytes.fromhex("2d80c0236000805907cf"), "little")
     assert int.from_bytes(messages.fallen(1, 572, 8), "little") == recorded & ~(1 << 79)
     assert messages.stabbed(2, 85, 0, 0).hex() == "4d8050c500008059074f"
-    # The original server gives no sound with a deadly fall, but 115 with a deadly stab.
-    assert len(messages.fallen(1, 0, 0)) == 9
+    # 115 is the voice of a death.
+    assert int.from_bytes(messages.fallen(1, 0, 0), "little") >> 60 & 0xFF == 115
     assert int.from_bytes(messages.stabbed(2, 0, 0, 0), "little") >> 60 & 0xFF == 115
 
 
 def test_a_record_may_hold_several_reports() -> None:
-    move = messages.Handling(44, None, 1, 3, 0, None)
+    move = reports.Handling(44, None, 1, 3, 0, None)
     records = [messages.handled(3, move), messages.laying_mine(3), fall_report(3, 40, 8)]
     value, width = 0, 0
     for record in records:  # Without the end of all but the last one.
@@ -426,13 +494,25 @@ def test_a_record_may_hold_several_reports() -> None:
         value |= (bits & (1 << size) - 1) << width
         width += size
     for end, expected in (
-        (19, (move, messages.LayingMine(), messages.Fall(40, 8))),
-        (31, (move, messages.LayingMine(), messages.Fall(40, 8))),
+        (19, (move, reports.LayingMine(), reports.Fall(40, 8))),
+        (31, (move, reports.LayingMine(), reports.Fall(40, 8))),
     ):
         joined = (value | end << width).to_bytes((width + 5 + 7) // 8, "little")
-        assert messages.parse_reports(joined, 3) == expected
-        assert messages.parse_reports(joined[: len(records[0])], 3) == (move,)
-        assert messages.parse_reports(joined, 2) == ()
+        assert reports.parse_reports(joined, 3) == expected
+        assert reports.parse_reports(joined[: len(records[0])], 3) == (move,)
+        assert reports.parse_reports(joined, 2) == ()
+
+
+def test_things_in_the_roster_follow_their_numbers() -> None:
+    # The original server, Africa5, 2026-12-24: item 0, mine 1, item 2, mine 3.
+    items = [Lying(n, 29, 102 + n, (float(n), 0.6, 0.0), 127, None) for n in (0, 2)]
+    mines = [Mine(n, 2, 71, (float(n), 0.0, 5.0), (0.0, 1.0, 0.0), 0.0) for n in (3, 1)]
+    alone, together = BitWriter(), BitWriter()
+    for item, mine in ((items[0], mines[1]), (items[1], mines[0])):
+        Ground(4, (item,), AFRICA1.geometry).write(alone)
+        Ground(4, (), AFRICA1.geometry, (mine,)).write(alone)
+    Ground(4, items, AFRICA1.geometry, mines).write(together)
+    assert (together.value, together.width) == (alone.value, alone.width)
 
 
 def test_mine_records_match_captures() -> None:
@@ -443,8 +523,13 @@ def test_mine_records_match_captures() -> None:
     x, y, z = value >> 57 & 0xFFFF, value >> 74 & 0x7FFF, value >> 89 & 0xFFFF
     place = AFRICA1.geometry.position(x, y, z)
     middle = tuple(p + s / 2 for p, s in zip(place, AFRICA1.geometry.step, strict=True))
-    built = messages.mine_laid(0, 1, 70, middle, (0, 1, 0), AFRICA1.geometry)  # type: ignore[arg-type]
+    mine = Mine(0, 1, 70, (middle[0], middle[1], middle[2]), (0, 1, 0), 0.0)
+    built = messages.mine_laid(mine, AFRICA1.geometry)
     assert built == laid
+    # A player who joins finds the same bits behind the kind of the thing in the roster.
+    writer = BitWriter()
+    Ground(1, (), AFRICA1.geometry, (mine,)).write(writer)
+    assert writer.value == 2 | ((value >> 9) & (1 << writer.width - 6) - 1) << 6
     gone = int.from_bytes(bytes.fromhex("0c006803282780bf9f3300200020100060cec113"), "little")
     assert int.from_bytes(messages.mine_gone(0), "little") == gone & (1 << 19) - 1 | 19 << 19
     parts = int.from_bytes(messages.blown_up(3, 0, 1), "little") >> 15
@@ -466,7 +551,7 @@ def test_next_map_has_the_map_part_of_the_settings() -> None:
     assert body.startswith(
         bytes.fromhex("d400000020c84c2e6d2c2c0620c84c2e6d2c2ce6ab0d0ee0ffffff1fe0ff")
     )
-    assert len(body) == len(whole) - 64 + 6
+    assert len(body) == whole.width // 8 - 64 + 6
     assert messages.map_ready() == bytes.fromhex("9402000000000098")
 
 
@@ -498,15 +583,15 @@ def test_total_of_the_clock_has_no_rank() -> None:
 @pytest.mark.parametrize(
     ("raw", "slot", "report"),
     [
-        ("0d007502f0f78fe009", 0, messages.Dropping(39, 127, 127, 4)),
-        ("0d00750200f0efe109", 0, messages.Dropping(39, 0, 127, 15)),
-        ("2d00450300f40fe009", 1, messages.Dropping(52, 64, 127, 0)),
+        ("0d007502f0f78fe009", 0, reports.Dropping(39, 127, 127, 4)),
+        ("0d00750200f0efe109", 0, reports.Dropping(39, 0, 127, 15)),
+        ("2d00450300f40fe009", 1, reports.Dropping(52, 64, 127, 0)),
     ],
 )
-def test_wish_to_drop_something_is_read(raw: str, slot: int, report: messages.Dropping) -> None:
-    assert messages.parse_reports(bytes.fromhex(raw), slot) == (report,)
-    assert messages.parse_reports(bytes.fromhex(raw), slot + 1) == ()
-    assert messages.parse_reports(bytes.fromhex(raw)[:4], slot) == ()
+def test_wish_to_drop_something_is_read(raw: str, slot: int, report: reports.Dropping) -> None:
+    assert reports.parse_reports(bytes.fromhex(raw), slot) == (report,)
+    assert reports.parse_reports(bytes.fromhex(raw), slot + 1) == ()
+    assert reports.parse_reports(bytes.fromhex(raw)[:4], slot) == ()
 
 
 @pytest.mark.parametrize(
@@ -531,6 +616,6 @@ def test_vanished_thing_matches_recording() -> None:
 def test_death_with_a_gun_in_the_hands_matches_recording() -> None:
     raw = bytes.fromhex("2d00450360989322000400000200cc397842")
     weapon = messages.Dropped(52, 134, 156, 4, 8)
-    built = messages.fallen(1, 0, 0, weapon)
+    built = messages.fallen(1, 0, 0, (weapon,))
     # The original let the voice be heard this time, which comes after the hit.
     assert _bits(built, 0, 114) == _bits(raw, 0, 114)

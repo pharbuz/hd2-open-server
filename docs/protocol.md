@@ -98,10 +98,16 @@ bit fields, listed under "LAN list data" below. Checked with 8, 9, 16 and 32 slo
 the original server, and in the list of a real client. The client shows exactly "0 of 16" as "0 / 33"
 and refuses to join, with the original server too, so an empty server for 16 announces 15.
 
-**Refusal** (not implemented): twice the original server on `-port 32000` answered a connect with
-Core message `0xC5` (`DN_CONNECT_FAILED`) and the HRESULT `0x80158260` (`DPNERR_HOSTREJECTEDCONNECTION`,
-"the host application declined", [CONFIRMED: community] Microsoft's documentation); why it declined is [UNKNOWN]. This server gives no reply
-when it is full.
+**Refusal**: Core message `0xC5` (`DN_CONNECT_FAILED`, [MC-DPL8CS] §2.2.1.3), the HRESULT `0x80158260` (`DPNERR_HOSTREJECTEDCONNECTION`,
+"the host application declined"), offset and size of the reply data, and the reply: one byte with the reason [CONFIRMED: static, 0x77E020].
+In the order of the original's checks: 7 the client's version is another one, 3 `maxclients` players are there, 4 the password is wrong. The version is
+two `u32` from byte 20 of the client's 84 bytes of connect data, 1 and 12 (recorded). This server sends 7 and 3; it has no passwords, and it lets
+a client in that sends no connect data at all, which the original refuses with 7. Such a refusal was seen twice from the original server on `-port 32000`,
+but the reply byte was not written down then. A real client shows "Za dużo graczy." for 3 and "Niewłaściwa wersja" for 7, and ends the connection by itself with END_STREAM at once
+[CONFIRMED: experiment, this server, 2026-12-24, the refusal forced for the test]; a client that does not is forgotten after 30 s of silence.
+The `u32` at byte 28 is the edition: 1 from `HD2.exe` and 2 from `HD2_SabreSquadron.exe`. `HD2DS_SabreSquadron.exe` declines 1 with reason 7; `HD2DS.exe` lets both in
+[CONFIRMED: experiment, scripted clients, both original servers in LAN mode, 2026-12-25]. This server does the same. The edition of a server is in its LAN listing (field 3 below: 1 or 2)
+[CONFIRMED: experiment] and in the GameSpy key `expansion` (1 recorded, 2 [CONFIRMED: static]).
 
 A repeated connect-info request gets the same reply again, with the same sequence and the RETRY bit
 (unit-tested; not observed with an original client).
@@ -160,19 +166,27 @@ isdedicated 1
 password 0
 voicechat 0
 expansion 1
-\x00\x00\x00                    (end of fixed fields)
-player_ score_ deaths_ ping_ team_   (player field names; empty for 0 players)
-\x00\x00
-\x01 team_t score_t             (team fields; 0x01 = team marker)
-\x00
+\x00                            (end of the fields)
+\x00\x00                        (0 players)
+player_ score_ deaths_ ping_ team_ \x00
+\x00\x01                        (1 team)
+team_t score_t \x00
 axis 0
-\x00
 ```
 
 Reimplemented byte-for-byte in `src/hd2server/gamespy/query.py` (verified by a
-byte-equality test against the captured response). The per-player/per-team populated
-encodings are not yet captured. `hd2server` reports the live player count in `numplayers` and
-keeps the player section empty.
+byte-equality test against the captured response).
+
+**Players and teams** [CONFIRMED: static, HD2DS.exe 0x795AD0, 0x77A770, 0x77A8F0, 0x77AAA0; the empty answer above fits]: after the fields a
+NUL, then per section `u16` big-endian number of entries, the field names, a NUL, and the values entry after entry, each as text with a NUL.
+A player: name, points, deaths, ping in milliseconds, side (0 Axis, 1 Allies by the uniform, 2 before the player has appeared). Deathmatch has one team, "axis",
+the other styles "axis" and "allied", with the points for zones. An answer has at most 2048 bytes. The original server opens this port only with
+`domain internet`, which announces it to the master; so no answer with players was recorded.
+
+In this server: `numplayers` and the list hold the players who loaded the map, while the original counts everybody connected. The ping is that of the
+clock (one way), which is the original's field too. The side is that of the newest uniform, also between two lives or rounds; the original takes over a newly
+chosen side when a round ends [CONFIRMED: static, 0x6DA600]. Answers are limited to 5 a second per address and 50 in all (local policy). The heartbeat to the
+master has no players or teams; what the original puts there was not looked at.
 
 Game name: the response has no `gamename` field; the query port is base port + 3
 (server binds base+1..base+3).

@@ -22,13 +22,31 @@ from hd2server.gamefiles.map_objects import ActorType, load_objects
 from hd2server.session import datagram as codec
 from hd2server.session.maps import AFRICA1, SpawnPoints, playable
 from hd2server.session.snapshot import Geometry
-from hd2server.session.world import FIRST_ENTITY, Animation, Car, Door, Gun, Switch, World
+from hd2server.session.world import (
+    DELIVERED,
+    FIRST_ENTITY,
+    Animation,
+    Barrier,
+    Blast,
+    Car,
+    Charge,
+    ChargeState,
+    Delivery,
+    Door,
+    Gun,
+    Photo,
+    SupplyBox,
+    Switch,
+    World,
+    Zone,
+    ZoneNews,
+)
 
 _SLOTS = 32  # Entities below are players, the others are things on the map.
 _NOBODY = 0xFFFFFFFF
 _END, _PARTS_END, _NO_ITEM, _NO_OBJECT = 19, 24, 0xFFFF, 511
 _CAR_GLASS, _CAR_PIECE, _CAR_WHEEL_OFF, _CAR_TYRE, _CAR_WRECKED, _CAR_BURNS, _CAR_GONE = range(7)
-_CAR_MAGAZINES, _CAR_FUEL = 7, 10
+_CAR_MAGAZINES, _CAR_LOST, _CAR_FUEL = 7, 8, 10
 _CAR_PARTS = {
     _CAR_GLASS: "glass",
     _CAR_PIECE: "piece",
@@ -39,13 +57,16 @@ _CAR_PARTS = {
     _CAR_GONE: "gone",
     _CAR_MAGAZINES: "magazines",
     _CAR_FUEL: "fuel",
+    _CAR_LOST: "lost on deadly ground",
 }
 _BLOCK = 256  # Bits after the equipment that the server only copies.
 _SESSION_PORT = 31568
 _COOPERATIVE = 3  # Style of a game.
 _GAME_TYPES = {0: "deathmatch", 1: "occupation", 2: "objectives", 3: "cooperative"}
 _TEAMS = {0: "axis", 1: "allies", 2: "automatic"}
-_KINDS = {0: "fall", 1: "bullet", 2: "explosion", 3: "knife"}
+_OWNERS = {0: "axis", 1: "allies", 2: "nobody"}
+_ZONE_NEWS = {what.value: what.name.lower() for what in ZoneNews}
+_KINDS = {0: "fall", 1: "bullet", 2: "explosion", 3: "knife", 4: "explosion of the map"}
 _BODY = {0: "trunk", 1: "neck", 11: "head"}
 _PLACES = dict(enumerate("head holsters shoulder hands uniform back backpack anywhere".split()))
 _FIXED = ("head", "uniform", "back", "shoulder", "hands")
@@ -81,9 +102,11 @@ class Session:
     """What the messages before tell about the present one."""
 
     game_dir: Path | None = None
+    sabre: bool = False  # The recorded programs were those of Sabre Squadron.
     map_name: str = ""
     points: SpawnPoints | None = AFRICA1  # None: the map is not known.
     style: int = 0
+    objectives: int = 0  # Of the map.
     mines: set[int] = field(default_factory=set)  # Their numbers among the things on the map.
     birds: frozenset[int] = _AFRICA1_BIRDS  # Entities whose message has no fields.
     _known: dict[str, _Known] = field(default_factory=lambda: dict(_BUILT_IN))
@@ -96,7 +119,7 @@ class Session:
             if self.game_dir is None:
                 raise NotUnderstoodError(f"map {directory} needs the game's files (--game-dir)")
             try:
-                with GameFiles(self.game_dir) as files:
+                with GameFiles(self.game_dir, sabre=self.sabre) as files:
                     objects = load_objects(MapModels(files, directory))
                 points = playable(objects, directory)
             except (OSError, ValueError) as error:
@@ -208,7 +231,7 @@ def _entries(f: _Fields, name: str) -> None:
 
 def _soldier(f: _Fields) -> None:
     f.text("soldier_name")
-    f.flag("unused_flag")
+    f.number("side", 1, _TEAMS)
     f.number("soldier", 8, {0xFF: "none"})
     f.number("zone", 10, {0x3FF: "none"})
     f.flag("zone_flag")
@@ -232,13 +255,21 @@ def _abilities(f: _Fields) -> None:
 def _map(f: _Fields) -> None:
     f.text("map")
     directory = f.text("directory")
-    for name in ("allies_max", "axis_max", "allies_lives", "axis_lives"):
+    for name in ("axis_planes", "allies_planes", "axis_share", "allies_share"):
         f.number(name, 8, {0xFF: "none"})
     f.number("mode", 8)
     f.signed("limit", 16)
     f.text("presets")
-    for _ in range(f.number("objectives", 8)):
-        for name, width in (("text", 16), ("a", 16), ("b", 16), ("c", 8), ("d", 2), ("e", 16)):
+    f.session.objectives = f.number("objectives", 8)
+    for _ in range(f.session.objectives):
+        for name, width in (
+            ("allied_text", 16),
+            ("axis_text", 16),
+            ("value", 16),
+            ("vip", 8),
+            ("side", 2),
+            ("vip_uniform", 16),
+        ):
             f.number(f"objective_{name}", width)
     items = f.number("items", 8)
     for _ in range(items):
@@ -300,19 +331,41 @@ def _world(f: _Fields, soldiers: int) -> None:
             f.number("vehicle", 10)
             f.number("seat", 5)
     for thing in world.things:
+        if isinstance(thing, Delivery | Photo):
+            continue  # The roster does not tell their state.
         f.note("thing", f"{type(thing).__name__.lower()}{thing.entity}")
         if isinstance(thing, Door):
             f.flag("locked")
             f.number("state", 3, {0: "open", 1: "closed"})
         elif isinstance(thing, Gun):
-            f.constant("gun_state", 2, 1)
+            f.number("gun_state", 2, _GUNS)
             _magazines(f)
         elif isinstance(thing, Animation):
             f.flag("destroyed")
+        elif isinstance(thing, Blast):
+            f.flag("on")
         elif isinstance(thing, Switch):
             f.number("state", 8)
+        elif isinstance(thing, Zone):
+            f.number("owner", 2, _OWNERS)
+        elif isinstance(thing, Charge):
+            f.number("charge", 2, _CHARGES)
+        elif isinstance(thing, Barrier):
+            f.number("state", 2)
+        elif isinstance(thing, SupplyBox):
+            _box(f)
         else:
             _car(f, thing.model)
+
+
+def _box(f: _Fields) -> None:
+    for name, width in (("flags", 6), ("supplies", 32), ("condition", 32), ("zero", 65)):
+        f.number(name, width)
+    f.number("stands", 8)
+    f.signed("time", 32)
+    f.position("position")
+    f.position("other_position")
+    f.number("moved", 32)
 
 
 def _car(f: _Fields, model: CarModel) -> None:
@@ -340,8 +393,8 @@ def _settings(f: _Fields) -> None:
 
 
 def _rules(f: _Fields) -> None:
-    f.session.style = f.number("style", 8, _GAME_TYPES)
     f.number("flags", 8)
+    f.session.style = f.number("style", 8, _GAME_TYPES)
     for name in _SETTINGS:
         f.signed(name, 16)
 
@@ -356,10 +409,9 @@ def _clock(f: _Fields) -> None:
     for team in ("total", "second_total"):
         f.note("score", team)
         _score(f)
-    f.number("occupation_1", 10)
-    f.number("occupation_2", 10)
-    f.number("occupation_3", 8)
-    f.number("occupation_4", 8)
+    for name, width in (("points", 10), ("rounds_won", 8)):
+        for side in ("axis", "allies"):
+            f.number(f"{side}_{name}", width)
 
 
 def _team_list(f: _Fields) -> None:
@@ -381,6 +433,8 @@ def _roster(f: _Fields) -> None:
                 f.real(name)
             _soldier(f)
     _world(f, soldiers)
+    for _ in range(f.session.objectives):
+        f.number("objective", 4)
 
 
 def _respawn(f: _Fields) -> None:
@@ -446,7 +500,8 @@ _FROM_SERVER: dict[int, _Layout] = {
     12: ("teams", _team_list),
     13: ("round over", _numbers(("winner", 2, _TEAMS))),
     14: ("team assigned", _numbers(("slot", 5, None), ("team", 2, _TEAMS))),
-    15: ("objective of player", _numbers(("slot", 5, None), ("done", 1, None))),
+    15: ("no start", _numbers(("slot", 5, None), ("first", 1, None))),
+    16: ("wave", _numbers()),
     17: ("disconnected", _numbers(("reason", 32, _REASONS), ("slot", 32, None))),
     18: ("new rules", _rules),
     19: ("admin password answer", _numbers(("accepted", 32, None))),
@@ -605,8 +660,23 @@ def _car_part(f: _Fields) -> None:
         _magazines(f)
     elif part == _CAR_FUEL:
         f.note("litres", f"{f.reader.take(16) * 5000 / 65535:.1f}")
-    elif part not in (_CAR_WRECKED, _CAR_GONE):
+    elif part not in (_CAR_WRECKED, _CAR_LOST, _CAR_GONE):
         raise NotUnderstoodError(f"car part {part}")
+
+
+_DOORS = {
+    0: "open",
+    1: "closed",
+    2: "stays",
+    3: "unlocked",
+    4: "locked",
+    5: "wrong key",
+    6: "finished",
+}
+
+
+_GUNS = {1: "whole", 2: "destroyed"}
+_CHARGES = {state.value: state.name.lower() for state in ChargeState}
 
 
 def _entity(f: _Fields) -> None:
@@ -632,14 +702,32 @@ def _entity(f: _Fields) -> None:
         _soldier(f)
         _abilities(f)
     elif isinstance(thing, Door):
-        f.number("door", 3, {0: "open", 1: "closed", 6: "finished"})
+        f.number("door", 3, _DOORS)
+    elif isinstance(thing, Barrier):
+        f.number("barrier", 3, _DOORS)
     elif isinstance(thing, Animation):
         f.number("destroyed", 1, {0: "yes"})
     elif isinstance(thing, Gun):
-        f.constant("gun_part", 2, 0)
-        _magazines(f)
+        if f.number("gun_part", 2):
+            f.number("state", 2, _GUNS)
+        else:
+            _magazines(f)
+    elif isinstance(thing, Zone):
+        if f.number("zone", 2, _ZONE_NEWS) == ZoneNews.OWNER:
+            f.number("owner", 2, _OWNERS)
+    elif isinstance(thing, Charge):
+        news = f.number("charge", 2, {0: "explodes", 1: "taken away", 2: "laid", 3: "state"})
+        if news == 2:
+            f.number("slot", 10)
+            f.signed("object", 16)
+        elif news == 3:
+            f.number("state", 2, _CHARGES)
+    elif isinstance(thing, Delivery):
+        f.number("state", 2, {DELIVERED: "delivered"})
     elif isinstance(thing, Car):
         _car_part(f)
+    elif isinstance(thing, Blast):
+        f.notes.append("goes off")
     elif entity in f.session.birds:
         f.notes.append("birds fly up")
     else:
@@ -951,14 +1039,16 @@ def _whole(wire: bytes, way: _Way) -> bytes | None:
     return bytes(3) + b"".join(pieces[index] for index in range(pieces[-1][0] + 1))
 
 
-def decode(datagrams: Iterator[Datagram], game_dir: Path | None = None) -> Iterator[Line]:
+def decode(
+    datagrams: Iterator[Datagram], game_dir: Path | None = None, *, sabre: bool = False
+) -> Iterator[Line]:
     """Yield one line per record; a repeated reliable record only once."""
     ways: dict[tuple[str, bool], _Way] = {}
     sessions: dict[str, Session] = {}
     known = dict(_BUILT_IN)
     for datagram in datagrams:
         way = ways.setdefault((datagram.who, datagram.from_client), _Way())
-        session = sessions.setdefault(datagram.who, Session(game_dir, _known=known))
+        session = sessions.setdefault(datagram.who, Session(game_dir, sabre, _known=known))
 
         def line(
             name: str, text: str, *, understood: bool = True, now: Datagram = datagram
@@ -1056,12 +1146,19 @@ def read(path: Path) -> Iterator[Datagram]:
 _QUIET = frozenset({"probe", "acknowledgement", "state"})
 
 
-def show(paths: list[Path], game_dir: Path | None, *, everything: bool, summary: bool) -> int:
+def show(
+    paths: list[Path],
+    game_dir: Path | None,
+    *,
+    everything: bool,
+    summary: bool,
+    sabre: bool = False,
+) -> int:
     """Print the recordings; return how many records were not understood."""
     good: Counter[tuple[str, str]] = Counter()
     bad: Counter[tuple[str, str]] = Counter()
     for path in paths:
-        for line in decode(read(path), game_dir):
+        for line in decode(read(path), game_dir, sabre=sabre):
             way = ">" if line.from_client else "<"
             (good if line.understood else bad)[way, line.name] += 1
             if not summary and (everything or not line.understood or line.name not in _QUIET):

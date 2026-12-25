@@ -8,6 +8,8 @@ turn it into messages. Labels as in `AGENTS.md`; the chunks are described in `ma
 per map, Africa5 48 of 52: one place differs by one step, 5 mm, from rounding) and, bit for bit, the state
 of the map in the roster (Africa5 except the places of its four cars). The tests hold a few of these
 numbers. Real client: Burma1 and Africa5, see `STATUS.md`.
+2026-12-24: the same with the 12 maps of the occupation style. The state of the map is bit for bit the same on seven; on the five with cars only their places
+differ, by up to 0.6 m: the original lets them come to rest, this server leaves them as in the files.
 
 ## Things and their numbers [CONFIRMED: experiment]
 
@@ -21,10 +23,15 @@ the map; the original server ignores a client with another number.
 |---|---|---|---|
 | 4 | car | — | 3 `f32` position, 4 `f32` axis and angle, magazines like a gun, `f32` condition (100, a wreck 0), `u1` destroyed, `u1` lost per wheel, `u16` fuel x 65535 / 5000 (a wreck 0) |
 | 6 | door | `u32` at 4: 0 or 3 closed, 1 or 2 open; `u8` at 32: locked | `u1` locked, `u3` 1 closed, 0 open |
+| 9 | box with supplies | — | see "Roster" in `occupation.md`, "Boxes with supplies" |
 | 10 | start | sub-chunks 1: kind (1 multiplayer), 2: team (0 any, 1, 2) | — |
 | 13 | switch | sub-chunk 0: state | `u8` state |
 | 21 | gun | `items.dat` | `u2` 1, per magazine `u16` object and `u8` item, `ffff` |
 | 25 | animation | — | `u1` runs |
+| 28 | barrier ("Pike" in the program) | — | `u2` 1 closed |
+| 37 | zone | `occupation.md` | `u2` owner |
+| 22 | place for a charge | `objectives.md` | `u2` state |
+| 7, 15 | place, place for a photograph (`objectives.md`) | — | nothing |
 | 5, 8, 29, 32, 33 | barrel, ladder, birds, fish, spectator | — | — |
 
 * Deathmatch starts are those of kind 1 with team 0 or 2: 32 on every map. The original server chooses at random
@@ -39,7 +46,14 @@ the map; the original server ignores a client with another number.
   reads all this from the game copy (`gamefiles/cars.py`).
 * The name "locked" is a [HYPOTHESIS]. A map with a kind of thing that is not in this table is refused: nobody can start there.
 * `items.dat`: `u32` 16, then per item `u32` length and name of the owner, `u32`, `u8` [UNKNOWN], `u32` item,
-  `u32` object number, 12 zero bytes. The players' objects begin behind these numbers.
+  `u32` object number, `u32` 1 if it lies on the map, 8 bytes. One that lies has 32 bytes more: 3 `f32` position, `f32` scale, 4 `f32` rotation. The players' objects
+  begin behind these numbers. The original numbers the items by their order: on `africa2_mp_zone` and `africa5_mp_zone` the numbers in the file are others
+  [CONFIRMED: experiment]. What lies on the map is a dropped item (kind 11) of the roster and of session message 20.
+* **Boxes with supplies** [CONFIRMED: experiment]: `occupation.md`. In the first second after the map has loaded the original sends other values (6 for 5, 500 or 800 for -1, 200 or 500 for 1000), later
+  these; this server always sends these.
+* **Barrier.** Players cannot move it: the original answers action 27 with "stays" (parameters 0 to 4, and a player 1 m away on either side) and shows it unmoved
+  to who joins later [CONFIRMED: experiment, Czech4, 2026-12-24]; HD2.exe offers no action at it. The two moves in the program (0 up, 1 down) are only for scripts
+  [CONFIRMED: static, 0x436AFA], and Czech4, the only map with a barrier, has none for it.
 
 ## Scale of the positions [CONFIRMED: experiment]
 
@@ -54,7 +68,11 @@ A height below 0.0013 is left out (`u1` 0). Heading: `trunc((a + 3.145) * 255 / 
 direction in which the start looks, the rotation of its parent included.
 
 Arctic2 reaches 0.64 m farther to low z than its models; the reason is [UNKNOWN]. The value, 14.978, was
-measured from the recorded positions (all fit only between 14.9776 and 14.9786).
+measured from the recorded positions (all fit only between 14.9776 and 14.9786). `czech5_mp_zone` reaches 1.65 m farther to high x and a little farther to low y and
+z; the values, 290.94855, -0.00346 and -357.777, were measured in the same way from the places of its boxes (fit within 0.5 mm).
+`Czech1_obj` reaches down to -49.105167; the reason is [UNKNOWN]. The value, like the corners of all ten maps with objectives, was read from the memory of the running
+original server (six floats at 0x9D6280), and the other nine are computed right. For that a record of `scene2.bin` without a rotation must leave a node of the map's model as it is
+turned (`Africa1_obj`).
 
 ## State of the map in the roster
 
@@ -68,14 +86,26 @@ In this order [CONFIRMED: experiment, all eight maps; meaning of the parts: stat
    `-32 - count`; before it, those that changed.
 5. Things that change: `u16` count, each `u6` kind and its data, `u6` 0. At the start only wires that can be cut
    (kind 35: `u16` number, `u1` cut): nodes with `phobj`, `break` and `plotdir`; 114 on Arctic1, 59 on Czech3.
-6. `u1` 0 per player in the game, then the things of the table above in the order of their numbers, `u5` 19.
+6. `u1` 0 per player in the game, then the things of the table above in the order of their numbers, with objectives `u4` for each (`objectives.md`), `u5` 19.
 
 Weather and sounds are set by scripts, which this server does not run; `session/maps.py` holds the values of
 Burma1. Normandy has a weather script too, but no weather when it was recorded.
 
-**Doors.** A door that was used is sent as open to players who join later, also after two, three and four uses;
-the locked door 32 of Africa1 stays closed (scripted clients that did not stand at the door)
-[CONFIRMED: experiment]. How a real player closes a door for later players is [UNKNOWN].
+**Doors.** Action 27 opens and action 28 closes a door; the menu of the Polish client offers both ("Otwórz", "Zamknij"). When the hand has moved
+(0.65 to 0.78 s) an entity message names the door with `u3` 0 open or 1 closed. A locked door and the barrier get 2 (stays as it is) for 27 and 1 for 28.
+Who joins later gets the state after the last action, for a locked door closed. The distance of the player does not matter to the server
+[CONFIRMED: experiment, Africa1 and Czech4]. The real client sends nothing for a locked door. **Double doors** open together, whichever wing is used: the message names the other wing first. A wing's data hold the name
+of the other one: from byte 39 chunks (`u16` number, `u32` size with this header), number 0x67; letters may differ in case
+[CONFIRMED: experiment, five pairs of Czech4; the files of Arctic2, Czech5 and Africa5 have such pairs too]. Each wing obeys its own lock
+[CONFIRMED: static, 0x624CC0]; with both locked the message names both with 2 [CONFIRMED: experiment].
+
+**Locks.** Action 0 locks a closed door and 1 unlocks a door, both wings at once; `u3` 4 or 3 comes in the same datagram before the action [CONFIRMED: experiment, Czech4],
+5 for the wrong key [CONFIRMED: static, 0x624EA0, 0x624E20]. The door names its key: `i32` at 28, an item, -1 none. Action 14 picks a lock, for a time that depends on the player's ability,
+if `u8` at 33 allows it; the end is 3 [CONFIRMED: static, 0x624F30]. The files of the 30 maps in `mpmaplist.txt` (deathmatch, occupation, objectives) have 790 doors: none
+can be picked, and only box143 of Africa1 (both versions) names a key, item 240. That item is not among the things of any of these maps, not in the data of any object of the two
+Africa1 maps, supply boxes included, and not among the allowed items of the list [CONFIRMED: static]. For all other doors only the menu of the client stands in the way,
+since the original obeys actions 0 and 1 without a key: -1 fits -1. HD2.exe had the entries grey at the doors of Czech4 that were tried; other maps were not looked at.
+So this server leaves the actions out. Cooperative maps and those of Sabre Squadron: [UNKNOWN].
 
 **After a round** guns and cars are filled: per gun `u5` 13, `u10` number, `u2` 0, its magazines, per car
 `u5` 13, `u10` number, `u4` 7, its magazines, at the end `u5` 19 [CONFIRMED: experiment]; rebuilt exactly for Africa1,
@@ -94,6 +124,16 @@ text, `SCRIPTS\<MAP>\*.scr`. The server does not run them; what they do in death
 | Burma1 | rain, whose values are the ones in `session/maps.py`; 17 sounds that follow doors |
 | Normandy | barrels (1500 within 5 m), lighthouse, switch, weather that is defined but not switched on |
 | Africa3, Arctic2, Czech3 | none |
+
+**Sabre Squadron** (2026-12-25, `HD2DS_SabreSquadron.exe` in LAN mode, scripted clients; `--sabre-squadron` here). Its maps are in `SabreSquadron.dta`, its item table in `PatchX01.dta`: 272 items instead of
+246. These archives come before the others, since some folders have the same name and other contents (`ardens1_obj`, `london_mp`). Its `mpmaplist.txt` is inside the archive; the original prefers a loose file
+of that name in the game folder, which is that of the base game. Libya1, Burgundy3, Poland, Ardennes2, Alps3 and Normandy4 were played on both servers with the same script: the same messages but for the
+known differences (time of the first supply boxes, parked cars that settle). Two things are new:
+
+* *Scale of a parent.* A thing's scale is multiplied by that of its parent, turned into its axes. On Poland a lamp with 49.23 stands in something with 0.0203; without that the map would be 252 m high and
+  every position in a message wrong.
+* *Kind 38, an explosion that only a script sets off* (Alps3 2, Ardennes1 6). Data: `u8` 1, `s32` -1, `s32` a delay, `s32` an effect, `f32` radius (15), `f32` power (2500), two `s32` sounds, `u32` 0. Roster: `u1`, 1 once
+  it went off. Message: `u5` 13, `u10` entity, nothing more. It goes off one metre above its place (0x639820). The delay is not used here: 100 at one of them, and nothing was seen of it [UNKNOWN].
 
 The bit of a scripted thing (kind 25) is 1 once it is destroyed; barrels have none
 (`session-transport-31568.md`, "Things that explode").

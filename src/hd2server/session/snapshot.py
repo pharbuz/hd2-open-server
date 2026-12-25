@@ -42,7 +42,7 @@ _NO_MAGAZINE = 0xFFFF
 _ITEM_BITS = 9
 _STANCE_BITS = 2  # The lowest bits of the item.
 _ACTION_EVENT, _PLAIN_EVENT, _FLAG_EVENT, _END_OF_EVENTS = range(4)
-_ACTION_WITH_VALUES = 5
+_RELOAD = 5
 _SHOT = 2  # The only action that recorded clients sent for firing a gun.
 _QUICK_THROW, _THROW = 4, 6  # Of a grenade out of the bags, and of the one in the hands.
 _STAB = 8  # A knife's blow, a quarter of a second after action 1, its start.
@@ -97,6 +97,11 @@ class Geometry:
             (origin[0], origin[1], origin[2]),
             (steps[0], steps[1], steps[2]),
         )
+
+    @property
+    def top(self) -> float:
+        """The height of the map's upper corner."""
+        return self.origin[1] + self.step[1] * ((1 << self.widths[1]) - 1) - _MARGIN
 
     def quantize(self, position: Vector) -> tuple[int, int | None, int]:
         """Return the numbers for a place on the map; a height of about zero is not sent."""
@@ -167,9 +172,13 @@ class PlayerState:
     stance: int | None = None  # 0 stands, 1 lies, 2 crouches.
     shots: tuple[Shot, ...] = ()
     throws: tuple[Throw, ...] = ()
+    used_up: tuple[
+        int, ...
+    ] = ()  # Magazines that are gone after loading a weapon, 0xFFFF for none.
     # Radians; set when the state carries an absolute direction.
     yaw: float | None = None
     pitch: float | None = None  # Up is positive [CONFIRMED: experiment].
+    is_active: bool = False  # The player walks, turns or does something.
 
 
 class Form(NamedTuple):
@@ -210,9 +219,11 @@ class _Copier:
         self.stance: int | None = None
         self.shots: list[Shot] = []
         self.throws: list[Throw] = []
+        self.used_up: list[int] = []
         self.yaw: float | None = None
         self.pitch: float | None = None
         self.turn: Vector | None = None
+        self.is_active = False
 
     def copy(self, width: int) -> int:
         value = self.reader.take(width)
@@ -230,9 +241,9 @@ def _copy_event(state: _Copier, kind: int, geometry: Geometry) -> None:
         state.copy(1)
     elif kind == _ACTION_EVENT:
         action = state.copy(5)
-        if action == _ACTION_WITH_VALUES:
-            state.copy(16)
-            state.copy(8)
+        if action == _RELOAD:
+            state.used_up.append(state.copy(16))
+            state.copy(8)  # Rounds in the weapon.
         if action in _CLIENT_AIMED_ACTIONS:
             # The original server leaves these fields out of the other actions.
             aimed = state if action in _SERVER_AIMED_ACTIONS else _Copier(state.reader)
@@ -267,6 +278,7 @@ def _copy_state(state: _Copier, geometry: Geometry) -> None:
         if state.copy(1):
             if state.copy(1):
                 state.vector(_RELATIVE_DIRECTION)
+                state.is_active = True
             else:
                 yaw, pitch, _ = state.vector(_ABSOLUTE_DIRECTION)
                 state.yaw = (yaw / _HALF_TURN - 1) * pi
@@ -275,6 +287,7 @@ def _copy_state(state: _Copier, geometry: Geometry) -> None:
     if state.copy(1):
         while (kind := state.copy(2)) != _END_OF_EVENTS:
             _copy_event(state, kind, geometry)
+            state.is_active = True
     if state.copy(1):
         state.stance = state.copy(_ITEM_BITS) & (1 << _STANCE_BITS) - 1
 
@@ -384,8 +397,10 @@ def _read_player(reader: BitReader, geometry: Geometry) -> PlayerState:
         state.stance,
         tuple(state.shots),
         tuple(state.throws),
+        tuple(state.used_up),
         state.yaw,
         state.pitch,
+        state.is_active or state.step is not None,
     )
 
 

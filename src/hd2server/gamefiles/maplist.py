@@ -4,14 +4,14 @@ Schema (confirmed against the shipped ``mpmaplist.txt``)::
 
     <MAP_LIST>
         <GAMESTYLE type="deathmatch|hd2multiplayer|teamplay">
-            <MAP name="..." dir="...">
+            <MAP name="..." dir="..." mode="FRONTLINE">
                 <ALLOWEDITEMS version="...">
                     <ITEM item_id=".." item_num=".." ammo_num=".."/>
                     ...
                 </ALLOWEDITEMS>
                 <ALLOWEDPRESETS>"Allied gunner" "Axis gunner" ...</ALLOWEDPRESETS>
                 <BALANCED allied=".." axis=".."/>
-                <OBJECTIVE type="VIP" allied_text=".." axis_text=".."
+                <OBJECTIVE type="VIP" side="AXIS" allied_text=".." axis_text=".."
                            value=".." vip_uniform_id=".."/>
                 <AIRCRAFTATACK allied=".." axis=".."/>
             </MAP>
@@ -27,6 +27,9 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
+_FRONT_LINE = "FRONTLINE"
+AXIS, ALLIES = 0, 1  # The numbers of the sides in the messages.
+
 
 @dataclass(frozen=True)
 class Item:
@@ -41,13 +44,17 @@ class AllowedItems:
     items: tuple[Item, ...]
 
 
+VIP = "VIP"
+
+
 @dataclass(frozen=True)
 class Objective:
-    type: str | None
+    type: str | None  # VIP when somebody has to live or die for it.
     allied_text: int
     axis_text: int
     value: int
     vip_uniform_id: int | None
+    side: int = ALLIES  # Who has to reach it.
 
 
 @dataclass(frozen=True)
@@ -59,6 +66,7 @@ class Map:
     balanced: tuple[int, int] | None
     objectives: tuple[Objective, ...]
     aircraft_attack: tuple[int, int] | None
+    front_line: bool = False  # The zones can only be taken one after the other.
 
 
 @dataclass(frozen=True)
@@ -116,6 +124,7 @@ def _parse_objective(elem: ET.Element) -> Objective:
         axis_text=int(elem.get("axis_text", "0")),
         value=int(elem.get("value", "0")),
         vip_uniform_id=_int(elem.get("vip_uniform_id")),
+        side=AXIS if elem.get("side") == "AXIS" else ALLIES,
     )
 
 
@@ -128,7 +137,11 @@ def _parse_map(elem: ET.Element) -> Map:
         balanced=_parse_balanced(elem.find("BALANCED")),
         objectives=tuple(_parse_objective(o) for o in elem.findall("OBJECTIVE")),
         aircraft_attack=_parse_balanced(elem.find("AIRCRAFTATACK")),
+        front_line=elem.get("mode") == _FRONT_LINE,
     )
+
+
+MAP_LIST = "gamedata\\mpmaplist.txt"  # Inside the archives.
 
 
 def parse_map_list(source: str | Path) -> MapList:

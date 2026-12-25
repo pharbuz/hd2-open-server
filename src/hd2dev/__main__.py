@@ -79,6 +79,7 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("files", nargs="+", type=Path, metavar="FILE", help="pcapng or text log")
     p.add_argument("--all", action="store_true", help="also states, probes, acknowledgements")
     p.add_argument("--summary", action="store_true", help="only count what is understood")
+    p.add_argument("--sabre", action="store_true", help="recorded with Sabre Squadron")
     for name in ("status", "stop"):
         p = sub.add_parser(name)
         p.add_argument("program", choices=[p.value for p in Program])
@@ -127,7 +128,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 game_dir: Path | None = resolve_game_dir(settings, ())
             except EnvironmentProblem:
                 game_dir = None  # Enough for the default map.
-            missed = decode.show(ns.files, game_dir, everything=ns.all, summary=ns.summary)
+            missed = decode.show(
+                ns.files, game_dir, everything=ns.all, summary=ns.summary, sabre=ns.sabre
+            )
             return 1 if missed else 0
         if ns.command == "status":
             pid = recorded_pid(settings.log_dir, ns.program)

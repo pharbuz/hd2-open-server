@@ -19,15 +19,18 @@ Early development. Implemented and covered by tests:
 - Knives, falls, and the weapon that a player takes out of the bags during the game.
 - Grenades and mines (with `--game-dir`), and the gun that a player hangs on the shoulder.
 - Walls and other things that weaken or stop bullets, read from your own copy of the game (`--game-dir`).
-- All eight deathmatch maps with their own start positions, doors, guns, cars and weather, read from your copy of the game.
+- Deathmatch and occupation: zones that a side takes and holds, points of the sides, no way to hurt a friend without being hurt.
+- Objectives on all ten maps: charges that players lay and defuse, a VIP, zones, points and rounds.
+- The maps, weapons and items of Sabre Squadron (`--sabre-squadron`).
+- An administrator who sends players away, changes the map, begins it again and changes the rules during the game.
+- All eight deathmatch maps and all twelve occupation maps with their own start positions, doors, guns, cars and weather, read from your copy of the game.
 - Driving cars and firing mounted guns, cars that can be shot and blown up, also by heavy mines (with `--game-dir`); weapons that players drop, lose and take up.
 - Rounds that end by time or points and begin again after a warm-up; the next map after some rounds.
 
 Verified with real clients: two Windows clients on one LAN played Africa1 deathmatch together,
 saw each other move and shoot, killed each other, respawned, chatted, and left and rejoined. One client also started and walked on Burma1 and started on Africa5.
 More than two were only tested with scripted clients.
-Two real clients sat in one moving truck and in a Tiger, and saw its cannon wreck another tank. One real client also drove a truck, fired mounted guns and dropped and took up its weapon. Not verified: public server-list visibility. Not possible yet: other game
-styles, Sabre Squadron specifics.
+Two real clients sat in one moving truck and in a Tiger, and saw its cannon wreck another tank. One real client also drove a truck, fired mounted guns and dropped and took up its weapon, and took grenades and ammunition out of the boxes of Burma1. Not verified: public server-list visibility. Not possible yet: cooperative. One real client laid both charges of Czech1; one was the VIP of Czech2 and saw it from the other side; one brought the documents of Burma1, and saw the objectives of Burma2 and Czech3 reached by scripted clients. Arctic3 and Africa1 were only entered; Africa3, Africa4 and Arctic1 were not seen by a real client. With the Sabre Squadron client Africa1, Libya1, Poland, Alps3 and Ardennes1 were tried (Windows). Burgundy3, Ardennes2 and Normandy4 were played by scripted clients only, and most of the equipment that the add-on brings was not tried. The administrator's commands were typed in the console of a real client.
 Details: [`STATUS.md`](STATUS.md) and [`PLAN.md`](PLAN.md).
 
 ## Platforms
@@ -67,12 +70,34 @@ and bullets go through walls. With it the default server is started like this:
 uv run python -m hd2server.server --game-dir "game"
 ```
 
+`--style occupation` plays the occupation maps of the list instead (`--game-dir` and `--map-list` are needed):
+
+```bash
+uv run python -m hd2server.server --game-dir "game" --map-list "game/mpmaplist.txt" --style occupation --map Burma1
+```
+
+`--style objectives` works the same way; maps that this server cannot play yet are left out, and the log says why.
+
+`--sabre-squadron` plays the maps and items of the add-on, which your copy of the game must have. It brings its own map list, so
+without `--map-list`; only players with Sabre Squadron can join. Without the option a server also takes them, but plays the base game's maps:
+
+```bash
+uv run python -m hd2server.server --game-dir "game" --sabre-squadron --style objectives --map Alps3
+```
+
 The files are only read. Doors that players open do not stop bullets.
 
-`--round-limit MINUTES` (default 0) and `--point-limit POINTS` of one player (default 20) end a round;
-0 means no limit. The next round begins about 15 seconds later.
+`--round-limit MINUTES` (default 0, in occupation 30, with objectives 5) and `--point-limit POINTS` of one player (default 20; in occupation of a side for its zones, default 0)
+end a round; 0 means no limit. The next round begins about 15 seconds later, in occupation and with objectives 20.
 `--round-count ROUNDS` (default 3): after so many rounds the players go to the next map, where they choose team and
 equipment again; 0 means never. Maps that cannot be played are skipped.
+`--admin-password PASSWORD`: a player who types `adminlogin PASSWORD` in the game's console (`~`) can then use `svcmd kickplayer NAME` (or the slot), `svcmd restart`,
+`svcmd nextmap` (or `nextmap MAP`) and `svcmd asay TEXT`, or change a rule while the others play, as with `svcmd pointlimit 7` ([list](docs/reference/message-fields.md)). The password goes over the network as plain text, as in the original: use one that you use nowhere else.
+It has 6 to 32 characters, begins with a letter and has no spaces. `kickplayer` asks the client to leave, as on the original: a changed client could stay.
+The client may answer "unknown command" to an `svcmd` that the server has obeyed.
+
+`--max-inactivity SECONDS` (default 300, as in the original) and `--max-ping MILLISECONDS` (default 0): players who do nothing
+for so long, or whose connection is slower, have to leave; 0 means never.
 
 The rotation also advances when the last player has left. Reading a map takes 1 to 3 seconds.
 

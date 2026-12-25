@@ -1,6 +1,6 @@
 # STATUS.md — current state
 
-Updated: 2026-12-23
+Updated: 2026-12-25
 
 ## Operating model
 
@@ -26,14 +26,38 @@ is unchanged (`docs/workflows/hermes.md`).
 | WF-5  | coordinator       | DONE   | Repository cleanup; game installation moved to `game/` (818 files, manifest-verified); unpatched executables consolidated in `backups/original-exes/`; cross-platform `.gitignore`. |
 | WF-6  | platform-engineer | DONE   | Live game validation policy (`docs/workflows/live-game-validation.md`). macOS/CrossOver: client launched via `hd2dev`, alive ≥ 20 s, engine init in `game/Log.txt` (1024x768 virtual desktop), stopped cleanly. Not visually confirmed. |
 | WF-7  | coordinator       | DONE   | Rule "Never invent anything about the game" (user request, 2026-12-23): `AGENTS.md`, lifecycle stages 2 and 6, implementer and reviewer roles. |
-| WF-8  | coordinator       | PARTIAL | Pull requests that agents open and merge (user request, 2026-12-23): lifecycle §9, ADR 0004, `tools/merge_pr.py`, skill `hd2-pull-request`; three tests that kept the CI red. The first pull request (pharbuz/hd2-open-server#1) was merged with the script on 2026-12-23. The human took the denials of push and `rm -rf` out of the local `.claude/settings.json`; that change is not committed. Open: the first release into `main`, with the human's yes and the script of `develop`, because `main` does not have it yet. |
+| WF-8  | coordinator       | DONE   | Pull requests that agents open and merge (user request, 2026-12-23): lifecycle §9, ADR 0004, `tools/merge_pr.py`, skill `hd2-pull-request`; three tests that kept the CI red. The first pull request (pharbuz/hd2-open-server#1) was merged with the script on 2026-12-23. The first release into `main` followed the same day (pharbuz/hd2-open-server#3). The human took the denials of push and `rm -rf` out of `.claude/settings.json`. |
 | B7    | coordinator | DONE | ISD1 reader; all blocks of the four archives' sampled files decode to their exact size. Compressed audio is reported as unsupported. |
 | B9    | coordinator | DONE | JSON logs, SIGINT/SIGTERM shutdown, option validation, `--master none`; tested through a real subprocess. |
-| B4–B6 | coordinator | PARTIAL | Record 0 builder (byte-exact for Africa1), rotation when empty, live player count. Remaining parts need captures or a client, see Blockers. |
+| B4–B6 | coordinator | B4 PARTIAL, B5 and B6 DONE | Of B4 the comparison with an answer of the original is missing (Next actions); the cooperative style, once in B5, is B33. |
 | B3    | coordinator | PARTIAL | Address re-confirmed from the community page; the challenge test is the human's to run. |
 
 ## Done (cumulative)
 
+- WF: the role `continuation-judge` and stage 10 of the lifecycle (2026-12-24, ADR 0005): after each task a fresh agent says whether the work goes
+  on and with what; going on is normal while something can be done without the human.
+- B8 (2026-12-24, Windows): the Sabre Squadron client joined this server and played for 126 s on Africa1 (walk, one shot, chat); no change of the server was needed. **Not seen:** maps and
+  equipment of Sabre Squadron, a second player, and the original Sabre Squadron server.
+- B20 (2026-12-24): the biggest test file is split by topic (`PLAN.md`); only names and places changed.
+- A full server says so, and other versions are refused, part of B17 (2026-12-24): reasons 3 and 7 of the original program (static). A real client (Windows,
+  commit 058a010, the refusal forced by a wrapper): "Za dużo graczy." and "Niewłaściwa wersja", it left by itself and its menu worked. **Not seen:** a server
+  that is really full, a client of another version, and the reason byte in a recording of the original.
+- Slow and idle players are told to go, part of B17 (2026-12-24, pull request 10): `--max-inactivity` (300 s) and `--max-ping` (off). The notice
+  is compared with a recorded one, activity with a recorded idle player. A real client (Windows, limit 60 s, commit c056503): active for 92 s without a
+  notice; told 61 s after its last input, "Zostałeś odłączony z powodu braku aktywności", and left by itself 5.8 s later into the main menu; joined again;
+  a line of chat started the time again. **Not seen:** a removal for a high ping, and what a second player sees.
+- The ping in the score, part of B17 (2026-12-24, pull request 8): a probe to every client every 2 s, half of the answer's time in the score.
+  Unit tests with recorded probes and clocks. A real client (Windows) answered 66 of 66 probes within about 1 ms and played on for 94 s; its
+  scoreboard showed 0, as the clock said. **Not seen:** a ping above 0 on the scoreboard, for which the clients must be on another computer.
+- The fuel in cars, B23 (2026-12-24, pull request 7): the drivers' reports of what is left count, everybody is told, a new round fills the
+  tank. Seen with a real client (Windows): 49.8 of 50 litres after a minute, the same after getting in again, 50 in the next round. The same
+  run: a truck driven out of the mission area at Africa5's east slope is wrecked, its driver dies and loses a point.
+- What B21 left open, B22 (2026-12-24, pull request 6): who joins later finds the mines in the roster as on the
+  original (bit by bit; it tells nothing about broken parts, so this server does not either), and wheels meet mines only every 0.1 s,
+  as on the original. Recorded with scripted players and a debugger on the original server, unit tests. A real client on this server (2026-12-24): one
+  shell of a Tiger wrecks the truck and kills its driver; a heavy mine under a wheel goes off at 4 and 10 m/s, 0.5 m beside it does not; windows
+  of the truck look cracked after the first and third wreck, clear after the second. Found on the way and fixed: Tigers stood turned by 90
+  degrees after a new round (the place of cars that never moved was not repeated; seen right by a real client after two new rounds), and a car on deadly ground was not destroyed.
 - M0/M1 parsers; M2 DP8 complete for one client; M3 query responder + QR2 heartbeat;
   M4 game-session records 0–6, ticks, heartbeat, per-peer state (unit-tested).
 - Real client (Windows, LAN, single client) reached the HUD and stayed connected ≥60–90 s
@@ -155,7 +179,7 @@ reached: window, door and tyre of the truck (the tyre only sinks a little); two 
   shell at the truck killed both players in it, both respawned; after a new round the truck is whole with cracked windows
 not tried: the own cannon at a truck, comparison with the original server, a late joiner after a wreck
 warnings: a player who joins later sees the shot-off door in place; wheels sent as off are still on the wreck; a client that leaves the
-  driver's seat reports the fuel that is left (part 10), which is ignored; "part of the map was not found" (Africa5, 172 triangles)
+  driver's seat reports the fuel that is left (part 10), used since B23; "part of the map was not found" (Africa5, 172 triangles)
 capture: scratch only, not kept
 ```
 
@@ -284,6 +308,162 @@ warnings: server log at the start "part of the map was not found" (Normandy, 6 t
 capture: none; server log and screenshots captures/operator-2026-12-23-* (local)
 ```
 
+- B5, occupation (2026-12-24): `--style occupation` with zones, points, rounds and waves like the original server, which was recorded with scripted clients on all 12
+  maps and in four longer games (`docs/reference/occupation.md`). The operator played it with the real client:
+
+```text
+INTEROP B5 2026-12-24 windows/native (one HD2.exe), Burma1 occupation, commit=8a41f9f, --master none (second run --point-limit 3); operated by the game-operator
+reached: lan-list (style "Okupacja"); both sides start in their zone; neutral zone taken in 7.5 s, +5, flags change; scoreboard of the sides; two rounds won by the Axis,
+  zones back with their first owners; death, countdown of the wave, start map, start in the zone chosen there
+not tried: two sides in one zone, taking a zone of the enemy, hurting a friend, a refused side, maps with a front line (all of these with scripted clients only)
+warnings: change of side during the game was ignored (mended, seen at 18bf684: alive and dead, the next life is on the other side); after a restart the HUD shows the old points until the next clock;
+  "part of the map was not found" (Burma1, 229 triangles)
+capture: none; server log and screenshots (local)
+```
+
+- B22, the windows (2026-12-24): the original shows the same, nothing to change:
+
+```text
+INTEROP B22 2026-12-24 windows/native, HD2.exe on the original HD2DS.exe, Africa5 deathmatch, -domain local -pointlimit 1 -roundlimit 15 -roundcount 20; operated by
+  the game-operator
+reached: 3 wrecks of one truck, 4 round restarts; its windows clear / cracked / clear / cracked
+not seen: the windows after a change of the map
+capture: local only
+```
+
+- B24, first part: supplies out of the boxes (`docs/reference/occupation.md`). Recorded on the original with scripted clients, unit tests with its bytes, and:
+
+```text
+INTEROP B24 2026-12-24 windows/native, HD2.exe on this server at bfaf706, Burma1 occupation, --master none; operated by the game-operator
+reached: grenade box, ammunition box (loaded and fired), full bags (nothing is said), an empty box and the next one on its parachute, taking from that one
+failed: ammunition after shooting was refused; mended after this record
+seen: who joins while a box is away sees it stand there full
+not seen: the Allied side, other maps, the aeroplane and the upper part of the fall
+capture: local only
+```
+
+```text
+INTEROP B24-B 2026-12-24 windows/native, HD2.exe on this server at c562f6f, Burma1 occupation, --master none; operated by the game-operator
+reached: ammunition after shooting and reloading, 4 of 4 requests with room answered, 1 with full bags not
+capture: local only
+
+INTEROP B24-A 2026-12-24 windows/native, HD2.exe on the original HD2DS.exe, Burma1 occupation, -domain local; operated by the game-operator
+reached: joining while box 95 is away: it is shown standing there open and nothing falls, as on this server
+capture: local only
+```
+
+- B24, second part: the barrier of Czech4 does not move for players, as on the original; both wings of a double door open; a locked door is said to stay shut
+  (`docs/reference/map-objects.md`). Recorded on the original with scripted clients, unit tests with its bytes:
+
+```text
+INTEROP B24-doors 2026-12-24 windows/native, HD2.exe on this server at 8dec9dd, Czech4 occupation, --master none; operated by the game-operator
+reached: double doors 36/37 and 62/63 open whole; locked door 51 stays shut (the client sends nothing); nothing is offered at the barrier
+failed: closing a door (action 28 was ignored); mended after this record
+capture: local only
+```
+
+- B25, structure of the session: `session/rounds.py` (rounds and their clock), `session/reports.py` (what clients say), side and place of a start in `session/occupation.py`. No change of behaviour: a scripted run of a deathmatch, a change of map and an occupation gave the same reliable bodies to every client before and after each step. That run had no drops, doors or rides; these rest on the unit tests.
+- B24, last part: who destroys a car with a friend in it dies too (`docs/reference/occupation.md`); and B26: doors can be closed. Recorded on the original, unit tests with its bytes.
+
+- B26, locks of doors: the maps in `mpmaplist.txt` give a real player no way to lock, unlock or pick them, so the server leaves that out (`docs/reference/map-objects.md`, "Locks"). Doors that close, seen by a real client:
+
+```text
+INTEROP B26 2026-12-24 windows/native, HD2.exe on this server at 9027bd0, Czech4 occupation, --master none, one scripted player besides; operated by the game-operator
+reached: door 52 opened, closed, opened again; double door opened by wing 63, closed by wing 62; after leaving and joining again 52 open and 62/63 shut
+note: a closing wing stood partly open until the player stepped back; the server had sent "closed" already, so the client holds it (not compared with the original)
+not seen: another real player's view, doors after a new round
+capture: local only
+```
+
+- B4: the GameSpy answer names the players (points, deaths, ping, side) and the teams (`docs/protocol.md`). Read in the original's program; unit tests; not recorded, and not seen in a real server browser.
+
+- B5, objectives: `--style objectives` on Czech1, Arctic1, Africa3 and Africa4, later more (`docs/reference/objectives.md`). Three recorded games of the original give the same messages, points and winners here
+  (scripted players; Czech1 twice, Arctic1); Africa3 and Africa4 rest on unit tests with their files. With a real client on Czech1:
+
+```text
+INTEROP B5-objectives 2026-12-24 windows/native, HD2.exe 1.12.0 on this server at 44ef598, --round-limit 10 --master none, one real client and scripted players; operated by the game-operator
+reached: LAN list, map, both charges laid by the real player, explosions, objectives SUKCES, points, "ALIANCI WYGRYWAJA", next round with everything whole
+failed: joining a running round (frozen), list of objectives blank; mended after this record
+INTEROP B5-late-join 2026-12-24, same setup, at 243924e; the original server was seen with the same client before
+reached: start map, soldier for the first player; after 30 s of a round only looks on, list right (SUKCES / NIE UKONCZONO); soldier and open objectives in the next round
+failed: B27 (mended) and B28 in PLAN.md
+not tried: defusing, the Axis, the time limit, a change of map in time, joining within 30 s, two real clients, other maps
+capture: local only
+```
+
+- B27, players who left: the roster has an empty entry for each. Recorded on the original (six scripted players, two left), bytes in unit tests, and seen by a real client:
+
+```text
+INTEROP B27/B28 2026-12-24 windows/native, HD2.exe 1.12.0 on this server at 0a7fc7f, Czech1 objectives, --round-limit 10 --round-count 0 --master none, one real client and three scripted players; operated by the game-operator
+reached: with one, two and three empty slots names, sides, points, numbers in the corner and the line about a kill are right, also in the next round; a join within 30 s of a round gives a soldier at once
+not reproduced in 2 tries: B28, the hang after a restart during the equipment screen; nor in 2 tries with the code before B27 (f38c952), so B27 is not shown to be its cause
+not tried: a change of the map during the equipment screen
+capture: local only
+```
+
+- B5, the VIP (Czech2, `docs/reference/objectives.md`), and a fall during a round costs a point and counts as a death in every style, which was wrong here before. One scripted game gave the same deaths, objectives,
+  winners and points on the original and here. With a real client:
+
+```text
+INTEROP B5-vip/B28 2026-12-24 windows/native, HD2.exe 1.12.0 on this server at 65795e7, Czech2 objectives, --round-limit 10 --round-count 0 --master none, one real client and up to three scripted players; operated by the game-operator
+reached: the real player as the VIP (badge, uniform) and as an attacker (uniform of the VIP, red mark on the map); the VIP objective decided on both sides, the round goes on while other defenders live
+reached: five restarts during the equipment screen without a hang (B28); this does not prove the cause, the old code did not hang in two tries either
+not tried: the draw between several candidates; a fall of the VIP with a real client (scripted only)
+capture: local only
+```
+
+- B5, Africa1 and Arctic3 of the objectives style (2026-12-25): signals between scripts, values that they save, things that a script destroys. Two scripted games on the original and here gave the same objectives,
+  winners and points (`docs/reference/objectives.md`, "Signals"; grenades at a tank differ, B31). Not seen by a real client.
+- Deaths while a round is over count until the map begins again, as recorded on the original in deathmatch and objectives (assumed for occupation); here they did not.
+- A restart lists the wires that can be cut again, as recorded on Arctic3; here the list was empty.
+- B5, the last three maps of the objectives style (2026-12-25): a photograph (Czech3), documents that are brought to a radio set (Burma2), documents that are carried (Burma1). Four scripted games on the original and here gave
+  the same objectives (`docs/reference/objectives.md`, "Photographs and documents"). A dead player drops charges and documents, which never vanish.
+  A real client saw all of it, and entered Africa1 and Arctic3 (entry below) without trying their charges and the VIP:
+
+```text
+INTEROP B5-documents 2026-12-25 windows/native, HD2.exe 1.12.0 on this server at f864797, objectives on Burma1, Burma2, Czech3, Arctic3, Africa1, --round-limit 15 --round-count 0 --master none, one real client and up to three scripted players; operated by the game-operator
+reached: loads, objectives listed, spawned on all five; Burma1: rain, a scripted and then the real player took the documents and brought them, those of a dead player lay there after 54 s, his gun did not
+reached: Burma2 documents at the radio set, Czech3 photograph (both by a scripted player, seen by the real one)
+not tried: the real player with the camera or at the radio set; charges and the VIP's death on Africa1 and Arctic3
+seen: "part of the map was not found" in the server's log (Burma1 206 triangles, Czech3 44, Burma2 10, Arctic3 8), no gap in the parts of the maps looked at
+capture: local only
+```
+
+- The administrator, B17 (2026-12-25): `--admin-password`, then `adminlogin` and `svcmd` with `kickplayer`, `restart`, `nextmap` and `asay` in the client's console (`docs/reference/message-fields.md`, "The administrator").
+  Two scripted games on the original and here: the same messages but for what differs on purpose, those to the administrator byte-exact. On the original anybody can give such orders without the password; here not.
+
+```text
+INTEROP B17-admin 2026-12-25 windows/native, HD2.exe 1.12.0 on this server at 1f49968, deathmatch on Africa1 and Burma1, --admin-password set, --master none, one real client and one scripted player; operated by the game-operator
+reached: refusal without rights (by the client), wrong and right password, asay, kickplayer by number and by name, restart (also in the warm-up), nextmap with and without a name; spawned and walked after each
+reached: the real client sent away says so and leaves by itself after 5.6 s; it can come back at once, without the rights
+seen: "Nierozpoznane polecenie" (unknown command) after an svcmd with an argument that the server obeyed; also without this server's part, so it is the client's own
+not tried: names with spaces, a player who is still loading, nextmap in the warm-up, other styles
+capture: local only
+```
+
+
+- The rules by the administrator, B17 (2026-12-25): `svcmd pointlimit 7` and 14 other rules (`docs/reference/message-fields.md`, "Commands for the rules"), limits of the values and message 18 as
+  on the original. Every command recorded there on Africa2 and Czech3 (LAN mode). The same scripted plans here gave the same supported rules, damage among friends (0, 10 and 100 percent; 30 and 50 only
+  recorded there, unit test here), warm-up of 4 s, intervals of the waves, and end of the round by `roundlimit 1`, `pointlimit 1` and `-3`. Not the same: `pointlimit -3` for only 0.7 s ended the round here and not there (it looks less often); the first wave and the first round come earlier here, because the first
+  player waits for no warm-up; and a scripted player whose side was refused can play there, here not.
+  INTEROP B17-rules 2026-12-25 windows/native, HD2.exe on this server at 5c6d4c5, Africa1 deathmatch, `--master none --round-limit 20 --admin-password ...`, joined through the LAN list; operated by the
+  game-operator: `pointlimit` (scoreboard), `allowcrosshair`, `3rdpersonview`, `roundlimit` 1 (round over at once), `warmup` 20 with `restart`, `fallingdmg` 0 and 1 (6 m; for this one the start position was replaced) all took effect. PASS.
+  **Not seen:** message 18 right after the roster (added later, for who loads while a rule changes), a second client, the server information screen, a round that ends by reaching a changed point limit.
+- Sabre Squadron, B32 (2026-12-25): `--sabre-squadron` plays its eight maps with its items (`docs/reference/map-objects.md`, "Sabre Squadron"; `objectives.md`, "Scripts of Sabre Squadron").
+  Scripted games on `HD2DS_SabreSquadron.exe` in LAN mode and here; what still differs is written there.
+
+```text
+INTEROP B32-sabre 2026-12-25 windows/native, HD2_SabreSquadron.exe 1.12.0 on this server at 4cfa3c1, --sabre-squadron, --master none, one real client, joined through the LAN list; operated by the game-operator
+reached: Libya1 and Poland deathmatch, Alps3 occupation, Alps3 and Ardennes1 objectives: spawned and walked on each, fired on all but Alps3 objectives
+reached: real charges: the barricade of Alps3 (objective 1) and the middle gun of Ardennes1 (explosion, wreck of the gun, objective 2; there the start position was moved next to the charge)
+reached: a G43 (item 262, only in the add-on) carried and fired
+seen: HD2.exe shows the server grey in its list and cannot join, so its refusal by the server was not reached by a real client
+seen: the player was sent away for inactivity after about 5 minutes in the equipment screen, without a message on the screen
+seen: "part of the map was not found" in the log (Alps3 occupation 41 triangles, Poland 25, Ardennes1 3), no gap noticed
+not tried: Burgundy3, Ardennes2 and Normandy4 with the real client (scripted only); the tank of Alps3 and its gun, taking a zone; reloading the G43 was tried once and not seen
+capture: local only
+```
+
 ## In progress
 
 Nothing.
@@ -301,7 +481,7 @@ Unblock action for the human: run the server with its default --master and look 
 ```
 
 ```text
-BLOCKER B8 on macOS - needs a human at the game menu (on Windows the `game-operator` can do it)
+BLOCKER B8 on macOS - needs a human at the game menu (done on Windows, record below)
 Done: B10 on macOS, Africa1. INTEROP B10 2026-12-22 macOS/CrossOver 26.3.0 commit=dac8cd7
   reached: hud, connected >=110 s after the spawn (server log + socket counters; no capture)
   doors: see *Done*; `docs/reference/session-transport-31568.md`, "Player action requests"
@@ -309,11 +489,18 @@ Setup: original DirectPlay from the game disc installed in the bottle (docs/plat
 Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6, `launch --sabre client`
 ```
 
+```text
+INTEROP B8 2026-12-24 windows/native, HD2_SabreSquadron.exe, Africa1 deathmatch, commit=1f4fa96, --master none
+reached: hud-stable-90s (126 s in the game); walk, one shot, chat, scoreboard, leave with Esc
+warnings: none
+capture: local only
+```
+
 ## Next actions
 
-1. B20 (`PLAN.md`): split `tests/session/test_gamesession.py`.
-2. B4 — record the original server's GameSpy answer with players in the round.
-3. B8 — `docs/runbooks/client-interop-test.md` with `launch --sabre client`: on Windows the `game-operator` can do it.
+1. B34, B31, B35, B30, B29; cooperative (B33) is far larger.
+2. B28 — more restarts while a real client is on the equipment screen.
+3. B4 — needs the human's yes: the original server answers GameSpy only with `domain internet`, which announces it to the public master.
 
 ## Known limitations (honest scope)
 
@@ -321,28 +508,33 @@ Unblock action for the human: docs/runbooks/client-interop-test.md, steps 2-6, `
   the static shape of the map is known. The body is approximated by cylinders; a crouching or lying player's
   head counts as trunk. Rate of fire and ammunition are not checked. A client tells itself how hard it fell.
   Items that a player moves to the back or the head are not shown to others (nor by the original).
-- Laid explosives (items 66-68) do nothing, as on the original; Tanks and
+- Laid explosives (items 67 and 68) work only at the places for charges of the maps with objectives, as on the original.
+- Objectives: Africa3, Africa4 and Arctic1 were not played with a real client, Africa1 and Arctic3 only entered; who leaves the game with the documents of Burma1 takes them along, as on the original.
+- Tanks and
   barrels explode only with `--game-dir`. A grenade ends about where the clients see it, not exactly, and
   without `--game-dir` there is no ground, so grenades do no damage on contact and those with a fuse go off far below.
 - A client that is still loading when the map changes is dropped once it reports the old map (the original leaves it waiting).
 - When the last player leaves within seconds after a map change, reading the next map can stop all answers for 1-3 s.
 - The script calls of Normandy (lighthouse, weather that stays off) are not sent.
 - Without `--game-dir` Africa1 has room for 16 players and the other maps cannot be played.
-- Only Burma1 and Africa5 were tried with a real client besides Africa1.
+- Of the maps besides Africa1 only some were tried with a real client, among them Burma1, Africa5, Czech4 and Czech1 (objectives).
 - After a map change a client that still loads the next map can get the states of its cars; the effect is not known.
-- Damage to cars: a player who joins late sees no broken windows or parts, no mine under a wheel is missed, and a parked truck
+- Damage to cars: a player who joins late sees no broken windows or parts (as on the original), and a parked truck
   stands 13 cm lower than on the original, so shots just above its side pass. All differences: "Damage to cars" in the
   transport document.
-- Cars, mounted guns and taking things need `--game-dir`. A car without a driver stands still at once; the original lets it roll. The tank
-  stays full. The rate of fire of mounted guns is not checked. Things do not go into a backpack, whose limits are unknown.
-- A full server gives no answer; one address can hold all slots with handshakes for 30 s.
-- The ping on the scoreboard is always 0. More than two real clients were not tested.
+- Cars, mounted guns and taking things need `--game-dir`. A car without a driver stands still at once; the original lets it roll. The rate of fire of mounted guns is not checked. Things do not go into a backpack, whose limits are unknown.
+- GameSpy requests are answered at most 5 times a second per address and 50 times in all, because their sender can be forged; a flood can
+  keep the server out of browsers meanwhile.
+- One address can hold all slots with handshakes for 30 s.
+- The ping on the scoreboard is measured with the game's probes, not by DirectPlay as on the original. More than two real clients at once were not tested.
 - A map that is refused (or any other than Africa1 without `--game-dir`) can be chosen with `--map`; clients then get the
   world state of Africa1 and cannot start.
-- Scripts of the maps do not run: weather and sounds are those of the beginning.
-- Doors: every use opens; how later players see a door that somebody closed is not known.
-- Public listing, populated GameSpy records, ISD1 audio,
-  Sabre Squadron specifics, other maps/styles: not verified.
+- Of the scripts of the maps only those of the objectives run (all at once, B34); weather and sounds are those of the beginning.
+- Who destroys a car with a friend in it dies too: recorded with scripted clients, not seen with a real one.
+- Differences with an entry of their own in `PLAN.md`: parts that explosions exchange (B29), voices of the wounded (B30), grenades at a tank of Arctic3 (B31), sides that are not evened out when the map begins again (B35).
+- Requests to lock or unlock a door are ignored; HD2.exe did not offer them on Czech4 (`docs/reference/map-objects.md`, "Locks").
+- Public listing, GameSpy answers with players against a recording, ISD1 audio,
+  most of the equipment that Sabre Squadron adds, other maps/styles: not verified.
 - The repeat timing (0.25 s, doubling to 2 s) is local policy; the original server's is not measured.
 - Under CrossOver (macOS) the client needs the original DirectPlay in the bottle; the built-in one
   has no network code (`docs/platforms.md`). On 2026-12-21 the LAN list did not open; on 2026-12-22

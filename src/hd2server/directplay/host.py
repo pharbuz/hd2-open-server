@@ -23,6 +23,7 @@ from hd2server.directplay.core import (
     ConnectInfo,
     NameTableEntry,
     SendConnectInfo,
+    connect_failed,
     decode_packet_type,
 )
 from hd2server.directplay.reliable import (
@@ -67,10 +68,16 @@ _MAX_PLAYERS = 0  # matches the capture (0 = unspecified)
 # the map's name with its NUL, then the fields of _listing [CONFIRMED: static].
 _LISTING = 0
 _VERSION = 1, 12
-_DEATHMATCH, _LISTED_MAX = 0, 63
+_LISTED_MAX = 63
 # The port that the original server names here in LAN mode, whatever its own is.
 _LISTED_PORT = 31567
-_EDITION = 1
+# Which program it is: the base game or Sabre Squadron.
+BASE_GAME, SABRE_SQUADRON = 1, 2
+# Why the host declines a client [CONFIRMED: static, 0x77E020]; 4 is a wrong password.
+_FULL, _OTHER_VERSION = 3, 7
+# The client tells its version and edition in its connect data: 84 bytes, three numbers from 20 on.
+_CONNECT_DATA_SIZE = 0x54
+_CONNECT_VERSION = Struct("<20x3I")
 
 
 @dataclass(slots=True)
@@ -81,7 +88,9 @@ class _Client:
     connect_info: bytes = b""  # The Core reply, repeated if the client asks again.
 
 
-def _listing(map_name: str, players: int, capacity: int) -> bytes:
+def _listing(
+    map_name: str, players: int, capacity: int, style: int = 0, edition: int = BASE_GAME
+) -> bytes:
     """Return the application data of an enumeration answer."""
     if (players, capacity) == (0, 16):
         # The client shows exactly this pair as "0 / 33" and refuses to join, also with the
@@ -94,14 +103,14 @@ def _listing(map_name: str, players: int, capacity: int) -> bytes:
     for value, width in (
         (minor, 8),
         (major, 8),
-        (_DEATHMATCH, 3),
+        (style, 3),
         (1, 1),  # A dedicated server.
         (min(capacity, _LISTED_MAX), 6),
         (min(players, _LISTED_MAX), 6),
         (0, 1),  # No password.
         (_LISTED_PORT, 16),
         (0, 1),  # No voice chat.
-        (_EDITION, 2),
+        (edition, 2),
     ):
         writer.add(value, width)
     return writer.to_bytes() + b"\0"  # The original sends one byte more than it fills.
@@ -132,7 +141,9 @@ class DP8Host(asyncio.DatagramProtocol):
         self.admit: Callable[[str, int, str], int | None] = lambda name, dpnid, ip: 0
         self.release: Callable[[int], None] = lambda dpnid: None
         self.capacity = 32  # Shown in the client's LAN list.
-        self.map_name = ""  # Also shown there.
+        self.map_name = ""  # Also shown there,
+        self.style = 0  # like the style of the game, by its number in the settings.
+        self.edition = BASE_GAME
 
     async def start(self) -> None:
         """Bind the UDP listener on the running event loop."""
@@ -194,7 +205,7 @@ class DP8Host(asyncio.DatagramProtocol):
         # [MC-DPLHP] §2.2.2: offsets start after the lead, command, and enum token.
         name_offset = _ENUM_RESPONSE_HEADER.size - 4
         players = sum(c.connection.state == "established" for c in self._clients.values())
-        listing = _listing(self.map_name, players, self.capacity)
+        listing = _listing(self.map_name, players, self.capacity, self.style, self.edition)
         header = _ENUM_RESPONSE_HEADER.pack(
             _ENUM_RESPONSE,
             data[2:4],  # Echo the query token unchanged.
@@ -312,7 +323,7 @@ class DP8Host(asyncio.DatagramProtocol):
             self._answer_connect_info(addr, client, frame)
         elif (
             packet_type == DN_MSG_INTERNAL_PLAYER_CONNECT_INFO
-            and connection.state == "awaiting_ack"
+            and connection.state in ("awaiting_ack", "refused")
             and frame.seq == (connection.next_receive - 1) & 0xFF
         ):
             # The client repeats its request because our reply was lost: repeat the same frame.
@@ -341,9 +352,13 @@ class DP8Host(asyncio.DatagramProtocol):
         """Let the player into the game session and tell the client its number."""
         connection, player_id = client.connection, client.player_id
         info = ConnectInfo.decode(frame.payload)
+        data = info.connect_data
+        if data and not self._can_play(data):
+            self._refuse(addr, client, frame, _OTHER_VERSION)
+            return
         number = self.admit(info.name, player_id, addr[0])
         if number is None:
-            self._forget(addr)
+            self._refuse(addr, client, frame, _FULL)
             return
         response = SendConnectInfo(
             current_players=2,
@@ -367,12 +382,30 @@ class DP8Host(asyncio.DatagramProtocol):
                 ),
             ),
         ).encode()
+        self._reply(addr, client, frame, response)
+        connection.state = "awaiting_ack"
+
+    def _can_play(self, data: bytes) -> bool:
+        """Tell whether the client has this version of the game, and what this server plays."""
+        if len(data) != _CONNECT_DATA_SIZE:
+            return False
+        *version, edition = _CONNECT_VERSION.unpack_from(data)
+        # [CONFIRMED: experiment] The base game's server also takes clients of Sabre Squadron.
+        return tuple(version) == _VERSION and (edition == self.edition or self.edition == BASE_GAME)
+
+    def _refuse(self, addr: Address, client: _Client, frame: DataFrame, reason: int) -> None:
+        """Tell the client why it cannot play. It ends the connection itself, or goes silent."""
+        self._reply(addr, client, frame, connect_failed(bytes((reason,))))
+        client.connection.state = "refused"
+        _LOG.info("client refused", extra={"peer": addr, "reason": reason})
+
+    def _reply(self, addr: Address, client: _Client, frame: DataFrame, payload: bytes) -> None:
+        connection = client.connection
         connection.next_receive = (frame.seq + 1) & 0xFF
         # A client can proceed directly to Core without exchanging seq=0 KeepAlives.
         connection.next_send = 1
-        client.connect_info = response
-        self._send_data(addr, connection, _CORE_COMMAND, payload=response)
-        connection.state = "awaiting_ack"
+        client.connect_info = payload
+        self._send_data(addr, connection, _CORE_COMMAND, payload=payload)
 
     def _end_stream(self, addr: Address, client: _Client, seq: int) -> None:
         """Answer a client that leaves; it waits for this before it returns to its menu."""
@@ -380,8 +413,9 @@ class DP8Host(asyncio.DatagramProtocol):
         control = ControlFlag.END_STREAM
         if connection.state != "closing" and seq == connection.next_receive:
             connection.next_receive = (seq + 1) & 0xFF
+            if connection.state != "refused":
+                self.release(client.player_id)
             connection.state = "closing"
-            self.release(client.player_id)
         elif connection.state == "closing" and seq == (connection.next_receive - 1) & 0xFF:
             # The client repeats its frame because our answer was lost: repeat that, too.
             connection.next_send = (connection.next_send - 1) & 0xFF
@@ -457,7 +491,7 @@ class DP8Host(asyncio.DatagramProtocol):
 
     def _forget(self, addr: Address) -> None:
         client = self._clients.pop(addr, None)
-        if client is not None and client.connection.state != "closing":
+        if client is not None and client.connection.state not in ("closing", "refused"):
             self.release(client.player_id)
 
     def _drop_silent_clients(self) -> None:

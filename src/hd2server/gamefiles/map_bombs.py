@@ -1,9 +1,9 @@
 """What explosions find on a map, read from the operator's own copy of the game.
 
-Fuel tanks, barrels and a plane explode when they are destroyed. Doors only count in the reach of an
-explosion.
+Fuel tanks, barrels and a plane explode when they are destroyed, others only change something for the
+objectives. Doors only count in the reach of an explosion.
 
-``mpscripts.dta`` names the script of each thing. Such a script has only ``OnDeath`` with one call,
+The script of a thing tells what follows its end in ``OnDeath``. The explosion there is
 ``MakeExplosion(place, power, radius)``, both numbers in thousandths. How the original server
 measures the distance to these things was read from the running program; evidence:
 docs/reference/session-transport-31568.md, "Things that explode".
@@ -12,22 +12,21 @@ docs/reference/session-transport-31568.md, "Things that explode".
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from math import hypot
 from struct import unpack
 from typing import TYPE_CHECKING
 
 from hd2server.gamefiles.game_map import (
-    CHUNK_HEADER,
     MapModels,
     Node,
     Place,
     SceneObject,
     Vector,
     chunks,
-    text,
 )
+from hd2server.gamefiles.scripts import Script, without_comments
 
 if TYPE_CHECKING:
     from hd2server.gamefiles.map_objects import Actor
@@ -39,7 +38,6 @@ _BODY = "bodycolb"  # Start of the names of the nodes that an explosion looks fo
 _SCRIPT = re.compile(
     r"\bOnDeath\s*\(\s*\)\s*\{[^}]*?\bMakeExplosion\s*\(\s*\w+\s*,\s*(\d+)\s*,\s*(\d+)\s*\)"
 )
-_COMMENT = re.compile(r"//.*")
 _THOUSANDTHS = 1000
 
 
@@ -87,44 +85,39 @@ class MapBomb:
     kind: int
     position: Vector
     health: float
-    power: float  # Of its own explosion.
+    power: float  # Of its own explosion; 0: none.
     radius: float
     parts: tuple[Part, ...]
 
 
-def read_scripts(data: bytes) -> dict[str, str]:
-    """Return the script of each thing in ``mpscripts.dta``, both names in lower case."""
-    names = [text(data[a:b]).lower() for _, a, b in chunks(data, CHUNK_HEADER, len(data))]
-    return dict(zip(names[::2], names[1::2], strict=True))
-
-
 def explosion(script: str) -> tuple[float, float] | None:
     """Return the power and the radius with which a thing explodes when it is destroyed."""
-    found = _SCRIPT.search(_COMMENT.sub("", script))
+    found = _SCRIPT.search(without_comments(script))
     if found is None:
         return None
     return int(found[1]) / _THOUSANDTHS, int(found[2]) / _THOUSANDTHS
 
 
 def load_bombs(
-    models: MapModels, actors: Sequence[Actor], objects: dict[str, SceneObject]
+    models: MapModels,
+    actors: Sequence[Actor],
+    objects: dict[str, SceneObject],
+    sources: Mapping[str, str],
+    scripts: Mapping[str, Script],
 ) -> Iterator[MapBomb]:
-    """Yield what can explode among the things on the map."""
-    try:
-        scripts = read_scripts(models.files.read(f"{models.folder}\\mpscripts.dta"))
-    except FileNotFoundError:
-        return
-    folder = models.folder.partition("\\")[2]
+    """Yield the things that explosions destroy, when a script says what follows or asks for it."""
+    in_scripts = {name for script in scripts.values() for name in script.uses}
     for index, actor in enumerate(actors):
-        script, thing = scripts.get(actor.name.lower()), objects.get(actor.name)
-        if actor.kind not in (ANIMATION, BARREL) or script is None or thing is None:
+        name, thing = actor.name.lower(), objects.get(actor.name)
+        if actor.kind not in (ANIMATION, BARREL) or thing is None:
             continue
-        try:
-            source = models.files.read(f"scripts\\{folder}\\{script}").decode("cp1250", "replace")
-        except FileNotFoundError:
+        blast = explosion(sources[name]) if name in sources else None
+        matters = name in scripts and scripts[name].changes_something
+        if blast is None and not matters and name not in in_scripts:
             continue
-        if (blast := explosion(source)) and (parts := tuple(_parts(models, actor.kind, thing))):
-            yield MapBomb(index, actor.kind, thing.place.position, _health(actor), *blast, parts)
+        if parts := tuple(_parts(models, actor.kind, thing)):
+            place = thing.place.position
+            yield MapBomb(index, actor.kind, place, _health(actor), *(blast or (0.0, 0.0)), parts)
 
 
 def load_doors(

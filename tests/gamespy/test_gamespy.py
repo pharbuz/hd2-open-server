@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from hd2server.gamespy.query import (
     QUERY_PACKET,
+    PlayerInfo,
     ServerInfo,
+    Status,
     build_response,
 )
 
@@ -44,3 +46,28 @@ def test_matches_original_server_byte_for_byte() -> None:
 
 def test_non_query_ignored() -> None:
     assert build_response(b"not a query", ServerInfo()) is None
+
+
+def test_players_and_teams_follow_their_field_names() -> None:
+    """The layout of the original's program; no answer with players was recorded."""
+    players = [
+        PlayerInfo(b"Anna", 12, 3, 45, 1),
+        PlayerInfo(b"Zo\xeb", -11, 1),
+        PlayerInfo(b"C\0D"),
+    ]
+    info = ServerInfo(status=lambda: Status(players, (250, 40)))
+    answer = build_response(QUERY_PACKET, info)
+    assert answer is not None and answer.endswith(
+        b"expansion\x001\0\0"
+        b"\0\3player_\0score_\0deaths_\0ping_\0team_\0\0"
+        b"Anna\x0012\x003\x0045\x001\0"
+        b"Zo\xeb\0-11\x001\x000\x002\0"
+        b"C?D\x000\x000\x000\x002\0"
+        b"\0\2team_t\0score_t\0\0axis\x00250\0allied\x0040\0"
+    )
+
+
+def test_a_long_answer_is_cut() -> None:
+    players = [PlayerInfo(b"x" * 60)] * 40
+    answer = build_response(QUERY_PACKET, ServerInfo(status=lambda: Status(players)))
+    assert answer is not None and len(answer) == 0x800 and answer[-1] == 0

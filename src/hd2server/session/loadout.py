@@ -2,8 +2,8 @@
 
 Both messages are LSB-first bit streams that share this part, starting at the preset name:
 
-* the soldier's name, NUL, a flag (``u1``, cleared by the server), the soldier's number
-  (``u8``), the zone to start in (``u10``), two flags, the second for the VIP, and the health
+* the soldier's name, NUL, the side (``u1``, 1 Allied; always 0 in a deathmatch), the soldier's
+  number (``u8``), the zone to start in (``u10``), two flags, the second for the VIP, and the health
   (``u10``, only in the roster);
 * five fixed slots (head gear, uniform, back, shoulder, hands), then a ``u8`` count and that many
   entries for the holsters;
@@ -27,7 +27,7 @@ from hd2server.bits import BitReader, BitWriter
 _SPAWN_REQUEST, _RESPAWN_REQUEST = 20, 20 | 1 << 5
 _SLOT_BIT = 37
 _NAME_BIT = 69
-_FLAG_BITS, _SOLDIER_BITS, _ZONE_BITS, _FLAGS_BITS, _HEALTH_BITS = 1, 8, 10, 2, 10
+_SIDE_BITS, _SOLDIER_BITS, _ZONE_BITS, _FLAGS_BITS, _HEALTH_BITS = 1, 8, 10, 2, 10
 _FIXED_SLOTS = 5
 _ENTRY_BITS = 40
 _NONE = 0xFFFF
@@ -35,8 +35,9 @@ _MAX_PRESET = 64  # Local policy; the longest name seen has 20 characters.
 _MAX_ITEMS = 64  # Bounds the reply; the captured choices expand to 13 items.
 _COPIED_BITS = 8 * 32
 _END_OF_MESSAGES = 19
-_HEAD, _UNIFORM = 0, 1  # Indices of fixed slots.
+_UNIFORM = 1  # Index of a fixed slot; 0 is the head's.
 ON_HEAD, IN_BAGS, ON_SHOULDER, IN_HANDS, IN_UNIFORM, ON_BACK = range(6)  # Numbers of places.
+ONLY_WATCHES, IS_VIP = 1, 2  # The flags.
 FIXED_PLACES = (ON_HEAD, IN_UNIFORM, ON_BACK, ON_SHOULDER, IN_HANDS)
 # [CONFIRMED: experiment] By the item table, whose field at 0x90 is 0 for these; the original
 # server agreed for 114, 119, 139, 143 and 157.
@@ -53,15 +54,26 @@ class Loadout:
     slots: tuple[int, ...]  # Item numbers of the fixed slots, _NONE when empty.
     stacks: tuple[tuple[int, int], ...]  # (item, count)
     copied: int  # The eight numbers after the lists.
+    side: int = 0  # The player fights for the Allies (1); 0 for the Axis and in a deathmatch.
+
+    @property
+    def only_watches(self) -> bool:
+        """The player looks on until the next round."""
+        return bool(self.flags & ONLY_WATCHES)
+
+    @property
+    def is_vip(self) -> bool:
+        return bool(self.flags & IS_VIP)
+
+    def as_vip(self, uniform: int) -> Loadout:
+        """Return the same soldier as the one whose life counts, in the uniform for that."""
+        slots = (*self.slots[:_UNIFORM], uniform, *self.slots[_UNIFORM + 1 :])
+        return replace(self, flags=self.flags | IS_VIP, slots=slots)
 
     @property
     def object_count(self) -> int:
         """Number of network objects the spawned player's equipment takes."""
         return sum(item != _NONE for item in self.slots) + sum(n for _, n in self.stacks)
-
-    @property
-    def head_gear(self) -> int:
-        return self.slots[_HEAD]
 
     @property
     def is_allied(self) -> bool:
@@ -75,7 +87,7 @@ class Loadout:
 
     def emptied(self) -> Loadout:
         """Return the same soldier without equipment."""
-        return replace(self, slots=(_NONE,) * _FIXED_SLOTS, stacks=())
+        return replace(self, flags=0, slots=(_NONE,) * _FIXED_SLOTS, stacks=())
 
     def objects(self, first_object: int) -> dict[int, int]:
         """Return the item number of every network object."""
@@ -114,7 +126,7 @@ class Loadout:
 
     def _write_soldier(self, writer: BitWriter, name: bytes, health: int) -> None:
         writer.text(name)
-        writer.add(0, _FLAG_BITS)
+        writer.add(self.side, _SIDE_BITS)
         writer.add(self.soldier, _SOLDIER_BITS)
         writer.add(self.zone, _ZONE_BITS)
         writer.add(self.flags, _FLAGS_BITS)
@@ -181,8 +193,8 @@ def parse_loadout(body: bytes, slot: int = 0, *, respawn: bool = False) -> Loado
             preset.append(char)
             if len(preset) > _MAX_PRESET:
                 return None
-        reader.take(_FLAG_BITS)
-        soldier, zone, flags, health = (
+        side = reader.take(_SIDE_BITS)
+        soldier, zone, _, health = (
             reader.take(width) for width in (_SOLDIER_BITS, _ZONE_BITS, _FLAGS_BITS, _HEALTH_BITS)
         )
         slots = tuple(entry()[0] for _ in range(_FIXED_SLOTS))
@@ -196,7 +208,8 @@ def parse_loadout(body: bytes, slot: int = 0, *, respawn: bool = False) -> Loado
         return None
     if not preset:
         return None
-    loadout = Loadout(bytes(preset), soldier, zone, flags, health, slots, stacks, copied)
+    # The flags are for the server alone to decide.
+    loadout = Loadout(bytes(preset), soldier, zone, 0, health, slots, stacks, copied, side)
     if reader.left >= 8 or any(item == _NONE or count == 0 for item, count in stacks):
         return None
     return loadout if loadout.object_count <= _MAX_ITEMS else None

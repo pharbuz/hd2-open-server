@@ -6,8 +6,8 @@ from collections import deque
 from dataclasses import dataclass, field
 from time import monotonic
 
-from hd2server.session import combat, explosions, messages, soldiers
-from hd2server.session.datagram import Record, unwrap
+from hd2server.session import combat, explosions, messages, reports, soldiers
+from hd2server.session.datagram import Probe, Record, unwrap
 from hd2server.session.loadout import FIXED_PLACES, IN_HANDS, ON_HEAD, ON_SHOULDER, Loadout
 from hd2server.session.snapshot import PlayerState, Vector
 from hd2server.udp import Address
@@ -62,7 +62,16 @@ class Peer:
     last_seen: float
     address: Address | None = None  # Unknown until the first game-session datagram.
     record_zero: bytes | None = None  # Built once; a repetition must not change it.
+    known_rules: int = 0  # Those in record 0, as numbers of a message.
     record_zero_sent_at: float = 0.0
+    questions: int = 0  # Probes sent to measure the ping.
+    asked: Probe | None = None  # The last of them, if it has no answer.
+    asked_at: float = 0.0
+    answer_time: int = 0  # Milliseconds that the last answer took.
+    slow_checks: int = 0  # How often that was too long.
+    is_administrator: bool = False
+    password_after: float = 0.0  # No password is looked at before; the last one was wrong.
+    active_at: float = 0.0  # When the player last did something.
     last_received: int = -1
     last_sent: int = 0  # Reliable record 0 opens the session.
     acked: int = -1
@@ -71,6 +80,7 @@ class Peer:
     missed_map: bool = False  # Was still loading a map when the next one came.
     loaded: bool = False  # The client has the map and the roster is on its way.
     team: int | None = None
+    last_uniform: int = reports.AUTO_TEAM  # The side of the newest life, kept without one.
     spawn: messages.Spawn | None = None
     loadout: Loadout | None = None
     first_object: int = 0
@@ -85,11 +95,17 @@ class Peer:
     position: Vector = (0.0, 0.0, 0.0)
     stance: int = 0
     health: int = 0  # A dead player has none.
+    has_soldier: bool = False  # Alive or dead, from the first life of the round on.
     awaits_round: bool = False  # Has no life in this warm-up because the round began again.
     protected_until: float = 0.0
+    team_kills: int = 0  # In this round.
     score: messages.Score = field(default_factory=messages.Score)
     next_update_seq: int = 0
     message_allowance: Allowance = field(
+        default_factory=lambda: Allowance(_MESSAGE_RATE, _MESSAGE_BURST)
+    )
+    # For the side and the first equipment, so that they do not count against the chat.
+    choice_allowance: Allowance = field(
         default_factory=lambda: Allowance(_MESSAGE_RATE, _MESSAGE_BURST)
     )
     event_allowance: Allowance = field(default_factory=lambda: Allowance(_EVENT_RATE, _EVENT_BURST))
@@ -103,6 +119,7 @@ class Peer:
         if self.loaded:
             self.other_round = not self.other_round
         self.changed_map = new_map
+        self.has_soldier = False
         if self.loadout is not None:
             # The client asks for a new life when the round starts.
             self.health, self.awaits_round = 0, True
@@ -125,7 +142,7 @@ class Peer:
         """The side of the uniform, before that the chosen team [CONFIRMED: experiment]."""
         if self.loadout is not None:
             return messages.ALLIES if self.loadout.is_allied else messages.AXIS
-        return messages.AUTO_TEAM if self.team is None else self.team
+        return reports.AUTO_TEAM if self.team is None else self.team
 
     @property
     def knows_life(self) -> bool:
@@ -136,7 +153,9 @@ class Peer:
         if self.loadout is None:
             return None
         # The original server does not show the players of the last round as dead.
-        health = soldiers.health(self.loadout.soldier) if self.awaits_round else self.health
+        # Who only looks on has full health too, and the flag [CONFIRMED: experiment].
+        looks_well = self.awaits_round or self.loadout.only_watches
+        health = soldiers.health(self.loadout.soldier) if looks_well else self.health
         thrown = self.bagged_grenades()[-self.quick_throws or len(self.items) :]
         return messages.Soldier(
             self.number,
@@ -189,11 +208,24 @@ class Peer:
         self.spawn, self.position = spawn, place
         self.yaw, self.pitch, self.stance = 0.0, 0.0, 0
         self.loadout, self.first_object = loadout, first_object
+        self.last_uniform = messages.ALLIES if loadout.is_allied else messages.AXIS
         self.items = loadout.objects(first_object)
         self.worn = loadout.worn(first_object)
         self.quick_throws, self.laying, self.seat = 0, None, None
-        self.health = soldiers.health(loadout.soldier)
-        self.awaits_round = False
+        self.health = 0 if loadout.only_watches else soldiers.health(loadout.soldier)
+        self.has_soldier, self.awaits_round = True, False
+
+    def is_moved_by(self, state: PlayerState) -> bool:
+        """Tell whether the player does something. A client at rest repeats its place too.
+
+        The server knows the place of somebody in a car by the car, not by the state.
+        """
+        return (
+            state.is_active
+            or (self.seat is None and state.position not in (None, self.position))
+            or state.yaw not in (None, self.yaw)
+            or state.pitch not in (None, self.pitch)
+        )
 
     def follow(self, state: PlayerState) -> None:
         """Remember where the client says that its player is."""
@@ -209,7 +241,7 @@ class Peer:
         if state.pitch is not None:
             self.pitch = state.pitch
 
-    def move_item(self, move: messages.Handling) -> None:
+    def move_item(self, move: reports.Handling) -> None:
         """Remember what is in the fixed places after a move."""
         for place in FIXED_PLACES:
             there = move.after(place, self.worn.get(place))

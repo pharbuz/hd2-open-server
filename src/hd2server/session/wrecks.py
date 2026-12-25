@@ -15,7 +15,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Iterator
 from dataclasses import dataclass
-from math import hypot
+from math import dist, hypot
 from typing import TYPE_CHECKING
 
 from hd2server.gamefiles.armour import Armour
@@ -266,7 +266,7 @@ class Wrecks:
     def is_open(self, walls: GameMap | None, car: Car, place: Vector) -> bool:
         return walls is None or explosions.is_clear(walls, car.position, place)
 
-    def hit_by_blast(self, car: Car, place: Vector, damage: float, by: Peer) -> None:
+    def hit_by_blast(self, car: Car, place: Vector, damage: float, by: Peer | None) -> None:
         """Let an explosion hurt the plate that is nearest to it, on whatever side that is."""
         armour = car.model.armour
         if armour is None or not armour.plates:
@@ -286,12 +286,26 @@ class Wrecks:
 
     # --- The end -----------------------------------------------------------
 
-    def _wreck(self, car: Car, by: Peer) -> None:
+    def lose(self, entity: int, reporter: Peer) -> None:
+        """Destroy a car that touched deadly ground, which only the clients know.
+
+        The original believes everybody. Here only the driver counts, or anybody if there is none:
+        nobody else's client is known to send it.
+        """
+        car = self._vehicles.car(entity)
+        if car is None:
+            return
+        drivers = [peer for seat, peer in self._riders(car) if seat == 0]
+        if not drivers or reporter in drivers:
+            # [CONFIRMED: static, 0x4CA180] The driver counts as who killed the people inside.
+            self._wreck(car, None, next(iter(drivers), None))
+
+    def _wreck(self, car: Car, by: Peer | None, driver: Peer | None = None) -> None:
         """Destroy a car: everybody inside dies, wheels fly off, and it hurts who is near."""
         now = self._vehicles.car(car.entity)
         if now is None or now.is_wrecked:
             return
-        cause = by if self._fight.peers.get(by.number) is by else None
+        cause = by if by is not None and self._fight.peers.get(by.number) is by else None
         riders = [peer for _, peer in self._riders(now)]
         wheels = [
             number
@@ -300,8 +314,10 @@ class Wrecks:
         ]
         self._vehicles.wreck(now.entity, wheels)
         for victim in riders:
-            self._fight.kill_in_wreck(victim, cause)
+            if victim.health:  # Who killed a friend in the same car is dead already.
+                self._fight.kill_in_wreck(victim, driver or cause)
         self._fight.broadcast(car_wrecked(now.entity, wheels))
+        self._fight.charges.thing_destroyed(now.entity, driver or cause)
         x, y, z = now.position
         place = (x, y + _WRECK_HEIGHT, z)
         for victim in list(self._fight.peers.values()):
@@ -320,25 +336,13 @@ class Wrecks:
                 self._fight.hurt_by_blast(victim, damage, cause)
 
 
-def runs_over(before: Car, after: Car, mine: Vector) -> bool:
-    """Tell whether a wheel of a car that moved came over a mine.
-
-    The original tests the wheels in steps of its physics and misses some; here none is missed.
-    """
-    armour = after.model.armour
-    if armour is None:
-        return False
+def stands_on(car: Car, mine: Vector) -> bool:
+    """Tell whether a wheel of a car is on a mine, seen straight down from the hub."""
     x, y, z = mine[0], mine[1] + explosions.MINE_CENTRE, mine[2]
-    for wheel in armour.wheels:
-        ax, ay, az = before.locate(wheel.hub)
-        bx, by, bz = after.locate(wheel.hub)
-        length = (bx - ax) ** 2 + (bz - az) ** 2
-        along = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / length if length else 0.0
-        along = max(0.0, min(1.0, along))
-        beside = hypot(ax + along * (bx - ax) - x, az + along * (bz - az) - z)
-        hub = ay + along * (by - ay)
-        below = max(0.0, hub - wheel.radius - _BELOW_WHEEL - y, y - hub)
-        if hypot(beside, below) <= _MINE_REACH:
+    for wheel in car.model.armour.wheels if car.model.armour else ():
+        hub_x, hub_y, hub_z = car.locate(wheel.hub)
+        above = max(0.0, hub_y - wheel.radius - _BELOW_WHEEL - y, y - hub_y)
+        if dist((hub_x, above, hub_z), (x, 0.0, z)) <= _MINE_REACH:
             return True
     return False
 

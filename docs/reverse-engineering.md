@@ -19,8 +19,9 @@ All `HD2DS.exe`, `HD2DS_SabreSquadron.exe`, `HD2.exe`, `HD2_SabreSquadron.exe`,
 - `stripped false` → symbols/debug info present [CONFIRMED: static].
 - `canary true`, `nx false`, `pic false`, `crypto false`.
 
-Sizes: HD2.exe = HD2_SabreSquadron.exe = 6,889,472 B (identical client binaries);
-HD2DS.exe = HD2DS_SabreSquadron.exe = 5,214,242 B (identical server binaries).
+Sizes: HD2.exe and HD2_SabreSquadron.exe 6,889,472 B, HD2DS.exe and HD2DS_SabreSquadron.exe 5,214,242 B. Correction (2026-12-24): each pair has
+equal sizes but is two builds of one program, linked minutes apart. Only the Sabre Squadron builds name `SabreSquadron.dta` and `PatchX01.dta` to
+`PatchX03.dta`, and `hd2ds_sabresquadron.exe`. Both servers have the same version numbers 1 and 12.
 `H&D2.exe` / `HD2SS.exe` = 12,288 B each — tiny launchers.
 
 ## 3. Networking stack [CONFIRMED: static — import tables + strings]
@@ -276,7 +277,7 @@ Sabre Squadron). A `u32` 0 is an unused number; 1 is followed by 504 bytes; byte
 | 0x94 | `f32` power |
 | 0xBC, 0xC0 | `f32` reach in metres and loss per metre beyond it |
 | 0x9C, 0xB8 | ms between two uses; muzzle speed [CONFIRMED: static] |
-| 0x148, 0x150 | `u32` item of the ammunition, of firearms and of cannons [CONFIRMED: shipped file] |
+| 0x148, 0x150 | `u32` item of the ammunition, of firearms and of cannons, if `u32` 0x108 or 0x110 is 5; if that is 0 (pistols, mounted cannons) at 0x138, 0x140 [CONFIRMED: shipped file] |
 | 0xD0, 0xE0, 0xE4 | fuse in ms, power and radius of the explosion [CONFIRMED: static] |
 
 Read from the program [CONFIRMED: static]: a fall takes `(height - 3 m) * 240`, at most 1000, if `fallingdmg` is

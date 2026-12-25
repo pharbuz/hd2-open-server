@@ -76,7 +76,8 @@ reliability (six tag-2 records carry `04`).
 The server gives each client a number in the last byte of its DirectPlay connect-info reply (the
 "reply data" of Core `0xC2`). It is byte 4 of every datagram in both directions and also the
 player's slot. The original server finds the player by this number alone. It counts upwards: nine
-clients got 0-8, and after number 1 had left the next client got 2. This server does the same, and
+clients got 0-8, and after number 1 had left the next client got 2. Once, 41 s after 0 had left and with 5 as the highest, the next client got 0 [CONFIRMED: experiment, 2026-12-24]; the rule is [UNKNOWN]. This server always counts on
+and begins again after 31, and
 in addition drops datagrams from another IP address than the DirectPlay connection's (local policy).
 
 ### Fragments [CONFIRMED: experiment, 2026-12-22]
@@ -115,9 +116,9 @@ also recorded on the seven other deathmatch maps; their record 0 was not compare
 | 0–13 | zero, except 4–7: a `u32` that differs in every run of the original server and grows with the time of its start, the random seed [CONFIRMED: static]; this server sends a random number per map |
 | 14–63 | 25 × 16-bit settings: maxclients, pointlimit, roundlimit, roundcount, warmup, respawntime, allowrespawn, friendlyfire, autoteambalance, 3rdpersonview, spawnprotection, inversedamage, fallingdmg, floodprotect, one without a name, allowvehicles, autorestart, coopdifficulty, cooplives (signed), allowcrosshair, spawnonstart, teamlives, maxfreq, maxping, maxinactivity |
 | 64– | map name, NUL; map directory, NUL |
-| | 4 x `u8` limits of the teams, `ff` none; `u8` 0 mode; `u16` `ffff` [CONFIRMED: static] |
+| | `u8` planes of the Axis, of the Allies, `u8` percent of players of the Axis, of the Allies, `ff` none (`objectives.md`); `u8` 0 mode; `u16` `ffff` [CONFIRMED: static] |
 | | preset list as in `ALLOWEDPRESETS` (quoted, space separated), NUL |
-| | `u8` 0 number of objectives [CONFIRMED: static]; `u8` item count |
+| | `u8` 0 number of objectives (`objectives.md`) [CONFIRMED: static]; `u8` item count |
 | | per item: `u16 item_id`, `u8 item_num`, `u8 ammo_num` (`ff` = attribute absent) |
 | | `u8` number of players; per player: name, NUL, `u2` side, `u5` rank (`message-fields.md`) |
 | | `u5` 19, the end of the message |
@@ -125,7 +126,7 @@ also recorded on the seven other deathmatch maps; their record 0 was not compare
 Settings with distinctive values (32, 20, 3, 10, 5, 5, 100, 3, -1, 50, 300) are
 [CONFIRMED: experiment]. The order of the flags between them is that of the program's commands
 [CONFIRMED: static]; the server keeps their captured values. The `u32` at 12 is the game style, 0 for
-deathmatch [CONFIRMED: static]; other styles were not recorded, so only deathmatch maps are offered.
+deathmatch [CONFIRMED: static], 1 for occupation (`occupation.md`), 2 for objectives (`objectives.md`) [CONFIRMED: experiment].
 
 ## Ordered flow (CONFIRMED)
 
@@ -173,10 +174,11 @@ The tables of all types, subtypes and parts are in `message-fields.md`.
 
 **Order.** First client: record 0, roster, round started, team, spawn. Later clients get no "round
 started"; the clock tells them the round's time. Automatic teams: the smaller team, team 1 if equal.
+A choice of the team during the game is answered too, with message 14 (recorded in occupation; in the program it does not depend on the style [CONFIRMED: static]).
 
 **Clock (8).** Per player in the game `u6` slot and the 46-bit score; `u6` 33; `u32` round time and
 `u32` map time in ms; the sum of all scores in the same form; 82 zero bits, which are the
-second team's score and four numbers of the occupation style. This server sends ping 0. In deathmatch the sum covers both teams: 75 of 75
+second team's score and four numbers of the occupation style (`occupation.md`). In deathmatch the sum covers both teams: 75 of 75
 recorded clocks. Sent about every 5.05 s. The map time is ahead by 10,100 ms with
 `warmup 10`. The round time stops at the round limit (`roundlimit` 1: 60,000 ms). This is what drives
 the timer in the client; there is no separate message that starts it. The client shows
@@ -191,9 +193,29 @@ message gets no answer; an empty line was passed on in one run and not in anothe
 drops it. The original server believes the slot in the message; this one requires the sender's own.
 How the client treats `%` in a line is [UNKNOWN].
 
-**Server probes, not implemented.** The original server also sends its own probes with even numbers
-to every client about every 2 s, and the client answers with the next number. The ping in the
-client's scoreboard may come from them [HYPOTHESIS]; on this server it stays 0.
+**Server probes and the ping** [CONFIRMED: static, a recorded real client]. Both sides send a probe every 2 s (0x7A71C0). After the class
+and the connection come one bit that tells an answer, 8 bits for the number and 32 for the time in ms (0x7A8AB0), so the first byte
+is even in a question; the last 7 bits were `0100000` in every one. The other side returns it with the bit set. The time that this
+took, at least 1 ms, serves the original for repeating lost records and for `maxping` (below). The *ping of the score* is something else: half of the round trip
+that DirectPlay reports (0x789B60); a real client on the same computer had 1 to 5. This server shows half of the last
+answered probe's time, not smoothed; an answer that comes after the next question does not count. The totals have ping 0 on both.
+
+**Removing players (17)** [CONFIRMED: static 0x786320, a recorded real client]. Every 3 s the original looks at everybody in the game:
+
+- `maxping` (ms, 0: off): each time the last probe took longer, the player is counted; the count never goes down, and from the third on the
+  notice goes out with reason 2, at every look.
+- `maxinactivity` (s, 0: off, 300 unless set): nothing done for so long, dead or alive, brings reason 3 and starts the time again. What counts:
+  appearing, walking or turning (0x534220), shooting and other actions of a living player (0x53A120), and a line of chat (0x77FA50).
+- Three kills of the own team, 10 points less each, bring reason 1 (0x788E80). In deathmatch there are no such kills. The administrator's
+  command brings reason 0.
+
+The server only sends the notice, to everybody. The client named in it ends its DirectPlay connection itself: recorded 5.7 s later, and
+the notice came 300.3 s after the player's last turn. A client that stays is not removed by force, here neither. This server does the same for
+the ping and for inactivity; it hears of a new direction up to a second late. Differences, or not checked on the original:
+
+- A driver is active while the car moves, and anybody in a car or behind a gun when it fires or the player looks elsewhere.
+- Doors, seats, moves in the equipment and a change of stance do not count by themselves.
+- An answer that comes after the next probe (2 s) is ignored, so the last time in range stays and counts again at the next look.
 
 **Roster (21).** `u1` 1, `u8` count, then per player in the order of joining: `u32` DPNID, name, NUL,
 `u32` slot (`ffffffff` if not in the game), the 46-bit score as in the clock. A player in the game adds three
@@ -225,10 +247,14 @@ behind the player's first state. The server picks a random free start position o
   connection.
 * **Scores** stay during the break and the warm-up (a late joiner's roster has them) and are 0 from the
   first clock of the new round. The point limit counts one player's points in deathmatch.
+  Kills and falls count also while a round is over, until 7; from then to 11 they do not
+  [CONFIRMED: experiment, 2026-12-25: 2 s and 4 s after a round's end on Africa1, deathmatch and objectives;
+  the same assumed for occupation].
 * **Roster in the warm-up.** Players of the last round are listed with full health and no equipment.
 * **World state.** The items of a fresh Africa1 as in the roster; five of the six lists change places
   from restart to restart. Object numbers begin again. It does not
   depend on the number of players (one to three). This server always sends the order of `items.dat`.
+  On a map without guns and cars the original sends no such record (Czech1, Czech2: 7, then 12), and neither does this server; it sent an empty one until 2026-12-24.
 * **Scripts.** Burma1 sends more at a restart: before 7 the doors that stand open (`u5` 13, `u10` door, `u3` 0: `ad094c`),
   after it the calls of the scripts that all begin again. Each is `u5` 4, `u9` number of the function and its arguments:
   95 `FRM_SetOn` (name, NUL, `u1`), 184 `WEATHER_SetOn` (`u1`), 185 `SetCount` (`u32`), 186 `SetSpeed` (`f32`),
@@ -238,6 +264,7 @@ behind the player's first state. The server picks a random free start position o
   name to the items. Then follow the doors and sounds in one record, the guns, 20, 12 with the old teams, the rain; 10.3 s after 6
   comes 11. The marker flips as with 7. A client does not report the map as loaded (9): it chooses its team (5) and its equipment (0)
   as if it had just joined. Everything sent for this is byte-exact for Burma1, but for unused bits at the end.
+  The list of things (20) has the wires here as at a restart (recorded on Arctic3); on a map with wires 6 was never recorded [HYPOTHESIS].
   A real client does the same when the next map is a different one (Africa1, Burma1, Africa5, Africa1 on this server); it is
   silent for about a second while it loads.
 * **Normandy** also gets script calls: the door record is followed by the speed of the weather, later come `FRM_SetOn` 0 for the
@@ -272,7 +299,9 @@ state, -0.3 to 0.3 m in 7 bits, fitted to 141 stretches between absolute positio
 
 A client sends three `f32` for the direction of a shot (length one, spread included), the position of
 the muzzle in map coordinates, a `u8` time since the previous shot in 0.1 s and an
-optional `u4` (the strength of a throw) after the actions 2-9 and 16, and `u16`, `u8` after action 5. The original server
+optional `u4` (the strength of a throw) after the actions 2-9 and 16, and `u16`, `u8` after action 5 (a weapon was loaded: the magazine that is used up and gone from the bags, 65535 if
+none is, and the rounds now in the weapon; the server takes it out of the equipment too, and ignores one the player does not have
+[CONFIRMED: experiment, 2026-12-24, `docs/reference/occupation.md`, "Boxes with supplies"]). The original server
 passes the aim on for 4, 6, 7 and 16 only. All 25,748 recorded bodies parse, except two about object
 41 of the map.
 
@@ -331,12 +360,12 @@ The other parts are in `message-fields.md`.
 Entity message, LSB-first: `u5` 13, `u10` entity, then parts that each start with a `u5` kind;
 kind 24 ends the list. Part 3 is an action: `u6` action, `s16` object number, `u8` parameter.
 Field widths come from the client's reader at `0x5b1230` [CONFIRMED: static]. Bits after the last
-field are not cleared by the game. Action 27 is using a door [CONFIRMED: experiment].
+field are not cleared by the game. Action 27 opens a door, 28 closes it [CONFIRMED: experiment]: `map-objects.md`, "Doors".
 
 | Capture | Request, and reply with the same body | Finished record |
 |---|---|---|
-| `doors-original-2026-12-22e.pcap` 1499/1500/1529 | `0d80b1910000e009`: entity 0, action 27, object 36, parameter 0 | `8d04cc`: object 36, no parts, 0.73 s later |
-| same, 2856/2857/2886 | `0d80b1850000e009`: object 33 | `2d04cc`: object 33, 0.78 s later |
+| `doors-original-2026-12-22e.pcap` 1499/1500/1529 | `0d80b1910000e009`: entity 0, action 27, object 36, parameter 0 | `8d04cc`: object 36 is open, 0.73 s later |
+| same, 2856/2857/2886 | `0d80b1850000e009`: object 33 | `2d04cc`: object 33 is open, 0.78 s later |
 | `hd2_v4_loopback.pcapng` 2749/2750/2780 | `0d80b1910000e009` | `8d044c`: object 36 |
 | same, 3065/3066/3097 | `0d80b1850000e009` | `2d04cc`: object 33 |
 
@@ -398,10 +427,12 @@ once at 1.25 m, once a miss at 1.05 m. This server hits up to 1.2 m. The same tw
 results; this one also hit at 1.05 m and at the ankle (0.3 m), and named another leg once. That things in the way stop a knife is this server's policy.
 that kills at once (kind 11 in the program) could not be triggered [UNKNOWN].
 
-**Falls** [CONFIRMED: static and experiment, `original-falls-scores-2026-12-22.log`]. The client works out
+**Falls** [CONFIRMED: static and experiment, `original-falls-scores-2026-12-22.log`; Africa1 and Czech2, 2026-12-24]. The client works out
 `(height - 3 m) * 240`, at most 1000, and reports it with part 17: `u10` damage, `u4` kind 0, `u4` part of the body, `u10` own
 slot. The server multiplies by the factor of the part and tells everybody: `2d80c0236000805907cf` is slot 1 with 572 of
-585 left after 40 at part 8. A deadly fall has no sound part and changes no score. Reports of dead or protected players
+585 left after 40 at part 8. A deadly fall costs a point and is a death, but in the warm-up it changes nothing
+(corrected 2026-12-24: the first recording fell in the warm-up). Its voice is that of any death. No voice comes if the same soldier
+was heard about a second before (0.6 s: none, 1.0 s: one), whatever the wound; this server always sends one (B30). Reports of dead or protected players
 are ignored. The original also takes reports about other players; this server does not.
 
 **Explosions** [CONFIRMED: static and experiment; `original-explosions-2026-12-22.log`, `-numbers.txt` (what a
@@ -425,6 +456,9 @@ explosion. Clients work it out from the throw; the server sends only the damage:
   point and adds a death; points below zero are sent modulo 2048.
 * Doors whose origin is within the radius, height not counted, are on the list too and raise `R`, up to 234 in a house of
   Normandy. Not on this server's list: dropped weapons, bodies, cupboards, tables and the like.
+
+* An explosion of the map (kind 38, `map-objects.md`) hurts in the same way, but the hits have kind 4 and the slot -1. The dead get a death and nobody a point, the own side's count of deaths rises
+  [CONFIRMED: static 0x726960; experiment, ten scripted players in a ring on Alps3, 2026-12-25].
 
 **Things that explode** [CONFIRMED: static and experiment; `original-tanks-`, `-barrels-`, `-plane-2026-12-23.log`, `.txt`].
 Fuel tanks, a plane and barrels, all read from the map files by `map_bombs.py`:
@@ -469,14 +503,17 @@ Message of type 12:
 
 Examples: `2c000002008c00b4f5623402f9fefe4e` is mine 0 of player 1 on level ground;
 `0c006803282780bf9f3300200020100060cec113` is its end together with the death of player 3. Local policy: 64 mines at once; a
-leaving owner's mines go; who joins later gets the messages of all mines (what the original does then is [UNKNOWN]).
+leaving owner's mines go. Who joins later finds the mines among the things on the map in the roster, in the order of their numbers (or
+of their making, the same until the numbers wrap) with what others dropped, and gets no message of its own [CONFIRMED: experiment, two late joiners on the original server, 2026-12-24]. One of three
+mines stood 0.12 m higher there than in its message ([UNKNOWN] why; the place of the message is used).
 
 **Dropped things** [CONFIRMED: static and experiment, scripted clients on both servers 2026-12-23; `session/things.py`]. Messages:
 `message-fields.md`, "Dropped things". A thing leaves the hand 1.2 m above the feet, 0.12 m ahead and 0.21 m aside in every stance; the
 clients work out its flight. The server repeats a player's wish with the force n as `trunc((v - 1) * 15 / 4)`, v = 1 + 4 n / 15 in
-32-bit numbers (4 becomes 3), and leaves out a level pitch. At death the weapon in the hands flies with
+32-bit numbers (4 becomes 3), and leaves out a level pitch. Twice, both times straight back (-180°), 1 came back as 1, here as 0: a rounding that seems to depend on the direction. At death the weapon in the hands, and what objectives are about
+(`objectives.md`, "What a dead player drops"), flies with
 `2 * normalize(ahead + up) + random * 0.2 * k`, k = random * 2 for each axis; every hit on the head tears the helmet off with
-`2 * direction of the shot + up`. After 30 to 40 s it vanishes: type 12, `u2` 0, `u10` number, `u3` 0. Things stay when their owner leaves.
+`2 * direction of the shot + up`. After 30 to 40 s it vanishes, but for items of kind 10: type 12, `u2` 0, `u10` number, `u3` 0. Things stay when their owner leaves.
 
 *Taking.* The server does not ask how far away the thing is, and says nothing when it refuses. All that is carried plus the thing may
 weigh as many kilograms as the soldier's strength. Head gear goes on an empty head, what is worn on the back on an empty back,
@@ -490,11 +527,15 @@ are [UNKNOWN].
 * *Seats.* Part 3 with action 3 gets in, 5 gets out, 4 is only repeated and moves nobody. A gun on the map is used like a car, with
   seat 0. The original answers nothing when the seat is taken, asks neither for the team nor the distance, and lets a player go straight from one seat
   or car to another. The seats are the nodes `SEATnn` of the model; who sits there is at that node (difference below 6 mm). The original
-  also repeats a seat that does not exist; this server refuses it. A tank full of fuel is announced to everybody who gets in; this server never
-  counts what is used up [UNKNOWN who does].
+  also repeats a seat that does not exist; this server refuses it. Who gets in makes the server announce the fuel to everybody.
+* *Fuel.* [CONFIRMED: static 0x4C97D0, 0x4E3BA0; real clients] The driver's client counts it and reports what is left about 50 ms after getting out
+  (part 10, `2d114db898`: 449.9 of 450 l). The original takes it from anybody, at most what the tank holds, and tells everybody. This
+  server takes it only from who drove the car in this round, and never more than there was. What a driver used who left the game in the seat
+  is not counted, as nothing is reported. What repairs a car for a new round also fills its tank (0x4CB800).
 * *Driving.* The state of the car comes from the driver's client. The original believes it from anybody, this server only from seat 0, and
   takes everybody along. Without a driver the original simulates the car (it rolls and settles); here it stays where it was
-  left, and its place is repeated once a second. A new round puts it back.
+  left. Both repeat once a second where every car without a driver is, also one that never moved [CONFIRMED: experiment, 2026-12-24]; without
+  that a real client showed the Tigers of Africa5 turned by 90 degrees after a new round. A new round puts it back.
 * *Guns.* The guns are the nodes `BARRELnn_mm`: nn is the seat that fires it and the number in the shot, mm the `u2` after it, always 0.
   Other numbers were ignored. A hit counts as with any gun; the weapon follows from the ammunition in `items.dat`, which the item table names at 0x148
   (firearms) or 0x150 (cannons). MG 42 took 239 from a leg and 145 from an arm (725), the Tiger's MG 34 450 from the trunk. A shell of the
@@ -504,7 +545,7 @@ are [UNKNOWN].
 * An exploding tank on Africa5 also made the original call a start position 4.7 m away (entity 120) destroyed. [UNKNOWN] what that does; left out.
 * The game itself names 0xFFFF when a player gets out, and reports the shots of the gun in reliable states (HD2.exe on this server, 2026-12-23).
 * [UNKNOWN] whether a seated player can drop something or fall on the original; here both work. Mines cannot be laid from a seat.
-* [UNKNOWN] and left out: reloading as the server sees it.
+* [UNKNOWN] and left out: reloading of guns on cars and of mounted guns as the server sees it.
 
 **Damage to cars** [CONFIRMED: static, experiment with scripted clients and a debugger on the original server, 2026-12-23;
 `gamefiles/armour.py`, `bodywork.py`, `turrets.py`, `session/wrecks.py`]. Only Africa5 and Normandy3 have cars.
@@ -547,18 +588,29 @@ are [UNKNOWN].
   133 beside an exploding tank. Other cars are not in the way.
   Nobody gets into a wreck. In the roster it has condition 0, the flag, a bit for each lost wheel and no fuel. A new round repairs it.
 * *Heavy mine 71* (power 25000, radius 8, from `items.sav`, 0.2 m above the mine). Only wheels set it off, not those of its owner. The
-  original looks on a line from the hub down to 0.2 m below the wheel for a ball of 0.4 m around a place 0.2 m above the mine. It
-  destroyed the truck 0.02 and 0.2 m beside the wheel's middle.
+  original looks on a line from the hub down to 0.2 m below the wheel for a ball of 0.4 m around a place 0.2 m above the mine, and only
+  every 0.1 s, at the place where the wheel is then [CONFIRMED: static 0x501B20, experiment with a debugger, 2026-12-24]. A quick car can
+  jump over it: with 8 m/s its wheels were 0.45 and 0.60 m from a mine and nothing happened, on the way back 0.37 m, and it
+  went off; another time at 0.38 m. This server looks at the same steps, on the straight way
+  between two states of the driver, at most 1 s of it (local policy); the car stays where the mine went off.
+  Scripted states without a velocity do not count: the original moves such a car only after 3 m.
 * *Messages*: `message-fields.md`, "Damage to cars".
-* Different here: the original tests the wheels in steps of its physics and misses some mines (one of two at 0.02 m, both at
-  0.32 and 0.35 m, with a scripted car that jumped 0.2 m every 50 ms), here none within 0.4 m is missed. The test (0x501B20) depends on the
-  springs of the wheels; [UNKNOWN] when it misses. Wheels do not lean on their springs here, so a grenade took 722 instead of 739 from the
-  truck 1.6 m away. Parked cars stand where the file puts them; the original lets them settle (the truck
+* Different here: wheels do not lean on their springs, so a grenade took 722 instead of 739 from the truck 1.6 m away. Parked cars stand where the file puts them; the original lets them settle (the truck
   13 cm higher). Grenades without a fuse go off at a plate they fly into [HYPOTHESIS: as at anything else]; others fly through.
+* *Deadly ground.* [CONFIRMED: static, 0x4C0450 and 0x4C97D0; a real client, 2026-12-24] A client whose car touches ground with the flag 0x2000
+  reports it once: `u5` 13, `u10` car, `u4` part 8, end (`4d109c`). The driver's client does so, or any if nobody drives. The original then makes
+  a wreck of the car, whoever says it; the deaths inside count for the driver, but who began a life less than 5 s before survives, as with any other damage
+  [CONFIRMED: experiment, Alps3, 2026-12-25: the driver of a tank lost 3 s after his start lived, 10 s after it he died; what becomes of who lives on in a wreck is [UNKNOWN], here he keeps the seat until he gets out] (whom the
+  people around count for is [UNKNOWN]; here for nobody). This server does the same, but believes only the driver, or
+  anybody if there is none. A truck driven up the east slope of Africa5 was reported so. [UNKNOWN] what the flag 0x4000 does.
 * *Wheels on a wreck.* The wheels that fly off have health 100 in the message and the client takes one away only at 0 [CONFIRMED: static].
   So a wreck shows all its wheels on the original too; the bytes are the same.
-* [UNKNOWN] and left out: what a player who joins should be told about broken parts (the roster has only the wheels); why windows of a
-  repaired car can look cracked in the next round (the client breaks them on a wreck, no server message does); whether a shell that
+  The tank of Alps3, lost on deadly ground, named no wheel on the original in both recordings; here about half of them, as for other cars. Why is [UNKNOWN]; nobody sees it.
+* *Who joins later* is told nothing about broken parts, windows and tyres, and sees them whole: so does the original
+  [CONFIRMED: experiment, 2026-12-24: a lamp, a window and a tyre were hit, the late joiner spawned and stayed for 7 s].
+* *Windows of a repaired car* look cracked after the first and third wreck of a map and clear after the second, on the original server and on this one
+  [CONFIRMED: experiment, 2026-12-24, one real client on each]. No server message does it, so the client does it itself.
+* [UNKNOWN] and left out: whether a shell that
   meets no plate stops at what is seen of the car (here it flies on); shots at a gunner who sits in the open (here his seat's box, trunk only).
 
 **The stab from behind** that kills at once (kind 11) is dead code in both programs: the only caller
@@ -584,7 +636,7 @@ from the client's choice; for their end see "Hits, death and respawn".
 | Bits | Field |
 |---|---|
 | 8 x (n + 1) | the soldier's name, NUL |
-| 31 | `u1` flag, cleared by the server; `u7` soldier; `u10` zone, 2 flags [CONFIRMED: static]; `u10` health, in the roster only |
+| 31 | `u1` flag, cleared by the server; `u7` soldier; `u10` zone, `u1` only looks on (`objectives.md`), `u1` VIP [CONFIRMED: experiment]; `u10` health, in the roster only |
 | 5 x 40 | fixed places head, uniform, back, shoulder, hands: `u16` network object, `u16` item, `u8` count; item `ffff` = empty, count 0 |
 | 8 | number of further entries |
 | 40 each | further entries, same layout |
