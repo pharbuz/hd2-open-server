@@ -60,8 +60,8 @@ This server sends both 0.3 s after. It does not send the message about parts tha
 
 ## Scripts of Sabre Squadron
 
-Alps3 and Ardennes1 use more of the script language [CONFIRMED: experiment, 2026-12-25, `HD2DS_SabreSquadron.exe` in LAN mode, up to eleven scripted clients; the same plans against this server gave the same
-messages, objectives and winners]:
+Alps3 and Ardennes1 use more of the script language [CONFIRMED: experiment, 2026-12-25, `HD2DS_SabreSquadron.exe` in LAN mode, up to eleven scripted clients; how the same
+plans went on this server is below the table]:
 
 | In the script | What follows |
 |---|---|
@@ -74,6 +74,13 @@ messages, objectives and winners]:
 | `!_ACTOR_GetState(car)` | when the car is a wreck |
 | `MP_EnableSpawnZone("zone2", 0)` | the zone belongs to the Axis from then on, told like a zone that is taken |
 | `goto` outside of a condition | the script does nothing more |
+
+**Compared** (six plans on both servers, the last four again on 2026-12-25 after the corrections of the review). Alps3: both charges, the tank that comes through, the tank that is lost with a driver
+who has just begun (lives) or not (dies), three players near the explosions: the same deaths, objectives, points and winners. Not the same:
+
+* Ardennes1: the defender's charge kills the last attacker and hits the second gun. There the round ends first, objective 2 fails and the Axis have 7 points; here the script is quicker, objective 2 is
+  reached and they have 4 (backlog B34). The kill counts for the same player.
+* Ten players in a ring of 6 m around the explosion of Alps3: there all died, here nine; the one behind the gun, away from the obstacles, lived [UNKNOWN why; this server looks at three heights of the body, the original at six points].
 
 **Alps3.** A charge at the anti-tank obstacles is objective 1 (0.3 s after it exploded); the tank has to come within 10 m of `dummy_zasrtank` (2) and within 15 m of `dummy_objective` (3). When the
 tank is lost, what is not done yet fails, one after the other within 0.7 s to 1.5 s, here at once. The second charge has no power of its own: two explosions of the map follow, then the PaK 40 is destroyed.

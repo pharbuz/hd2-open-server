@@ -1,6 +1,6 @@
 # STATUS.md — current state
 
-Updated: 2026-12-24
+Updated: 2026-12-25
 
 ## Operating model
 
@@ -442,6 +442,21 @@ capture: local only
 ```
 
 
+- Sabre Squadron, B32 (2026-12-25): `--sabre-squadron` plays its eight maps with its items (`docs/reference/map-objects.md`, "Sabre Squadron"; `objectives.md`, "Scripts of Sabre Squadron").
+  Scripted games on `HD2DS_SabreSquadron.exe` in LAN mode and here; what still differs is written there.
+
+```text
+INTEROP B32-sabre 2026-12-25 windows/native, HD2_SabreSquadron.exe 1.12.0 on this server at 4cfa3c1, --sabre-squadron, --master none, one real client, joined through the LAN list; operated by the game-operator
+reached: Libya1 and Poland deathmatch, Alps3 occupation, Alps3 and Ardennes1 objectives: spawned and walked on each, fired on all but Alps3 objectives
+reached: real charges: the barricade of Alps3 (objective 1) and the middle gun of Ardennes1 (explosion, wreck of the gun, objective 2; there the start position was moved next to the charge)
+reached: a G43 (item 262, only in the add-on) carried and fired
+seen: HD2.exe shows the server grey in its list and cannot join, so its refusal by the server was not reached by a real client
+seen: the player was sent away for inactivity after about 5 minutes in the equipment screen, without a message on the screen
+seen: "part of the map was not found" in the log (Alps3 occupation 41 triangles, Poland 25, Ardennes1 3), no gap noticed
+not tried: Burgundy3, Ardennes2 and Normandy4 with the real client (scripted only); the tank of Alps3 and its gun, taking a zone; reloading the G43 was tried once and not seen
+capture: local only
+```
+
 ## In progress
 
 Nothing.
@@ -476,7 +491,7 @@ capture: local only
 
 ## Next actions
 
-1. The maps of Sabre Squadron (B32), the administrator's commands for the rules (B17), B31, B30, B29; cooperative (B33) is far larger.
+1. The administrator's commands for the rules (B17), B31, B30, B29, B34; cooperative (B33) is far larger.
 2. B28 — more restarts while a real client is on the equipment screen.
 3. B4 — needs the human's yes: the original server answers GameSpy only with `domain internet`, which announces it to the public master.
 
@@ -511,7 +526,7 @@ capture: local only
 - Who destroys a car with a friend in it dies too: recorded with scripted clients, not seen with a real one.
 - Requests to lock or unlock a door are ignored; HD2.exe did not offer them on Czech4 (`docs/reference/map-objects.md`, "Locks").
 - Public listing, GameSpy answers with players against a recording, ISD1 audio,
-  the maps and equipment of Sabre Squadron, other maps/styles: not verified.
+  most of the equipment that Sabre Squadron adds, other maps/styles: not verified.
 - The repeat timing (0.25 s, doubling to 2 s) is local policy; the original server's is not measured.
 - Under CrossOver (macOS) the client needs the original DirectPlay in the bottle; the built-in one
   has no network code (`docs/platforms.md`). On 2026-12-21 the LAN list did not open; on 2026-12-22
