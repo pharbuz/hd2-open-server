@@ -415,8 +415,10 @@ class Ground:
     things: Collection[Lying]
     geometry: Geometry
     mines: Collection[Mine] = ()
+    wires: int = 0
 
     def write(self, writer: BitWriter) -> None:
+        _write_wires(writer, self.wires)
         everything: list[Lying | Mine] = [*self.things, *self.mines]
         for thing in sorted(everything, key=lambda thing: thing.number):
             if isinstance(thing, Mine):
@@ -431,6 +433,13 @@ class Ground:
             writer.add(int(thing.pitch is not None), 1)
             if thing.pitch is not None:
                 writer.add(thing.pitch, 8)
+
+
+def _write_wires(writer: BitWriter, count: int) -> None:
+    for number in range(count):
+        writer.add(_WIRE, 6)
+        writer.add(number, 16)
+        writer.add(0, 1)  # Not cut.
 
 
 def write_mine(writer: BitWriter, mine: Mine, geometry: Geometry) -> None:
@@ -584,11 +593,9 @@ class World:
         writer.add(_NO_GROUPS - self.groups & 0xFFFF, 16)
         # What lies on the map: the number of the next thing, then each with its kind.
         writer.add(self.wires if ground is None else ground.next_number, 16)
-        for number in range(self.wires):
-            writer.add(_WIRE, 6)
-            writer.add(number, 16)
-            writer.add(0, 1)  # Not cut.
-        if ground is not None:
+        if ground is None:
+            _write_wires(writer, self.wires)
+        else:
             ground.write(writer)
         writer.add(0, 6)  # The end of the things that change.
         for seat in seats:

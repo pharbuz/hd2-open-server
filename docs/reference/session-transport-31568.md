@@ -248,7 +248,8 @@ behind the player's first state. The server picks a random free start position o
 * **Scores** stay during the break and the warm-up (a late joiner's roster has them) and are 0 from the
   first clock of the new round. The point limit counts one player's points in deathmatch.
   Kills and falls count also while a round is over, until 7; from then to 11 they do not
-  [CONFIRMED: experiment, 2026-12-25: 2 s and 4 s after a round's end on Africa1, deathmatch and objectives].
+  [CONFIRMED: experiment, 2026-12-25: 2 s and 4 s after a round's end on Africa1, deathmatch and objectives;
+  the same assumed for occupation].
 * **Roster in the warm-up.** Players of the last round are listed with full health and no equipment.
 * **World state.** The items of a fresh Africa1 as in the roster; five of the six lists change places
   from restart to restart. Object numbers begin again. It does not

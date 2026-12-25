@@ -9,8 +9,9 @@
 
 Only these three kinds of blocks are read, and in them the calls with plain arguments; of what is
 outside them only the values that a script saves at once. Conditions count only where a signal
-is answered, when they end the block; other jumps, and what only the clients show, such as lights,
-are not read. Evidence: docs/reference/objectives.md.
+is answered, when they end the block. What stands under any other condition is read as if it always
+happened; no script of the maps that are played reaches an objective wrongly by that. Other jumps,
+and what only the clients show, such as lights, are not read. Evidence: docs/reference/objectives.md.
 """
 
 from __future__ import annotations

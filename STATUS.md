@@ -412,9 +412,10 @@ not tried: the draw between several candidates; a fall of the VIP with a real cl
 capture: local only
 ```
 
-- B5, Africa1 and Arctic3 of the objectives style (2026-12-25): signals between scripts, values that they save, things that a script destroys. Scripted games on the original and here gave the same objectives,
-  winners and points (`docs/reference/objectives.md`, "Signals", also for what differs). Not seen by a real client.
-- Deaths while a round is over count until the map begins again, in every style, as recorded on the original; here they did not.
+- B5, Africa1 and Arctic3 of the objectives style (2026-12-25): signals between scripts, values that they save, things that a script destroys. Two scripted games on the original and here gave the same objectives,
+  winners and points (`docs/reference/objectives.md`, "Signals"; grenades at a tank differ, B31). Not seen by a real client.
+- Deaths while a round is over count until the map begins again, as recorded on the original in deathmatch and objectives (assumed for occupation); here they did not.
+- A restart lists the wires that can be cut again, as recorded on Arctic3; here the list was empty.
 
 ## In progress
 

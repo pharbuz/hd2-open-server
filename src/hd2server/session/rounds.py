@@ -195,9 +195,10 @@ class Rounds:
     def _first_ground(self) -> Ground | None:
         """What lies on the map from the start."""
         points = self._fight.points
-        if points is None or not points.world.lying:
+        if points is None or not points.world.own_things:
             return None
-        return Ground(points.world.own_things, points.world.lying, points.geometry)
+        world = points.world
+        return Ground(world.own_things, world.lying, points.geometry, wires=world.wires)
 
     def _broadcast_if(self, body: bytes | None) -> None:
         if body is not None:

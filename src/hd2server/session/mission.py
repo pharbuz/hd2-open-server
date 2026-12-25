@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass, field
 
 from hd2server.gamefiles.scripts import SAVE_VALUE, Call, Script
@@ -99,23 +100,26 @@ def read_mission(
     charges = {thing.entity for thing in things if isinstance(thing, Charge)}
     animations = {thing.entity for thing in things if isinstance(thing, Animation)}
 
+    def effect(call: Call) -> Effect | None:
+        match call.name, call.arguments:
+            case name, (thing, state) if name == _SET_STATE:
+                if entities.get(thing) in charges:
+                    return SetCharge(entities[thing], ChargeState(int(state)))
+                if entities.get(thing) in animations and state == _DESTROYED:
+                    return Destroy(entities[thing])
+            case name, (number, status) if name == _SET_OBJECTIVE:
+                return SetObjective(int(number), int(status))
+            case name, (number, value) if name == SAVE_VALUE:
+                return SaveValue(int(number), int(value))
+            case name, (receiver, number) if name == _SEND_SIGNAL:
+                return Signal(receiver, int(number))
+        return None
+
     def effects(calls: Sequence[Call]) -> Iterator[Effect]:
         for call in calls:
-            if call.name == _SET_STATE:
-                thing, state = call.arguments
-                if entities.get(thing) in charges:
-                    yield SetCharge(entities[thing], ChargeState(int(state)))
-                elif entities.get(thing) in animations and state == _DESTROYED:
-                    yield Destroy(entities[thing])
-            elif call.name == _SET_OBJECTIVE:
-                number, status = call.arguments
-                yield SetObjective(int(number), int(status))
-            elif call.name == SAVE_VALUE:
-                number, value = call.arguments
-                yield SaveValue(int(number), int(value))
-            elif call.name == _SEND_SIGNAL:
-                receiver, number = call.arguments
-                yield Signal(receiver, int(number))
+            with suppress(ValueError):  # Not a plain number: only the script could tell its value.
+                if (found := effect(call)) is not None:
+                    yield found
 
     def asked(calls: Sequence[Call], name: str) -> Iterator[str]:
         return (call.arguments[0] for call in calls if call.name == name)

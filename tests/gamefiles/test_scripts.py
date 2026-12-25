@@ -68,7 +68,9 @@ def test_what_a_signal_causes() -> None:
         Call("_loadgamevalue", ("1",)),
         Call("_actor_getstate", ("tank_02",)),
     )
-    assert answer.calls[-1] == Call("setobjectivestatus", ("1", "1"))
+    # The limit of the reader: it does not see that the first one has a condition.
+    reached = [call.arguments for call in answer.calls if call.name == "setobjectivestatus"]
+    assert reached == [("3", "1"), ("1", "1")]
     assert script.at_start == (Call("savegamevalue", ("1", "1")),)
     assert script.on_death is not None
     assert script.on_death[-1] == Call("setactorstate", ("tank", "0"))

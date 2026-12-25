@@ -518,13 +518,17 @@ def test_a_laid_charge_destroys_its_target(monkeypatch: pytest.MonkeyPatch) -> N
             host._peers[bert.number].health = 0
             await bert.wait_for(13)
             assert host.zone_points == (0, 8)
+            peer.protected_until = 0.0
+            await anna.say(fall_report(anna.number, 1000))  # Deaths still count, as recorded.
+            await bert.until(lambda: peer.health == 0)
+            assert peer.score == Score(points=7, deaths=1)
             await bert.wait_for(12)  # After the restart everything is to be done again.
             await bert.until(lambda: messages.objective(2, 0) in bert.reliable)
             assert messages.objective(1, 0) in bert.reliable
             now = host._fight.charges.now(points.world).things[-1]
             assert isinstance(now, Charge) and now.state is ChargeState.FREE
             await bert.wait_for(11)
-            assert host.zone_points == (0, 8) and peer.score.points == 8
+            assert host.zone_points == (0, 8) and peer.score.points == 7
 
     run_exchange(exchange)
 
@@ -636,9 +640,9 @@ def test_a_restart_and_leaving_stop_everything(monkeypatch: pytest.MonkeyPatch) 
 
 
 @pytest.mark.skipif(not (GAME_DIR / "Missions.dta").exists(), reason="game dir not present")
-@pytest.mark.parametrize("directory", ["czech1_obj", "africa3_obj", "africa4_obj"])
+@pytest.mark.parametrize("directory", ["czech1_obj", "africa1_obj", "africa3_obj", "africa4_obj"])
 def test_charges_of_real_maps_destroy_what_their_scripts_hide(directory: str) -> None:
-    """Each charge reaches one thing, and only a radio has nothing to say about its charge."""
+    """Each charge reaches what belongs to it, and only a radio has nothing to say about its charge."""
 
     async def exchange() -> None:
         with GameFiles(GAME_DIR) as files:
@@ -652,8 +656,9 @@ def test_charges_of_real_maps_destroy_what_their_scripts_hide(directory: str) ->
                 host._fight.clear()
                 blast = charges.Explosive(charge.power, charge.radius)
                 host._fight.explode(charge.position, blast, _peer(0, ALLIES))
-                (entity,) = host._fight.used
-                effects = points.mission.deaths[entity]
+                used = host._fight.used
+                assert len(used) == 1 or directory == "africa1_obj"  # The tanks stand together.
+                effects = tuple(e for entity in used for e in points.mission.deaths[entity])
                 hidden = {e.entity for e in effects if isinstance(e, SetCharge)}
                 assert charge.entity in hidden or effects == (SetObjective(2, DONE),)
 
