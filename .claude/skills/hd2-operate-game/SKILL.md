@@ -86,7 +86,7 @@ At most 25 lessons (checked by the gates): merge or drop the least useful one in
 
 ## Lessons
 
-- 2026-12-25 windows: in the game a single first `click` often fires nothing: click twice and compare the round count; about 5 minutes without playing (equipment screen included) and the server sends the player to the main menu — screenshots, server log.
+- 2026-12-25 windows: in the game a single first `click` often fires nothing: click twice and compare the round count (the Karabiner 98K then rises about 14 counts of `move:` per shot; with an empty magazine a click reloads, about 7 s); about 5 minutes without playing, even while choosing and accepting equipment, and the server sends the player to the main menu — screenshots, server log.
 - 2026-12-23 windows: `move:424,0` turns about 1 rad to the right; running is about 3.7 m/s, backwards 1.15 m/s — positions on the server.
 - 2026-12-23 windows: to reach a car or gun quickly, start the server from a scratch script that replaces the start positions of the map — used for B15.
 - 2026-12-22 windows: `-join <ip>` only opens the main menu; join from the LAN list — tried with and without the port.
@@ -110,3 +110,4 @@ At most 25 lessons (checked by the gates): merge or drop the least useful one in
 - 2026-12-24 windows: the map changes after 3 rounds (`--round-count`), and a scripted pair does not come through it: keep a check within them — server log.
 - 2026-12-25 windows: a small thing on the ground shows its name only from about 1 m, crouched and with the cross on it; "Weź" is grey while the bags are full: in the inventory `at:76,90 drag:-29,0` drops a magazine, then `rclick`, `key:1` — screenshots.
 - 2026-12-25 windows: who joins objectives late, while somebody of the own side lives, only looks on through him: good for watching a scripted player; let none of that side live if the real player shall spawn — screenshots.
+- 2026-12-25 windows: a player whom the server moved to the other side gets the equipment screen without equipment: choose a preset at once. After WSTECZ instead, a green screen with texts only comes at the start of the round: WSTECZ, Esc, player settings, preset, AKCEPTUJ; he plays again from the next round. The countdown after that screen runs out too early. The original server gives all of this too, so it is no fault of ours — screenshots of both servers.
