@@ -99,7 +99,7 @@ class Fight:
         if lost:
             peer.lose_health(lost)
             self.broadcast(
-                messages.fallen(peer.number, peer.health, fall.part, self._lost_weapon(peer))
+                messages.fallen(peer.number, peer.health, fall.part, self._lost_things(peer))
             )
             self.count_death(peer, peer)
 
@@ -201,7 +201,7 @@ class Fight:
                         shooter.health,
                         hit.part.number,
                         shooter.number,
-                        self._lost_weapon(shooter),
+                        self._lost_things(shooter),
                     )
                 )
                 self.count_death(shooter, shooter)
@@ -212,7 +212,7 @@ class Fight:
                     victim.health,
                     hit.part.number,
                     shooter.number,
-                    self._lost_weapon(victim),
+                    self._lost_things(victim),
                     self._lost_helmet(victim, hit, shot.direction),
                 )
             )
@@ -256,7 +256,7 @@ class Fight:
                 by.number,
                 (x, y, z),
                 direction,
-                self._lost_weapon(victim),
+                self._lost_things(victim),
             )
         )
         self.count_death(by, victim)
@@ -268,11 +268,11 @@ class Fight:
         back to who did that to a friend.
         """
         if by is not None and self._comes_back(by, victim, by.health):
-            weapon = self._lost_weapon(by)
-            self.broadcast(messages.killed_in_wreck(by.number, by.number, weapon))
+            lost = self._lost_things(by)
+            self.broadcast(messages.killed_in_wreck(by.number, by.number, lost))
             self.count_death(by, by)
         victim.lose_health(victim.health)
-        self._lost_weapon(victim)  # Nothing in a car, but the seat is free again.
+        self._lost_things(victim)  # Nothing in a car, but the seat is free again.
         cause = victim if by is None else by
         self.broadcast(messages.killed_in_wreck(victim.number, cause.number))
         self.count_death(by, victim)
@@ -302,7 +302,7 @@ class Fight:
                 shooter.number,
                 hit.offset,
                 shot.direction,
-                self._lost_weapon(victim),
+                self._lost_things(victim),
                 self._lost_helmet(victim, hit, shot.direction),
             )
         )
@@ -347,13 +347,13 @@ class Fight:
                 shooter.number,
                 (x, y, z),
                 (-dx, -dy, -dz),
-                self._lost_weapon(shooter),
+                self._lost_things(shooter),
             )
         )
         self.count_death(shooter, shooter)
 
-    def _lost_weapon(self, victim: Peer) -> messages.Dropped | None:
-        return None if victim.health else self.things.drop_at_death(victim)
+    def _lost_things(self, victim: Peer) -> tuple[messages.Dropped, ...]:
+        return () if victim.health else self.things.drop_at_death(victim)
 
     def _lost_helmet(
         self, victim: Peer, hit: combat.Hit, direction: Vector
@@ -498,13 +498,13 @@ class Fight:
             return
         if by is not None and self._comes_back(by, victim, lost):
             self.broadcast(
-                messages.blown_up(by.number, by.health, by.number, self._lost_weapon(by))
+                messages.blown_up(by.number, by.health, by.number, self._lost_things(by))
             )
             self.count_death(by, by)
         victim.lose_health(lost)
         cause = victim if by is None else by
         self.broadcast(
-            messages.blown_up(victim.number, victim.health, cause.number, self._lost_weapon(victim))
+            messages.blown_up(victim.number, victim.health, cause.number, self._lost_things(victim))
         )
         self.count_death(by, victim)
 

@@ -6,8 +6,10 @@
     OnDeath(){ SetActorState(expl, 3); SetObjectiveStatus(1, 1); EndScript(); }
     Whenever gone (!_ACTOR_GetState(expl)) { SetObjectiveStatus(2, 1); }
     OnSignal(10){ if(_LoadGameValue(1)) { goto END; } SetObjectiveStatus(3, 1); }
+    Whenever has (_MP_IsItemInTeamInventory(1, 254, who)) { SetObjectiveStatus(2, 1); }
+    Whenever back ((_FrameInRange(who) < 30) AND (_LoadGameValue(10))) { SetObjectiveStatus(3, 1); }
 
-Only these three kinds of blocks are read, and in them the calls with plain arguments; of what is
+Only these kinds of blocks are read, and in them the calls with plain arguments; of what is
 outside them only the values that a script saves at once. Conditions count only where a signal
 is answered, when they end the block. What stands under any other condition is read as if it always
 happened; no script of the maps that are played reaches an objective wrongly by that. Other jumps,
@@ -28,6 +30,16 @@ _FRAME = re.compile(r'\bFRM_FindFrame\s*\(\s*(\w+)\s*,\s*"([^"]*)"\s*\)', re.IGN
 _DEATH = re.compile(r"\bOnDeath\s*\(\s*\)\s*\{", re.IGNORECASE)
 _WATCH = re.compile(
     r"\bWhenever\s+\w+\s*\(\s*(!?)\s*_ACTOR_GetState\s*\(\s*(\w+)\s*\)\s*(?:==\s*(\d+)\s*)?\)\s*\{",
+    re.IGNORECASE,
+)
+_CARRIED = re.compile(
+    r"\bWhenever\s+\w+\s*\(\s*_MP_IsItemInTeamInventory\s*\("
+    r"\s*(\d+)\s*,\s*(\d+)\s*,\s*(\w+)\s*\)\s*\)\s*\{",
+    re.IGNORECASE,
+)
+_BROUGHT = re.compile(
+    r"\bWhenever\s+\w+\s*\(\s*\(\s*_FrameInRange\s*\(\s*(\w+)\s*\)\s*<\s*(\d+)\s*\)"
+    r"\s*AND\s*\(\s*_LoadGameValue\s*\(\s*(\d+)\s*\)\s*\)\s*\)\s*\{",
     re.IGNORECASE,
 )
 _SIGNAL = re.compile(r"\bOnSignal\s*\(\s*(\d+)\s*\)\s*\{", re.IGNORECASE)
@@ -69,12 +81,24 @@ class Answer:
 
 
 @dataclass(frozen=True, slots=True)
+class Carried:
+    """What happens when somebody of a side has an item, perhaps only near the script's thing."""
+
+    side: int
+    item: int
+    calls: tuple[Call, ...]
+    within: int | None = None  # Metres.
+    value: int | None = None  # The number of a saved value that must not be 0.
+
+
+@dataclass(frozen=True, slots=True)
 class Script:
     thing: str  # The one that it belongs to, in lower case.
     on_death: tuple[Call, ...] | None  # None: it does not wait for the end of its thing.
     watches: tuple[Watch, ...] = ()
     answers: tuple[Answer, ...] = ()
     at_start: tuple[Call, ...] = ()  # The values that it saves when the map begins.
+    carried: tuple[Carried, ...] = ()
 
     @property
     def changes_something(self) -> bool:
@@ -137,7 +161,22 @@ def parse_script(thing: str, source: str) -> Script:
         unless = tuple(call for guard in _UNLESS.findall(block) for call in _calls(guard, frames))
         answers.append(Answer(int(found[1]), unless, tuple(_calls(block, frames))))
     at_start = (call for call in _calls(_outside(source), frames) if call.name == SAVE_VALUE)
-    return Script(thing, calls, tuple(watches), tuple(answers), tuple(at_start))
+    carried = tuple(_carried(source, frames))
+    return Script(thing, calls, tuple(watches), tuple(answers), tuple(at_start), carried)
+
+
+def _carried(source: str, frames: dict[str, str]) -> Iterator[Carried]:
+    items = {}  # What the one has whom a variable of the script names.
+    for found in _CARRIED.finditer(source):
+        side, item, who = found.groups()
+        items[who.lower()] = int(side), int(item)
+        calls = tuple(_calls(_block(source, found.end()), frames))
+        yield Carried(int(side), int(item), calls)
+    for found in _BROUGHT.finditer(source):
+        who, metres, value = found.groups()
+        if who.lower() in items:
+            calls = tuple(_calls(_block(source, found.end()), frames))
+            yield Carried(*items[who.lower()], calls, int(metres), int(value))
 
 
 def _outside(source: str) -> str:

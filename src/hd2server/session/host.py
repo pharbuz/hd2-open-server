@@ -367,6 +367,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         ]
         if silent:
             self._drop(silent, "player timed out")
+        self._fight.charges.look()
         self.rounds.advance(now)
         self._ask_for_answers(now)
         if now - self._checked_at >= _CHECK_INTERVAL:
@@ -614,7 +615,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
         elif isinstance(report, reports.Defusing):
             self._fight.charges.work(peer, reports.DEFUSE, report.target)
         elif isinstance(report, reports.Riding):
-            if not self._fight.charges.work(peer, report.action, report.target):
+            wish = report.action, report.target, report.seat
+            if not self._fight.charges.act(peer, *wish):
                 self._vehicles.act(peer, report)
         elif report.item in peer.items and (report.other is None or report.other in peer.items):
             self._move_item(peer, report)

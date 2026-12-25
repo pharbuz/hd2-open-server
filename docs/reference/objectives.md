@@ -16,13 +16,13 @@ and winners, times within 0.3 s but for what is said about delays below.
 | Czech1 | rails, locomotive: charges | yes |
 | Arctic1 | five charges to be taken away | yes |
 | Africa3, Africa4 | a zone, a radio: charge | yes; not recorded, rules of the other maps |
-| Burma1, Burma2 | the last ones need documents (item 254) | no |
+| Burma1 | a zone; documents (item 254) are taken and carried to a place | yes |
+| Burma2 | two zones; documents (item 239) are brought to a radio set | yes |
 | Czech2 | a VIP, a zone | yes |
 | Africa1, Arctic3 | a VIP; things destroyed by charges, some of them all together | yes |
-| Czech3 | a VIP; something is photographed | no |
+| Czech3 | a VIP; something is photographed | yes |
 
-[UNKNOWN]: how documents are brought, and the place where something is photographed. Without these an objective could never be
-reached, so `rotation.py` leaves such a map out and says so in the log.
+A map with an objective that this server cannot tell is left out by `rotation.py`, which says so in the log. No map of the game's list is now.
 
 ## The map list and record 0
 
@@ -37,9 +37,9 @@ Burma2 (`allied="0" axis="1"`), 40, 60 on Africa1 (`allied="60" axis="40"`); 255
 
 ## Scripts
 
-`MISSIONS\<MAP>_OBJ\mpscripts.dta` pairs the name of a thing with a file in `SCRIPTS\<MAP>_OBJ\`; files that no thing has do not run. This server reads three kinds
-of blocks: `OnDeath`, `Whenever` with the state of a charge as its condition, and `OnSignal`; in them `SetActorState(charge, state)`, `SetObjectiveStatus(number, status)` and `MakeExplosion`.
-Not read: photographs, documents, everything that only the clients show.
+`MISSIONS\<MAP>_OBJ\mpscripts.dta` pairs the name of a thing with a file in `SCRIPTS\<MAP>_OBJ\`; files that no thing has do not run. This server reads four kinds
+of blocks: `OnDeath`, `Whenever` with the state of a thing or with an item in a side's equipment as its condition, and `OnSignal`; in them `SetActorState(charge, state)`, `SetObjectiveStatus(number, status)` and `MakeExplosion`.
+Not read: everything that only the clients show.
 
 **Signals** [CONFIRMED: experiment, Africa1 and Arctic3, 2026-12-25]. `SendSignal(thing, number)` runs the block `OnSignal(number)` in the script of the other thing, which often is nothing
 but a name. Its lines `if (value) { goto END; }` end it; the value is one that a script saved (`SaveGameValue`, on Africa1 1 for every tank from the start, 0 when it is gone) or the state of a
@@ -47,9 +47,9 @@ thing (`_ACTOR_GetState`, on Arctic3; 0 is destroyed). So objective 1 of Africa1
 0.3 s here. `SetActorState(thing, 0)` destroys a thing: the transformer of Arctic3, when its charge has exploded.
 
 Two scripted games, one on each map with every charge laid, gave the same objectives, points and winners on both servers. The original announced some things up to 0.8 s after the explosion that
-destroyed them, this server at once; and on Arctic3 the charge at the tanks left the third one standing on the original, while here it loses 1228 of its 1200.
+destroyed them, this server at once; and on Arctic3 the charge at the tanks left the third one standing on the original, while here it loses 1228 of its 1200. One grenade destroyed it there.
 
-**Not the same** (backlog B31): in a third game on Arctic3 grenades were thrown at that tank. On the original the first one did not destroy it, the second did, and that one left its thrower, close
+**Not the same** (backlog B31): in a third game on Arctic3 grenades were thrown at another tank (`m_nadrz_2`). On the original the first one did not destroy it, the second did, and that one left its thrower, close
 to it, with 282 health. Here the first one destroyed the tank, and the second killed the thrower and the VIP next to him, which decided objective 1. Repeated with the same result. Why: [UNKNOWN].
 
 **Order of the messages.** The original runs scripts in steps: 0.2 to 0.4 s after a thing is destroyed its charge is hidden, 0.2 s later the objective is reached.
@@ -70,6 +70,25 @@ The entity message has `u2`: 0 explodes, 1 taken away, 2 laid with `u10` slot an
 
 [UNKNOWN]: whether the original asks how far away the player is; this server does not. A player who dies or begins other work during these seconds lays and defuses nothing here; that
 was not recorded.
+
+## Photographs and documents
+
+[CONFIRMED: static, 0x58CBF0, 0x58B950, 0x633BD0; experiment, scripted players on the original server 2026-12-25: `p1` to `p5`, local only.] A client uses such a thing with action 3
+(`message-fields.md`), the one that gets into a car. The original does not ask how far away the player is; neither does this server.
+
+* **Photograph** (kind 15; Czech3, `m_a1_plakat_01`). The player needs a camera (item 229); without one the server says nothing at all. Otherwise everybody gets the action back, and 2.0 s later the
+  state is 1 for the rest of the round, if the player still lives. Either side can do it. The camera stays. The script follows after another 0.2 to 0.6 s, here at once.
+* **A place for something** (kind 7; Burma2, `m_prist_a03b_01`). Fields: 100 `u32` a sound and `s32` the item (239, the client calls it documents too, and the place is a radio set; -1 none), 101 `u32` the side, 2 both. With the item and of the right
+  side: one record with `u5` 13, `u10` the place, `u2` state 2, then the action, also when it is there already. Otherwise only the action. The player keeps the item. The state before is 1.
+* **Documents** (Burma1, item 254 at the start zone of the Axis). `_MP_IsItemInTeamInventory(side, item, who)`: somebody of the side has the item, 1 are the Allies. The Axis can carry it off without
+  any effect. The program looks 3 to 4 times a second, this server at every update. `_FrameInRange(who) < 30`: nearer than 30 m to the thing of the script, `dummy_obj_organizer`; at 31 m nothing
+  happened, at 29 m the objective was reached 0.4 s later. Who begins a life with documents near it reaches both, there 1.0 s apart, here at once. [UNKNOWN]: whether the original looks
+  only at the first carrier if a side has several; here any of them counts.
+* The roster tells the state of neither, only the objectives.
+
+**What a dead player drops.** After the weapon in the hands all items of kind 10 of the item table, the last one of the equipment first: seen with 67, 68 (charges), 239 and 254; not a camera, a knife or
+grenades. Each flies like the weapon. On the ground these never vanish (still listed about 45 s later, while two weapons vanished after 35 s). Recorded only in this style; the same is assumed in the others. Who leaves the game takes them along, so then nobody can reach the objective in this
+round. [UNKNOWN]: whether somebody who dies in a car drops them; here nothing falls out of a car.
 
 ## The VIP
 

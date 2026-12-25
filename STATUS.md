@@ -416,6 +416,19 @@ capture: local only
   winners and points (`docs/reference/objectives.md`, "Signals"; grenades at a tank differ, B31). Not seen by a real client.
 - Deaths while a round is over count until the map begins again, as recorded on the original in deathmatch and objectives (assumed for occupation); here they did not.
 - A restart lists the wires that can be cut again, as recorded on Arctic3; here the list was empty.
+- B5, the last three maps of the objectives style (2026-12-25): a photograph (Czech3), documents that are brought to a radio set (Burma2), documents that are carried (Burma1). Four scripted games on the original and here gave
+  the same objectives (`docs/reference/objectives.md`, "Photographs and documents"). A dead player drops charges and documents, which never vanish.
+  A real client saw all of it but the VIP and the charges of Africa1 and Arctic3:
+
+```text
+INTEROP B5-documents 2026-12-25 windows/native, HD2.exe 1.12.0 on this server at f864797, objectives on Burma1, Burma2, Czech3, Arctic3, Africa1, --round-limit 15 --round-count 0 --master none, one real client and up to three scripted players; operated by the game-operator
+reached: loads, objectives listed, spawned on all five; Burma1: rain, a scripted and then the real player took the documents and brought them, those of a dead player lay there after 54 s, his gun did not
+reached: Burma2 documents at the radio set, Czech3 photograph (both by a scripted player, seen by the real one)
+not tried: the real player with the camera or at the radio set; charges and the VIP's death on Africa1 and Arctic3
+seen: "part of the map was not found" in the server's log (Burma1 206 triangles, Czech3 44, Burma2 10, Arctic3 8), no gap in the parts of the maps looked at
+capture: local only
+```
+
 
 ## In progress
 
@@ -451,7 +464,7 @@ capture: local only
 
 ## Next actions
 
-1. B5 — signals and saved values of scripts (Africa1, Arctic3), the photograph (Czech3), documents (Burma1, Burma2), then cooperative; B17; B29.
+1. B17 (removal by an administrator), cooperative (B5), B31, B30, B29.
 2. B28 — more restarts while a real client is on the equipment screen.
 3. B4 — needs the human's yes: the original server answers GameSpy only with `domain internet`, which announces it to the public master.
 
@@ -462,7 +475,7 @@ capture: local only
   head counts as trunk. Rate of fire and ammunition are not checked. A client tells itself how hard it fell.
   Items that a player moves to the back or the head are not shown to others (nor by the original).
 - Laid explosives (items 67 and 68) work only at the places for charges of the maps with objectives, as on the original.
-- Objectives: Africa1, Arctic3 (signals between scripts), Czech3 (a photograph), Burma1 and Burma2 (documents) are left out.
+- Objectives: Africa3, Africa4 and Arctic1 were not played with a real client; who leaves the game with the documents of Burma1 takes them along, as on the original.
 - Tanks and
   barrels explode only with `--game-dir`. A grenade ends about where the clients see it, not exactly, and
   without `--game-dir` there is no ground, so grenades do no damage on contact and those with a fuse go off far below.

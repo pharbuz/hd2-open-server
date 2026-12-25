@@ -7,7 +7,8 @@ from contextlib import suppress
 from dataclasses import dataclass, field
 
 from hd2server.gamefiles.scripts import SAVE_VALUE, Call, Script
-from hd2server.session.world import Animation, Charge, ChargeState, Thing
+from hd2server.session.snapshot import Vector
+from hd2server.session.world import Animation, Charge, ChargeState, Delivery, Photo, Thing
 
 OPEN, DONE, FAILED = 0, 1, 2  # What is said of an objective.
 _DESTROYED = "0"  # The state of a thing that explosions can destroy.
@@ -57,8 +58,8 @@ class Answer:
 
 
 @dataclass(frozen=True, slots=True)
-class ChargeWatch:
-    """What happens when a charge gets a state."""
+class StateWatch:
+    """What happens when a thing gets a state."""
 
     entity: int
     state: int
@@ -73,16 +74,33 @@ class ChargeWatch:
 
 
 @dataclass(frozen=True, slots=True)
+class Carrying:
+    """What happens when a player of a side has an item, perhaps only near a place."""
+
+    side: int
+    item: int
+    effects: tuple[Effect, ...]
+    place: Vector | None = None
+    distance: float = 0.0  # Metres; it has to be less.
+    value: int | None = None  # The number of a saved value that must not be 0.
+
+
+@dataclass(frozen=True, slots=True)
 class Mission:
     deaths: Mapping[int, tuple[Effect, ...]] = field(default_factory=dict)  # By entity.
-    watches: tuple[ChargeWatch, ...] = ()
+    watches: tuple[StateWatch, ...] = ()
+    carrying: tuple[Carrying, ...] = ()
     answers: Mapping[Signal, Answer] = field(default_factory=dict)
     values: Mapping[int, int] = field(default_factory=dict)  # Saved when the map begins.
 
     @property
     def objectives(self) -> frozenset[int]:
         """The objectives that can be reached with these scripts."""
-        effects = [*self.deaths.values(), *(watch.effects for watch in self.watches)]
+        effects = [
+            *self.deaths.values(),
+            *(watch.effects for watch in self.watches),
+            *(carrying.effects for carrying in self.carrying),
+        ]
         sent = {effect for some in effects for effect in some if isinstance(effect, Signal)}
         effects += [answer.effects for signal, answer in self.answers.items() if signal in sent]
         return frozenset(
@@ -94,10 +112,14 @@ class Mission:
 
 
 def read_mission(
-    scripts: Sequence[Script], entities: Mapping[str, int], things: Sequence[Thing]
+    scripts: Sequence[Script],
+    entities: Mapping[str, int],
+    things: Sequence[Thing],
+    goals: Mapping[str, Vector],
 ) -> Mission:
     """Take what this server knows how to do out of the scripts."""
     charges = {thing.entity for thing in things if isinstance(thing, Charge)}
+    watched = charges | {thing.entity for thing in things if isinstance(thing, Delivery | Photo)}
     animations = {thing.entity for thing in things if isinstance(thing, Animation)}
 
     def effect(call: Call) -> Effect | None:
@@ -131,10 +153,23 @@ def read_mission(
             if script.thing in entities and (found := tuple(effects(script.on_death or ())))
         },
         tuple(
-            ChargeWatch(entities[watch.thing], watch.state, watch.is_other, found)
+            StateWatch(entities[watch.thing], watch.state, watch.is_other, found)
             for script in scripts
             for watch in script.watches
-            if entities.get(watch.thing) in charges and (found := tuple(effects(watch.calls)))
+            if entities.get(watch.thing) in watched and (found := tuple(effects(watch.calls)))
+        ),
+        tuple(
+            Carrying(
+                carried.side,
+                carried.item,
+                tuple(effects(carried.calls)),
+                None if carried.within is None else goals[script.thing],
+                carried.within or 0.0,
+                carried.value,
+            )
+            for script in scripts
+            for carried in script.carried
+            if carried.within is None or script.thing in goals
         ),
         {
             Signal(script.thing, answer.signal): Answer(

@@ -38,7 +38,7 @@ from hd2server.session.reports import (
 )
 from hd2server.session.settings import MAP_PART, MapSettings
 from hd2server.session.snapshot import Geometry, Vector
-from hd2server.session.world import Ground, World, write_mine
+from hd2server.session.world import DELIVERED, Ground, World, write_mine
 
 AXIS, ALLIES = maplist.AXIS, maplist.ALLIES  # AUTO_TEAM, the next number, stands for no side.
 # Places of the equipment. The original server moved a gun that was to go anywhere to the shoulder.
@@ -406,13 +406,13 @@ def _add_soldier(writer: BitWriter, loadout: Loadout, first_object: int) -> None
 
 
 def _hit(
-    slot: int, health: int, kind: int, part: int, by: int, weapon: Dropped | None
+    slot: int, health: int, kind: int, part: int, by: int, lost: Sequence[Dropped]
 ) -> BitWriter:
     writer = BitWriter()
     writer.add(ENTITY_MESSAGE, 5)
     writer.add(slot, 10)
-    if weapon is not None:
-        _add_dropped(writer, weapon)
+    for thing in lost:
+        _add_dropped(writer, thing)
     writer.add(_HIT_PART, 5)
     writer.add(health, 10)
     writer.add(kind, 4)
@@ -450,14 +450,14 @@ def hurt(
     shooter: int,
     offset: Vector,
     direction: Vector,
-    weapon: Dropped | None = None,
+    lost: Sequence[Dropped] = (),
     helmet: Dropped | None = None,
 ) -> bytes:
     """Build the record of a shot: the health that is left (0: dead), the place and who shot.
 
-    ``weapon`` is what a dead player loses, ``helmet`` what a shot at the head tears off.
+    ``lost`` is what a dead player drops, ``helmet`` what a shot at the head tears off.
     """
-    writer = _hit(slot, health, _BULLET, part, shooter, weapon)
+    writer = _hit(slot, health, _BULLET, part, shooter, lost)
     writer.add(1, 1)
     x, y, z = (int((metres + 2) * _OFFSET_SCALE) % (1 << _OFFSET_BITS) for metres in offset)
     writer.add(x, _OFFSET_BITS)
@@ -479,32 +479,32 @@ def stabbed(
     health: int,
     part: int,
     by: int,
-    weapon: Dropped | None = None,
+    lost: Sequence[Dropped] = (),
     helmet: Dropped | None = None,
 ) -> bytes:
     """Build the record of a knife's blow; it does not tell the place."""
-    writer = _hit(slot, health, _KNIFE, part, by, weapon)
+    writer = _hit(slot, health, _KNIFE, part, by, lost)
     writer.add(0, 1)
     return _finish_hit(writer, _INJURY_VOICE if health else _DEATH_VOICE, helmet)
 
 
-def fallen(slot: int, health: int, part: int, weapon: Dropped | None = None) -> bytes:
+def fallen(slot: int, health: int, part: int, lost: Sequence[Dropped] = ()) -> bytes:
     """Build the record of a fall."""
-    writer = _hit(slot, health, FALL, part, slot, weapon)
+    writer = _hit(slot, health, FALL, part, slot, lost)
     writer.add(0, 1)
     return _finish_hit(writer, _INJURY_VOICE if health else _DEATH_VOICE)
 
 
-def blown_up(slot: int, health: int, by: int, weapon: Dropped | None = None) -> bytes:
+def blown_up(slot: int, health: int, by: int, lost: Sequence[Dropped] = ()) -> bytes:
     """Build the record of an explosion's damage."""
-    writer = _hit(slot, health, _EXPLOSION, 0, by, weapon)
+    writer = _hit(slot, health, _EXPLOSION, 0, by, lost)
     writer.add(0, 1)
     return _finish_hit(writer, _INJURY_VOICE if health else _DEATH_VOICE)
 
 
-def killed_in_wreck(slot: int, by: int, weapon: Dropped | None = None) -> bytes:
+def killed_in_wreck(slot: int, by: int, lost: Sequence[Dropped] = ()) -> bytes:
     """Build the record of who dies in a car that is destroyed, or because a friend did."""
-    writer = _hit(slot, 0, _WRECKED_CAR, 0, by, weapon)
+    writer = _hit(slot, 0, _WRECKED_CAR, 0, by, lost)
     writer.add(0, 1)
     return _finish_hit(writer, _DEATH_VOICE)
 
@@ -512,6 +512,11 @@ def killed_in_wreck(slot: int, by: int, weapon: Dropped | None = None) -> bytes:
 def acted(slot: int, action: int, target: int, parameter: int) -> bytes:
     """Build the record that shows everybody what a player does."""
     writer = BitWriter()
+    _add_action(writer, slot, action, target, parameter)
+    return _finish(writer)
+
+
+def _add_action(writer: BitWriter, slot: int, action: int, target: int, parameter: int) -> None:
     for value, width in (
         (ENTITY_MESSAGE, 5),
         (slot, 10),
@@ -522,6 +527,15 @@ def acted(slot: int, action: int, target: int, parameter: int) -> bytes:
         (END_OF_PARTS, 5),
     ):
         writer.add(value, width)
+
+
+def delivered(place: int, slot: int, action: int, parameter: int) -> bytes:
+    """Build the record of a player who brings something: the place's state, then the action."""
+    writer = BitWriter()
+    writer.add(ENTITY_MESSAGE, 5)
+    writer.add(place, 10)
+    writer.add(DELIVERED, 2)
+    _add_action(writer, slot, action, place, parameter)
     return _finish(writer)
 
 

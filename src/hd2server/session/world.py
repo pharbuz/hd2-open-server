@@ -34,6 +34,9 @@ _GUN_READY = 1
 _BARRIER_READY = 1
 _BOX_CONDITION, _NO_TIME = 6000, 0xFFFFFFFF
 _NOTHING_MOVES = 5  # Of a supply box.
+# States of a place where something is brought and of what can be photographed.
+DELIVERY_WAITS, DELIVERED = 1, 2
+PHOTO_WAITS, PHOTOGRAPHED = 0, 1
 _CHUTE_HEIGHT = 3.0  # Metres from a supply box up to its parachute.
 _ITEMS_PART = 0
 # Parts of a message to a car.
@@ -478,6 +481,28 @@ class Charge:
         writer.add(self.state, 2)
 
 
+@dataclass(frozen=True, slots=True)
+class Delivery:
+    """Where something has to be brought, such as documents to a radio set."""
+
+    entity: int
+    item: int | None  # What the player has to have.
+    side: int | None  # Who can bring it; None: anybody.
+
+    def write(self, writer: BitWriter, used: Collection[int]) -> None:
+        """[CONFIRMED: experiment] The roster does not tell its state."""
+
+
+@dataclass(frozen=True, slots=True)
+class Photo:
+    """Something to take a picture of."""
+
+    entity: int
+
+    def write(self, writer: BitWriter, used: Collection[int]) -> None:
+        """[CONFIRMED: experiment] The roster does not tell its state."""
+
+
 def _charge_news(entity: int, *fields: tuple[int, int]) -> bytes:
     writer = BitWriter()
     writer.add(_ENTITY_MESSAGE, 5)
@@ -505,7 +530,9 @@ def charge_state(entity: int, state: ChargeState) -> bytes:
     return _charge_news(entity, (3, 2), (state, 2))
 
 
-type Thing = Door | Gun | Animation | Switch | Car | Barrier | SupplyBox | Zone | Charge
+type Thing = (
+    Door | Gun | Animation | Switch | Car | Barrier | SupplyBox | Zone | Charge | Delivery | Photo
+)
 
 
 @dataclass(frozen=True, slots=True)

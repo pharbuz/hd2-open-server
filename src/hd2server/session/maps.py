@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import dataclass
-from math import acos, atan2, cos, sin, sqrt
+from math import acos, asin, atan2, cos, sin, sqrt
 from struct import Struct, unpack_from
 
 from hd2server.bits import BitWriter
@@ -21,9 +21,11 @@ from hd2server.session.world import (
     Car,
     Charge,
     ChargeState,
+    Delivery,
     Door,
     Gun,
     Lying,
+    Photo,
     SupplyBox,
     Switch,
     Thing,
@@ -33,6 +35,7 @@ from hd2server.session.world import (
     fine_angle,
 )
 
+_ANGLE_STEP = 6.29 / 255  # Radians, of an angle in 8 bits.
 # Kinds of things about which the roster says nothing.
 _WITHOUT_STATE = frozenset(
     {
@@ -42,8 +45,6 @@ _WITHOUT_STATE = frozenset(
         ActorType.BIRDS,
         ActorType.FISH,
         ActorType.SPECTATOR,
-        ActorType.PLACE,
-        ActorType.PHOTO,
     }
 )
 _DOOR_CHUNKS, _DOOR_WING = 39, 0x67  # Where they begin; the one with the other wing's name.
@@ -52,6 +53,9 @@ _OPEN_STATES = (1, 2)  # and the states that mean open.
 _SWITCH_STATE = 0  # The field of a switch that holds its state.
 # Fields of a place for a charge [CONFIRMED: static, 0x635800]; the fuse is in milliseconds.
 _CHARGE_ITEM, _CHARGE_FUSE, _CHARGE_EFFECT, _CHARGE_LAID = 101, 102, 103, 104
+# Fields of a place where something is brought [CONFIRMED: static, 0x633370, 0x633BD0]: a sound,
+# an item or -1; the side, or 2 for both.
+_DELIVERY_ITEM, _DELIVERY_SIDE, _BOTH_SIDES = 100, 101, 2
 # The data of a box: whether it has lists of items, flags, unknown, supplies, seconds until the next
 # box, and what the Axis and the Allies find there, -1 for nothing.
 _BOX, _BOX_LIST = Struct("<x5I10i10i"), 10
@@ -89,6 +93,7 @@ _SCRIPTED = {
     )
 }
 _SCRIPTED["burma1_mp_zone"] = _SCRIPTED["burma1_mp"]
+_SCRIPTED["burma1_obj"] = _Scripted(_SCRIPTED["burma1_mp"].weather)
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,18 +150,24 @@ def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
         entities = {
             actor.name.lower(): entity for entity, actor in enumerate(objects.actors, FIRST_ENTITY)
         }
-        mission = read_mission(objects.scripts, entities, world.things)
+        mission = read_mission(objects.scripts, entities, world.things, objects.goals)
     return SpawnPoints(geometry, spawns, world, objects.bombs, objects.doors, mission)
 
 
 def _lying(objects: MapObjects) -> Iterator[Lying]:
-    """[CONFIRMED: experiment] The three on two maps of the original server's roster."""
+    """[CONFIRMED: experiment] The six on four maps of the original server's rosters.
+
+    [HYPOTHESIS] How small a tilt is not sent: a step of the angle, as in the records of hits.
+    One of 1.1 degrees is not, one of 65.7 is.
+    """
     on_the_map = [item for item in objects.items if item.place is not None]
     for number, item in enumerate(on_the_map, objects.wires):
         assert item.place is not None
-        x, _, z = rotate(item.place.rotation, (0.0, 0.0, 1.0))
+        x, y, z = rotate(item.place.rotation, (0.0, 0.0, 1.0))
         yaw = fine_angle(atan2(z, x))
-        yield Lying(number, item.item, item.number, item.place.position, yaw, None)
+        tilt = asin(max(-1.0, min(1.0, y)))
+        pitch = quantize_angle(tilt) if abs(tilt) >= _ANGLE_STEP else None
+        yield Lying(number, item.item, item.number, item.place.position, yaw, pitch)
 
 
 def _other_wing(data: bytes) -> str:
@@ -201,6 +212,10 @@ def _things(objects: MapObjects, geometry: Geometry) -> Iterator[Thing]:
             yield _supply_box(entity, actor, objects, geometry)
         elif actor.kind == ActorType.CHARGE:
             yield _charge(entity, actor, objects)
+        elif actor.kind == ActorType.PLACE:
+            yield _delivery(entity, actor)
+        elif actor.kind == ActorType.PHOTO:
+            yield Photo(entity)
         elif actor.kind == ActorType.ZONE:
             area = zones[actor.name]
             yield Zone(entity, area.owner, area)
@@ -233,6 +248,13 @@ def _charge(entity: int, actor: Actor, objects: MapObjects) -> Charge:
     )
 
 
+def _delivery(entity: int, actor: Actor) -> Delivery:
+    fields = actor.fields()
+    _, item = unpack_from("<Ii", fields[_DELIVERY_ITEM])
+    (side,) = unpack_from("<I", fields[_DELIVERY_SIDE])
+    return Delivery(entity, None if item < 0 else item, None if side == _BOTH_SIDES else side)
+
+
 def _car(entity: int, actor: Actor, objects: MapObjects) -> Car:
     thing = objects.places.get(actor.name)
     model = objects.cars.get(actor.name)
@@ -252,7 +274,7 @@ def _axis_and_angle(place: Place) -> tuple[tuple[float, float, float], float]:
 
 
 def quantize_angle(radians: float) -> int:
-    return int((radians + 3.145) * 255 / 6.29)
+    return int((radians + 3.145) / _ANGLE_STEP)
 
 
 _MG42_MAGAZINE = 216

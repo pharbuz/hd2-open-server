@@ -141,7 +141,7 @@ Entities 0-31 are the players. The parts of a soldier follow, each with a `u5` n
 | 6 | [UNKNOWN], about another entity | `u10` entity | no |
 | 7 | moves an item | `s16` object, `u3` from, `u3` to, `u4` which one of the place, `u1` + `u10` other entity | yes |
 | 8 | exchanges items | `s16`, `s16` objects, `u3` from, `u3` to, `u1` + `u10` | yes |
-| 9 | picks up | `s16` number on the map, `u3` to | no |
+| 9 | picks up | `s16` number on the map, `u3` to | yes |
 | 10 | drops an item | `s16` object, direction, `u4` force, `u1` + `u16` number on the map | yes |
 | 11 | takes from a box | `u10` box, `u4` which, `u1`, and if it is 1: `u16` new object, `u3` to | yes |
 | 12 | effect of a shot | `f32` values and `u6` kind, not read completely | no |
@@ -170,6 +170,7 @@ Other entities:
 | door, barrier | `u3` 0 open, 1 closed, 2 stays as it is, 6 finished |
 | machine gun | `u2` 0 magazines: `u16` object, `u8` item, `ffff` ends |
 | car | `u4` 7 magazines |
+| place for something (kind 7) | `u2` state, 2: it was brought (`objectives.md`) |
 | fuel tank and the like | `u1` 0 destroyed |
 | birds | none: they fly up. This is `8d8609` of the first capture (entity 52 of Africa1, `dummy_ptaci01`), which came after a shot |
 

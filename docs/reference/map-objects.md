@@ -31,7 +31,7 @@ the map; the original server ignores a client with another number.
 | 28 | barrier ("Pike" in the program) | — | `u2` 1 closed |
 | 37 | zone | `occupation.md` | `u2` owner |
 | 22 | place for a charge | `objectives.md` | `u2` state |
-| 7, 15 | place, place for a photograph (objectives) | — | nothing |
+| 7, 15 | place, place for a photograph (`objectives.md`) | — | nothing |
 | 5, 8, 29, 32, 33 | barrel, ladder, birds, fish, spectator | — | — |
 
 * Deathmatch starts are those of kind 1 with team 0 or 2: 32 on every map. The original server chooses at random

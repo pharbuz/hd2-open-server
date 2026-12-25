@@ -73,23 +73,30 @@ class Things:
         dropped = self._drop(peer, report.object, yaw, pitch, _same_force(report.force))
         self.broadcast(messages.dropped(peer.number, dropped))
 
-    def drop_at_death(self, peer: Peer) -> messages.Dropped | None:
-        """Let a dead player lose what was in the hands, which flies up and ahead.
+    def drop_at_death(self, peer: Peer) -> tuple[messages.Dropped, ...]:
+        """Let a dead player lose what was in the hands, then what objectives are about.
 
-        [CONFIRMED: experiment] Who dies in a car loses nothing, but the seat is free again.
+        [CONFIRMED: experiment] The last of these comes first; each flies up and ahead. Recorded
+        in the objectives style only, assumed in the others. Who dies in a car loses nothing
+        (never recorded with documents), but the seat is free again.
         """
         if peer.seat is not None:
             peer.seat = None
-            return None
-        if peer.held is None:
-            return None
+            return ()
+        lost = [] if peer.held is None else [peer.held]
+        for number, item in reversed(peer.items.items()):
+            if self._is_for_mission(item) and number != peer.held:
+                lost.append(number)
+        return tuple(self._fall_from(peer, number) for number in lost)
+
+    def _fall_from(self, peer: Peer, number: int) -> messages.Dropped:
         most = 2 * self.random.random()
         ahead = 2 / hypot(1, 1)
         x, y, z = (
             part + 0.2 * most * self.random.random()
             for part in (ahead * cos(peer.yaw), ahead, ahead * sin(peer.yaw))
         )
-        return self._fling(peer, peer.held, (x, y, z))
+        return self._fling(peer, number, (x, y, z))
 
     def drop_helmet(self, peer: Peer, direction: Vector) -> messages.Dropped | None:
         """Let the helmet of a player who was hit fly off, away from the shot."""
@@ -110,7 +117,8 @@ class Things:
         self, peer: Peer, number: int, yaw: int, pitch: int | None, force: int
     ) -> messages.Dropped:
         if len(self.lying) >= MAX_LYING:
-            self._vanish(self.lying[next(iter(self.lying))])
+            others = (one for one in self.lying.values() if not self._is_for_mission(one.item))
+            self._vanish(next(others, next(iter(self.lying.values()))))
         up, ahead, aside = _HAND
         x, y, z = peer.position
         c, s = cos(peer.yaw), sin(peer.yaw)
@@ -119,10 +127,15 @@ class Things:
         peer.use_up(number)
         thing = Lying(self.new_number(), item, number, place, yaw, pitch)
         self.lying[thing.number] = thing
-        asyncio.get_running_loop().call_later(
-            _LEAST_TIME + _MORE_TIME * self.random.random(), self._vanish, thing
-        )
+        if not self._is_for_mission(item):  # [CONFIRMED: experiment] Those stay.
+            asyncio.get_running_loop().call_later(
+                _LEAST_TIME + _MORE_TIME * self.random.random(), self._vanish, thing
+            )
         return messages.Dropped(number, yaw, pitch, force, thing.number)
+
+    def _is_for_mission(self, item: int) -> bool:
+        known = self.table.get(item)
+        return known is not None and known.kind == Kind.MISSION
 
     def _vanish(self, thing: Lying) -> None:
         # A restart takes everything away, and then the number can be another thing's.
