@@ -554,7 +554,9 @@ class Fight:
                 entity = FIRST_ENTITY + target.bomb.index
                 if target.is_announced:
                     self.destroy(entity)
-                loop.call_later(target.delay, self._blow_up, target, by, self.restarts)
+                self.charges.thing_destroyed(entity, by)
+                if target.bomb.power:
+                    loop.call_later(target.delay, self._blow_up, target, by, self.restarts)
 
     def destroy(self, entity: int) -> None:
         """Show everybody that a thing is destroyed, unless they know."""
@@ -563,11 +565,9 @@ class Fight:
             self.broadcast(messages.destroyed(entity))
 
     def _blow_up(self, target: explosions.Target, by: Peer | None, restarts: int) -> None:
-        """Let the script of a destroyed thing run; it counts for the one who destroyed it."""
+        """Let a destroyed thing explode; it counts for the one who destroyed it."""
         if restarts == self.restarts:
-            self.charges.thing_destroyed(FIRST_ENTITY + target.bomb.index, by)
-            if target.bomb.power:
-                self.explode(target.bomb.position, target.explosive, by)
+            self.explode(target.bomb.position, target.explosive, by)
 
     def car(self, entity: int) -> Car | None:
         return self._vehicles.car(entity)

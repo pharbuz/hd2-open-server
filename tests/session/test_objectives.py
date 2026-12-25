@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import AsyncIterator, Callable, Coroutine
 from contextlib import asynccontextmanager
 from dataclasses import replace
@@ -25,16 +24,23 @@ from hd2server.session.mission import (
     FAILED,
     OPEN,
     Carrying,
+    Effect,
     Mission,
     Nearing,
+    Pass,
+    Program,
+    SavedValue,
     SaveValue,
     SetCharge,
     SetObjective,
     SetOff,
     StateWatch,
+    Wait,
+    effects_of,
 )
 from hd2server.session.objectives import Objectives
 from hd2server.session.peer import Peer
+from hd2server.session.script_runs import ScriptRuns
 from hd2server.session.settings import Style
 from hd2server.session.snapshot import Vector
 from hd2server.session.world import (
@@ -73,6 +79,12 @@ def _objective(value: int = 3, side: int = ALLIES) -> Objective:
 def _area(objective: int | None, owner: int = AXIS, *, is_defended: bool = True) -> ZoneArea:
     place = Place((0.0, 0.0, 0.0), _NO_TURN, (10.0, 10.0, 10.0))
     return ZoneArea("zone", 0, False, owner, 15, place, (), objective, is_defended)
+
+
+def _passes(host: gs.GameSessionHost, number: int) -> None:
+    """Let the scripts go on for so many tenths of a second."""
+    for _ in range(number):
+        host._fight.charges.runs.go_through()
 
 
 def _peer(number: int, side: int, position: Vector = _FAR) -> Peer:
@@ -677,7 +689,7 @@ def test_charges_of_real_maps_destroy_what_their_scripts_hide(directory: str) ->
                 host._fight.explode(charge.position, blast, _peer(0, ALLIES))
                 used = host._fight.used
                 assert len(used) == 1 or directory == "africa1_obj"  # The tanks stand together.
-                effects = tuple(e for entity in used for e in points.mission.deaths[entity])
+                effects = tuple(effects_of(points.mission.deaths[entity] for entity in used))
                 hidden = {e.entity for e in effects if isinstance(e, SetCharge)}
                 assert charge.entity in hidden or effects == (SetObjective(2, DONE),)
 
@@ -686,14 +698,14 @@ def test_charges_of_real_maps_destroy_what_their_scripts_hide(directory: str) ->
 
 @pytest.mark.skipif(not (GAME_DIR / "Missions.dta").exists(), reason="game dir not present")
 @pytest.mark.parametrize(
-    ("directory", "tanks", "number"),
+    ("directory", "tanks", "number", "later"),  # In tenths of a second.
     [
-        ("africa1_obj", ("m_nadrz", "m_nadrz2", "m_nadrz3", "m_nadrz4", "m_nadrz5"), 1),
-        ("arctic3_obj", ("m_nadrz_", "m_nadrz_2", "m_nadrz_3", "m_nadrz_4"), 3),
+        ("africa1_obj", ("m_nadrz", "m_nadrz2", "m_nadrz3", "m_nadrz4", "m_nadrz5"), 1, 8),
+        ("arctic3_obj", ("m_nadrz_", "m_nadrz_2", "m_nadrz_3", "m_nadrz_4"), 3, 11),
     ],
 )
 def test_the_last_tank_reaches_the_objective(
-    directory: str, tanks: tuple[str, ...], number: int
+    directory: str, tanks: tuple[str, ...], number: int, later: int
 ) -> None:
     """The script of each sends a signal to another one, which looks at all; as recorded."""
 
@@ -711,9 +723,11 @@ def test_the_last_tank_reaches_the_objective(
                 scripts.clear()
                 statuses[:] = [0] * 4
                 for entity in entities:
+                    scripts.thing_destroyed(entity, by)
+                    scripts.thing_destroyed(entity, by)
+                    _passes(host, later - 1)
                     assert statuses[number - 1] == 0
-                    scripts.thing_destroyed(entity, by)
-                    scripts.thing_destroyed(entity, by)
+                    _passes(host, 1)
                 assert statuses[number - 1] == DONE
 
     run_exchange(exchange)
@@ -746,6 +760,9 @@ def test_a_photograph(monkeypatch: pytest.MonkeyPatch, dies: bool) -> None:
             assert scripts._working
             peer.health = 0 if dies else 585
             await anna.until(lambda: work in anna.reliable and not scripts._working)
+            _passes(host, 5)
+            if not dies:
+                await anna.until(lambda: messages.objective(2, DONE) in anna.reliable)
             await anna.settle()
             assert (messages.objective(2, DONE) in anna.reliable) is not dies
             assert _CAMERA in peer.items.values()
@@ -773,6 +790,8 @@ def test_something_is_brought(monkeypatch: pytest.MonkeyPatch) -> None:
                 assert scripts.act(allied, reports.USE, _PLACE)
             brought = messages.delivered(_PLACE, anna.number, reports.USE, 0)
             await anna.until(lambda: anna.reliable.count(brought) == 2)
+            _passes(host, 10)
+            await anna.until(lambda: done in anna.reliable)
             assert anna.reliable.count(done) == 1
             assert not scripts.act(allied, reports.LAY_CHARGE, _PLACE)
 
@@ -796,11 +815,11 @@ def test_documents_are_carried_to_a_place(monkeypatch: pytest.MonkeyPatch) -> No
         async with _playing(monkeypatch, _charge()) as (host, anna, bert):
             host.set_map(SETTINGS, _done_with(mission), objectives=(_objective(),) * 3)
             allied, axis = host._peers[anna.number], host._peers[bert.number]
-            scripts, occupation = host._fight.charges, host._occupation
+            occupation = host._occupation
             seen: list[list[int]] = []
 
             def look() -> None:
-                scripts.look()
+                _passes(host, 5)
                 seen.append(occupation._statuses[:2])  # type: ignore[attr-defined]
 
             axis.items[500], axis.position = papers, (50.0, 0.0, 0.0)
@@ -835,6 +854,7 @@ def test_a_script_destroys_a_thing() -> None:
                 sent.clear()
                 for _ in range(2):
                     host._fight.charges._change(charge, ChargeState.EXPLODED, _peer(0, AXIS))
+                    _passes(host, 10)
                 assert sent.count(messages.destroyed(68)) == 1
                 assert 68 in host._fight.used
 
@@ -892,13 +912,19 @@ def test_a_script_blows_up_a_gun() -> None:
         charge = scripts._charges[entity("w_explosive_02")]
         for is_stopped in (False, True):
             sent.clear()
+            _passes(host, 4)
             scripts._change(charge, ChargeState.EXPLODED, _peer(0, AXIS))
+            _passes(host, 1)
+            assert not sent
+            _passes(host, 1)
             assert blasts[0] in sent and messages.destroyed(entity("bedny")) in sent
+            _passes(host, 2)
             assert blasts[1] not in sent
             if is_stopped:
                 host._fight.clear()  # The next round has begun meanwhile.
-            await asyncio.sleep(0.3)
+            _passes(host, 1)
             assert (blasts[1] in sent) is not is_stopped
+            _passes(host, 1)
             assert (sent[-1] == world.gun_destroyed(gun)) is not is_stopped
             assert gun_now().is_destroyed is not is_stopped
             host._fight.clear()
@@ -915,7 +941,7 @@ def test_a_tank_reaches_places_or_is_lost(has_passed: bool) -> None:
     async def exercise(
         host: gs.GameSessionHost, sent: list[bytes], entity: Callable[[str], int]
     ) -> None:
-        scripts, tank = host._fight.charges, entity("panzer")
+        tank = entity("panzer")
         statuses = host._occupation._statuses  # type: ignore[attr-defined]
         points = host._spawn_points
         assert points is not None
@@ -925,17 +951,23 @@ def test_a_tank_reaches_places_or_is_lost(has_passed: bool) -> None:
             host._vehicles.clear()
             cars = host._vehicles._cars
             statuses[:] = [OPEN] * 3
-            scripts.look()
+            _passes(host, 5)
             assert statuses == [OPEN] * 3
             if has_passed:
                 near, end = (n.place for n in sorted(points.mission.nearing, key=_distance_of))
                 cars[tank] = replace(first, position=near)
-                scripts.look()
+                _passes(host, 10)
                 assert statuses == [OPEN, DONE, OPEN]
                 cars[tank] = replace(first, position=end)
-                scripts.look()
+                _passes(host, 10)
                 assert statuses == [OPEN, DONE, DONE]
             host._fight.wrecks._wreck(cars[tank], None)
+            if not has_passed:
+                # As recorded: 0.4 s from the first one to the second, 0.2 s to the third.
+                for passes, failed in ((7, 0), (1, 1), (3, 1), (1, 2), (1, 2), (1, 3)):
+                    _passes(host, passes)
+                    assert statuses == [FAILED] * failed + [OPEN] * (3 - failed)
+            _passes(host, 20)
             # The script of the last place has ended when the tank came there.
             assert statuses == ([OPEN, DONE, DONE] if has_passed else [FAILED] * 3)
 
@@ -984,7 +1016,44 @@ def test_a_charge_kills_before_the_explosions_of_the_map(monkeypatch: pytest.Mon
             host._fight.broadcast = sent.append  # type: ignore[assignment]
             scripts = host._fight.charges
             scripts._explode(scripts._charges[_CHARGE], layer)
+            _passes(host, 5)
             assert sent[1] == messages.blown_up(victim.number, 0, layer.number)
             assert sent[2] == world.blast_goes_off(_PLACE)
 
     run_exchange(exchange)
+
+
+def test_scripts_take_their_time() -> None:
+    """One thing in a pass, a look every fifth, each wait once; a new event takes over."""
+    done: list[tuple[int, Effect]] = []
+    waiting = [(SetObjective(1, DONE), Wait(0.2), SetObjective(2, DONE))]
+    ended: list[str] = []
+    now = 0
+
+    def due(script: str) -> tuple[Program, None] | None:
+        return (waiting.pop(), None) if script == "a" and waiting else None
+
+    runs = ScriptRuns(
+        lambda effect, _: done.append((now, effect)), lambda question: False, due, ended.append
+    )
+    runs.begin(("a", "b"))
+    question = SavedValue(1)
+    both = Pass((SetObjective(3, DONE), SetObjective(4, DONE)))
+    jump = Pass(ends=True)
+    runs.start("b", (Pass(), Pass((), question, skip=1), jump, both, jump, both), None)
+    for now in range(1, 12):
+        if now == 11:
+            runs.start("b", (SetObjective(5, DONE),), None)
+        runs.go_through()
+    assert [(at, effect.number) for at, effect in done if isinstance(effect, SetObjective)] == [
+        *((3, 3), (3, 4), (5, 1), (8, 2), (11, 5))
+    ]
+    assert ended == ["b"]
+    # The clock of the server: what it slept through is not made up for.
+    done.clear()
+    for number, second in enumerate((50.0, 50.05, 50.1, 50.31, 90.0), 1):
+        runs.start("a", (SetObjective(number, DONE),) * 9, None)
+        runs.advance(second)
+    assert [effect.number for _, effect in done if isinstance(effect, SetObjective)] == [
+        *(1, 3, 4, 4, 5)
+    ]

@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field
 
-from hd2server.gamefiles.scripts import SAVE_VALUE, Call, Script
+from hd2server.gamefiles.scripts import SAVE_VALUE, Call, Script, Steps
 from hd2server.session.snapshot import Vector
 from hd2server.session.world import (
     Animation,
@@ -25,7 +25,7 @@ OPEN, DONE, FAILED = 0, 1, 2  # What is said of an objective.
 # [CONFIRMED: experiment] Scripts destroy a thing with either state, and a gun with the other.
 _DESTROYED, _GUN_DESTROYED, _BLAST_ON = ("0", "1"), "2", "1"
 _SET_STATE, _SET_OBJECTIVE = "setactorstate", "setobjectivestatus"
-_SEND_SIGNAL, _LOAD_VALUE, _GET_STATE = "sendsignal", "_loadgamevalue", "_actor_getstate"
+_SEND_SIGNAL, _GET_STATE = "sendsignal", "_actor_getstate"
 _GIVE_ZONE, _SIDES = "mp_enablespawnzone", ("0", "1")
 _DELAY, _MILLISECONDS = "delay", 1000
 
@@ -84,29 +84,36 @@ class Wait:
     seconds: float  # What follows in the same block happens later.
 
 
-type _Plain = (
+type Effect = (
     SetCharge | SetObjective | Destroy | SaveValue | Signal | SetOff | DestroyGun | GiveZone | Wait
 )
 
 
 @dataclass(frozen=True, slots=True)
-class Unless:
-    """Something that happens only while a saved value is 0."""
-
-    value: int
-    effect: _Plain
-
-
-type Effect = _Plain | Unless
+class SavedValue:
+    number: int
 
 
 @dataclass(frozen=True, slots=True)
-class Answer:
-    """What a script does at a signal, if all these values are 0 and all these things destroyed."""
+class StateOf:
+    entity: int
 
-    values: tuple[int, ...]
-    things: tuple[int, ...]  # Entities.
-    effects: tuple[Effect, ...]
+
+type Question = SavedValue | StateOf  # Yes is anything but 0.
+
+
+@dataclass(frozen=True, slots=True)
+class Pass:
+    """What a script does in one pass, if it is not just one effect."""
+
+    effects: tuple[Effect, ...] = ()
+    question: Question | None = None
+    wanted: bool = True  # With another answer
+    skip: int = 0  # so many of the next ones are left out.
+    ends: bool = False  # Nothing follows.
+
+
+type Program = tuple[Effect | Pass, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,9 +123,8 @@ class StateWatch:
     entity: int
     state: int
     is_other: bool  # Every state but this one.
-    effects: tuple[Effect, ...]
-    script: str = ""  # Whose it is,
-    is_last: bool = False  # and whether that one does nothing more afterwards.
+    program: Program
+    script: str = ""  # Whose it is.
 
     def _holds(self, state: int) -> bool:
         return (state == self.state) != self.is_other
@@ -134,9 +140,8 @@ class Nearing:
     car: int  # Its entity.
     place: Vector
     distance: float  # Metres; it has to be less.
-    effects: tuple[Effect, ...]
+    program: Program
     script: str = ""
-    is_last: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,38 +150,52 @@ class Carrying:
 
     side: int
     item: int
-    effects: tuple[Effect, ...]
+    program: Program
     place: Vector | None = None
     distance: float = 0.0  # Metres; it has to be less.
     value: int | None = None  # The number of a saved value that must not be 0.
+    script: str = ""
+
+
+type Waiting = StateWatch | Nearing | Carrying
 
 
 @dataclass(frozen=True, slots=True)
 class Mission:
-    deaths: Mapping[int, tuple[Effect, ...]] = field(default_factory=dict)  # By entity.
+    deaths: Mapping[int, Program] = field(default_factory=dict)  # By entity.
     watches: tuple[StateWatch, ...] = ()
     carrying: tuple[Carrying, ...] = ()
     nearing: tuple[Nearing, ...] = ()
-    answers: Mapping[Signal, Answer] = field(default_factory=dict)
+    answers: Mapping[Signal, Program] = field(default_factory=dict)
     values: Mapping[int, int] = field(default_factory=dict)  # Saved when the map begins.
+    scripts: tuple[str, ...] = ("",)  # The things that have one, in the order of the file.
+    names: Mapping[int, str] = field(default_factory=dict)  # Of these, by entity.
 
     @property
     def objectives(self) -> frozenset[int]:
         """The objectives that can be reached with these scripts."""
-        effects = [
+        programs = [
             *self.deaths.values(),
-            *(watch.effects for watch in self.watches),
-            *(carrying.effects for carrying in self.carrying),
-            *(nearing.effects for nearing in self.nearing),
+            *(watch.program for watch in self.watches),
+            *(carrying.program for carrying in self.carrying),
+            *(nearing.program for nearing in self.nearing),
         ]
-        sent = {effect for some in effects for effect in some if isinstance(effect, Signal)}
-        effects += [answer.effects for signal, answer in self.answers.items() if signal in sent]
+        sent = {effect for effect in effects_of(programs) if isinstance(effect, Signal)}
+        programs += [answer for signal, answer in self.answers.items() if signal in sent]
         return frozenset(
             effect.number
-            for some in effects
-            for effect in some
+            for effect in effects_of(programs)
             if isinstance(effect, SetObjective) and effect.status == DONE
         )
+
+
+def effects_of(programs: Iterable[Program]) -> Iterator[Effect]:
+    for program in programs:
+        for step in program:
+            if isinstance(step, Pass):
+                yield from step.effects
+            else:
+                yield step
 
 
 def read_mission(
@@ -195,7 +214,7 @@ def read_mission(
     zones = {thing.entity for thing in things if isinstance(thing, Zone)}
     cars = {thing.entity for thing in things if isinstance(thing, Car)}
 
-    def effect(call: Call) -> _Plain | None:
+    def effect(call: Call) -> Effect | None:
         match call.name, call.arguments:
             case name, (thing, state) if name == _SET_STATE:
                 if entities.get(thing) in charges:
@@ -223,38 +242,49 @@ def read_mission(
         for call in calls:
             with suppress(ValueError):  # Not a plain number: only the script could tell its value.
                 if (found := effect(call)) is not None:
-                    yield found if call.unless is None else Unless(call.unless, found)
+                    yield found
 
-    def asked(calls: Sequence[Call], name: str) -> Iterator[str]:
-        return (call.arguments[0] for call in calls if call.name == name)
+    def question(call: Call | None) -> Question | None:
+        if call is None:
+            return None
+        (asked,) = call.arguments
+        if call.name == _GET_STATE:
+            return StateOf(entities[asked]) if asked in entities else None
+        return SavedValue(int(asked)) if asked.isdecimal() else None
+
+    def program(steps: Steps) -> Program:
+        """Return nothing if nothing that is known here comes of it."""
+        found: list[Effect | Pass] = []
+        for step in steps:
+            done = tuple(effects(step.calls))
+            if len(done) == 1 and not step.ends:
+                found.append(done[0])
+            else:
+                asked = question(step.question)
+                found.append(Pass(done, asked, step.wanted, step.skip, step.ends))
+        return tuple(found) if any(effects_of((tuple(found),))) else ()
 
     return Mission(
         {
             entities[script.thing]: found
             for script in scripts
-            if script.thing in entities and (found := tuple(effects(script.on_death or ())))
+            if script.thing in entities and (found := program(script.on_death or ()))
         },
         tuple(
-            StateWatch(
-                entities[watch.thing],
-                watch.state,
-                watch.is_other,
-                found,
-                script.thing,
-                watch.is_last,
-            )
+            StateWatch(entities[watch.thing], watch.state, watch.is_other, found, script.thing)
             for script in scripts
             for watch in script.watches
-            if entities.get(watch.thing) in watched and (found := tuple(effects(watch.calls)))
+            if entities.get(watch.thing) in watched and (found := program(watch.steps))
         ),
         tuple(
             Carrying(
                 carried.side,
                 carried.item,
-                tuple(effects(carried.calls)),
+                program(carried.steps),
                 None if carried.within is None else goals[script.thing],
                 carried.within or 0.0,
                 carried.value,
+                script.thing,
             )
             for script in scripts
             for carried in script.carried
@@ -265,23 +295,17 @@ def read_mission(
                 entities[near.thing],
                 goals[script.thing],
                 near.within,
-                tuple(effects(near.calls)),
+                program(near.steps),
                 script.thing,
-                near.is_last,
             )
             for script in scripts
             for near in script.approaches
             if entities.get(near.thing) in cars and script.thing in goals
         ),
         {
-            Signal(script.thing, answer.signal): Answer(
-                tuple(int(number) for number in asked(answer.unless, _LOAD_VALUE)),
-                tuple(entities[thing] for thing in asked(answer.unless, _GET_STATE)),
-                tuple(effects(answer.calls)),
-            )
+            Signal(script.thing, answer.signal): program(answer.steps)
             for script in scripts
             for answer in script.answers
-            if entities.keys() >= set(asked(answer.unless, _GET_STATE))
         },
         {
             effect.number: effect.value
@@ -289,4 +313,6 @@ def read_mission(
             for effect in effects(script.at_start)
             if isinstance(effect, SaveValue)
         },
+        tuple(script.thing for script in scripts),
+        {entities[script.thing]: script.thing for script in scripts if script.thing in entities},
     )

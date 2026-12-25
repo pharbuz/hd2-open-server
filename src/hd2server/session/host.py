@@ -380,7 +380,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         ]
         if silent:
             self._drop(silent, "player timed out")
-        self._fight.charges.look()
+        self._fight.charges.runs.advance(now)
         self.rounds.advance(now)
         self._ask_for_answers(now)
         self.administration.look(now)

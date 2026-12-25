@@ -45,18 +45,37 @@ Not read: everything that only the clients show.
 
 **Signals** [CONFIRMED: experiment, Africa1 and Arctic3, 2026-12-25]. `SendSignal(thing, number)` runs the block `OnSignal(number)` in the script of the other thing, which often is nothing
 but a name. Its lines `if (value) { goto END; }` end it; the value is one that a script saved (`SaveGameValue`, on Africa1 1 for every tank from the start, 0 when it is gone) or the state of a
-thing (`_ACTOR_GetState`, on Arctic3; 0 is destroyed). So objective 1 of Africa1 is reached with the fifth tank and objective 3 of Arctic3 with the fourth, 0.8 and 1.1 s after it on the original,
-0.3 s here. `SetActorState(thing, 0)` destroys a thing: the transformer of Arctic3, when its charge has exploded.
+thing (`_ACTOR_GetState`, on Arctic3; 0 is destroyed). So objective 1 of Africa1 is reached with the fifth tank and objective 3 of Arctic3 with the fourth, 0.8 and 1.1 s after it. `SetActorState(thing, 0)` destroys a thing: the transformer of Arctic3, when its charge has exploded.
 Its health in the map's files (field 1, like that of the fuel tanks) also makes it something that explosions can destroy here; on the original that was not tried [HYPOTHESIS].
 
 Two scripted games, one on each map with every charge laid, gave the same objectives, points and winners on both servers. The original announced some things up to 0.8 s after the explosion that
-destroyed them, this server at once; and on Arctic3 the charge at the tanks left the third one standing on the original, while here it loses 1228 of its 1200. One grenade destroyed it there.
+destroyed them, this server in the same moment; and on Arctic3 the charge at the tanks left the third one standing on the original, while here it loses 1228 of its 1200. One grenade destroyed it there.
 
 **Not the same** (backlog B31): in a third game on Arctic3 grenades were thrown at another tank (`m_nadrz_2`). On the original the first one did not destroy it, the second did, and that one left its thrower, close
 to it, with 282 health. Here the first one destroyed the tank, and the second killed the thrower and the VIP next to him, which decided objective 1. Repeated with the same result. Why: [UNKNOWN].
 
-**Order of the messages.** The original runs scripts in steps: 0.2 to 0.4 s after a thing is destroyed its charge is hidden, 0.2 s later the objective is reached.
-This server sends both 0.3 s after. It does not send the message about parts that are exchanged (type 7, group 166) that the original sends after some explosions.
+**When scripts run** [CONFIRMED: static, 0x435630 (one script), 0x43E910 (`block`), 0x435410 (signal), 0x44BE90 (all of them); experiment, 2026-12-25].
+The original goes through all scripts every 0.1 s. A script stands at one place and does one thing in each pass:
+
+| In the script | Passes |
+|---|---|
+| a call, an assignment, `goto` | 1 |
+| `{` and `}`, those of the event and of an `if` too | 1 each |
+| `if` | 1; if it does not hold, its braces are left out |
+| `block { … }` | 1 for everything in it |
+| `Delay(ms)` | 1, and the time |
+| the condition of a `Whenever` | looked at every 0.5 s; if it holds, the block begins in the same pass. Once: only `SetWhenever` lets it come again |
+| `OnDeath`, `OnSignal` | begin in the next pass, and end what the script was doing |
+
+Recorded: five sounds of Africa2 one after the other at 34.64, 34.74, 34.84, 34.94, 35.04, the first 5.1 s after a `Delay(5000)`. Ardennes1: explosion 32.84, `Delay(200)`, explosion 33.14, gun
+33.24, objective 33.35. Alps3: from the first objective that fails to the second 0.4 s (`}`, `if`, `{`, call), to the third 0.2 s. Africa1: the fifth tank to the objective 0.8 s; Arctic3: the
+fourth 1.1 s. The last two come out only if the scripts take their turn in the order of the map's file [CONFIRMED: experiment, two maps].
+
+This server does the same (`session/script_runs.py`). The same plans on Ardennes1, Alps3 (two), Africa1, Arctic3 and Czech1 gave the same order of events within a script, delays that differ by about 0.1 s,
+and the same objectives and winners. Not the same: `SetWhenever` is not read (Burma1, where it changes nothing that is known);
+the explosion of a destroyed thing keeps its own time (0.3 s, barrels 0.2 s), so the charge can be hidden and the objective be
+reached just before it; tanks of Africa1 that the original loses one after the other are lost at once here. This server does not send the message about parts that are exchanged (type 7, group 166)
+that the original sends after some explosions.
 
 ## Scripts of Sabre Squadron
 
@@ -68,7 +87,7 @@ plans went on this server is below the table]:
 | `SetActorState(explosion, 1)` | the explosion goes off, once in a round |
 | `SetActorState(thing, 0 or 1)` | the thing (kind 25) is destroyed |
 | `SetActorState(gun, 2)` | the gun is destroyed: `u5` 13, `u10` gun, `u2` 1, `u2` state 2; in the roster its first `u2` is 2 instead of 1 |
-| `Delay(ms)` | the rest of the block comes later: 200 were 0.3 s, here 0.2 s |
+| `Delay(ms)` | the rest of the block comes later: 200 were 0.3 s ("When scripts run") |
 | `if (_LoadGameValue(n) == 0) { … }` | only while the saved value is 0 |
 | `Whenever … (_FrameInRange(car) < metres)` | when the car comes nearer to the script's own thing; nothing at 13 m for 10, at 17 m for 15 |
 | `!_ACTOR_GetState(car)` | when the car is a wreck |
@@ -77,14 +96,14 @@ plans went on this server is below the table]:
 
 **Compared** (seven plans on both servers; five of them again on 2026-12-25 after the corrections of the review, not those with both charges and
 with the tank that comes through). Alps3: both charges, the tank that comes through, the tank that is lost with a driver
-who has just begun (lives) or not (dies), three players near the explosions: the same deaths, objectives, points and winners. Not the same:
+who has just begun (lives) or not (dies), three players near the explosions: the same deaths, objectives, points and winners. Ardennes1: the defender's charge kills
+the last attacker and hits the second gun; the round is over before the script gets to objective 2, which fails (since 2026-12-25 here too). Up to 1.2 s pass until the objective and up to
+1 s until the round is over, so this can end otherwise on another day, on both servers. Not the same:
 
-* Ardennes1: the defender's charge kills the last attacker and hits the second gun. There the round ends first, objective 2 fails and the Axis have 7 points; here the script is quicker, objective 2 is
-  reached and they have 4 (backlog B34). The kill counts for the same player.
 * Ten players in a ring of 6 m around the explosion of Alps3: there all died, here nine; the one behind the gun, away from the obstacles, lived [UNKNOWN why; this server looks at three heights of the body, the original at six points].
 
 **Alps3.** A charge at the anti-tank obstacles is objective 1 (0.3 s after it exploded); the tank has to come within 10 m of `dummy_zasrtank` (2) and within 15 m of `dummy_objective` (3). When the
-tank is lost, what is not done yet fails, one after the other within 0.7 s to 1.5 s, here at once. The second charge has no power of its own: two explosions of the map follow, then the PaK 40 is destroyed.
+tank is lost, what is not done yet fails, one after the other within 0.7 s to 1.5 s. The second charge has no power of its own: two explosions of the map follow, then the PaK 40 is destroyed.
 **Ardennes1.** Three guns, each with a charge; either side can lay them. The original still sent an objective after the round was over, this server does not.
 
 A new round puts guns, explosions and things back. [UNKNOWN]: what happens to somebody who sits at a gun that is destroyed, and whether one can sit down at it; this server does nothing about either.
