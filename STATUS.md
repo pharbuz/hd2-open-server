@@ -377,7 +377,7 @@ capture: local only
 
 - B4: the GameSpy answer names the players (points, deaths, ping, side) and the teams (`docs/protocol.md`). Read in the original's program; unit tests; not recorded, and not seen in a real server browser.
 
-- B5, objectives: `--style objectives` on Czech1, Arctic1, Africa3 and Africa4 (`docs/reference/objectives.md`). Three recorded games of the original give the same messages, points and winners here
+- B5, objectives: `--style objectives` on Czech1, Arctic1, Africa3 and Africa4, later more (`docs/reference/objectives.md`). Three recorded games of the original give the same messages, points and winners here
   (scripted players; Czech1 twice, Arctic1); Africa3 and Africa4 rest on unit tests with their files. With a real client on Czech1:
 
 ```text
@@ -411,6 +411,10 @@ reached: five restarts during the equipment screen without a hang (B28); this do
 not tried: the draw between several candidates; a fall of the VIP with a real client (scripted only)
 capture: local only
 ```
+
+- B5, Africa1 and Arctic3 of the objectives style (2026-12-25): signals between scripts, values that they save, things that a script destroys. Scripted games on the original and here gave the same objectives,
+  winners and points (`docs/reference/objectives.md`, "Signals", also for what differs). Not seen by a real client.
+- Deaths while a round is over count until the map begins again, in every style, as recorded on the original; here they did not.
 
 ## In progress
 

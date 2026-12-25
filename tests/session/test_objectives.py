@@ -660,6 +660,64 @@ def test_charges_of_real_maps_destroy_what_their_scripts_hide(directory: str) ->
     run_exchange(exchange)
 
 
+@pytest.mark.skipif(not (GAME_DIR / "Missions.dta").exists(), reason="game dir not present")
+@pytest.mark.parametrize(
+    ("directory", "tanks", "number"),
+    [
+        ("africa1_obj", ("m_nadrz", "m_nadrz2", "m_nadrz3", "m_nadrz4", "m_nadrz5"), 1),
+        ("arctic3_obj", ("m_nadrz_", "m_nadrz_2", "m_nadrz_3", "m_nadrz_4"), 3),
+    ],
+)
+def test_the_last_tank_reaches_the_objective(
+    directory: str, tanks: tuple[str, ...], number: int
+) -> None:
+    """The script of each sends a signal to another one, which looks at all; as recorded."""
+
+    async def exchange() -> None:
+        with GameFiles(GAME_DIR) as files:
+            objects = load_objects(MapModels(files, directory))
+        names = [actor.name.lower() for actor in objects.actors]
+        entities = [FIRST_ENTITY + names.index(tank) for tank in tanks]
+        async with hosting(style=Style.OBJECTIVES) as host:
+            host.set_map(SETTINGS, playable(objects, directory))
+            host._occupation.set_objectives([_objective()] * 4)
+            by, scripts = _peer(0, ALLIES), host._fight.charges
+            statuses = host._occupation._statuses  # type: ignore[attr-defined]
+            for _ in range(2):
+                scripts.clear()
+                statuses[:] = [0] * 4
+                for entity in entities:
+                    assert statuses[number - 1] == 0
+                    scripts.thing_destroyed(entity, by)
+                    scripts.thing_destroyed(entity, by)
+                assert statuses[number - 1] == DONE
+
+    run_exchange(exchange)
+
+
+@pytest.mark.skipif(not (GAME_DIR / "Missions.dta").exists(), reason="game dir not present")
+def test_a_script_destroys_a_thing() -> None:
+    """The transformer of Arctic3, when its charge explodes; who joins later knows it too."""
+
+    async def exchange() -> None:
+        with GameFiles(GAME_DIR) as files:
+            points = playable(load_objects(MapModels(files, "arctic3_obj")), "arctic3_obj")
+        async with hosting(style=Style.OBJECTIVES) as host:
+            host.set_map(SETTINGS, points)
+            sent: list[bytes] = []
+            host._fight.broadcast = sent.append  # type: ignore[assignment]
+            charge = host._fight.charges._charges[63]
+            for _ in range(2):  # Also in the next round, but only once in each.
+                host._fight.clear()
+                sent.clear()
+                for _ in range(2):
+                    host._fight.charges._change(charge, ChargeState.EXPLODED, _peer(0, AXIS))
+                assert sent.count(messages.destroyed(68)) == 1
+                assert 68 in host._fight.used
+
+    run_exchange(exchange)
+
+
 def test_clock_of_a_round_that_is_over_comes_after_the_objectives(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

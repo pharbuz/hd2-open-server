@@ -122,7 +122,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
             self._broadcast,
             self._vehicles,
             self._occupation,
-            lambda: self.rounds.phase is Phase.PLAYING,
+            lambda: self.rounds.phase is not Phase.WARM_UP,
         )
         self._doors = Doors(self._fight)
         self.rounds = Rounds(

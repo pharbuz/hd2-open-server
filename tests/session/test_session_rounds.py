@@ -56,14 +56,14 @@ def test_round_ends_at_the_point_limit_and_begins_again(monkeypatch: pytest.Monk
                 assert bits_of(clock, 43, 46) == 1 | 1 << 11
                 assert over == messages.round_over()
 
-            # Kills no longer count, but a new life is possible.
+            # A new life is possible, and a kill still counts, as recorded.
             await bert.say(round_again(1))
             await bert.wait_for(3)
             await bert.settle()
             for _ in range(2):
                 await shoot_record(anna, aim_at(anna, victim.position))
             assert victim.health == 0
-            assert (shooter.score, victim.score) == (messages.Score(1, 1), messages.Score(0, 0, 1))
+            assert (shooter.score, victim.score) == (messages.Score(2, 2), messages.Score(0, 0, 2))
 
             for client in (anna, bert):
                 await client.wait_for(12)

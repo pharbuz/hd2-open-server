@@ -7,7 +7,14 @@ import pytest
 from conftest import GAME_DIR
 from hd2server.gamefiles.game_map import GameFiles, MapModels
 from hd2server.gamefiles.map_objects import load_objects
-from hd2server.gamefiles.scripts import Call, Script, Watch, parse_script, without_comments
+from hd2server.gamefiles.scripts import (
+    Answer,
+    Call,
+    Script,
+    Watch,
+    parse_script,
+    without_comments,
+)
 from hd2server.session.maps import playable
 from hd2server.session.world import Charge, ChargeState
 
@@ -41,10 +48,35 @@ def test_what_waits_for_a_state(condition: str, state: int, is_other: bool) -> N
     assert parse_script("a", source) == Script("a", None, (Watch("p", state, is_other, calls),))
 
 
+def test_what_a_signal_causes() -> None:
+    source = """
+    FRAME other; FRM_FindFrame(other, "Tank_02");
+    OnSignal(10){
+      if(_LoadGameValue(1)){ goto END; }
+      if(_ACTOR_GetState(other)) { goto END; }
+      if(_LoadGameValue(7)){ SetObjectiveStatus(3, 1); }
+      SetObjectiveStatus(1, 1);
+    }
+    SaveGameValue(1, 1);
+    OnDeath(){ SaveGameValue(1, 0); FRM_GetMyFrame(this); SetActorState(this, 0); }
+    Label END:
+    """
+    script = parse_script("tank", source)
+    (answer,) = script.answers
+    assert isinstance(answer, Answer) and answer.signal == 10
+    assert answer.unless == (
+        Call("_loadgamevalue", ("1",)),
+        Call("_actor_getstate", ("tank_02",)),
+    )
+    assert answer.calls[-1] == Call("setobjectivestatus", ("1", "1"))
+    assert script.at_start == (Call("savegamevalue", ("1", "1")),)
+    assert script.on_death is not None
+    assert script.on_death[-1] == Call("setactorstate", ("tank", "0"))
+
+
 def test_what_is_not_understood_is_left_out() -> None:
     for source in (
         "Whenever it (!_ACTOR_GetState(unknown)) { SetObjectiveStatus(1, 1); }",
-        "OnSignal(1) { SetObjectiveStatus(1, 1); }",
         without_comments("// OnDeath() { SetObjectiveStatus(1, 1); }\n/* OnDeath() {\n } */"),
     ):
         assert parse_script("a", source) == Script("a", None)
@@ -57,6 +89,8 @@ def test_what_is_not_understood_is_left_out() -> None:
     [
         ("czech1_obj", {1, 2}, 0, {15.0, 20.0}),
         ("arctic1_obj", {1, 2, 3, 4, 5}, 5, {0.0}),
+        ("africa1_obj", {1, 2}, 0, {15.0}),  # The third one is a VIP.
+        ("arctic3_obj", {2, 3, 4}, 0, {15.0}),  # The first one is a VIP.
         ("africa3_obj", {1, 2}, 0, {15.0, 20.0}),
         ("africa4_obj", {1, 2}, 0, {15.0}),
         ("burma2_obj", {1, 2}, 0, set()),  # The third one needs documents.
