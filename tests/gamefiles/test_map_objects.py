@@ -538,7 +538,8 @@ def test_state_of_real_maps_matches_recorded_rosters(
         points = playable(load_objects(MapModels(files, directory)), directory)
     writer = BitWriter()
     world = points.world
-    points.world.write(writer, (), (), Ground(world.own_things, world.lying, points.geometry))
+    ground = Ground(world.own_things, world.lying, points.geometry, wires=world.wires)
+    world.write(writer, (), (), ground)
     assert writer.width == bits
     assert sha256(writer.to_bytes()).hexdigest()[:16] == digest
 

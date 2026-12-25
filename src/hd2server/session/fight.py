@@ -515,9 +515,14 @@ class Fight:
             if target.is_gone:
                 entity = FIRST_ENTITY + target.bomb.index
                 if target.is_announced:
-                    self.used.add(entity)
-                    self.broadcast(messages.destroyed(entity))
+                    self.destroy(entity)
                 loop.call_later(target.delay, self._blow_up, target, by, self.restarts)
+
+    def destroy(self, entity: int) -> None:
+        """Show everybody that a thing is destroyed, unless they know."""
+        if entity not in self.used:
+            self.used.add(entity)
+            self.broadcast(messages.destroyed(entity))
 
     def _blow_up(self, target: explosions.Target, by: Peer, restarts: int) -> None:
         """Let the script of a destroyed thing run; it counts for the one who destroyed it."""

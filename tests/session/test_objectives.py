@@ -518,13 +518,17 @@ def test_a_laid_charge_destroys_its_target(monkeypatch: pytest.MonkeyPatch) -> N
             host._peers[bert.number].health = 0
             await bert.wait_for(13)
             assert host.zone_points == (0, 8)
+            peer.protected_until = 0.0
+            await anna.say(fall_report(anna.number, 1000))  # Deaths still count, as recorded.
+            await bert.until(lambda: peer.health == 0)
+            assert peer.score == Score(points=7, deaths=1)
             await bert.wait_for(12)  # After the restart everything is to be done again.
             await bert.until(lambda: messages.objective(2, 0) in bert.reliable)
             assert messages.objective(1, 0) in bert.reliable
             now = host._fight.charges.now(points.world).things[-1]
             assert isinstance(now, Charge) and now.state is ChargeState.FREE
             await bert.wait_for(11)
-            assert host.zone_points == (0, 8) and peer.score.points == 8
+            assert host.zone_points == (0, 8) and peer.score.points == 7
 
     run_exchange(exchange)
 
@@ -636,9 +640,9 @@ def test_a_restart_and_leaving_stop_everything(monkeypatch: pytest.MonkeyPatch) 
 
 
 @pytest.mark.skipif(not (GAME_DIR / "Missions.dta").exists(), reason="game dir not present")
-@pytest.mark.parametrize("directory", ["czech1_obj", "africa3_obj", "africa4_obj"])
+@pytest.mark.parametrize("directory", ["czech1_obj", "africa1_obj", "africa3_obj", "africa4_obj"])
 def test_charges_of_real_maps_destroy_what_their_scripts_hide(directory: str) -> None:
-    """Each charge reaches one thing, and only a radio has nothing to say about its charge."""
+    """Each charge reaches what belongs to it, and only a radio has nothing to say about its charge."""
 
     async def exchange() -> None:
         with GameFiles(GAME_DIR) as files:
@@ -652,10 +656,69 @@ def test_charges_of_real_maps_destroy_what_their_scripts_hide(directory: str) ->
                 host._fight.clear()
                 blast = charges.Explosive(charge.power, charge.radius)
                 host._fight.explode(charge.position, blast, _peer(0, ALLIES))
-                (entity,) = host._fight.used
-                effects = points.mission.deaths[entity]
+                used = host._fight.used
+                assert len(used) == 1 or directory == "africa1_obj"  # The tanks stand together.
+                effects = tuple(e for entity in used for e in points.mission.deaths[entity])
                 hidden = {e.entity for e in effects if isinstance(e, SetCharge)}
                 assert charge.entity in hidden or effects == (SetObjective(2, DONE),)
+
+    run_exchange(exchange)
+
+
+@pytest.mark.skipif(not (GAME_DIR / "Missions.dta").exists(), reason="game dir not present")
+@pytest.mark.parametrize(
+    ("directory", "tanks", "number"),
+    [
+        ("africa1_obj", ("m_nadrz", "m_nadrz2", "m_nadrz3", "m_nadrz4", "m_nadrz5"), 1),
+        ("arctic3_obj", ("m_nadrz_", "m_nadrz_2", "m_nadrz_3", "m_nadrz_4"), 3),
+    ],
+)
+def test_the_last_tank_reaches_the_objective(
+    directory: str, tanks: tuple[str, ...], number: int
+) -> None:
+    """The script of each sends a signal to another one, which looks at all; as recorded."""
+
+    async def exchange() -> None:
+        with GameFiles(GAME_DIR) as files:
+            objects = load_objects(MapModels(files, directory))
+        names = [actor.name.lower() for actor in objects.actors]
+        entities = [FIRST_ENTITY + names.index(tank) for tank in tanks]
+        async with hosting(style=Style.OBJECTIVES) as host:
+            host.set_map(SETTINGS, playable(objects, directory))
+            host._occupation.set_objectives([_objective()] * 4)
+            by, scripts = _peer(0, ALLIES), host._fight.charges
+            statuses = host._occupation._statuses  # type: ignore[attr-defined]
+            for _ in range(2):
+                scripts.clear()
+                statuses[:] = [0] * 4
+                for entity in entities:
+                    assert statuses[number - 1] == 0
+                    scripts.thing_destroyed(entity, by)
+                    scripts.thing_destroyed(entity, by)
+                assert statuses[number - 1] == DONE
+
+    run_exchange(exchange)
+
+
+@pytest.mark.skipif(not (GAME_DIR / "Missions.dta").exists(), reason="game dir not present")
+def test_a_script_destroys_a_thing() -> None:
+    """The transformer of Arctic3, when its charge explodes; who joins later knows it too."""
+
+    async def exchange() -> None:
+        with GameFiles(GAME_DIR) as files:
+            points = playable(load_objects(MapModels(files, "arctic3_obj")), "arctic3_obj")
+        async with hosting(style=Style.OBJECTIVES) as host:
+            host.set_map(SETTINGS, points)
+            sent: list[bytes] = []
+            host._fight.broadcast = sent.append  # type: ignore[assignment]
+            charge = host._fight.charges._charges[63]
+            for _ in range(2):  # Also in the next round, but only once in each.
+                host._fight.clear()
+                sent.clear()
+                for _ in range(2):
+                    host._fight.charges._change(charge, ChargeState.EXPLODED, _peer(0, AXIS))
+                assert sent.count(messages.destroyed(68)) == 1
+                assert 68 in host._fight.used
 
     run_exchange(exchange)
 

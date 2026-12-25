@@ -18,7 +18,7 @@ and winners, times within 0.3 s but for what is said about delays below.
 | Africa3, Africa4 | a zone, a radio: charge | yes; not recorded, rules of the other maps |
 | Burma1, Burma2 | the last ones need documents (item 254) | no |
 | Czech2 | a VIP, a zone | yes |
-| Africa1, Arctic3 | a VIP; others need signals between scripts and saved values | no |
+| Africa1, Arctic3 | a VIP; things destroyed by charges, some of them all together | yes |
 | Czech3 | a VIP; something is photographed | no |
 
 [UNKNOWN]: how documents are brought, and the place where something is photographed. Without these an objective could never be
@@ -37,9 +37,20 @@ Burma2 (`allied="0" axis="1"`), 40, 60 on Africa1 (`allied="60" axis="40"`); 255
 
 ## Scripts
 
-`MISSIONS\<MAP>_OBJ\mpscripts.dta` pairs the name of a thing with a file in `SCRIPTS\<MAP>_OBJ\`; files that no thing has do not run. This server reads two kinds
-of blocks: `OnDeath`, and `Whenever` with the state of a charge as its condition; in them `SetActorState(charge, state)`, `SetObjectiveStatus(number, status)` and `MakeExplosion`.
-Not read: signals and saved values (Africa1, Arctic3), documents, everything that only the clients show.
+`MISSIONS\<MAP>_OBJ\mpscripts.dta` pairs the name of a thing with a file in `SCRIPTS\<MAP>_OBJ\`; files that no thing has do not run. This server reads three kinds
+of blocks: `OnDeath`, `Whenever` with the state of a charge as its condition, and `OnSignal`; in them `SetActorState(charge, state)`, `SetObjectiveStatus(number, status)` and `MakeExplosion`.
+Not read: photographs, documents, everything that only the clients show.
+
+**Signals** [CONFIRMED: experiment, Africa1 and Arctic3, 2026-12-25]. `SendSignal(thing, number)` runs the block `OnSignal(number)` in the script of the other thing, which often is nothing
+but a name. Its lines `if (value) { goto END; }` end it; the value is one that a script saved (`SaveGameValue`, on Africa1 1 for every tank from the start, 0 when it is gone) or the state of a
+thing (`_ACTOR_GetState`, on Arctic3; 0 is destroyed). So objective 1 of Africa1 is reached with the fifth tank and objective 3 of Arctic3 with the fourth, 0.8 and 1.1 s after it on the original,
+0.3 s here. `SetActorState(thing, 0)` destroys a thing: the transformer of Arctic3, when its charge has exploded.
+
+Two scripted games, one on each map with every charge laid, gave the same objectives, points and winners on both servers. The original announced some things up to 0.8 s after the explosion that
+destroyed them, this server at once; and on Arctic3 the charge at the tanks left the third one standing on the original, while here it loses 1228 of its 1200.
+
+**Not the same** (backlog B31): in a third game on Arctic3 grenades were thrown at that tank. On the original the first one did not destroy it, the second did, and that one left its thrower, close
+to it, with 282 health. Here the first one destroyed the tank, and the second killed the thrower and the VIP next to him, which decided objective 1. Repeated with the same result. Why: [UNKNOWN].
 
 **Order of the messages.** The original runs scripts in steps: 0.2 to 0.4 s after a thing is destroyed its charge is hidden, 0.2 s later the objective is reached.
 This server sends both 0.3 s after. It does not send the message about parts that are exchanged (type 7, group 166) that the original sends after some explosions.

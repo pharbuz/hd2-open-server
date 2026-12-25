@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass, field
 
-from hd2server.gamefiles.scripts import Call, Script
-from hd2server.session.world import Charge, ChargeState, Thing
+from hd2server.gamefiles.scripts import SAVE_VALUE, Call, Script
+from hd2server.session.world import Animation, Charge, ChargeState, Thing
 
 OPEN, DONE, FAILED = 0, 1, 2  # What is said of an objective.
+_DESTROYED = "0"  # The state of a thing that explosions can destroy.
 _SET_STATE, _SET_OBJECTIVE = "setactorstate", "setobjectivestatus"
+_SEND_SIGNAL, _LOAD_VALUE, _GET_STATE = "sendsignal", "_loadgamevalue", "_actor_getstate"
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,7 +27,33 @@ class SetObjective:
     status: int
 
 
-type Effect = SetCharge | SetObjective
+@dataclass(frozen=True, slots=True)
+class Destroy:
+    entity: int
+
+
+@dataclass(frozen=True, slots=True)
+class SaveValue:
+    number: int
+    value: int
+
+
+@dataclass(frozen=True, slots=True)
+class Signal:
+    receiver: str  # Often a thing without an entity.
+    number: int
+
+
+type Effect = SetCharge | SetObjective | Destroy | SaveValue | Signal
+
+
+@dataclass(frozen=True, slots=True)
+class Answer:
+    """What a script does at a signal, if all these values are 0 and all these things destroyed."""
+
+    values: tuple[int, ...]
+    things: tuple[int, ...]  # Entities.
+    effects: tuple[Effect, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,11 +76,15 @@ class ChargeWatch:
 class Mission:
     deaths: Mapping[int, tuple[Effect, ...]] = field(default_factory=dict)  # By entity.
     watches: tuple[ChargeWatch, ...] = ()
+    answers: Mapping[Signal, Answer] = field(default_factory=dict)
+    values: Mapping[int, int] = field(default_factory=dict)  # Saved when the map begins.
 
     @property
     def objectives(self) -> frozenset[int]:
         """The objectives that can be reached with these scripts."""
         effects = [*self.deaths.values(), *(watch.effects for watch in self.watches)]
+        sent = {effect for some in effects for effect in some if isinstance(effect, Signal)}
+        effects += [answer.effects for signal, answer in self.answers.items() if signal in sent]
         return frozenset(
             effect.number
             for some in effects
@@ -65,16 +98,31 @@ def read_mission(
 ) -> Mission:
     """Take what this server knows how to do out of the scripts."""
     charges = {thing.entity for thing in things if isinstance(thing, Charge)}
+    animations = {thing.entity for thing in things if isinstance(thing, Animation)}
+
+    def effect(call: Call) -> Effect | None:
+        match call.name, call.arguments:
+            case name, (thing, state) if name == _SET_STATE:
+                if entities.get(thing) in charges:
+                    return SetCharge(entities[thing], ChargeState(int(state)))
+                if entities.get(thing) in animations and state == _DESTROYED:
+                    return Destroy(entities[thing])
+            case name, (number, status) if name == _SET_OBJECTIVE:
+                return SetObjective(int(number), int(status))
+            case name, (number, value) if name == SAVE_VALUE:
+                return SaveValue(int(number), int(value))
+            case name, (receiver, number) if name == _SEND_SIGNAL:
+                return Signal(receiver, int(number))
+        return None
 
     def effects(calls: Sequence[Call]) -> Iterator[Effect]:
         for call in calls:
-            if call.name == _SET_STATE:
-                thing, state = call.arguments
-                if entities.get(thing) in charges:
-                    yield SetCharge(entities[thing], ChargeState(int(state)))
-            elif call.name == _SET_OBJECTIVE:
-                number, status = call.arguments
-                yield SetObjective(int(number), int(status))
+            with suppress(ValueError):  # Not a plain number: only the script could tell its value.
+                if (found := effect(call)) is not None:
+                    yield found
+
+    def asked(calls: Sequence[Call], name: str) -> Iterator[str]:
+        return (call.arguments[0] for call in calls if call.name == name)
 
     return Mission(
         {
@@ -88,4 +136,20 @@ def read_mission(
             for watch in script.watches
             if entities.get(watch.thing) in charges and (found := tuple(effects(watch.calls)))
         ),
+        {
+            Signal(script.thing, answer.signal): Answer(
+                tuple(int(number) for number in asked(answer.unless, _LOAD_VALUE)),
+                tuple(entities[thing] for thing in asked(answer.unless, _GET_STATE)),
+                tuple(effects(answer.calls)),
+            )
+            for script in scripts
+            for answer in script.answers
+            if entities.keys() >= set(asked(answer.unless, _GET_STATE))
+        },
+        {
+            effect.number: effect.value
+            for script in scripts
+            for effect in effects(script.at_start)
+            if isinstance(effect, SaveValue)
+        },
     )

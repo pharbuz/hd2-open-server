@@ -5,10 +5,13 @@
     FRAME expl;  FRM_FindFrame(expl, "w_explosive_01");
     OnDeath(){ SetActorState(expl, 3); SetObjectiveStatus(1, 1); EndScript(); }
     Whenever gone (!_ACTOR_GetState(expl)) { SetObjectiveStatus(2, 1); }
+    OnSignal(10){ if(_LoadGameValue(1)) { goto END; } SetObjectiveStatus(3, 1); }
 
-Only these two kinds of blocks are read, and in them the calls with plain arguments. Jumps, signals,
-saved values, and what only the clients show, such as lights, are not. Evidence:
-docs/reference/objectives.md.
+Only these three kinds of blocks are read, and in them the calls with plain arguments; of what is
+outside them only the values that a script saves at once. Conditions count only where a signal
+is answered, when they end the block. What stands under any other condition is read as if it always
+happened; no script of the maps that are played reaches an objective wrongly by that. Other jumps,
+and what only the clients show, such as lights, are not read. Evidence: docs/reference/objectives.md.
 """
 
 from __future__ import annotations
@@ -27,7 +30,16 @@ _WATCH = re.compile(
     r"\bWhenever\s+\w+\s*\(\s*(!?)\s*_ACTOR_GetState\s*\(\s*(\w+)\s*\)\s*(?:==\s*(\d+)\s*)?\)\s*\{",
     re.IGNORECASE,
 )
-_CHANGES = ("setactorstate", "setobjectivestatus")
+_SIGNAL = re.compile(r"\bOnSignal\s*\(\s*(\d+)\s*\)\s*\{", re.IGNORECASE)
+_BLOCK = re.compile(r"\b(?:On\w+|Whenever\s+\w+)\s*\([^{]*\{", re.IGNORECASE)
+_SELF = re.compile(r"\bFRM_GetMyFrame\s*\(\s*(\w+)\s*\)", re.IGNORECASE)
+# Only a condition of one value that must not be there, and with nothing but the way out in it.
+_UNLESS = re.compile(
+    r"\bif\s*\(\s*((?:_LoadGameValue|_ACTOR_GetState)\s*\(\s*\w+\s*\))\s*\)\s*\{\s*goto\s+\w+\s*;\s*\}",
+    re.IGNORECASE,
+)
+SAVE_VALUE = "savegamevalue"
+_CHANGES = ("setactorstate", "setobjectivestatus", "sendsignal")
 _CALL = re.compile(r"\b(\w+)\s*\(([^()]*)\)")
 
 
@@ -48,10 +60,21 @@ class Watch:
 
 
 @dataclass(frozen=True, slots=True)
+class Answer:
+    """What happens when another script sends a signal."""
+
+    signal: int
+    unless: tuple[Call, ...]  # Nothing happens if one of these values is not 0.
+    calls: tuple[Call, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class Script:
     thing: str  # The one that it belongs to, in lower case.
     on_death: tuple[Call, ...] | None  # None: it does not wait for the end of its thing.
     watches: tuple[Watch, ...] = ()
+    answers: tuple[Answer, ...] = ()
+    at_start: tuple[Call, ...] = ()  # The values that it saves when the map begins.
 
     @property
     def changes_something(self) -> bool:
@@ -89,7 +112,8 @@ def load_sources(models: MapModels) -> dict[str, str]:
 
 def parse_script(thing: str, source: str) -> Script:
     """Read a script without comments."""
-    frames = {name.lower(): place.lower() for name, place in _FRAME.findall(source)}
+    frames = {name.lower(): thing for name in _SELF.findall(source)}
+    frames |= {name.lower(): place.lower() for name, place in _FRAME.findall(source)}
     death = _DEATH.search(source)
     watches = []
     for found in _WATCH.finditer(source):
@@ -107,7 +131,21 @@ def parse_script(thing: str, source: str) -> Script:
             )
         )
     calls = None if death is None else tuple(_calls(_block(source, death.end()), frames))
-    return Script(thing, calls, tuple(watches))
+    answers = []
+    for found in _SIGNAL.finditer(source):
+        block = _block(source, found.end())
+        unless = tuple(call for guard in _UNLESS.findall(block) for call in _calls(guard, frames))
+        answers.append(Answer(int(found[1]), unless, tuple(_calls(block, frames))))
+    at_start = (call for call in _calls(_outside(source), frames) if call.name == SAVE_VALUE)
+    return Script(thing, calls, tuple(watches), tuple(answers), tuple(at_start))
+
+
+def _outside(source: str) -> str:
+    """Return a script without the blocks that wait for something."""
+    while found := _BLOCK.search(source):
+        rest = found.end() + len(_block(source, found.end())) + 1
+        source = source[: found.start()] + source[rest:]
+    return source
 
 
 def _block(source: str, start: int) -> str:

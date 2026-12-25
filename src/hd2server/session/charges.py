@@ -12,7 +12,15 @@ from typing import TYPE_CHECKING
 
 from hd2server.session import messages, world
 from hd2server.session.explosions import Explosive
-from hd2server.session.mission import Effect, Mission, SetCharge
+from hd2server.session.mission import (
+    Destroy,
+    Effect,
+    Mission,
+    SaveValue,
+    SetCharge,
+    SetObjective,
+    Signal,
+)
 from hd2server.session.peer import Peer
 from hd2server.session.reports import DEFUSE, LAY_CHARGE
 from hd2server.session.world import Charge, ChargeState, World
@@ -31,6 +39,8 @@ class Charges:
         self._fight = fight
         self._charges: dict[int, Charge] = {}  # By entity.
         self._mission = Mission()
+        self._values: dict[int, int] = {}  # What the scripts have saved.
+        self._destroyed: set[int] = set()
         self._working: dict[int, object] = {}  # What each player, by number, is doing now.
 
     def clear(self) -> None:
@@ -39,6 +49,8 @@ class Charges:
         things = () if points is None else points.world.things
         self._charges = {thing.entity: thing for thing in things if isinstance(thing, Charge)}
         self._mission = Mission() if points is None else points.mission
+        self._values = dict(self._mission.values)
+        self._destroyed.clear()
         self._working.clear()
 
     def now(self, present: World) -> World:
@@ -108,7 +120,9 @@ class Charges:
 
     def thing_destroyed(self, entity: int, by: Peer) -> None:
         """Do what the script of a thing says about its end."""
-        self._run(self._mission.deaths.get(entity, ()), by)
+        if entity not in self._destroyed:
+            self._destroyed.add(entity)
+            self._run(self._mission.deaths.get(entity, ()), by)
 
     def _change(self, charge: Charge, state: ChargeState, by: Peer) -> None:
         self._charges[charge.entity] = replace(charge, state=state)
@@ -118,10 +132,27 @@ class Charges:
 
     def _run(self, effects: tuple[Effect, ...], by: Peer) -> None:
         for effect in effects:
-            if isinstance(effect, SetCharge):
-                charge = self._charges[effect.entity]
-                if charge.state is not effect.state:
-                    self._fight.broadcast(world.charge_state(charge.entity, effect.state))
-                    self._change(charge, effect.state, by)
-            else:
-                self._fight.occupation.set_objective(effect.number, effect.status)
+            match effect:
+                case SetCharge(entity, state):
+                    charge = self._charges[entity]
+                    if charge.state is not state:
+                        self._fight.broadcast(world.charge_state(entity, state))
+                        self._change(charge, state, by)
+                case SetObjective(number, status):
+                    self._fight.occupation.set_objective(number, status)
+                case Destroy(entity):
+                    self._fight.destroy(entity)
+                    self.thing_destroyed(entity, by)
+                case SaveValue(number, value):
+                    self._values[number] = value
+                case Signal():
+                    self._answer(effect, by)
+
+    def _answer(self, signal: Signal, by: Peer) -> None:
+        answer = self._mission.answers.get(signal)
+        if (
+            answer is not None
+            and not any(self._values.get(number) for number in answer.values)
+            and self._destroyed.issuperset(answer.things)
+        ):
+            self._run(answer.effects, by)

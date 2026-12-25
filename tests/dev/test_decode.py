@@ -20,7 +20,7 @@ from hd2server.session.explosions import Mine
 from hd2server.session.maps import AFRICA1 as AFRICA1_POINTS
 from hd2server.session.settings import build_settings
 from hd2server.session.snapshot import Geometry, empty_snapshot
-from hd2server.session.world import Car, Gun, World
+from hd2server.session.world import Car, Ground, Gun, World
 
 _HELMET_RANK_DEATH = (
     "8c27a285384982d6fb1055b00500033704943941604fea051000880d00f8afee5e018a9ce0b724fd029873704b20"
@@ -66,6 +66,11 @@ def test_own_messages_are_understood() -> None:
         (messages.clock(1000, 11100, [(3, score)]), "slot=3 points=-1 kills=12 deaths=3"),
         (messages.chat(reports.Chat(1, 0, True, b"hej")), "slot=1 unused=0 to_team=1 text='hej'"),
         (messages.round_restart(), "next_number=0 kind=end"),
+        # As the original does on Arctic3 (2026-12-25), which has 114 wires.
+        (
+            messages.round_restart(Ground(2, (), AFRICA1_POINTS.geometry, wires=2)),
+            "next_number=2 kind=wire number=0 cut=0 kind=wire number=1 cut=0 kind=end",
+        ),
         (messages.teams([(0, 1), (1, 0)]), "slot=0 team=allies slot=1 team=axis slot=end"),
         (messages.stabbed(2, 85, 0, 0), "health=85 cause=knife body_part=trunk by=0 place=0"),
         (messages.stabbed(2, 85, 0, 0), "[voice] line=injury always=0"),

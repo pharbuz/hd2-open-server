@@ -247,6 +247,9 @@ behind the player's first state. The server picks a random free start position o
   connection.
 * **Scores** stay during the break and the warm-up (a late joiner's roster has them) and are 0 from the
   first clock of the new round. The point limit counts one player's points in deathmatch.
+  Kills and falls count also while a round is over, until 7; from then to 11 they do not
+  [CONFIRMED: experiment, 2026-12-25: 2 s and 4 s after a round's end on Africa1, deathmatch and objectives;
+  the same assumed for occupation].
 * **Roster in the warm-up.** Players of the last round are listed with full health and no equipment.
 * **World state.** The items of a fresh Africa1 as in the roster; five of the six lists change places
   from restart to restart. Object numbers begin again. It does not
@@ -426,7 +429,7 @@ that kills at once (kind 11 in the program) could not be triggered [UNKNOWN].
 **Falls** [CONFIRMED: static and experiment, `original-falls-scores-2026-12-22.log`; Africa1 and Czech2, 2026-12-24]. The client works out
 `(height - 3 m) * 240`, at most 1000, and reports it with part 17: `u10` damage, `u4` kind 0, `u4` part of the body, `u10` own
 slot. The server multiplies by the factor of the part and tells everybody: `2d80c0236000805907cf` is slot 1 with 572 of
-585 left after 40 at part 8. A deadly fall during a round costs a point and is a death, in the warm-up it changes nothing
+585 left after 40 at part 8. A deadly fall costs a point and is a death, but in the warm-up it changes nothing
 (corrected 2026-12-24: the first recording fell in the warm-up). Its voice is that of any death. No voice comes if the same soldier
 was heard about a second before (0.6 s: none, 1.0 s: one), whatever the wound; this server always sends one (B30). Reports of dead or protected players
 are ignored. The original also takes reports about other players; this server does not.

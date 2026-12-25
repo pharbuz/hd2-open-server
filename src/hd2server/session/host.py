@@ -122,7 +122,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
             self._broadcast,
             self._vehicles,
             self._occupation,
-            lambda: self.rounds.phase is Phase.PLAYING,
+            lambda: self.rounds.phase is not Phase.WARM_UP,
         )
         self._doors = Doors(self._fight)
         self.rounds = Rounds(
@@ -437,7 +437,11 @@ class GameSessionHost(asyncio.DatagramProtocol):
         things = self._fight.things
         mines = [mine for mine, _ in things.mines]
         ground = Ground(
-            things.next_number, tuple(things.lying.values()), points.geometry, tuple(mines)
+            things.next_number,
+            tuple(things.lying.values()),
+            points.geometry,
+            tuple(mines),
+            world.wires,
         )
         world = self._occupation.now(self._vehicles.now(world))
         world = self._fight.charges.now(self._fight.supplies.now(world, monotonic()))
