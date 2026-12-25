@@ -110,6 +110,13 @@ class Occupation:
         zones = {zone.entity: zone.shown for zone in self._zones}
         return replace(world, things=tuple(zones.get(t.entity, t) for t in world.things))
 
+    def give(self, entity: int, side: int) -> None:
+        """Follow a script that gives a zone to a side."""
+        for zone in self._zones:
+            if zone.entity == entity and zone.owner != side:
+                zone.owner, zone.taken_since = side, None
+                self._broadcast(zones_changed([(ZoneNews.OWNER, zone.shown)]))
+
     # --- Objectives, for the style that has some ---------------------------
 
     def set_objectives(self, objectives: Sequence[Objective]) -> None:

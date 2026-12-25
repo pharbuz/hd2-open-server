@@ -21,6 +21,8 @@ and winners, times within 0.3 s but for what is said about delays below.
 | Czech2 | a VIP, a zone | yes |
 | Africa1, Arctic3 | a VIP; things destroyed by charges, some of them all together | yes |
 | Czech3 | a VIP; something is photographed | yes |
+| Alps3 (Sabre Squadron) | a charge; a tank that has to come through | yes |
+| Ardennes1 (Sabre Squadron) | three guns: charges | yes |
 
 A map with an objective that this server cannot tell is left out by `rotation.py`, which says so in the log. No map of the game's list is now.
 
@@ -45,6 +47,7 @@ Not read: everything that only the clients show.
 but a name. Its lines `if (value) { goto END; }` end it; the value is one that a script saved (`SaveGameValue`, on Africa1 1 for every tank from the start, 0 when it is gone) or the state of a
 thing (`_ACTOR_GetState`, on Arctic3; 0 is destroyed). So objective 1 of Africa1 is reached with the fifth tank and objective 3 of Arctic3 with the fourth, 0.8 and 1.1 s after it on the original,
 0.3 s here. `SetActorState(thing, 0)` destroys a thing: the transformer of Arctic3, when its charge has exploded.
+Its health in the map's files (field 1, like that of the fuel tanks) also makes it something that explosions can destroy here; on the original that was not tried [HYPOTHESIS].
 
 Two scripted games, one on each map with every charge laid, gave the same objectives, points and winners on both servers. The original announced some things up to 0.8 s after the explosion that
 destroyed them, this server at once; and on Arctic3 the charge at the tanks left the third one standing on the original, while here it loses 1228 of its 1200. One grenade destroyed it there.
@@ -54,6 +57,37 @@ to it, with 282 health. Here the first one destroyed the tank, and the second ki
 
 **Order of the messages.** The original runs scripts in steps: 0.2 to 0.4 s after a thing is destroyed its charge is hidden, 0.2 s later the objective is reached.
 This server sends both 0.3 s after. It does not send the message about parts that are exchanged (type 7, group 166) that the original sends after some explosions.
+
+## Scripts of Sabre Squadron
+
+Alps3 and Ardennes1 use more of the script language [CONFIRMED: experiment, 2026-12-25, `HD2DS_SabreSquadron.exe` in LAN mode, up to eleven scripted clients; how the same
+plans went on this server is below the table]:
+
+| In the script | What follows |
+|---|---|
+| `SetActorState(explosion, 1)` | the explosion goes off, once in a round |
+| `SetActorState(thing, 0 or 1)` | the thing (kind 25) is destroyed |
+| `SetActorState(gun, 2)` | the gun is destroyed: `u5` 13, `u10` gun, `u2` 1, `u2` state 2; in the roster its first `u2` is 2 instead of 1 |
+| `Delay(ms)` | the rest of the block comes later: 200 were 0.3 s, here 0.2 s |
+| `if (_LoadGameValue(n) == 0) { … }` | only while the saved value is 0 |
+| `Whenever … (_FrameInRange(car) < metres)` | when the car comes nearer to the script's own thing; nothing at 13 m for 10, at 17 m for 15 |
+| `!_ACTOR_GetState(car)` | when the car is a wreck |
+| `MP_EnableSpawnZone("zone2", 0)` | the zone belongs to the Axis from then on, told like a zone that is taken |
+| `goto` outside of a condition | the script does nothing more |
+
+**Compared** (seven plans on both servers; five of them again on 2026-12-25 after the corrections of the review, not those with both charges and
+with the tank that comes through). Alps3: both charges, the tank that comes through, the tank that is lost with a driver
+who has just begun (lives) or not (dies), three players near the explosions: the same deaths, objectives, points and winners. Not the same:
+
+* Ardennes1: the defender's charge kills the last attacker and hits the second gun. There the round ends first, objective 2 fails and the Axis have 7 points; here the script is quicker, objective 2 is
+  reached and they have 4 (backlog B34). The kill counts for the same player.
+* Ten players in a ring of 6 m around the explosion of Alps3: there all died, here nine; the one behind the gun, away from the obstacles, lived [UNKNOWN why; this server looks at three heights of the body, the original at six points].
+
+**Alps3.** A charge at the anti-tank obstacles is objective 1 (0.3 s after it exploded); the tank has to come within 10 m of `dummy_zasrtank` (2) and within 15 m of `dummy_objective` (3). When the
+tank is lost, what is not done yet fails, one after the other within 0.7 s to 1.5 s, here at once. The second charge has no power of its own: two explosions of the map follow, then the PaK 40 is destroyed.
+**Ardennes1.** Three guns, each with a charge; either side can lay them. The original still sent an objective after the round was over, this server does not.
+
+A new round puts guns, explosions and things back. [UNKNOWN]: what happens to somebody who sits at a gun that is destroyed, and whether one can sit down at it; this server does nothing about either.
 
 ## Charges
 

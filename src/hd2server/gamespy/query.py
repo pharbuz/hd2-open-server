@@ -82,7 +82,7 @@ class ServerInfo:
     dedicated: bool = True
     password: bool = False
     voicechat: bool = False
-    expansion: int = 1  # Sabre Squadron installed
+    expansion: int = 1  # 2 for a server of Sabre Squadron, which also has its maps.
     status: Callable[[], Status] = field(default=Status)  # Asked for every answer.
 
 

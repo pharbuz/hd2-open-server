@@ -84,7 +84,7 @@ At most 25 lessons (checked by the gates): merge or drop the least useful one in
 
 ## Lessons
 
-- 2026-12-23 windows: in the menus `click:.15` is safer than `click`, which twice failed to open the equipment list — screenshots.
+- 2026-12-25 windows: in the game a single first `click` often fires nothing: click twice and compare the round count; about 5 minutes without playing (equipment screen included) and the server sends the player to the main menu — screenshots, server log.
 - 2026-12-23 windows: `move:424,0` turns about 1 rad to the right; running is about 3.7 m/s, backwards 1.15 m/s — positions on the server.
 - 2026-12-23 windows: to reach a car or gun quickly, start the server from a scratch script that replaces the start positions of the map — used for B15.
 - 2026-12-22 windows: `-join <ip>` only opens the main menu; join from the LAN list — tried with and without the port.
@@ -92,7 +92,7 @@ At most 25 lessons (checked by the gates): merge or drop the least useful one in
 - 2026-12-22 windows: real games and scripted clients on the *original* server get mixed up; stop real games first — seen in recordings.
 - 2026-12-23 windows: closing the server before the client left froze the client; it had to be stopped and started again — screenshot.
 - 2026-12-23 windows: with no mouse attached (`GetSystemMetrics(19)` is 0) the menu's pointer does not move; check before the start — screenshots.
-- 2026-12-24 windows: side box, list arrow and scroll arrow of the equipment screen can each lose clicks: pointer away and back, `click:.25`, look before going on — screenshots.
+- 2026-12-24 windows: in the menus `click:.15` is safer than `click`; side box, list arrow and scroll arrow of the equipment screen can still lose clicks: pointer away and back, `click:.25`, look before going on — screenshots.
 - 2026-12-23 windows: the seat menu of a car opens only from close by with the cross on the hull; in a Tiger `move:3200,0` turns about 2 rad and the turret needs seconds to follow — screenshots and server state.
 - 2026-12-24 windows: to hit a mine at speed, let a script lay it about 9 m ahead of the wheel from the truck's live position; holding "up" alone drifts by half a metre within 10 m — server state.
 - 2026-12-24 windows: the Bren fires only lying down, like the ZB 26 — the round count and the server's records.
@@ -103,7 +103,7 @@ At most 25 lessons (checked by the gates): merge or drop the least useful one in
 - 2026-12-24 windows: from joining to standing on the map takes about 21 s — seen.
 - 2026-12-24 windows: on the original server `-roundcount 0` changes the map after every round; `-pointlimit 1 -roundcount 20` gives a new round about 15 s after a death — recording.
 - 2026-12-24 windows: a script that turns and walks by the server's player position crosses Burma1 from zone 5 to 4 in 32 s — server state.
-- 2026-12-24 windows: explosive for a charge: preset "Aliancki strzelec", weapon list `457,509`, "ŁADUNKI WYBUCHOWE" `200,642`; drag things from the bag `261,324` to "Odrzuć" (`drag:-74,126`), then "Dynamit" `319,550` into the bag (`drag:-58,-226`) — screenshots.
+- 2026-12-25 windows: explosive for a charge: weapon list `457,509`, "ŁADUNKI WYBUCHOWE" `200,642`; a click on a thing shows its name and weight below; "Dynamit" (with a clock) is at `319,550` or, for the Allies on Ardennes1, `402,550`; drag bag things from `261,324` to "Odrzuć" (`drag:-74,126`), then the dynamite to `261,324`; it burns about 20 s — screenshots.
 - 2026-12-24 windows: a place for a charge is a red dynamite; use it from about 1 m with its name under the cross (on the ground: crouch and look down), right click, then 1 lays; the fuse shows at the lower right — screenshots.
 - 2026-12-24 windows: the map changes after 3 rounds (`--round-count`), and a scripted pair does not come through it: keep a check within them — server log.
 - 2026-12-25 windows: a small thing on the ground shows its name only from about 1 m, crouched and with the cross on it; "Weź" is grey while the bags are full: in the inventory `at:76,90 drag:-29,0` drops a magazine, then `rclick`, `key:1` — screenshots.

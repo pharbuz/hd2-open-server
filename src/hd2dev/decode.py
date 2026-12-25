@@ -27,6 +27,7 @@ from hd2server.session.world import (
     FIRST_ENTITY,
     Animation,
     Barrier,
+    Blast,
     Car,
     Charge,
     ChargeState,
@@ -65,7 +66,7 @@ _GAME_TYPES = {0: "deathmatch", 1: "occupation", 2: "objectives", 3: "cooperativ
 _TEAMS = {0: "axis", 1: "allies", 2: "automatic"}
 _OWNERS = {0: "axis", 1: "allies", 2: "nobody"}
 _ZONE_NEWS = {what.value: what.name.lower() for what in ZoneNews}
-_KINDS = {0: "fall", 1: "bullet", 2: "explosion", 3: "knife"}
+_KINDS = {0: "fall", 1: "bullet", 2: "explosion", 3: "knife", 4: "explosion of the map"}
 _BODY = {0: "trunk", 1: "neck", 11: "head"}
 _PLACES = dict(enumerate("head holsters shoulder hands uniform back backpack anywhere".split()))
 _FIXED = ("head", "uniform", "back", "shoulder", "hands")
@@ -101,6 +102,7 @@ class Session:
     """What the messages before tell about the present one."""
 
     game_dir: Path | None = None
+    sabre: bool = False  # The recorded programs were those of Sabre Squadron.
     map_name: str = ""
     points: SpawnPoints | None = AFRICA1  # None: the map is not known.
     style: int = 0
@@ -117,7 +119,7 @@ class Session:
             if self.game_dir is None:
                 raise NotUnderstoodError(f"map {directory} needs the game's files (--game-dir)")
             try:
-                with GameFiles(self.game_dir) as files:
+                with GameFiles(self.game_dir, sabre=self.sabre) as files:
                     objects = load_objects(MapModels(files, directory))
                 points = playable(objects, directory)
             except (OSError, ValueError) as error:
@@ -336,10 +338,12 @@ def _world(f: _Fields, soldiers: int) -> None:
             f.flag("locked")
             f.number("state", 3, {0: "open", 1: "closed"})
         elif isinstance(thing, Gun):
-            f.constant("gun_state", 2, 1)
+            f.number("gun_state", 2, _GUNS)
             _magazines(f)
         elif isinstance(thing, Animation):
             f.flag("destroyed")
+        elif isinstance(thing, Blast):
+            f.flag("on")
         elif isinstance(thing, Switch):
             f.number("state", 8)
         elif isinstance(thing, Zone):
@@ -671,6 +675,7 @@ _DOORS = {
 }
 
 
+_GUNS = {1: "whole", 2: "destroyed"}
 _CHARGES = {state.value: state.name.lower() for state in ChargeState}
 
 
@@ -703,8 +708,10 @@ def _entity(f: _Fields) -> None:
     elif isinstance(thing, Animation):
         f.number("destroyed", 1, {0: "yes"})
     elif isinstance(thing, Gun):
-        f.constant("gun_part", 2, 0)
-        _magazines(f)
+        if f.number("gun_part", 2):
+            f.number("state", 2, _GUNS)
+        else:
+            _magazines(f)
     elif isinstance(thing, Zone):
         if f.number("zone", 2, _ZONE_NEWS) == ZoneNews.OWNER:
             f.number("owner", 2, _OWNERS)
@@ -719,6 +726,8 @@ def _entity(f: _Fields) -> None:
         f.number("state", 2, {DELIVERED: "delivered"})
     elif isinstance(thing, Car):
         _car_part(f)
+    elif isinstance(thing, Blast):
+        f.notes.append("goes off")
     elif entity in f.session.birds:
         f.notes.append("birds fly up")
     else:
@@ -1030,14 +1039,16 @@ def _whole(wire: bytes, way: _Way) -> bytes | None:
     return bytes(3) + b"".join(pieces[index] for index in range(pieces[-1][0] + 1))
 
 
-def decode(datagrams: Iterator[Datagram], game_dir: Path | None = None) -> Iterator[Line]:
+def decode(
+    datagrams: Iterator[Datagram], game_dir: Path | None = None, *, sabre: bool = False
+) -> Iterator[Line]:
     """Yield one line per record; a repeated reliable record only once."""
     ways: dict[tuple[str, bool], _Way] = {}
     sessions: dict[str, Session] = {}
     known = dict(_BUILT_IN)
     for datagram in datagrams:
         way = ways.setdefault((datagram.who, datagram.from_client), _Way())
-        session = sessions.setdefault(datagram.who, Session(game_dir, _known=known))
+        session = sessions.setdefault(datagram.who, Session(game_dir, sabre, _known=known))
 
         def line(
             name: str, text: str, *, understood: bool = True, now: Datagram = datagram
@@ -1135,12 +1146,19 @@ def read(path: Path) -> Iterator[Datagram]:
 _QUIET = frozenset({"probe", "acknowledgement", "state"})
 
 
-def show(paths: list[Path], game_dir: Path | None, *, everything: bool, summary: bool) -> int:
+def show(
+    paths: list[Path],
+    game_dir: Path | None,
+    *,
+    everything: bool,
+    summary: bool,
+    sabre: bool = False,
+) -> int:
     """Print the recordings; return how many records were not understood."""
     good: Counter[tuple[str, str]] = Counter()
     bad: Counter[tuple[str, str]] = Counter()
     for path in paths:
-        for line in decode(read(path), game_dir):
+        for line in decode(read(path), game_dir, sabre=sabre):
             way = ">" if line.from_client else "<"
             (good if line.understood else bad)[way, line.name] += 1
             if not summary and (everything or not line.understood or line.name not in _QUIET):

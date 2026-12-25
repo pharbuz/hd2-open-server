@@ -141,6 +141,9 @@ def _parse_map(elem: ET.Element) -> Map:
     )
 
 
+MAP_LIST = "gamedata\\mpmaplist.txt"  # Inside the archives.
+
+
 def parse_map_list(source: str | Path) -> MapList:
     """Parse ``mpmaplist.txt`` from a ``Path`` or raw XML string."""
     if isinstance(source, Path):

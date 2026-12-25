@@ -18,6 +18,7 @@ from hd2server.session.world import (
     FIRST_ENTITY,
     Animation,
     Barrier,
+    Blast,
     Car,
     Charge,
     ChargeState,
@@ -59,6 +60,9 @@ _DELIVERY_ITEM, _DELIVERY_SIDE, _BOTH_SIDES = 100, 101, 2
 # The data of a box: whether it has lists of items, flags, unknown, supplies, seconds until the next
 # box, and what the Axis and the Allies find there, -1 for nothing.
 _BOX, _BOX_LIST = Struct("<x5I10i10i"), 10
+# The data of an explosion: unknown, radius, power [CONFIRMED: experiment]; then what it looks like.
+_BLAST = Struct("<13x2f")
+_BLAST_HEIGHT = 1.0  # Metres above its place [CONFIRMED: static, 0x639820].
 _BOX_FLAGS = 0b110111  # [CONFIRMED: experiment] The original does not tell the fourth.
 
 
@@ -206,6 +210,8 @@ def _things(objects: MapObjects, geometry: Geometry) -> Iterator[Thing]:
             yield Gun(entity, own[0].item if own else 0, numbers, seats)
         elif actor.kind == ActorType.ANIMATION:
             yield Animation(entity)
+        elif actor.kind == ActorType.BLAST:
+            yield _blast(entity, actor, objects)
         elif actor.kind == ActorType.BARRIER:
             yield Barrier(entity)
         elif actor.kind == ActorType.SUPPLY_BOX:
@@ -230,6 +236,12 @@ def _supply_box(entity: int, actor: Actor, objects: MapObjects, geometry: Geomet
     return SupplyBox(
         entity, flags & _BOX_FLAGS, supplies, place, geometry, seconds=seconds, items=lists
     )
+
+
+def _blast(entity: int, actor: Actor, objects: MapObjects) -> Blast:
+    radius, power = _BLAST.unpack_from(actor.data)
+    x, y, z = objects.goals[actor.name.lower()]
+    return Blast(entity, (x, y + _BLAST_HEIGHT, z), power, radius)
 
 
 def _charge(entity: int, actor: Actor, objects: MapObjects) -> Charge:

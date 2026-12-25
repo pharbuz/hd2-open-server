@@ -14,9 +14,10 @@ from math import isfinite
 from pathlib import Path
 
 from hd2server import jsonlog
-from hd2server.directplay.host import DP8Host
+from hd2server.directplay.host import BASE_GAME, SABRE_SQUADRON, DP8Host
 from hd2server.gamefiles.default_map import AFRICA1 as DEFAULT_MAP
-from hd2server.gamefiles.maplist import Map, parse_map_list
+from hd2server.gamefiles.game_map import GameFiles
+from hd2server.gamefiles.maplist import MAP_LIST, Map, parse_map_list
 from hd2server.gamespy.master import (
     HEARTBEAT_INTERVAL,
     MASTER_ADDRESS,
@@ -104,10 +105,19 @@ def _master(value: str) -> tuple[str, int] | None:
     return result
 
 
-def _load_maps(path: Path, names: Sequence[str], style: str) -> list[Map]:
-    """Return the named maps of a style, or all of them, from ``mpmaplist.txt``."""
+def _sabre_map_list(game_dir: Path) -> str:
+    """Return the map list of Sabre Squadron, which only its archive holds."""
+    with GameFiles(game_dir, sabre=True) as files:
+        return files.read(MAP_LIST).decode("latin-1")
+
+
+def _load_maps(path: Path, names: Sequence[str], style: str, *, sabre: bool = False) -> list[Map]:
+    """Return the named maps of a style, or all of them, from ``mpmaplist.txt``.
+
+    With ``sabre`` the path is that of the game copy.
+    """
     try:
-        styles = parse_map_list(path).styles
+        styles = parse_map_list(_sabre_map_list(path) if sabre else path).styles
     except (OSError, ValueError, ET.ParseError) as error:
         raise ValueError(f"cannot read map list {path}: {error}") from error
     available = [game_map for known in styles if known.type == style for game_map in known.maps]
@@ -138,6 +148,12 @@ def _parse_args(argv: Sequence[str] | None = None) -> tuple[argparse.Namespace, 
         type=Path,
         help="Folder of your game copy, only read; makes all maps playable and lets "
         "walls stop shots",
+    )
+    parser.add_argument(
+        "--sabre-squadron",
+        action="store_true",
+        help="Play with the map list, maps and items of Sabre Squadron from --game-dir; the "
+        "players need it too",
     )
     parser.add_argument(
         "--map",
@@ -210,7 +226,10 @@ def _parse_args(argv: Sequence[str] | None = None) -> tuple[argparse.Namespace, 
     args = parser.parse_args(argv)
     if not 1 <= args.port <= 65535 - QUERY_PORT_OFFSET:
         parser.error(f"--port must be 1–{65535 - QUERY_PORT_OFFSET} (QR2 uses base + 3)")
-    if args.map_list is None and [name.lower() for name in args.maps] not in (
+    if args.sabre_squadron and (args.game_dir is None or args.map_list is not None):
+        parser.error("--sabre-squadron needs --game-dir and brings its own map list")
+    map_list = args.game_dir if args.sabre_squadron else args.map_list
+    if map_list is None and [name.lower() for name in args.maps] not in (
         [],
         [DEFAULT_MAP.name.lower()],
     ):
@@ -218,12 +237,12 @@ def _parse_args(argv: Sequence[str] | None = None) -> tuple[argparse.Namespace, 
     if args.game_dir is not None and not args.game_dir.is_dir():
         parser.error(f"--game-dir: no such folder: {args.game_dir}")
     style = Style[args.style.upper()]
-    if style is not Style.DEATHMATCH and None in (args.map_list, args.game_dir):
+    if style is not Style.DEATHMATCH and None in (map_list, args.game_dir):
         parser.error(f"--style {args.style} needs --map-list and --game-dir")
     try:
         maps = (
-            _load_maps(args.map_list, args.maps, style.map_type)
-            if args.map_list is not None
+            _load_maps(map_list, args.maps, style.map_type, sabre=args.sabre_squadron)
+            if map_list is not None
             else []
         )
         rotation = MapRotation(
@@ -235,6 +254,7 @@ def _parse_args(argv: Sequence[str] | None = None) -> tuple[argparse.Namespace, 
             args.max_ping,
             args.max_inactivity,
             style,
+            sabre=args.sabre_squadron,
         )
     except ValueError as error:
         parser.error(str(error))
@@ -290,6 +310,7 @@ async def _run(
         host.capacity = session.capacity
         host.map_name = rotation.map_name
         host.style = rotation.style
+        host.edition = SABRE_SQUADRON if rotation.sabre else BASE_GAME
         await host.start()
         await session.start()
         ip, port = host.address[:2]
@@ -299,6 +320,7 @@ async def _run(
             mapname=rotation.map_name,
             maxplayers=session.capacity,
             gametype=rotation.style.name.capitalize(),
+            expansion=host.edition,
             status=lambda: _status(session),
         )
 

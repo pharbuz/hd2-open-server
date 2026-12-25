@@ -105,7 +105,9 @@ two `u32` from byte 20 of the client's 84 bytes of connect data, 1 and 12 (recor
 a client in that sends no connect data at all, which the original refuses with 7. Such a refusal was seen twice from the original server on `-port 32000`,
 but the reply byte was not written down then. A real client shows "Za dużo graczy." for 3 and "Niewłaściwa wersja" for 7, and ends the connection by itself with END_STREAM at once
 [CONFIRMED: experiment, this server, 2026-12-24, the refusal forced for the test]; a client that does not is forgotten after 30 s of silence.
-The `u32` at byte 28 is 1 from `HD2.exe` and 2 from `HD2_SabreSquadron.exe` (recorded, one run of the latter); the check above does not look at it, and what it does is [UNKNOWN].
+The `u32` at byte 28 is the edition: 1 from `HD2.exe` and 2 from `HD2_SabreSquadron.exe`. `HD2DS_SabreSquadron.exe` declines 1 with reason 7; `HD2DS.exe` lets both in
+[CONFIRMED: experiment, scripted clients, both original servers in LAN mode, 2026-12-25]. This server does the same. The edition of a server is in its LAN listing (field 3 below: 1 or 2)
+[CONFIRMED: experiment] and in the GameSpy key `expansion` (1 recorded, 2 [CONFIRMED: static]).
 
 A repeated connect-info request gets the same reply again, with the same sequence and the RETRY bit
 (unit-tested; not observed with an original client).

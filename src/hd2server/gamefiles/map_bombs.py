@@ -105,13 +105,15 @@ def load_bombs(
     sources: Mapping[str, str],
     scripts: Mapping[str, Script],
 ) -> Iterator[MapBomb]:
-    """Yield the things that explosions destroy, when a script says what follows."""
+    """Yield the things that explosions destroy, when a script says what follows or asks for it."""
+    in_scripts = {name for script in scripts.values() for name in script.uses}
     for index, actor in enumerate(actors):
         name, thing = actor.name.lower(), objects.get(actor.name)
-        if actor.kind not in (ANIMATION, BARREL) or name not in sources or thing is None:
+        if actor.kind not in (ANIMATION, BARREL) or thing is None:
             continue
-        blast = explosion(sources[name])
-        if blast is None and not scripts[name].changes_something:
+        blast = explosion(sources[name]) if name in sources else None
+        matters = name in scripts and scripts[name].changes_something
+        if blast is None and not matters and name not in in_scripts:
             continue
         if parts := tuple(_parts(models, actor.kind, thing)):
             place = thing.place.position

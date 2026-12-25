@@ -457,6 +457,9 @@ explosion. Clients work it out from the throw; the server sends only the damage:
 * Doors whose origin is within the radius, height not counted, are on the list too and raise `R`, up to 234 in a house of
   Normandy. Not on this server's list: dropped weapons, bodies, cupboards, tables and the like.
 
+* An explosion of the map (kind 38, `map-objects.md`) hurts in the same way, but the hits have kind 4 and the slot -1. The dead get a death and nobody a point, the own side's count of deaths rises
+  [CONFIRMED: static 0x726960; experiment, ten scripted players in a ring on Alps3, 2026-12-25].
+
 **Things that explode** [CONFIRMED: static and experiment; `original-tanks-`, `-barrels-`, `-plane-2026-12-23.log`, `.txt`].
 Fuel tanks, a plane and barrels, all read from the map files by `map_bombs.py`:
 
@@ -596,11 +599,13 @@ are [UNKNOWN].
   13 cm higher). Grenades without a fuse go off at a plate they fly into [HYPOTHESIS: as at anything else]; others fly through.
 * *Deadly ground.* [CONFIRMED: static, 0x4C0450 and 0x4C97D0; a real client, 2026-12-24] A client whose car touches ground with the flag 0x2000
   reports it once: `u5` 13, `u10` car, `u4` part 8, end (`4d109c`). The driver's client does so, or any if nobody drives. The original then makes
-  a wreck of the car, whoever says it; the deaths inside count for the driver (whom the
+  a wreck of the car, whoever says it; the deaths inside count for the driver, but who began a life less than 5 s before survives, as with any other damage
+  [CONFIRMED: experiment, Alps3, 2026-12-25: the driver of a tank lost 3 s after his start lived, 10 s after it he died; what becomes of who lives on in a wreck is [UNKNOWN], here he keeps the seat until he gets out] (whom the
   people around count for is [UNKNOWN]; here for nobody). This server does the same, but believes only the driver, or
   anybody if there is none. A truck driven up the east slope of Africa5 was reported so. [UNKNOWN] what the flag 0x4000 does.
 * *Wheels on a wreck.* The wheels that fly off have health 100 in the message and the client takes one away only at 0 [CONFIRMED: static].
   So a wreck shows all its wheels on the original too; the bytes are the same.
+  The tank of Alps3, lost on deadly ground, named no wheel on the original in both recordings; here about half of them, as for other cars. Why is [UNKNOWN]; nobody sees it.
 * *Who joins later* is told nothing about broken parts, windows and tyres, and sees them whole: so does the original
   [CONFIRMED: experiment, 2026-12-24: a lamp, a window and a tyre were hit, the late joiner spawned and stayed for 7 s].
 * *Windows of a repaired car* look cracked after the first and third wreck of a map and clear after the second, on the original server and on this one

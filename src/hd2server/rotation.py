@@ -30,7 +30,9 @@ def _numbers(game_map: Map) -> set[int]:
     return {n for n, objective in enumerate(game_map.objectives, 1) if objective.type != VIP}
 
 
-def _read_map(game_dir: Path | None, game_map: Map) -> tuple[SpawnPoints | None, GameMap | None]:
+def _read_map(
+    game_dir: Path | None, game_map: Map, *, sabre: bool = False
+) -> tuple[SpawnPoints | None, GameMap | None]:
     """Return where players start and what stops shots on a map, from the operator's game copy.
 
     Without the files only the default map is playable, and there shots go through walls.
@@ -39,7 +41,7 @@ def _read_map(game_dir: Path | None, game_map: Map) -> tuple[SpawnPoints | None,
     if game_dir is not None:
         extra = {"map": game_map.name}
         try:
-            with GameFiles(game_dir) as files:
+            with GameFiles(game_dir, sabre=sabre) as files:
                 models = MapModels(files, game_map.directory)
                 try:
                     points = playable(load_objects(models), game_map.directory)
@@ -56,11 +58,11 @@ def _read_map(game_dir: Path | None, game_map: Map) -> tuple[SpawnPoints | None,
     return points, walls
 
 
-def _read_items(game_dir: Path | None) -> dict[int, Item]:
+def _read_items(game_dir: Path | None, *, sabre: bool = False) -> dict[int, Item]:
     """Return what the items are like; without the files nobody can take anything up."""
     if game_dir is not None:
         try:
-            with GameFiles(game_dir) as files:
+            with GameFiles(game_dir, sabre=sabre) as files:
                 return read_items(files.read(ITEM_TABLE))
         except (OSError, ValueError) as error:
             _LOG.warning("items not read: nothing can be taken up", extra={"error": str(error)})
@@ -80,8 +82,13 @@ class MapRotation:
         max_ping: int = 0,
         max_inactivity: int = 300,
         style: Style = Style.DEATHMATCH,
+        *,
+        sabre: bool = False,
     ) -> None:
-        """Without limits of the rounds those of the original server for the style count."""
+        """Without limits of the rounds those of the original server for the style count.
+
+        ``sabre``: the maps may be those of Sabre Squadron, and its items count.
+        """
         usual = USUAL_SETTINGS[style]
         settings = replace(
             usual,
@@ -94,7 +101,7 @@ class MapRotation:
         seed = randrange(1 << 32)
         self.style = style
         self._settings = settings
-        self._game_dir = game_dir
+        self._game_dir, self.sabre = game_dir, sabre
         self._patience = max_ping, max_inactivity
         # Build all settings up front so a bad entry fails at startup.
         self._entries = [
@@ -119,7 +126,7 @@ class MapRotation:
     def _files(self, index: int) -> tuple[SpawnPoints | None, GameMap | None]:
         """Read a map, which takes one to three seconds, once."""
         if index not in self._read:
-            self._read[index] = _read_map(self._game_dir, self._entries[index][0])
+            self._read[index] = _read_map(self._game_dir, self._entries[index][0], sabre=self.sabre)
         return self._read[index]
 
     def _next_playable(self, present: int) -> int:
@@ -149,7 +156,8 @@ class MapRotation:
             return True
         if name.lower() not in names:
             return False
-        before = names.index(name.lower()) - 1  # If it cannot be played, the one after it is.
+        # If it cannot be played, the one after it is.
+        before = (names.index(name.lower()) - 1) % len(names)
         self._next = asyncio.get_running_loop().run_in_executor(None, self._next_playable, before)
         return True
 
@@ -158,7 +166,7 @@ class MapRotation:
         game_map, settings = self._entries[self._index]
         points, walls = self._files(self._index)
         if self._items is None:
-            self._items = _read_items(self._game_dir)
+            self._items = _read_items(self._game_dir, sabre=self.sabre)
             session.set_items(self._items)
         rules = session.administration
         rules.max_ping, rules.max_inactivity = self._patience

@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 
+from conftest import GAME_DIR
 from hd2server import rotation as rotation_module
 from hd2server.directplay.host import DP8Host
 from hd2server.gamefiles.default_map import AFRICA1 as DEFAULT_MAP
@@ -113,6 +114,42 @@ def test_valid_arguments(map_list: Path) -> None:
     )
 
 
+def test_sabre_squadron_needs_a_game_copy_that_has_it(tmp_path: Path, map_list: Path) -> None:
+    sabre = "--sabre-squadron"
+    for argv in (
+        [sabre],
+        [sabre, "--game-dir", str(tmp_path), "--map-list", str(map_list)],
+        [sabre, "--game-dir", str(tmp_path)],  # Without the archive.
+    ):
+        with pytest.raises(SystemExit):
+            _parse_args(argv)
+
+
+@pytest.mark.skipif(not (GAME_DIR / "SabreSquadron.dta").exists(), reason="no Sabre Squadron")
+def test_the_maps_of_sabre_squadron_come_from_its_archive() -> None:
+    argv = ["--sabre-squadron", "--game-dir", str(GAME_DIR), "--map", "Libya1"]
+    rotation = _parse_args(argv)[1]
+    assert rotation.sabre and rotation.map_name == "Libya1"
+
+
+def test_a_chosen_first_map_is_read_itself(monkeypatch: pytest.MonkeyPatch) -> None:
+    read = []
+
+    def note(game_dir: Path | None, game_map: Map, *, sabre: bool) -> tuple[SpawnPoints, None]:
+        read.append(game_map.name)
+        return AFRICA1, None
+
+    monkeypatch.setattr(rotation_module, "_read_map", note)
+    rotation = MapRotation([_with_objectives(name) for name in ("One", "Two")])
+
+    async def exercise() -> None:
+        assert rotation.choose("one") and rotation._next is not None
+        await rotation._next
+
+    asyncio.run(exercise())
+    assert read[-1] == "One"
+
+
 def test_round_limit_reaches_the_settings(map_list: Path) -> None:
     for extra in ([], ["--map-list", str(map_list)]):
         session = gs.GameSessionHost()
@@ -152,7 +189,9 @@ def _with_objectives(name: str, **changes: object) -> Map:
 def test_objectives_style_plays_only_maps_that_can_be_won(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    def read(game_dir: Path | None, game_map: Map) -> tuple[SpawnPoints | None, GameMap | None]:
+    def read(
+        game_dir: Path | None, game_map: Map, *, sabre: bool
+    ) -> tuple[SpawnPoints | None, GameMap | None]:
         return (None if game_map.name == "Papers" else AFRICA1), None
 
     monkeypatch.setattr(rotation_module, "_read_map", read)
@@ -175,7 +214,7 @@ def test_objectives_style_plays_only_maps_that_can_be_won(
 def test_a_map_with_an_objective_out_of_reach_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    monkeypatch.setattr(rotation_module, "GameFiles", lambda path: nullcontext())
+    monkeypatch.setattr(rotation_module, "GameFiles", lambda path, sabre: nullcontext())
     monkeypatch.setattr(rotation_module, "MapModels", lambda files, directory: directory)
     monkeypatch.setattr(rotation_module, "load_objects", lambda models: None)
     monkeypatch.setattr(rotation_module, "playable", lambda objects, directory: AFRICA1)
@@ -264,7 +303,7 @@ def test_server_takes_players_to_the_next_map(
     monkeypatch.setattr(
         rotation_module,
         "_read_map",
-        lambda game_dir, game_map: (AFRICA1 if game_map.name == "Africa1" else small, None),
+        lambda game_dir, game_map, sabre: (AFRICA1 if game_map.name == "Africa1" else small, None),
     )
     monkeypatch.setattr(rounds, "_BREAK", 0)
 
@@ -408,7 +447,9 @@ def test_players_skip_maps_that_cannot_be_played(
     maps = _load_maps(map_list, ["Africa1", "Normandy", "Africa1"], "deathmatch")
     broken = False
 
-    def read(game_dir: Path | None, game_map: Map) -> tuple[SpawnPoints | None, GameMap | None]:
+    def read(
+        game_dir: Path | None, game_map: Map, *, sabre: bool
+    ) -> tuple[SpawnPoints | None, GameMap | None]:
         if broken:
             raise RuntimeError("unexpected")
         return (AFRICA1 if game_map.name == "Africa1" else None), None

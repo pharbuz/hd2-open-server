@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+import asyncio
+from collections.abc import AsyncIterator, Callable, Coroutine
 from contextlib import asynccontextmanager
 from dataclasses import replace
 
@@ -25,9 +26,11 @@ from hd2server.session.mission import (
     OPEN,
     Carrying,
     Mission,
+    Nearing,
     SaveValue,
     SetCharge,
     SetObjective,
+    SetOff,
     StateWatch,
 )
 from hd2server.session.objectives import Objectives
@@ -40,6 +43,7 @@ from hd2server.session.world import (
     ChargeState,
     Delivery,
     Ground,
+    Gun,
     Photo,
     Zone,
     ZoneNews,
@@ -48,7 +52,9 @@ from scripted_players import (
     CHOICE,
     SETTINGS,
     ScriptedClient,
+    bits_of,
     for_slot,
+    hits_seen,
     hosting,
     run_exchange,
     subtype_of,
@@ -843,5 +849,142 @@ def test_clock_of_a_round_that_is_over_comes_after_the_objectives(
             host._peers[bert.number].health = 0
             await bert.wait_for(13)
             assert [subtype_of(body) for body in bert.reliable][-4:] == [10, 10, 8, 13]
+
+    run_exchange(exchange)
+
+
+async def _script_plays(directory: str, exercise: _Exercise) -> None:
+    with GameFiles(GAME_DIR, sabre=True) as files:
+        objects = load_objects(MapModels(files, directory))
+    names = [actor.name.lower() for actor in objects.actors]
+    async with hosting(style=Style.OBJECTIVES) as host:
+        host.set_map(SETTINGS, playable(objects, directory))
+        host._occupation.set_objectives([_objective()] * 3)
+        sent: list[bytes] = []
+        host._fight.broadcast = sent.append  # type: ignore[assignment]
+        await exercise(host, sent, lambda name: FIRST_ENTITY + names.index(name))
+
+
+type _Exercise = Callable[
+    [gs.GameSessionHost, list[bytes], Callable[[str], int]], Coroutine[None, None, None]
+]
+_SABRE = pytest.mark.skipif(
+    not (GAME_DIR / "SabreSquadron.dta").exists(), reason="no Sabre Squadron"
+)
+
+
+@_SABRE
+def test_a_script_blows_up_a_gun() -> None:
+    """Alps3, as recorded on 2026-12-25: two explosions, one after the other, then the gun."""
+
+    async def exercise(
+        host: gs.GameSessionHost, sent: list[bytes], entity: Callable[[str], int]
+    ) -> None:
+        scripts, gun = host._fight.charges, entity("la_pak_")
+        blasts = [world.blast_goes_off(entity(name)) for name in ("dummy_expl_02", "dummy_expl01")]
+        points = host._spawn_points
+        assert points is not None
+
+        def gun_now() -> Gun:
+            things = scripts.now(points.world).things
+            return next(t for t in things if isinstance(t, Gun) and t.entity == gun)
+
+        charge = scripts._charges[entity("w_explosive_02")]
+        for is_stopped in (False, True):
+            sent.clear()
+            scripts._change(charge, ChargeState.EXPLODED, _peer(0, AXIS))
+            assert blasts[0] in sent and messages.destroyed(entity("bedny")) in sent
+            assert blasts[1] not in sent
+            if is_stopped:
+                host._fight.clear()  # The next round has begun meanwhile.
+            await asyncio.sleep(0.3)
+            assert (blasts[1] in sent) is not is_stopped
+            assert (sent[-1] == world.gun_destroyed(gun)) is not is_stopped
+            assert gun_now().is_destroyed is not is_stopped
+            host._fight.clear()
+            assert not gun_now().is_destroyed
+
+    run_exchange(lambda: _script_plays("alps3_obj", exercise))
+
+
+@_SABRE
+@pytest.mark.parametrize("has_passed", [False, True])
+def test_a_tank_reaches_places_or_is_lost(has_passed: bool) -> None:
+    """Alps3, as recorded on 2026-12-25; what is done stays done when the tank is lost later."""
+
+    async def exercise(
+        host: gs.GameSessionHost, sent: list[bytes], entity: Callable[[str], int]
+    ) -> None:
+        scripts, tank = host._fight.charges, entity("panzer")
+        statuses = host._occupation._statuses  # type: ignore[attr-defined]
+        points = host._spawn_points
+        assert points is not None
+        first = host._vehicles._cars[tank]
+        for _ in range(2):
+            host._fight.clear()
+            host._vehicles.clear()
+            cars = host._vehicles._cars
+            statuses[:] = [OPEN] * 3
+            scripts.look()
+            assert statuses == [OPEN] * 3
+            if has_passed:
+                near, end = (n.place for n in sorted(points.mission.nearing, key=_distance_of))
+                cars[tank] = replace(first, position=near)
+                scripts.look()
+                assert statuses == [OPEN, DONE, OPEN]
+                cars[tank] = replace(first, position=end)
+                scripts.look()
+                assert statuses == [OPEN, DONE, DONE]
+            host._fight.wrecks._wreck(cars[tank], None)
+            # The script of the last place has ended when the tank came there.
+            assert statuses == ([OPEN, DONE, DONE] if has_passed else [FAILED] * 3)
+
+    run_exchange(lambda: _script_plays("alps3_obj", exercise))
+
+
+def _distance_of(near: Nearing) -> float:
+    return near.distance
+
+
+def test_an_explosion_of_the_map_is_nobodys(monkeypatch: pytest.MonkeyPatch) -> None:
+    """As recorded on Alps3 on 2026-12-25: a death for everybody near, no point for or from anybody."""
+
+    async def exchange() -> None:
+        async with _playing(monkeypatch, _charge()) as (host, anna, bert):
+            peers = [host._peers[client.number] for client in (anna, bert)]
+            for peer in peers:
+                peer.protected_until, peer.position = 0.0, (3.0, 0.0, 0.0)
+            before = [replace(peer.score) for peer in peers]
+            host._fight.explode((0.0, 1.0, 0.0), charges.Explosive(2500, 15), None)
+            await anna.until(lambda: len(hits_seen(anna)) == 2)
+            for peer, score in zip(peers, before, strict=True):
+                assert not peer.health
+                assert peer.score == replace(score, deaths=score.deaths + 1)
+
+    run_exchange(exchange)
+    # Health 0, kind 4, no part, slot -1.
+    assert bits_of(messages.blown_up(2, 0, messages.NOBODY), 20, 34) == 4 << 10 | 0xFFFF << 18
+
+
+def test_a_charge_kills_before_the_explosions_of_the_map(monkeypatch: pytest.MonkeyPatch) -> None:
+    """As recorded on Ardennes1: the kill is that of the player who laid the charge."""
+    blast = world.Blast(_PLACE, (2.0, 1.0, 0.0), 2500, 15)
+    watch = StateWatch(_CHARGE, ChargeState.EXPLODED, False, (SetOff(_PLACE),))
+
+    async def exchange() -> None:
+        async with _playing(monkeypatch, _charge(ChargeState.LAID)) as (host, anna, bert):
+            points = _points(_charge(ChargeState.LAID))
+            here = replace(points.world, things=(*points.world.things, blast))
+            points = replace(points, world=here, mission=Mission(watches=(watch,)), bombs=())
+            host.set_map(SETTINGS, points, objectives=(_objective(), _objective()))
+            layer, victim = host._peers[anna.number], host._peers[bert.number]
+            layer.position, layer.health = _FAR, 585
+            victim.position, victim.health, victim.protected_until = (3.0, 0.0, 0.0), 585, 0.0
+            sent: list[bytes] = []
+            host._fight.broadcast = sent.append  # type: ignore[assignment]
+            scripts = host._fight.charges
+            scripts._explode(scripts._charges[_CHARGE], layer)
+            assert sent[1] == messages.blown_up(victim.number, 0, layer.number)
+            assert sent[2] == world.blast_goes_off(_PLACE)
 
     run_exchange(exchange)
