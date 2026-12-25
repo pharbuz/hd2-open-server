@@ -430,7 +430,7 @@ capture: local only
 ```
 
 - The administrator, B17 (2026-12-25): `--admin-password`, then `adminlogin` and `svcmd` with `kickplayer`, `restart`, `nextmap` and `asay` in the client's console (`docs/reference/message-fields.md`, "The administrator").
-  The answers are byte-exact to a recording of the original with scripted players. On the original anybody can give such orders without the password; here not. Not tried with a real client.
+  Two scripted games on the original and here: the same messages, those to the administrator byte-exact. On the original anybody can give such orders without the password; here not. Not tried with a real client.
 
 ## In progress
 

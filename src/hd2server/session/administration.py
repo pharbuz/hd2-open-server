@@ -83,8 +83,7 @@ class Administration:
         if not peer.is_administrator:
             _LOG.warning("command without the password", extra={"slot": peer.number})
             return
-        line = line.lstrip(_BEFORE_WORDS)
-        command, rest = _first_word(line)
+        command, rest = _first_word(line.lstrip(_BEFORE_WORDS))
         argument = _first_word(rest.lstrip(_BEFORE_WORDS))[0]
         done = True
         match command.lower():
@@ -99,8 +98,9 @@ class Administration:
                 self._broadcast(messages.chat(reports.Chat(_ADMINISTRATOR_SLOT, 0, False, rest)))
             case _:
                 done = False
-        text = line.decode("latin-1")
-        _LOG.info("command", extra={"slot": peer.number, "command": text, "done": done})
+        # Without the rest of the line, which may be a password typed in the wrong place.
+        word = command.decode("latin-1")
+        _LOG.info("command", extra={"slot": peer.number, "command": word, "done": done})
 
     def _kick(self, who: bytes) -> bool:
         """Send a player away by the slot, or by the whole name, which has no digit in front."""
