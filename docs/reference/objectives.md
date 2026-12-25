@@ -69,12 +69,15 @@ The original goes through all scripts every 0.1 s. A script stands at one place 
 
 Recorded: five sounds of Africa2 one after the other at 34.64, 34.74, 34.84, 34.94, 35.04, the first 5.1 s after a `Delay(5000)`. Ardennes1: explosion 32.84, `Delay(200)`, explosion 33.14, gun
 33.24, objective 33.35. Alps3: from the first objective that fails to the second 0.4 s (`}`, `if`, `{`, call), to the third 0.2 s. Africa1: the fifth tank to the objective 0.8 s; Arctic3: the
-fourth 1.1 s. The last two come out only if the scripts take their turn in the order of the map's file [CONFIRMED: experiment, two maps].
+fourth 1.1 s. The last two come out only if the scripts take their turn in the order of the map's file
+[CONFIRMED: experiment, two maps]; the program goes through its own list from the end, how that is filled was not read.
 
-This server does the same (`session/script_runs.py`). The same plans on Ardennes1, Alps3 (two), Africa1, Arctic3 and Czech1 gave the same order of events within a script, delays that differ by about 0.1 s,
+This server does the same (`session/script_runs.py`). The same plans on Ardennes1, Alps3 (three), Africa1, Arctic3 and Czech1 gave the same order of events within a script, delays that differ by about 0.1 s,
 and the same objectives and winners. Not the same: `SetWhenever` is not read (Burma1, where it changes nothing that is known);
 the explosion of a destroyed thing keeps its own time (0.3 s, barrels 0.2 s), so the charge can be hidden and the objective be
-reached just before it; tanks of Africa1 that the original loses one after the other are lost at once here. This server does not send the message about parts that are exchanged (type 7, group 166)
+reached just before it; tanks of Africa1 that the original loses one after the other are lost at once here. Smaller: a block of which nothing is known here (sounds, lights) does not interrupt
+what its script does; a state that lasts less than 0.5 s can be missed there, not here; what `EndScript` stops was not read [UNKNOWN], here it only takes its time.
+This server does not send the message about parts that are exchanged (type 7, group 166)
 that the original sends after some explosions.
 
 ## Scripts of Sabre Squadron
@@ -92,7 +95,7 @@ plans went on this server is below the table]:
 | `Whenever … (_FrameInRange(car) < metres)` | when the car comes nearer to the script's own thing; nothing at 13 m for 10, at 17 m for 15 |
 | `!_ACTOR_GetState(car)` | when the car is a wreck |
 | `MP_EnableSpawnZone("zone2", 0)` | the zone belongs to the Axis from then on, told like a zone that is taken |
-| `goto` outside of a condition | the script does nothing more |
+| `goto` outside of a condition | nothing more of this block; what the script waits for still counts: the tank of Alps3 that is lost after it came to the end makes objective 3 fail (recorded, `r8`) |
 
 **Compared** (seven plans on both servers; five of them again on 2026-12-25 after the corrections of the review, not those with both charges and
 with the tank that comes through). Alps3: both charges, the tank that comes through, the tank that is lost with a driver

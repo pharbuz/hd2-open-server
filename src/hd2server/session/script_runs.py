@@ -1,10 +1,11 @@
 """When the scripts of a map do what they say.
 
-[CONFIRMED: static, 0x435630, 0x43E910, 0x435410; experiment on five maps] The original goes through
+[CONFIRMED: static, 0x435630, 0x43E910, 0x435410; experiment on six maps] The original goes through
 all scripts ten times a second, in the order of the map's file. Every script stands at one place, and in each
 pass it does the one thing that is written there: a call, an ``if``, or only a brace; everything
 in a ``block`` counts as one. What a ``Whenever`` waits for is looked at every 0.5 s, and each
-of them comes once. A new event takes a script away from what it was doing.
+of them comes once. A new event takes a script away from what it was doing, and a
+script that has come to its end still waits.
 """
 
 from __future__ import annotations
@@ -36,9 +37,8 @@ class ScriptRuns:
         perform: Callable[[Effect, Peer | None], None],
         ask: Callable[[Question], bool],
         due: Callable[[str], tuple[Program, Peer | None] | None],
-        end: Callable[[str], None],
     ) -> None:
-        self._perform, self._ask, self._due, self._end = perform, ask, due, end
+        self._perform, self._ask, self._due = perform, ask, due
         self._scripts: tuple[str, ...] = ()
         self._runs: dict[str, _Run] = {}
         self._passes = 0
@@ -83,7 +83,6 @@ class ScriptRuns:
         elif not isinstance(step, Pass):
             self._perform(step, run.by)
         elif step.ends:
-            self._end(script)
             run.at = len(run.program)
         elif step.question is not None and self._ask(step.question) != step.wanted:
             run.at += step.skip

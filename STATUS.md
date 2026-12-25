@@ -443,7 +443,8 @@ capture: local only
 
 
 - When scripts run, B34 (2026-12-25): one thing every 0.1 s and in the order of the original, instead of all at once (`docs/reference/objectives.md`, "When scripts run"; `session/script_runs.py`). Read from
-  the program and checked against recordings of six maps. The same scripted games on Ardennes1, Alps3, Africa1, Arctic3 and Czech1 end the same on both servers; objective 2 of Ardennes1 now fails like there.
+  the program and checked against recordings of six maps. The same scripted games on Ardennes1, Alps3, Africa1, Arctic3 and Czech1 end the same on both servers; objective 2 of Ardennes1 now fails like there,
+  and so does objective 3 of Alps3 when the tank is lost after it came to the end.
   Not seen with a real client; no message is new.
 - The rules by the administrator, B17 (2026-12-25): `svcmd pointlimit 7` and 14 other rules (`docs/reference/message-fields.md`, "Commands for the rules"), limits of the values and message 18 as
   on the original. Every command recorded there on Africa2 and Czech3 (LAN mode). The same scripted plans here gave the same supported rules, damage among friends (0, 10 and 100 percent; 30 and 50 only

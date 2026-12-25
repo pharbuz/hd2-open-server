@@ -72,8 +72,7 @@ class Charges:
         self._mission = Mission()
         self._due: dict[StateWatch, Peer | None] = {}  # What has become so, and by whom.
         self._fired: set[Waiting] = set()
-        self._ended: set[str] = set()  # The scripts that wait for nothing more.
-        self.runs = ScriptRuns(self._perform, self._ask, self._event, self._ended.add)
+        self.runs = ScriptRuns(self._perform, self._ask, self._event)
         self._values: dict[int, int] = {}  # What the scripts have saved.
         self._destroyed: set[int] = set()
         self._working: dict[int, object] = {}  # What each player, by number, is doing now.
@@ -93,7 +92,6 @@ class Charges:
         self._others = {thing.entity: thing for thing in things if isinstance(thing, Blast | Gun)}
         self._due.clear()
         self._fired.clear()
-        self._ended.clear()
         self._mission = Mission() if points is None else points.mission
         self._values = dict(self._mission.values)
         self.runs.begin(self._mission.scripts)
@@ -203,8 +201,6 @@ class Charges:
 
     def _event(self, script: str) -> tuple[Program, Peer | None] | None:
         """Return what a script does now that something is as it was waiting for."""
-        if script in self._ended:
-            return None
         found: tuple[Program, Peer | None] | None = None
         mission = self._mission
         waiting: tuple[Waiting, ...] = (*mission.watches, *mission.nearing, *mission.carrying)

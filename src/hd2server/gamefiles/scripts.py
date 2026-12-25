@@ -54,7 +54,9 @@ _CONDITION = re.compile(
     r"\(\s*(!?)\s*(_LoadGameValue|_ACTOR_GetState)\s*\(\s*(\w+)\s*\)\s*(==\s*0\s*)?\)",
     re.IGNORECASE,
 )
-_IF = re.compile(r"if\s*(?=\()", re.IGNORECASE)
+_IF = re.compile(
+    r"if\s*(\([^{};]*\))\s*\{", re.IGNORECASE
+)  # Without a brace: a call like any other.
 _ELSE = re.compile(r"\s*else\s*\{", re.IGNORECASE)
 _AT_ONCE = re.compile(r"block\s*\{", re.IGNORECASE)
 _JUMP = re.compile(r"goto\b", re.IGNORECASE)
@@ -258,14 +260,11 @@ def _inside(block: str, frames: dict[str, str]) -> Iterator[Step]:
             yield Step(tuple(_calls(inner, frames)))
             at = found.end() + len(inner) + 1
         elif found := _IF.match(block, at):
-            opening = block.find("{", found.end())
-            if opening < 0:
-                return
-            inner = _block(block, opening + 1)
+            inner = _block(block, found.end())
             below = tuple(_inside(inner, frames))
-            yield _asks(block[found.end() : opening], len(below) + 2, frames)
+            yield _asks(found[1], len(below) + 2, frames)
             yield from (Step(), *below, Step())
-            at = opening + len(inner) + 2
+            at = found.end() + len(inner) + 1
             if other := _ELSE.match(block, at):
                 at = other.end() + len(_block(block, other.end())) + 1
         else:

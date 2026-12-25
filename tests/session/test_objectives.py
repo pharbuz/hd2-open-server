@@ -936,7 +936,7 @@ def test_a_script_blows_up_a_gun() -> None:
 @_SABRE
 @pytest.mark.parametrize("has_passed", [False, True])
 def test_a_tank_reaches_places_or_is_lost(has_passed: bool) -> None:
-    """Alps3, as recorded on 2026-12-25; what is done stays done when the tank is lost later."""
+    """Alps3, as recorded on 2026-12-25; the tank can still be lost at the end."""
 
     async def exercise(
         host: gs.GameSessionHost, sent: list[bytes], entity: Callable[[str], int]
@@ -968,8 +968,8 @@ def test_a_tank_reaches_places_or_is_lost(has_passed: bool) -> None:
                     _passes(host, passes)
                     assert statuses == [FAILED] * failed + [OPEN] * (3 - failed)
             _passes(host, 20)
-            # The script of the last place has ended when the tank came there.
-            assert statuses == ([OPEN, DONE, DONE] if has_passed else [FAILED] * 3)
+            # Recorded too: what the tank reached at the end is lost with it.
+            assert statuses == [FAILED, DONE if has_passed else FAILED, FAILED]
 
     run_exchange(lambda: _script_plays("alps3_obj", exercise))
 
@@ -1027,15 +1027,12 @@ def test_scripts_take_their_time() -> None:
     """One thing in a pass, a look every fifth, each wait once; a new event takes over."""
     done: list[tuple[int, Effect]] = []
     waiting = [(SetObjective(1, DONE), Wait(0.2), SetObjective(2, DONE))]
-    ended: list[str] = []
     now = 0
 
     def due(script: str) -> tuple[Program, None] | None:
         return (waiting.pop(), None) if script == "a" and waiting else None
 
-    runs = ScriptRuns(
-        lambda effect, _: done.append((now, effect)), lambda question: False, due, ended.append
-    )
+    runs = ScriptRuns(lambda effect, _: done.append((now, effect)), lambda question: False, due)
     runs.begin(("a", "b"))
     question = SavedValue(1)
     both = Pass((SetObjective(3, DONE), SetObjective(4, DONE)))
@@ -1048,7 +1045,6 @@ def test_scripts_take_their_time() -> None:
     assert [(at, effect.number) for at, effect in done if isinstance(effect, SetObjective)] == [
         *((3, 3), (3, 4), (5, 1), (8, 2), (11, 5))
     ]
-    assert ended == ["b"]
     # The clock of the server: what it slept through is not made up for.
     done.clear()
     for number, second in enumerate((50.0, 50.05, 50.1, 50.31, 90.0), 1):

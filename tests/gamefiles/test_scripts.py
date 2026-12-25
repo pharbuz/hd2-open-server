@@ -188,9 +188,10 @@ def test_unusual_conditions() -> None:
       if (!_LoadGameValue(3)) { Act(1); } else { Act(2); }
       if (!done) { Act(3) }
       if (done) Act(4);
+      if (_LoadGameValue(3)) { Act(5); }
     }"""
     steps = parse_script("a", source).on_death
     assert steps is not None
     assert steps[1] == Step(question=Call("_loadgamevalue", ("3",)), wanted=False, skip=3)
-    # Without a brace nothing more is read.
-    assert [call.arguments for call in calls_of(steps)] == [("1",), ("3",)]
+    assert [c.arguments for c in calls_of(steps) if c.name == "act"] == [*zip("1345", strict=True)]
+    assert steps[-4] == Step(question=Call("_loadgamevalue", ("3",)), skip=3)
