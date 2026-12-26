@@ -1,4 +1,4 @@
-from math import nan
+from math import inf, nan
 from struct import pack
 
 import pytest
@@ -37,6 +37,9 @@ def test_health_face_and_abilities() -> None:
         person(1024, "x_f_012.bmp"),
         person(-1, "x_f_012.bmp"),
         person(nan, "x_f_012.bmp"),
+        person(inf, "x_f_012.bmp"),
+        person(620, "x_f_012.bmp") + b"\x28\x23",  # Cut in the next one.
+        b"",
     ],
 )
 def test_damaged_table(record: bytes) -> None:

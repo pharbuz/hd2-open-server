@@ -58,7 +58,7 @@ class Loadout:
     stacks: tuple[tuple[int, int], ...]  # (item, count)
     copied: int  # The eight numbers after the lists.
     side: int = 0  # The player fights for the Allies (1); 0 for the Axis and in a deathmatch.
-    person: Soldier = OTHER  # What the soldier with this number can do.
+    person: Soldier = OTHER  # What the soldier with this number can do; ``parse_loadout`` sets it.
 
     @property
     def only_watches(self) -> bool:

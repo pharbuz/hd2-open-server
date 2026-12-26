@@ -11,6 +11,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from struct import Struct
 
+from hd2server.gamefiles.game_map import damage_reported
 from hd2server.gamefiles.scene import CHUNK_HEADER, chunks, text
 
 PATH = "tables\\HumanStore.def"
@@ -32,7 +33,11 @@ class Person:
 
 
 def read_people(data: bytes) -> tuple[Person, ...]:
-    return tuple(_people(data))
+    with damage_reported(PATH):
+        people = tuple(_people(data))
+    if not people:
+        raise ValueError("no soldiers in their table")
+    return people
 
 
 def _people(data: bytes) -> Iterator[Person]:
