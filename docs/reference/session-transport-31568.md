@@ -450,7 +450,7 @@ explosion. Clients work it out from the throw; the server sends only the damage:
   log and five were rounding of the floor.
 * The box turns with the player and is not symmetric: without a gun -0.36 to 0.34 m aside and -0.27 to 0.34 m ahead,
   with a Bren gun -2.5 to 1.9 m and -1.8 to 2.5 m. `session/explosions.py` has it for every gun. It moves with the
-  animation by up to 0.2 m.
+  animation by up to 0.2 m, for somebody who has just thrown a grenade by up to 0.5 m ahead (`d2` 3.85 and 5.41 for the same throw, here 7.0): such a thrower lost 345 there and nothing here.
 * The record is that of a hit with kind 2, part 0, no place, by the thrower, and the sound 117 or 115:
   `mine_gone` below shows one. Every player killed gives the thrower a point and a kill. The own death takes one
   point and adds a death; points below zero are sent modulo 2048.
@@ -471,8 +471,8 @@ Fuel tanks, a plane and barrels, all read from the map files by `map_bombs.py`:
 
 * Every thing of kind 25 is one of them, whatever its script does: also tanks without an explosion (Arctic1 and Arctic3 with
   objectives) and the seven guns of Normandy (health 10000).
-* Each explosion hurts them once, by the nearest part with a free line; all their parts
-  raise `R`, for a tank into the thousands. The damage adds up. A tank is gone when it is *more* than the health
+* Each explosion hurts them once, by the nearest part with a free line; all their parts whose middle is within the radius, height not counted,
+  raise `R`, for a tank into the thousands (a tank of Africa1 with eight parts: one on the list from one side, seven from the other). The damage adds up. A tank is gone when it is *more* than the health
   (`0x5c8120`). Computed distances agree within 0.4 % (tanks, plane) and 6.5 % (barrels).
 * *Armour* [CONFIRMED: static `0x726960`, `0x467a20`; read from the running server on Arctic3 and Africa1, 2026-12-25]. The material of the part
   (`matid<n>` in the model, else 11) takes `u32` 0x28 of its row in `hdmaterials.def` from every explosion and bullet; only the rest hurts. For the steel
@@ -485,8 +485,12 @@ Fuel tanks, a plane and barrels, all read from the map files by `map_bombs.py`:
 * What a script destroys is gone in the same way.
 * The own explosion of a tank or plane is one of the map (kind 4, slot -1) [CONFIRMED: experiment]: the plane of Africa1 and a tank of Arctic1, shot by a player; the
   tank killed somebody and nobody got a point in the three scores after it. So is that of a barrel: on Normandy it killed the one who had shot it, by slot -1. Both set off the next things.
-* Not the same here (backlog B37): after tanks had been destroyed, the original's list had more things of the same type near them, with other places and boxes, which raised `R` to 41
-  and 1219. Who threw a grenade from 6 m away was hurt or killed there, and not here. That these are the flying pieces is a [HYPOTHESIS].
+* *Wrecks* [CONFIRMED: experiment, lists read from the running original on Arctic3 and Africa1 with objectives, 2026-12-26]. Field 0 of a thing of kind 25 names a second model
+  (`#dm_nadrz01.i3d`). From the end of the thing nothing is there; when the animation of that model (`.5ds`, number of frames at byte 20, 25 each second) is over, its `BODYCOLB<nn>` lie where the
+  model has them. In all six recorded runs they were missing before and there after: 130 frames (5.2 s) there at 5.15, 160 (6.4 s) missing at 6.20 and there at 6.36, 201 (8.04 s) missing at 7.49 and there at 8.19
+  (counted from the record `0d06`, which comes up to 0.1 s late). They are flat (scale down to 0.09), and the distance is in their own units, so they raise `R` to hundreds and thousands: who is anywhere on the list then
+  loses nearly everything. They stop grenades (one throw, 0.25 m farther on than here) and no bullets (three shots of 550 through its boxes). Not tried: wrecks of other things than tanks, and shells.
+* *Numbers* [CONFIRMED: static, 0x5c5500; experiment]. The program looks for `BODYCOLB00`, `01` and so on until one is missing: `#dm_nadrz03` has a 07 but no 06, and 07 was never on a list.
 * Not done here: a bullet with less power than the armour can fly off at an angle [static].
 * Barrels: a bullet hurts them as well. Two of 550 destroyed one with 1000 (twice): the material (none named, so 11) keeps 50 of each [static: the same
   code as for tanks], and a barrel is gone when *nothing* is left (`0x630d50`), not only below it. One with health 0 (Africa1 with objectives) is never destroyed.

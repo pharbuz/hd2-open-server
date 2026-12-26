@@ -14,8 +14,9 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from itertools import count
 from math import hypot, inf
-from struct import unpack
+from struct import unpack, unpack_from
 from typing import TYPE_CHECKING
 
 from hd2server.gamefiles.game_map import (
@@ -26,6 +27,7 @@ from hd2server.gamefiles.game_map import (
     SceneObject,
     Vector,
     chunks,
+    text,
 )
 from hd2server.gamefiles.obstacles import BARREL, Materials, Shapes, Skin
 from hd2server.gamefiles.scripts import Script, without_comments
@@ -34,9 +36,15 @@ if TYPE_CHECKING:
     from hd2server.gamefiles.map_objects import Actor
 
 ANIMATION, _DOOR = 25, 6  # Kinds of things.
-_ANIMATION_HEALTH = 1  # The field of an animation that holds it.
+_WRECK_MODEL, _ANIMATION_HEALTH = 0, 1  # The fields of an animation that hold them.
 _BARREL_FIELDS, _BARREL_HEALTH = 12345, 9000  # A barrel has its fields inside another one.
-_BODY = "bodycolb"  # Start of the names of the nodes that an explosion looks for.
+# The nodes that an explosion looks for are numbered from 0; what follows a gap is not found
+# [CONFIRMED: static, 0x5C5500; experiment].
+_BODY = "bodycolb{:02}"
+_LENGTH_OF_ANIMATION, _FRAMES_PER_SECOND = (
+    20,
+    25,
+)  # Place in a ``.5ds`` file [CONFIRMED: experiment].
 _SCRIPT = re.compile(
     r"\bOnDeath\s*\(\s*\)\s*\{[^}]*?\bMakeExplosion\s*\(\s*\w+\s*,\s*(\d+)\s*,\s*(\d+)\s*\)"
 )
@@ -83,6 +91,15 @@ class Part:
 
 
 @dataclass(frozen=True, slots=True)
+class Wreck:
+    """What lies there once a thing has fallen apart: boxes that stop grenades, but no bullets."""
+
+    parts: tuple[Part, ...] = ()
+    after: float = 0.0  # Seconds from the end of the thing until its pieces lie still.
+    body: GameMap = field(default_factory=GameMap)
+
+
+@dataclass(frozen=True, slots=True)
 class MapBomb:
     index: int  # In the list of the map's things.
     kind: int
@@ -93,6 +110,7 @@ class MapBomb:
     parts: tuple[Part, ...]
     skins: tuple[Skin, ...] = ()
     body: GameMap = field(default_factory=GameMap)  # What grenades meet.
+    wreck: Wreck = field(default_factory=Wreck)
 
 
 def explosion(script: str) -> tuple[float, float] | None:
@@ -127,14 +145,31 @@ def load_bombs(
             continue
         if parts := tuple(_parts(models, actor.kind, thing, shapes.materials)):
             if actor.kind == ANIMATION:
-                body = GameMap()
-                for part in parts:
-                    body.add_box(part.places, part.low, part.high)
+                body, wreck = _body(parts), _wreck(models, actor, thing, shapes.materials)
             else:
-                body = shapes.body(actor.kind, thing)
+                body, wreck = shapes.body(actor.kind, thing), Wreck()
             place, blast = thing.place.position, blast or (0.0, 0.0)
             skins = shapes.skins(actor.kind, thing)
-            yield MapBomb(index, actor.kind, place, _health(actor), *blast, parts, skins, body)
+            health = _health(actor)
+            yield MapBomb(index, actor.kind, place, health, *blast, parts, skins, body, wreck)
+
+
+def _body(parts: Sequence[Part]) -> GameMap:
+    body = GameMap()
+    for part in parts:
+        body.add_box(part.places, part.low, part.high)
+    return body
+
+
+def _wreck(models: MapModels, actor: Actor, thing: SceneObject, materials: Materials) -> Wreck:
+    """Read the model that takes the place of a destroyed thing when its animation is over."""
+    name = text(actor.fields().get(_WRECK_MODEL, b"")).lower().removesuffix(".i3d")
+    parts = tuple(_parts(models, ANIMATION, replace(thing, model=name), materials)) if name else ()
+    if not parts:
+        return Wreck()
+    animation = models.files.read(f"models\\{name}.5ds")
+    (frames,) = unpack_from("<H", animation, _LENGTH_OF_ANIMATION)
+    return Wreck(parts, frames / _FRAMES_PER_SECOND, _body(parts))
 
 
 def load_doors(
@@ -172,10 +207,19 @@ def _parts(
     models: MapModels, kind: int, thing: SceneObject, materials: Materials
 ) -> Iterator[Part]:
     model = models.model(thing.model.removesuffix(".i3d"))
-    for node in model.nodes if model else ():
-        places = (*(model.places(node) if model else ()), thing.place)
-        if kind == ANIMATION and node.box and node.name.lower().startswith(_BODY):
-            yield Part(places, *node.box, in_metres=False, armour=materials.of(node)[0])
-        elif kind == BARREL and node.vertices:
+    if model is None:
+        return
+    if kind == ANIMATION:
+        named = {node.name.lower(): node for node in reversed(model.nodes)}
+        for number in count():
+            node = named.get(_BODY.format(number))
+            if node is None:
+                return
+            if node.box:
+                places = (*model.places(node), thing.place)
+                yield Part(places, *node.box, in_metres=False, armour=materials.of(node)[0])
+    for node in model.nodes:
+        if node.vertices:
+            places = (*model.places(node), thing.place)
             armour = materials.of(node)[0]
             yield replace(_around(node, places, in_metres=True), armour=armour)

@@ -539,21 +539,22 @@ class Fight:
         ]
         cars = self.wrecks.near(place, explosive.radius)
         things = [
-            (target, squares)
+            (target, parts)
             for target in self.targets
-            if (squares := target.squares(place, explosive.radius))
+            if (parts := target.near(place, explosive.radius))
         ]
         reached = [
             (target, *nearest)
-            for target, squares in things
-            if (nearest := target.nearest(self.walls, place, squares)) is not None
+            for target, parts in things
+            if not target.is_gone
+            and (nearest := target.nearest(self.walls, place, parts)) is not None
         ]
         doors = () if self.points is None else self.points.doors
         losses = explosions.damages(
             explosive,
             [*(it[1] for it in near), *(it[1] for it in cars), *(it[1] for it in reached)],
             [
-                *(square for _, squares in things for square in squares),
+                *(square for _, parts in things for square, _ in parts),
                 *(
                     door.distance_squared(place)
                     for door in doors
@@ -619,8 +620,8 @@ class Fight:
     def destroy(self, entity: int) -> None:
         """Show everybody that a thing is destroyed, unless they know; it stops nothing any more."""
         for target in self.targets:
-            if FIRST_ENTITY + target.bomb.index == entity:
-                target.is_removed = True
+            if FIRST_ENTITY + target.bomb.index == entity and target.removed_at is None:
+                target.removed_at = monotonic()
         if entity not in self.used:
             self.used.add(entity)
             self.broadcast(messages.destroyed(entity))
