@@ -86,7 +86,7 @@ uv run python -m hd2server.server --game-dir "game" --sabre-squadron --style obj
 ```
 
 `--style cooperative` plays the nine missions of the add-on for up to 6 players. The scripts of a mission run: objectives, start zones,
-subtitles, doors, explosions; Brest was won by scripted players as on the original. **Not finished:** the enemies stand at their places and can be shot, but they neither move nor shoot. `--coop-lives LIVES` (default 30, -1: no limit) are for all players together,
+subtitles, doors, explosions; Brest was won by scripted players as on the original. **Not finished:** the enemies walk where their scripts send them and can be shot, but they do not notice anybody and do not shoot. `--coop-lives LIVES` (default 30, -1: no limit) are for all players together,
 besides the first one of each; `--coop-difficulty 1` to `4` (default 3).
 
 ```bash

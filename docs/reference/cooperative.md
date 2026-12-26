@@ -205,7 +205,7 @@ beginning of the map with its objectives open again. What differs: chance (which
 Little-endian. Header of seven `u32`: mark `0x7ED00109`, length, number of points, of links, of names, and of the names of frames and of actors. Libya1 has 3427 points and 15263 links. Then:
 
 * **Points**, 32 bytes each: position (3 `f32`), 8 bytes [UNKNOWN], `u16` flags whose low six bits count the links, 10 bytes [UNKNOWN]. The links follow at once: `u16` point, `u16` cost, 224 for a metre.
-* **Names**, 18 bytes each: `u16` point and 16 characters. They are what `HUMAN_Move` names; the program compares 16 characters without regard to capitals (0x507F60). All 1367 such calls of the nine missions name a point of their map.
+* **Names**, 18 bytes each: `u16` point and 16 characters. They are what `HUMAN_Move` names; the program compares 16 characters without regard to capitals (0x507F60). All of the more than 1300 such calls of the nine missions name a point of their map.
 * Then the names of frames (ladders, doors, machine guns) and actors with their points; not used here.
 
 **Which way** (0x50E950) [CONFIRMED: static; experiment on Burgundy2]: the search always goes on from the point with the lowest cost so far plus a guess, 256 times the sum of the distances along the three axes. Links are
@@ -215,7 +215,7 @@ looked at from the last to the first, of two equal points the later one comes fi
 
 * `HUMAN_Move` (31) goes to a named point; `HUMAN_AttackMove` (32) is the same as long as nobody fights. `HUMAN_MoveToFrame` (51) and `MoveFromFrame` (53) take the point nearest to a place, at most 5 m from it: some metres before a thing, or away
   from it. `HUMAN_MoveRandomRadius` (54) takes one of the points within that way. The script goes on when the soldier is there, and at once if it is there already or no such point exists (0x443B50, 0x597AB0).
-  An event does not end the walk: only another order or `HUMAN_Stop` does.
+  An event does not end the walk: only another order or `HUMAN_Stop` does; here an order without such a point does not end it either [HYPOTHESIS, from 0x443B50: the soldier is not told anything]. Somebody hidden stands still and goes on when it is shown [HYPOTHESIS].
 * `HUMAN_TurnAt` (62) and `TurnAtNearestPlayer` (67) turn without holding up the script.
 * The way begins at the nearest point; the soldier goes straight to the one after it. It stops 0.05 m before the last (0x564AC0).
 * **The five bits above the stance in a state are how somebody goes**, not what it holds: 0 silent, 1 walking, 2 on guard, 3 running. A soldier who has not walked yet has 3; without a `SETMODE` it walks with 1.

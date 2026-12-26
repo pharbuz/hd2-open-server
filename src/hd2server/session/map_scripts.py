@@ -66,7 +66,6 @@ class MapScripts:
         self._silent: set[str] = set()  # Sounds that everybody has been told are off.
         self._sounds: list[str] = []  # Those that a script has set so far, the last new one first.
         self._random = Random()
-        self._walks: dict[str, int | None] = {}  # Where the scripts wait for the end of a walk.
 
     def clear(self) -> None:
         """Let all scripts begin again."""
@@ -74,7 +73,6 @@ class MapScripts:
         self._machine = Machine(points.programs, self) if points and points.programs else None
         self._next = None
         self._saved.clear()
-        self._walks.clear()
         self._sounds = [] if points is None else list(points.world.sounds)
         self._silent = {name.lower() for name in self._sounds}
 
@@ -84,8 +82,8 @@ class MapScripts:
             return
         if self._next is None or now - self._next > _TOO_LATE:
             self._next = now
-        for thing in self._fight.troops.walk(now):
-            self._machine.go_on(thing, self._walks.pop(thing, None))
+        for thing, walk in self._fight.troops.walk(now):
+            self._machine.go_on(thing, walk)
         while self._next <= now:
             self._next += PASS
             self.go_through()
@@ -121,9 +119,7 @@ class MapScripts:
             case "frm_morphspeechdelayed", (_, line, *_) if self._fight.points is not None:
                 lengths = self._fight.points.speeches
                 return lengths.get(line, NO_SPEECH_LENGTH) if isinstance(line, int) else 0.0
-        if name in _WALKS and self._fight.troops.is_on_the_way(script.thing):
-            return FOREVER
-        return FOREVER if name in _UNFINISHED else 0.0
+        return FOREVER if script.errand is not None or name in _UNFINISHED else 0.0
 
     def _answer(self, script: Script, name: str, arguments: tuple[Value, ...]) -> Value | None:
         """[CONFIRMED: static, 0x43F320] Answer a question; ``None`` for one that is not known."""
@@ -210,8 +206,11 @@ class MapScripts:
                     fight.troops.do(script.thing, name, first)
 
     def _walk(self, script: Script, name: str, arguments: tuple[Value, ...]) -> None:
-        """[CONFIRMED: static, 0x443B50] Send a soldier to a point of the ways, if there is one."""
-        points, troops = self._fight.points, self._fight.troops
+        """[CONFIRMED: static, 0x443B50] Send a soldier to a point of the ways, and let the script wait.
+
+        Without such a point it goes on, and so does a walk from before.
+        """
+        points = self._fight.points
         here = self._place(script.thing)
         if points is None or here is None:
             return
@@ -235,8 +234,7 @@ class MapScripts:
                 if (start_point := ways.nearest(here)) is not None:
                     end = self._random.choice(ways.within(start_point, metres))
         if end is not None:
-            troops.send(script.thing, end)
-            self._walks[script.thing] = script.at
+            script.errand = self._fight.troops.send(script.thing, end)
 
     def _tell(self, name: str, arguments: tuple[Value, ...]) -> bool:
         """Do what only the clients show; False if it is something else."""

@@ -9,7 +9,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from heapq import heappop, heappush
 from itertools import count
-from math import dist, inf
+from math import dist, inf, isfinite
 from struct import Struct, error
 
 from hd2server.gamefiles.scene import Vector
@@ -103,6 +103,8 @@ def read_ways(data: bytes) -> Ways:
             at += _POINT.size
             ends_here = flags & _LINKS
             ends = [_LINK.unpack_from(data, at + _LINK.size * i) for i in range(ends_here)]
+            if not all(map(isfinite, (x, y, z))):
+                raise ValueError("a point of the ways is nowhere")
             if any(end >= points for end, _ in ends):
                 raise ValueError("a way leads to no point")
             places.append((x, y, z))

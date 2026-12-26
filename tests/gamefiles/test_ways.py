@@ -88,6 +88,7 @@ def test_points_within_reach() -> None:
         b"\0" + _SQUARE[1:],
         _file([((0.0, 0.0, 0.0), [(1, 224)])], []),
         _file([((0.0, 0.0, 0.0), [])], [(1, b"nowhere")]),
+        _file([((0.0, float("nan"), 0.0), [])], []),
     ],
 )
 def test_damaged_file(data: bytes) -> None:

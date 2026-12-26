@@ -187,8 +187,8 @@ class Troops:
 
     # --- Walking -----------------------------------------------------------
 
-    def walk(self, now: float) -> list[str]:
-        """Let everybody go on their way; return who has come to its end."""
+    def walk(self, now: float) -> list[tuple[str, Walk]]:
+        """Let everybody go on their way; return who has come to its end, and which way it was."""
         seconds = 0.0 if self._walked_at is None else min(now - self._walked_at, _LONGEST_WAY)
         self._walked_at = now
         arrived = []
@@ -198,18 +198,18 @@ class Troops:
             body.position = walk.go(body.position, speed(body.gait, body.stance), seconds)
             if not walk.route:
                 body.walk = body.told = None
-                arrived.append(body.post.name)
+                arrived.append((body.post.name, walk))
             elif (heading := walk.heading(body.position, body.yaw)) != body.yaw:
                 if angle_between(heading, body.yaw) > _STRAIGHT_ON:
                     body.told = None
                 body.yaw = heading
         return arrived
 
-    def send(self, name: str, end: int) -> None:
-        """Send a soldier to a point; nothing happens if it is there or no way leads there."""
+    def send(self, name: str, end: int) -> Walk | None:
+        """Send a soldier to a point; ``None`` if it is there or no way leads there."""
         body, points = self._by_name.get(name), self._points
         if body is None or points is None or not body.health:
-            return
+            return None
         body.walk = None
         ways = points.ways
         start = ways.nearest(body.position)
@@ -220,10 +220,7 @@ class Troops:
             body.gait = body.mode
             body.walk = Walk.begin(body.position, body.yaw, route, body.gait, body.stance)
             body.yaw, body.told = body.walk.heading(body.position, body.yaw), None
-
-    def is_on_the_way(self, name: str) -> bool:
-        body = self._by_name.get(name)
-        return body is not None and body.walk is not None
+        return body.walk
 
     def turn(self, name: str, there: Vector | None) -> None:
         """Let a soldier who stands look at a place."""
