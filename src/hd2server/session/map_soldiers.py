@@ -94,3 +94,4 @@ class Stationed:
     soldier: MapSoldier
     position: Vector
     yaw: float  # Radians.
+    party: int = 2  # 2: an enemy.

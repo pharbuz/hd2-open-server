@@ -78,10 +78,10 @@ def test_whenever_comes_once_and_ends_what_the_script_does() -> None:
     assert game.run(machine, 30) == [(28, "slow")]
 
 
-def test_first_of_several_that_hold_counts() -> None:
+def test_one_condition_is_met_in_each_look() -> None:
     game = Notes()
     machine = _machine(game, a="Whenever x (1) { X(); } Whenever y (1) { Y(); }")
-    assert game.run(machine, 60) == [(13, "x")]
+    assert game.run(machine, 60) == [(13, "y"), (18, "x")]
 
 
 def test_signals() -> None:

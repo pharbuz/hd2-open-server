@@ -7,7 +7,6 @@ from hashlib import sha256
 from time import monotonic
 
 import pytest
-from test_wrecks import _CAR, _run, _Stage
 
 from conftest import GAME_DIR
 from hd2server.gamefiles.game_map import GameFiles, MapModels, Place
@@ -36,6 +35,7 @@ from scripted_players import (
     run_exchange,
     shoot_record,
 )
+from stage import CAR, Stage, run_action
 
 _ZONE = 160
 _START = Start((0.0, 0.0, 0.0), 1.0)
@@ -297,12 +297,13 @@ def test_players_fight_a_soldier_of_the_map() -> None:
     run_exchange(exchange)
 
 
-def _guarded() -> tuple[_Stage, MapBody]:
-    stage = _Stage()
-    x, y, z = _CAR.position
+def _guarded() -> tuple[Stage, MapBody]:
+    stage = Stage()
+    x, y, z = CAR.position
     post = Stationed("guard", _GUARD, (x + 3.0, y, z), 0.0)
     stage.fight.points = replace(AFRICA1, posts=(post,))
     stage.fight.troops.set_points(stage.fight.points)
+    stage.fight.scripts.clear()
     (guard,) = stage.fight.troops.bodies.values()
     guard.is_hidden = False
     return stage, guard
@@ -323,10 +324,10 @@ def test_everything_that_hurts_players_hurts_soldiers_of_the_map() -> None:
         assert guard.health == 0 and stage.peers[3].score.kills == 1
 
         stage, guard = _guarded()
-        stage.fight.wrecks._wreck(_CAR, stage.peers[3])
+        stage.fight.wrecks._wreck(CAR, stage.peers[3])
         assert guard.health < 400
 
-    _run(action)
+    run_action(action)
 
 
 def test_no_life_is_taken_when_nobody_can_come() -> None:

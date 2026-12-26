@@ -41,11 +41,12 @@ _SIGNALS = 32  # Those from here on are not kept for ``_SignalReceived``.
 _MOST_AT_ONCE, _MOST_BACK = 10_000, 100
 FOREVER = float("inf")
 _MYSELF = "frm_getmyframe"
+_FINDS_SOMEBODY = "_mp_isiteminteaminventory"
 _WORDS = {"true": 1, "false": 0}
 
 
 def _whole(number: int) -> int:
-    """Return a whole number as 32 bits hold it."""
+    """Return a whole number as 32 bits hold it, like the original's [CONFIRMED: static]."""
     return (number + 0x80000000) % 0x100000000 - 0x80000000
 
 
@@ -142,6 +143,8 @@ class Machine:
     def happen(self, thing: str, event: str) -> None:
         """Begin an event such as ``ondeath``, if the script of this thing knows it."""
         script = self.scripts.get(thing)
+        if script is not None and script.is_urgent and event == "onuse":
+            return  # [CONFIRMED: static, 0x43E590]
         handler = None if script is None else script.event(event)
         if script is not None and handler is not None:
             script.begin(handler)
@@ -160,7 +163,8 @@ class Machine:
             script.received.add(number)
 
     def _look(self, script: Script) -> None:
-        # The program begins with the last one, so the first of several that hold counts.
+        # The program begins with the last one; what comes before one that holds waits for the next
+        # look, and its time does not go on either.
         for watch in reversed(script.watches):
             condition = watch.handler.condition
             if not watch.is_on or condition is None:
@@ -172,6 +176,7 @@ class Machine:
             if self._holds(script, condition):
                 watch.is_on = False
                 script.begin(watch.handler)
+                return
 
     # --- One step ----------------------------------------------------------
 
@@ -282,8 +287,13 @@ class Machine:
                 script.received.remove(int(signal))
                 return 1
             case Call(name, arguments):
-                values = tuple(self._argument(script, one) for one in arguments)
+                into = arguments[-1] if name == _FINDS_SOMEBODY else None
+                asked = arguments if into is None else arguments[:-1]
+                values = tuple(self._argument(script, one) for one in asked)
                 found = self._game.call(script, name, values)
+                if isinstance(into, Name):  # The one that it found, for the next questions.
+                    script.values[into.name] = found or 0
+                    return int(bool(found))
                 if found is None:
                     raise LookupError(name)
                 return found

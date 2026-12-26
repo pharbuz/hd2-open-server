@@ -11,11 +11,11 @@ from hd2server.gamefiles.default_map import AFRICA1 as AFRICA1_ENTRY
 from hd2server.session import datagram, doors, messages, rounds
 from hd2server.session import host as gs
 from hd2server.session.maps import AFRICA1
+from hd2server.session.script_calls import Weather
 from hd2server.session.settings import build_settings
 from hd2server.session.snapshot import (
     encode_snapshot,
 )
-from hd2server.session.world import Weather
 from scripted_players import (
     CHOICE,
     IDLE,

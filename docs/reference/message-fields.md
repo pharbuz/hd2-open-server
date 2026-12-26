@@ -219,7 +219,7 @@ Other entities:
 | Class | Fields |
 |---|---|
 | start position | `u2` 0, `u8` slot, `u8` number of the soldier, position, direction, `u8` 0 number of the chosen place, name, `u32` DPNID, *soldier*, *abilities* |
-| door, barrier | `u3` 0 open, 1 closed, 2 stays as it is, 6 finished |
+| door, barrier | `u3` 0 open, 1 closed, 2 stays as it is, 3 unlocked, 4 locked, 6 finished |
 | machine gun | `u2` 0 magazines: `u16` object, `u8` item, `ffff` ends |
 | car | `u4` 7 magazines |
 | place for something (kind 7) | `u2` state, 2: it was brought (`objectives.md`) |

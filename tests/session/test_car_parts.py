@@ -10,7 +10,7 @@ from functools import cache
 from math import hypot, pi
 
 import pytest
-from test_wrecks import _AT, _FLAK, _NORTH, _WEST, _needs_game, _run, _Stage, _truck
+from test_wrecks import _AT, _FLAK, _NORTH, _WEST, _needs_game, _truck
 
 from conftest import GAME_DIR
 from hd2server.gamefiles.game_map import GameFiles, MapModels, Vector
@@ -19,6 +19,7 @@ from hd2server.session import explosions
 from hd2server.session.maps import SpawnPoints, playable
 from hd2server.session.snapshot import Shot
 from hd2server.session.world import World, car_glass, car_tyre, car_wrecked
+from stage import Stage, run_action
 
 
 @cache
@@ -27,8 +28,8 @@ def _points() -> SpawnPoints:
         return playable(load_objects(MapModels(files, "Africa5_mp")), "Africa5_mp")
 
 
-def _stage(players: int = 4) -> _Stage:
-    stage = _Stage(_truck(), players)
+def _stage(players: int = 4) -> Stage:
+    stage = Stage(_truck(), players)
     points = _points()
     stage.fight.points = replace(points, world=World((_truck(),), 200))
     stage.fight.random.random = lambda: 0.9  # type: ignore[method-assign]
@@ -78,7 +79,7 @@ def test_recorded_marks_of_a_rifle() -> None:
             stage.shoot(start, way)
             assert [sent.hex() for sent in stage.sent[:1]] == [body] * bool(body), (start, way)
 
-    _run(action)
+    run_action(action)
 
 
 @_needs_game
@@ -98,7 +99,7 @@ def test_bullet_that_meets_no_plate_flies_on() -> None:
         stage.shoot((66.67, -0.45, -81.0), _NORTH)
         assert len(stage.sent) == 1
 
-    _run(action)
+    run_action(action)
 
 
 @_needs_game
@@ -117,7 +118,7 @@ def test_recorded_shell() -> None:
         stage.fight.fire(gunner, shot, _FLAK)
         assert len(stage.sent) == 1 and stage.sent[0].hex()[:26] == "4d905000001b7ab03cfe4d9f94"
 
-    _run(action)
+    run_action(action)
 
 
 @_needs_game
@@ -131,7 +132,7 @@ def test_marks_end_with_the_round() -> None:
         stage.shoot((69.2, 0.4, -81.0), _NORTH)
         assert stage.sent[0].hex() == "4d9000808109"
 
-    _run(action)
+    run_action(action)
 
 
 @_needs_game
@@ -143,7 +144,7 @@ def test_grenades_on_the_ground_leave_no_marks() -> None:
             # The second one hurts the truck but does not reach a part; the first destroys it.
             assert [sent.hex() for sent in stage.sent] in ([], [car_wrecked(130, []).hex()])
 
-    _run(action)
+    run_action(action)
 
 
 # --- The gun on the truck ---------------------------------------------------------------------
@@ -245,4 +246,4 @@ def test_wreck_hurts_who_sits_in_another_car() -> None:
         stage.fight.explode(driver.position, explosions.Explosive(100, 1), stage.peers[3])
         assert driver.health == before
 
-    _run(action)
+    run_action(action)

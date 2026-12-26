@@ -27,7 +27,7 @@ FALL = 0  # A kind of hit.
 USE = 3  # What it does depends on the target; a car is entered.
 GET_IN, CHANGE_SEAT, GET_OUT = USE, 4, 5  # Numbers of actions. The second one moves nobody.
 LAY_CHARGE = CHANGE_SEAT  # The same number, at a place for a charge.
-LAY_MINE, _OPEN_DOOR, _CLOSE_DOOR, DEFUSE = 17, 27, 28, 38
+LAY_MINE, _OPEN_DOOR, _CLOSE_DOOR, PUT_DOWN, DEFUSE = 17, 27, 28, 34, 38
 _DOOR_REQUEST_SIZE = 8  # See session-transport-31568.md, "Player action requests".
 
 
@@ -143,6 +143,13 @@ class Defusing:
 
 
 @dataclass(frozen=True, slots=True)
+class PuttingDown:
+    """The client's wish to put a thing where it belongs."""
+
+    target: int  # The entity of the place.
+
+
+@dataclass(frozen=True, slots=True)
 class LostCar:
     """A car touched ground that destroys it."""
 
@@ -168,6 +175,7 @@ class TakingSupplies:
 type Report = (
     Riding
     | Defusing
+    | PuttingDown
     | Fall
     | Handling
     | LayingMine
@@ -262,6 +270,8 @@ def _read_part(reader: BitReader, part: int, slot: int) -> Report | None:
             return Riding(action, target, parameter)
         if (action, parameter) == (DEFUSE, 0):
             return Defusing(target)
+        if (action, parameter) == (PUT_DOWN, 0):
+            return PuttingDown(target)
         if (action, target, parameter) == (LAY_MINE, 0, 0):
             return LayingMine()
     return None
