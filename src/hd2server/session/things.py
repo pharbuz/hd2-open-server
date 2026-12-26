@@ -14,6 +14,7 @@ from random import Random
 
 from hd2server.gamefiles.items import Item, Kind
 from hd2server.session import combat, explosions, messages, reports, soldiers
+from hd2server.session.bodies import Body
 from hd2server.session.loadout import IN_BAGS, IN_HANDS, ON_BACK, ON_HEAD, ON_SHOULDER
 from hd2server.session.peer import Peer
 from hd2server.session.snapshot import Vector, single
@@ -63,68 +64,68 @@ class Things:
 
     # --- Dropping ----------------------------------------------------------
 
-    def drop(self, peer: Peer, report: reports.Dropping) -> None:
+    def drop(self, body: Body, report: reports.Dropping) -> None:
         """Let a player drop something of the equipment."""
-        if report.object not in peer.items:
+        if report.object not in body.items:
             return
         pitch = None if report.pitch == _LEVEL else report.pitch
         # [CONFIRMED: experiment] The original server repeats a turn of -180 degrees as 179.
         yaw = report.yaw or _HALF_TURN
-        dropped = self._drop(peer, report.object, yaw, pitch, _same_force(report.force))
-        self.broadcast(messages.dropped(peer.number, dropped))
+        dropped = self._drop(body, report.object, yaw, pitch, _same_force(report.force))
+        self.broadcast(messages.dropped(body.number, dropped))
 
-    def drop_at_death(self, peer: Peer) -> tuple[messages.Dropped, ...]:
+    def drop_at_death(self, body: Body) -> tuple[messages.Dropped, ...]:
         """Let a dead player lose what was in the hands, then what objectives are about.
 
         [CONFIRMED: experiment] The last of these comes first; each flies up and ahead. Recorded
         in the objectives style only, assumed in the others. Who dies in a car loses nothing
         (never recorded with documents), but the seat is free again.
         """
-        if peer.seat is not None:
-            peer.seat = None
+        if body.seat is not None:
+            body.seat = None
             return ()
-        lost = [] if peer.held is None else [peer.held]
-        for number, item in reversed(peer.items.items()):
-            if self._is_for_mission(item) and number != peer.held:
+        lost = [] if body.held is None else [body.held]
+        for number, item in reversed(body.items.items()):
+            if self._is_for_mission(item) and number != body.held:
                 lost.append(number)
-        return tuple(self._fall_from(peer, number) for number in lost)
+        return tuple(self._fall_from(body, number) for number in lost)
 
-    def _fall_from(self, peer: Peer, number: int) -> messages.Dropped:
+    def _fall_from(self, body: Body, number: int) -> messages.Dropped:
         most = 2 * self.random.random()
         ahead = 2 / hypot(1, 1)
         x, y, z = (
             part + 0.2 * most * self.random.random()
-            for part in (ahead * cos(peer.yaw), ahead, ahead * sin(peer.yaw))
+            for part in (ahead * cos(body.yaw), ahead, ahead * sin(body.yaw))
         )
-        return self._fling(peer, number, (x, y, z))
+        return self._fling(body, number, (x, y, z))
 
-    def drop_helmet(self, peer: Peer, direction: Vector) -> messages.Dropped | None:
+    def drop_helmet(self, body: Body, direction: Vector) -> messages.Dropped | None:
         """Let the helmet of a player who was hit fly off, away from the shot."""
-        helmet = peer.worn.get(ON_HEAD)
-        if helmet is None or not peer.has_helmet:
+        helmet = body.worn.get(ON_HEAD)
+        if helmet is None or not body.has_helmet:
             return None
         x, y, z = direction
-        return self._fling(peer, helmet, (2 * x, 2 * y + 1, 2 * z))
+        return self._fling(body, helmet, (2 * x, 2 * y + 1, 2 * z))
 
-    def _fling(self, peer: Peer, number: int, velocity: Vector) -> messages.Dropped:
+    def _fling(self, body: Body, number: int, velocity: Vector) -> messages.Dropped:
         x, y, z = velocity
         speed = hypot(x, y, z)
         pitch = _angle(asin(max(-1.0, min(1.0, y / speed)))) if speed else _LEVEL
         yaw = _angle(atan2(z, x))
-        return self._drop(peer, number, yaw, None if pitch == _LEVEL else pitch, _force(speed))
+        return self._drop(body, number, yaw, None if pitch == _LEVEL else pitch, _force(speed))
 
     def _drop(
-        self, peer: Peer, number: int, yaw: int, pitch: int | None, force: int
+        self, body: Body, number: int, yaw: int, pitch: int | None, force: int
     ) -> messages.Dropped:
         if len(self.lying) >= MAX_LYING:
             others = (one for one in self.lying.values() if not self._is_for_mission(one.item))
             self._vanish(next(others, next(iter(self.lying.values()))))
         up, ahead, aside = _HAND
-        x, y, z = peer.position
-        c, s = cos(peer.yaw), sin(peer.yaw)
+        x, y, z = body.position
+        c, s = cos(body.yaw), sin(body.yaw)
         place = (x + ahead * c - aside * s, y + up, z + ahead * s + aside * c)
-        item = peer.items[number]
-        peer.use_up(number)
+        item = body.items[number]
+        body.use_up(number)
         thing = Lying(self.new_number(), item, number, place, yaw, pitch)
         self.lying[thing.number] = thing
         if not self._is_for_mission(item):  # [CONFIRMED: experiment] Those stay.
@@ -145,45 +146,45 @@ class Things:
 
     # --- Taking ------------------------------------------------------------
 
-    def take(self, peer: Peer, number: int) -> None:
+    def take(self, body: Body, number: int) -> None:
         """Let a player take a thing, if it can be carried.
 
         Like the original, the server chooses the place and does not ask how far away it is.
         """
         thing = self.lying.get(number)
-        place = None if thing is None else self.give(peer, thing.item, thing.object)
+        place = None if thing is None else self.give(body, thing.item, thing.object)
         if place is not None:
             del self.lying[number]
-            self.broadcast(messages.taken(peer.number, number, place))
+            self.broadcast(messages.taken(body.number, number, place))
 
-    def give(self, peer: Peer, item: int, number: int) -> int | None:
+    def give(self, body: Body, item: int, number: int) -> int | None:
         """Put an object into the equipment and return its place, or None if it does not fit."""
-        place = None if peer.seat is not None else self._place(peer, item)
+        place = None if body.seat is not None else self._place(body, item)
         if place is not None:
-            peer.items[number] = item
+            body.items[number] = item
             if place != IN_BAGS:
-                peer.worn[place] = number
+                body.worn[place] = number
         return place
 
-    def _place(self, peer: Peer, number: int) -> int | None:
+    def _place(self, body: Body, number: int) -> int | None:
         """Return the place of the equipment for an item, or None if there is none."""
         item = self.table.get(number)
-        if item is None or peer.loadout is None:
+        if item is None or body.loadout is None:
             return None
-        carried = [self.table.get(own) for own in peer.items.values()]
+        carried = [self.table.get(own) for own in body.items.values()]
         weight = sum(own.weight for own in carried if own is not None)
-        if weight + item.weight > soldiers.soldier(peer.loadout.soldier).strength:
+        if weight + item.weight > soldiers.soldier(body.loadout.soldier).strength:
             return None
         if item.kind == Kind.BACK:
-            return None if ON_BACK in peer.worn else ON_BACK
-        if item.kind == Kind.HEAD_GEAR and ON_HEAD not in peer.worn:
+            return None if ON_BACK in body.worn else ON_BACK
+        if item.kind == Kind.HEAD_GEAR and ON_HEAD not in body.worn:
             return ON_HEAD
-        if item.kind in _HELD_KINDS and peer.held is None:
+        if item.kind in _HELD_KINDS and body.held is None:
             return IN_HANDS
-        if item.kind == Kind.WEAPON and number not in combat.PISTOLS and peer.shouldered is None:
+        if item.kind == Kind.WEAPON and number not in combat.PISTOLS and body.shouldered is None:
             return ON_SHOULDER
-        worn = set(peer.worn.values())
-        bags = [self.table.get(own) for n, own in peer.items.items() if n not in worn]
+        worn = set(body.worn.values())
+        bags = [self.table.get(own) for n, own in body.items.items() if n not in worn]
         volume = sum(own.volume for own in bags if own is not None) + item.volume
         # The program would also try a backpack; its limits are not known.
         fits = item.size <= _HOLSTERS_SIZE and volume <= _HOLSTERS_VOLUME
