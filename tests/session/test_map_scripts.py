@@ -22,6 +22,7 @@ from hd2server.session.map_scripts import MapScripts
 from hd2server.session.map_soldiers import MapSoldier, Stationed
 from hd2server.session.maps import AFRICA1, playable
 from hd2server.session.messages import ALLIES, DONE, OPEN
+from hd2server.session.peer import Allowance
 from hd2server.session.script_machine import Script
 from hd2server.session.world import Lying, World
 from stage import CAR, Stage, run_action
@@ -186,19 +187,19 @@ def test_what_happens_to_things() -> None:
         FRM_FindFrame(t, "tank"); FRM_FindFrame(c, "charge"); FRM_FindFrame(n, "gun");
         FRM_FindFrame(z, "car");
         SetActorState(l, 1); delay(100); Door_Lock(l, 1); delay(100); SetActorState(l, 0);
-        delay(100); Door_Lock(l, 1); delay(100); Door_Lock(l, 1); delay(100);
+        delay(100); Door_Lock(l, 1); delay(1500); Door_Lock(l, 1); delay(100); Door_Lock(l, 1); delay(100);
         SetActorState(c, 3); delay(100); SetActorState(n, 2); delay(100); SetActorState(t, 666);
         delay(100); HUMAN_Kill(t); delay(100); Car_SetFuel(z, 0); delay(100);
         MP_EnableSpawnZone("Zone", 1); delay(100); HUMAN_Kill(g);
     """
     stage = _stage(lever=script)
-    run_action(lambda: stage.play(6))
+    run_action(lambda: stage.play(8))
     present = stage.fight.points
     assert present is not None
     assert stage.sent[:7] == [
         present.world.end_of_use(_LEFT, opening=True),
         present.world.end_of_use(_LEFT, opening=False),
-        world.door_locked(_LEFT, is_locked=True),  # Not while it was open, and only once.
+        world.door_locked(_LEFT, is_locked=True),  # Not while it was open or moved, and only once.
         world.charge_state(_CHARGE, world.ChargeState.HIDDEN),
         world.gun_destroyed(_GUN),
         messages.destroyed(_TANK),
@@ -253,6 +254,81 @@ def test_a_door_moves_when_the_hand_has(monkeypatch: pytest.MonkeyPatch) -> None
             assert saved[1] == moves
             stage.play(1)
             assert own.state(_LEFT) == rests
+
+    asyncio.run(use())
+
+
+def _is_recorded(own: bytes, recorded: str, bits: int) -> bool:
+    """Compare up to the end of the message; the original does not clear the bits after it."""
+    mask = (1 << bits) - 1
+    assert len(own) == len(bytes.fromhex(recorded))
+    return (
+        int.from_bytes(own, "little") ^ int.from_bytes(bytes.fromhex(recorded), "little")
+    ) & mask == 0
+
+
+def test_key_of_a_door_as_recorded() -> None:
+    """Recorded on Brest on 2026-12-26 at ``mesh24``, whose key is item 240."""
+    lock, unlock, entity = 0, 1, 54
+    wrong = "0d8011d80000e009"
+
+    async def use() -> None:
+        stage = _stage()
+        points = stage.fight.points
+        assert points is not None
+        door = world.Door(entity, locked=True, key=240, seconds=1.0)
+        stage.set_points(replace(points, world=World((door,), 200)))
+        own, player = stage.fight.doors, stage.peers[0]
+        player.message_allowance = Allowance(100.0, 100.0)
+
+        def said(action: int) -> bytes:
+            stage.sent.clear()
+            own.use(player, messages.acted(0, action, entity, 0))
+            (body,) = stage.sent
+            return body
+
+        player.items = {500: 241}
+        assert said(unlock) == world.door_wrong_key(entity, bytes.fromhex(wrong))
+        assert own.state(entity) == 4
+        player.items = {500: 241, 501: 240}
+        assert _is_recorded(said(unlock), "cd863500466003008067", 78) and own.state(entity) == 0
+        assert _is_recorded(said(unlock), "0d8011d80000e009", 60)
+        own.move(entity, opening=True)
+        assert _is_recorded(said(lock), "0d8001d80000e009", 60)  # Not while it moves or is open.
+        stage.play(1.5)
+        assert _is_recorded(said(lock), "0d8001d80000e009", 60) and own.state(entity) == 1
+        own.move(entity, opening=False)
+        stage.play(1.5)
+        assert _is_recorded(said(14), "0d80e1d80000e009", 60) and own.state(entity) == 0
+        player.items = {}
+        assert said(lock) == world.door_wrong_key(entity, bytes.fromhex("0d8001d80000e009"))
+        assert own.state(entity) == 0
+        player.items = {501: 240}
+        assert _is_recorded(said(lock), "cd063600066003008027", 78) and own.state(entity) == 4
+
+    asyncio.run(use())
+
+
+def test_door_without_a_key_is_locked_by_everybody() -> None:
+    """Both wings at once; also on a map without scripts, where doors come to rest too."""
+
+    async def use() -> None:
+        stage = _stage()
+        points = stage.fight.points
+        assert points is not None
+        stage.set_points(replace(points, programs={}))
+        own, player = stage.fight.doors, stage.peers[0]
+        own.move(_LEFT, opening=True)
+        stage.play(1.5)
+        own.move(_LEFT, opening=False)
+        stage.play(1.5)
+        stage.sent.clear()
+        request = messages.acted(0, 0, _LEFT, 0)
+        own.use(player, request)
+        assert stage.sent == [world.door_locked(_LEFT, is_locked=True, action=request)]
+        assert own.state(_LEFT) == own.state(_RIGHT) == 4
+        own.use(player, messages.acted(0, 0, 99, 0))
+        assert len(stage.sent) == 1
 
     asyncio.run(use())
 

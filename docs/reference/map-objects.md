@@ -98,13 +98,17 @@ of the other one: from byte 39 chunks (`u16` number, `u32` size with this header
 [CONFIRMED: experiment, five pairs of Czech4; the files of Arctic2, Czech5 and Africa5 have such pairs too]. Each wing obeys its own lock
 [CONFIRMED: static, 0x624CC0]; with both locked the message names both with 2 [CONFIRMED: experiment].
 
-**Locks.** Action 0 locks a closed door and 1 unlocks a door, both wings at once; `u3` 4 or 3 comes in the same datagram before the action [CONFIRMED: experiment, Czech4],
-5 for the wrong key [CONFIRMED: static, 0x624EA0, 0x624E20]. The door names its key: `i32` at 28, an item, -1 none. Action 14 picks a lock, for a time that depends on the player's ability,
-if `u8` at 33 allows it; the end is 3 [CONFIRMED: static, 0x624F30]. The files of the 30 maps in `mpmaplist.txt` (deathmatch, occupation, objectives) have 790 doors: none
-can be picked, and only box143 of Africa1 (both versions) names a key, item 240. That item is not among the things of any of these maps, not in the data of any object of the two
-Africa1 maps, supply boxes included, and not among the allowed items of the list [CONFIRMED: static]. For all other doors only the menu of the client stands in the way,
-since the original obeys actions 0 and 1 without a key: -1 fits -1. HD2.exe had the entries grey at the doors of Czech4 that were tried; other maps were not looked at.
-So this server leaves the actions out. On four doors of the cooperative missions there is a key: `mesh24` (240) and `mesh271` (241) of Brest, `f_bunk_door_28` (241) of Burgundy1, `f_door_wood08` (240) of Burgundy3 [CONFIRMED: game files]; that is task B50.
+**Locks.** Action 0 locks a door that stands closed and 1 unlocks a locked one, both wings at once. The door names its key: `i32` at 28, an item, -1 none. If the player has that item in any
+place (0x5B5A00), or the door names none, `u3` 4 (locked) or 3 (unlocked) stands before the action in the same record, else 5, the wrong key. A door that is open or moves, or that is
+already so, gets the action alone [CONFIRMED: experiment, Czech4, and Brest with and without the key, 2026-12-26; static, 0x58D110, 0x624EA0, 0x624E20]. This server does the same [`session/doors.py`].
+
+* **Which doors have a key** [CONFIRMED: game files]: `mesh24` (item 240) and `mesh271` (241) of Brest, `f_bunk_door_28` (241) of Burgundy1, `f_door_wood08` (240) of Burgundy3, and box143 of Africa1
+  (240), whose key is nowhere on the maps that have it. All are locked when the map begins.
+* **Where the keys are**: the soldier `bu1_31` of Burgundy1 (241) and `bur03_21` of Burgundy3 (240) have one, on Brest the box `bednakey` gives 240 to the Allies. The key of `mesh271` was not found on
+  Brest [UNKNOWN whether a script gives it]. How a player takes the key from a dead soldier is not recorded yet (task B51).
+* The other doors of the maps in `mpmaplist.txt` name no key, so the server obeys whoever asks. HD2.exe had the entries of the menu grey at the doors of Czech4 that were tried.
+* Action 14 picks a lock, for a time that depends on the player's ability, if `u8` at 33 allows it; the end is 3 [CONFIRMED: static, 0x624F30]. No door of these maps or of the three missions above can
+  be picked. On Brest the original only repeated the action, and so does this server.
 
 **After a round** guns and cars are filled: per gun `u5` 13, `u10` number, `u2` 0, its magazines, per car
 `u5` 13, `u10` number, `u4` 7, its magazines, at the end `u5` 19 [CONFIRMED: experiment]; rebuilt exactly for Africa1,

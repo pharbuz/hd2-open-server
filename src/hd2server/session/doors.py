@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 from hd2server.session import reports
 from hd2server.session.peer import Peer
 from hd2server.session.script_machine import PASS
-from hd2server.session.world import Door, World, door_locked
+from hd2server.session.world import NO_KEY, Door, World, door_locked, door_wrong_key
 
 if TYPE_CHECKING:
     from hd2server.session.fight import Fight
@@ -72,17 +72,24 @@ class Doors:
         self._moving = {door: left - 1 for door, left in self._moving.items() if left > 1}
 
     def lock(self, entity: int, *, is_locked: bool) -> None:
-        """[CONFIRMED: static, 0x624EA0] Only a closed door can be locked; its other wing too."""
+        if self._can_be(entity, is_locked=is_locked):
+            self._set(entity, is_locked=is_locked)
+            self._fight.broadcast(door_locked(entity, is_locked=is_locked))
+
+    def _can_be(self, entity: int, *, is_locked: bool) -> bool:
+        """[CONFIRMED: static, 0x624EA0] Only a door that stands closed can be locked."""
+        state = self.state(entity)
+        return state == _IS_CLOSED if is_locked else state == _IS_LOCKED
+
+    def _set(self, entity: int, *, is_locked: bool) -> None:
+        """Lock or unlock a door, and its other wing too."""
         door = self._door(entity)
-        if door is None or self._world is None or door.locked == is_locked:
-            return
-        if is_locked and self._is_open(door):
+        if door is None or self._world is None:
             return
         self._locks[entity] = is_locked
         if door.other_wing is not None:
             self._locks[door.other_wing] = is_locked
         self._world = self.now(self._world)
-        self._fight.broadcast(door_locked(entity, is_locked=is_locked))
 
     def move(self, entity: int, *, opening: bool) -> bool:
         """Open or close a door [CONFIRMED: static, 0x624CC0]; False if it is none."""
@@ -111,18 +118,36 @@ class Doors:
         if request is None:
             _LOG.debug("in-game record ignored", extra={"slot": peer.number, "body": body.hex()})
             return
-        door, opening = request
+        door, action = request
         world = self._world
         if world is None or door not in world.usable:
             _LOG.debug("not a door", extra={"slot": peer.number, "door": door})
             return
         if not peer.health or not peer.message_allowance.take():
             return
-        _LOG.info("door used", extra={"slot": peer.number, "door": door, "opening": opening})
+        _LOG.info("door used", extra={"slot": peer.number, "door": door, "action": action})
+        if action in (reports.LOCK_DOOR, reports.UNLOCK_DOOR):
+            self._turn_key(peer, door, body, is_locked=action == reports.LOCK_DOOR)
+            return
         self._fight.broadcast(body)
+        if action == reports.PICK_LOCK:  # No door of the maps can be picked.
+            return
+        opening = action == reports.OPEN_DOOR
         asyncio.get_running_loop().call_later(
             _MOVE_TIME, self._finish, door, opening, self._fight.restarts
         )
+
+    def _turn_key(self, peer: Peer, entity: int, body: bytes, *, is_locked: bool) -> None:
+        """[CONFIRMED: static, 0x58D110; experiment on Brest] The key can be in any place."""
+        door = self._door(entity)
+        if door is None or not self._can_be(entity, is_locked=is_locked):
+            news = body
+        elif door.key == NO_KEY or door.key in peer.items.values():
+            self._set(entity, is_locked=is_locked)
+            news = door_locked(entity, is_locked=is_locked, action=body)
+        else:
+            news = door_wrong_key(entity, body)
+        self._fight.broadcast(news)
 
     def _finish(self, door: int, opening: bool, restarts: int) -> None:
         """Move the door when the player's hand has [CONFIRMED: experiment]."""

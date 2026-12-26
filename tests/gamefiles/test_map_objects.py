@@ -78,9 +78,9 @@ def _car_data(fuel: float = 450, body: float = 30) -> bytes:
     return pack("<2I", 3, len(body)) + body
 
 
-def _door(state: int, locked: int, wing: str = "") -> bytes:
+def _door(state: int, locked: int, wing: str = "", key: int = -1) -> bytes:
     chunks = _chunk(0x66, b"\1") + (_chunk(0x67, wing.encode() + b"\0") if wing else b"")
-    return pack("<2I24xB6x", 0, state, locked) + chunks
+    return pack("<2I20xiB6x", 0, state, key, locked) + chunks
 
 
 def _frame(
@@ -126,7 +126,7 @@ def _write_game(
         + _chunk(
             0xAE20,
             _actor(_DOOR, "door1", _door(1, 0, "Door2"))
-            + _actor(_DOOR, "door2", _door(3, 1, "door2")),
+            + _actor(_DOOR, "door2", _door(3, 1, "door2", key=240)),
         ),
         "MISSIONS\\SMALL_MP\\actors.bin": bytes(6)
         + _chunk(
@@ -183,7 +183,7 @@ def test_small_map(tmp_path: Path) -> None:
     assert points.world == World(
         (
             Door(32, is_open=True, other_wing=33),
-            Door(33, locked=True),
+            Door(33, locked=True, key=240),
             Gun(34, 216, (0, 1)),
             Animation(39),
             Switch(40, 1),

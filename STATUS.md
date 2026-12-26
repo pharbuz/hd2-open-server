@@ -36,6 +36,7 @@ is unchanged (`docs/workflows/hermes.md`).
 
 - Soldiers of the missions walk, first part of B40 (2026-12-26, `docs/reference/cooperative.md`, "Ways" and "Walking"): the ways come from `check2.bin`; the search for one is read from the program, speeds, turns and states are measured. Corners are cut by the radius that each point has in the file. Of 89 recorded walks 82 stay within 0.3 m, one is 3.5 m off. The four guards on the
   walls of Libya1 walk as recorded, at most 0.6 m beside the track. Checked with recordings of all nine missions and with scripts of our own on a copy of the original (LAN). A real Sabre Squadron client saw them walk on Burgundy2 and Libya1 (2026-12-26).
+- Doors are locked and unlocked by who has the key, B50 (2026-12-26): the same messages as the original on Brest in two runs with a scripted player, with and without the key. Not seen with a real client; the keys that dead soldiers have cannot be taken yet (B51).
 - Health and abilities of the soldiers come from `HumanStore.def`, B48 (2026-12-26): right for the eight of Sabre Squadron too, which had 800 and 80 for everything. The same scripted choices on the original Sabre Squadron server and on this one.
 - The radio of Africa5 with zones, the rest of B39 (2026-12-26): its script puts it at one of four places, message and roster as in two recordings of the original (`docs/reference/occupation.md`). Not seen with a real client.
 - Animations and faces of those soldiers, the rest of B40 (2026-12-26): as recorded on Brest, Burgundy2, Libya3 and Sicily2. A real client showed `%kouka` and `%nuda` and different faces on Burgundy2.
@@ -570,6 +571,7 @@ capture: local only
 
 ## Known limitations (honest scope)
 
+- In one of the recorded lives the original gave two magazines for the Bren the object number 65535 and skipped their own (56 and 57). The cause is not known; this server always numbers them.
 - Bullets go through walls without `--game-dir`, and always through doors that players open or close: only
   the static shape of the map is known. The body for shots is the one of the game's files at rest: walking, turning slowly and
   flinching are not followed; without the files it is made of cylinders. Rate of fire and ammunition are not checked. A client tells itself how hard it fell.

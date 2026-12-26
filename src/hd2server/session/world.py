@@ -35,7 +35,9 @@ _MINE, _DROPPED_THING, _WIRE = 2, 11, 35  # Kinds of things that change; a wire 
 _WHOLE = 100.0  # The condition of a car.
 FUEL_SCALE = 65535 / 5000
 _NO_GROUPS = -32  # The end of the list of groups, less one for each group on the map.
-_CLOSED, _OPEN, _STAYS, _UNLOCKED, _LOCKED = 1, 0, 2, 3, 4  # What happens to a door.
+_CLOSED, _OPEN, _STAYS, _UNLOCKED, _LOCKED, _WRONG_KEY = 1, 0, 2, 3, 4, 5  # What happens to a door.
+_ACTION_BITS = 60  # Of a player's message with one action, to its end.
+NO_KEY = -1  # Everybody can lock and unlock the door.
 _GUN_READY, _GUN_DESTROYED = 1, 2  # [CONFIRMED: experiment]
 _BARRIER_READY = 1
 _MOST_POSITIONS = 3  # Of a switch.
@@ -60,6 +62,7 @@ class Door:
     locked: bool = False
     is_open: bool = False  # When the map begins.
     other_wing: int | None = None  # Of a double door: its entity.
+    key: int = NO_KEY  # The item that locks and unlocks it.
     # How long it moves; not known without the game's files.
     seconds: float = field(default=0.0, compare=False)
 
@@ -271,13 +274,25 @@ class ZoneNews(IntEnum):
     OWNER = 2
 
 
-def door_locked(entity: int, *, is_locked: bool) -> bytes:
-    """Build the record of a door that is locked or unlocked."""
+def door_locked(entity: int, *, is_locked: bool, action: bytes = b"") -> bytes:
+    """Build the record of a door that is locked or unlocked, and by which action of a player."""
+    return _door_news(entity, _LOCKED if is_locked else _UNLOCKED, action)
+
+
+def door_wrong_key(entity: int, action: bytes) -> bytes:
+    return _door_news(entity, _WRONG_KEY, action)
+
+
+def _door_news(entity: int, what: int, action: bytes) -> bytes:
     writer = BitWriter()
     writer.add(_ENTITY_MESSAGE, 5)
     writer.add(entity, 10)
-    writer.add(_LOCKED if is_locked else _UNLOCKED, 3)
-    return _finish(writer)
+    writer.add(what, 3)
+    if not action:
+        return _finish(writer)
+    # The original puts both into one record; the end of the action is that of the record.
+    writer.add(int.from_bytes(action, "little") & (1 << _ACTION_BITS) - 1, _ACTION_BITS)
+    return writer.to_bytes()
 
 
 def zones_changed(news: Iterable[tuple[ZoneNews, Zone]]) -> bytes:

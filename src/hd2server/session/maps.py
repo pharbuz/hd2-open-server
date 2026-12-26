@@ -57,7 +57,7 @@ _WITHOUT_STATE = frozenset(
     }
 )
 _DOOR_CHUNKS, _DOOR_WING = 39, 0x67  # Where they begin; the one with the other wing's name.
-_DOOR_STATE, _DOOR_LOCKED = 4, 32  # Places in the data of a door,
+_DOOR_STATE, _DOOR_KEY, _DOOR_LOCKED = 4, 28, 32  # Places in the data of a door,
 _DOOR_ANGLE = 8  # Radians, then radians a second [CONFIRMED: static, 0x625AB0].
 _OPEN_STATES = (1, 2)  # and the states that mean open.
 _SWITCH_STATE = 0  # The field of a switch that holds its state.
@@ -240,6 +240,7 @@ def _things(objects: MapObjects, geometry: Geometry) -> Iterator[Thing]:
     for entity, actor in enumerate(objects.actors, FIRST_ENTITY):
         if actor.kind == ActorType.DOOR:
             (state,) = unpack_from("<I", actor.data, _DOOR_STATE)
+            (key,) = unpack_from("<i", actor.data, _DOOR_KEY)
             wing = doors.get(_other_wing(actor.data))
             angle, speed = unpack_from("<2f", actor.data, _DOOR_ANGLE)
             yield Door(
@@ -247,6 +248,7 @@ def _things(objects: MapObjects, geometry: Geometry) -> Iterator[Thing]:
                 bool(actor.data[_DOOR_LOCKED]),
                 state in _OPEN_STATES,
                 None if wing == entity else wing,
+                key,
                 angle / speed if speed > 0 else 0.0,
             )
         elif actor.kind == ActorType.SWITCH:

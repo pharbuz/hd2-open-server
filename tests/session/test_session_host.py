@@ -655,7 +655,7 @@ def test_door_records_match_captures() -> None:
         ("0d80b1910000e009", "8d04cc", 36),
         ("0d80b1850000e009", "2d04cc", 33),
     ):
-        assert reports.used_door(bytes.fromhex(request), 0) == (door, True)
+        assert reports.used_door(bytes.fromhex(request), 0) == (door, reports.OPEN_DOOR)
         assert reports.used_door(bytes.fromhex(request), 1) is None  # Somebody else's door.
         assert _same_but_the_last_bits(AFRICA1.world.end_of_use(door, opening=True), finished)
     for other in (
