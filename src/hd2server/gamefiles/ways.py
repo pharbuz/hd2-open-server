@@ -36,6 +36,10 @@ class Ways:
     names: Mapping[str, int] = field(default_factory=dict)  # In lower case; the scripts use them.
     radii: tuple[float, ...] = ()  # Metres around each point that are as good as the point.
 
+    def __post_init__(self) -> None:
+        if len(self.radii) != len(self.points):
+            raise ValueError("points of the ways without a radius")
+
     def named(self, name: str) -> int | None:
         """Return the point that a script means [CONFIRMED: static, 0x507F60]."""
         return self.names.get(name[:_NAME_LENGTH].lower())

@@ -69,6 +69,7 @@ def test_the_way_first_seen_is_taken_though_another_is_cheaper() -> None:
     ways = Ways(
         ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 0.0), (2.0, 0.0, 0.0)),
         (((1, 100), (2, 110)), ((3, 900),), ((3, 200),), ()),
+        radii=(0.0,) * 4,
     )
     assert ways.between(0, 3) == (0, 1, 3)
 
@@ -109,3 +110,8 @@ def test_ways_of_libya1() -> None:
     # One straight wall [CONFIRMED: experiment, the guard walks there], 28.8 metres.
     assert {round(ways.points[point][1], 2) for point in way} == {12.12}
     assert abs(ways.points[way[0]][0] - ways.points[way[-1]][0]) == pytest.approx(28.8, abs=0.3)
+
+
+def test_points_need_radii() -> None:
+    with pytest.raises(ValueError, match="radius"):
+        Ways(((0.0, 0.0, 0.0),), ((),))

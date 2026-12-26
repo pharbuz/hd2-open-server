@@ -568,6 +568,7 @@ capture: local only
 
 ## Known limitations (honest scope)
 
+- `test_walls_stop_shots[-1-260-35]` failed once on 2026-12-26 with five parts of the tests at the same time, and not again in some 4500 tries, alone and under load. The cause is not known.
 - Bullets go through walls without `--game-dir`, and always through doors that players open or close: only
   the static shape of the map is known. The body for shots is the one of the game's files at rest: walking, turning slowly and
   flinching are not followed; without the files it is made of cylinders. Rate of fire and ammunition are not checked. A client tells itself how hard it fell.
