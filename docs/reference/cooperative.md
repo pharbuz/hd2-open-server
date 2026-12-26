@@ -238,11 +238,11 @@ looked at from the last to the first, of two equal points the later one comes fi
   | lying | 0.274 | 0.656 | 0.656 | 1.1 |
 
 * **Turning** before a walk: a standing guard needs 1.15 s for half a turn, 0.6 to 0.7 s for 130 to 140 degrees, 0.45 s for a quarter, 0.2 s for 60 to 70 degrees; the others 0.4 to 0.5 s standing, 0.7 to 1.0 s crouching and 0.5 s lying for half a turn.
-* **States.** About every 0.05 s a step and the velocity (8 bits on each axis, 7.31 to 7.40 m/s at the end of the scale, never a height), about once a second the whole place with the direction. Bends of a few degrees are not told at once.
+* **States.** About every 0.05 s a step and the velocity (8 bits on each axis, 7.31 to 7.40 m/s at the end of the scale, never a height), about once a second the whole place with the direction. A bend changes the velocity only: a new direction is told, with the whole place, when the way is more than 45 degrees off the direction told last (16 told ones are 46 to 85 degrees, of 6300 other states none is over 46 [CONFIRMED: experiment, eight maps and Libya1]). Until then even the whole place repeats the old direction.
 
 This server does the same. On Libya1 the four guards on the walls were at most 0.6 m beside the recorded track, and half a second off after a minute. Of 89 recorded walks on four maps two thirds
 are within 0.3 m of the recorded place at every moment; the others up to 2 m away, most of them on Burgundy2, and one 4.2 m. Heights are at most 0.44 m beside the recorded ones (Libya3). **Left out:**
-the way that soldiers make for each other and for players (0.5 m beside the track on Libya1), how they cut corners [UNKNOWN], five places on Libya3 and one on Libya1 where they stop already 0.25 to 0.5 m before the point [UNKNOWN], turns of less than 55 degrees [UNKNOWN], `HUMAN_LookAt`, `HUMAN_LookAround`, and heights other than those of the points: the original follows the ground between them.
+the way that soldiers make for each other and for players (0.5 m beside the track on Libya1), how they cut corners [UNKNOWN; soldier 51 of Burgundy2 seems to walk towards a point after the next one, so he never makes the turns of 46 and 58 degrees near (22.3, -3.3) that this server makes], five places on Libya3 and one on Libya1 where they stop already 0.25 to 0.5 m before the point [UNKNOWN], turns of less than 55 degrees [UNKNOWN], `HUMAN_LookAt`, `HUMAN_LookAround`, and heights other than those of the points: the original follows the ground between them.
 
 ## What is not known, and stops which task
 

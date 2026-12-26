@@ -34,7 +34,9 @@ from hd2server.session.world import World
 
 # The part of the health that is left for ``coopdifficulty`` 1 and 2; 3 and 4 leave all of it.
 _HEALTH = {1: 0.7, 2: 0.85}
-_STRAIGHT_ON = 5.0  # Degrees; the clients are told of larger bends at once; local policy.
+# [CONFIRMED: experiment] Degrees between the way and the direction that was told last. Up to here
+# only the velocity tells of a bend, and even the whole place repeats the old direction.
+_STRAIGHT_ON = 45.0
 _PLACE_INTERVAL = 20  # States between two with the place; local policy, about once a second.
 _STANCES = {
     "human_setmode_stand": STANDING,
@@ -76,7 +78,8 @@ class MapBody(Body):
         """Return what the next state tells of its way, and remember that it was told."""
         going = self.walk is not None and self.walk.waits <= 0
         rate = speed(self.gait, self.stance) if going else 0.0
-        velocity = (cos(self.yaw) * rate, 0.0, sin(self.yaw) * rate)
+        way = self.walk.heading(self.position, self.yaw) if self.walk is not None else self.yaw
+        velocity = (cos(way) * rate, 0.0, sin(way) * rate)
         if self.told is not None:
             if not going:
                 return None
@@ -233,10 +236,10 @@ class Troops:
             if not walk.route:
                 body.walk = body.told = None
                 arrived.append((body.post.name, walk))
-            elif (heading := walk.heading(body.position, body.yaw)) != body.yaw:
+            else:
+                heading = walk.heading(body.position, body.yaw)
                 if angle_between(heading, body.yaw) > _STRAIGHT_ON:
-                    body.told = None
-                body.yaw = heading
+                    body.yaw, body.told = heading, None
         return arrived
 
     def send(self, name: str, end: int) -> Walk | None:
