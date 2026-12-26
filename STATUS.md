@@ -34,6 +34,8 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
+- B4 (2026-12-26): heartbeats have the same bytes as the original's, with `gamemode`, players and teams, and a sign of life every 20 s; the original ran as a copy whose master was 127.0.0.1.
+- B49, the code (2026-12-26): the exchange on UDP base + 2 before a client of the internet list connects; CD keys are not checked. Not seen with a real client.
 - Cooperative games, B38 parts 2 and 3 (2026-12-26, `docs/reference/cooperative.md`): `--style cooperative`. The scripts of a mission run (`gamefiles/script_language.py`, `session/script_machine.py`) and
   decide who is hidden and who wakes, as in 14 recordings of the original; soldiers of the map are in the states and can be shot, for a point and a kill; common lives, the end of the round and the
   new beginning follow the program, the clock and the equipment message byte for byte. A real Sabre Squadron client played on this server (Libya1, 2026-12-26, Windows, 5 min 40 s on the map): it shot a soldier for 1 kill, used up 5 lives, lost the round and began the next one.
@@ -550,7 +552,7 @@ capture: local only
 ## Next actions
 
 1. The cooperative style: B38 to B43 (`docs/reference/cooperative.md`), with B47 on the way; B30, B29; B45 last.
-2. B4 — needs the human's yes: the original server answers GameSpy only with `domain internet`, which announces it to the public master.
+2. For the human, B3 and B49: start this server with its default `--master` and join it with a real client from the internet list; UDP ports 31567 to 31570 have to be reachable from outside.
 - For the human: `win_play/ServerList.bin` (2606 bytes, a list of community servers, used by no code) is in the public repository since b01c3d8. Removing it leaves it in
   the history; rewriting that needs the human's yes. Holds up nothing.
 

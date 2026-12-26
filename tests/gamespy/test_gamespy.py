@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from hd2server.gamespy.master import build_heartbeat
 from hd2server.gamespy.query import (
     QUERY_PACKET,
     PlayerInfo,
@@ -71,3 +72,27 @@ def test_a_long_answer_is_cut() -> None:
     players = [PlayerInfo(b"x" * 60)] * 40
     answer = build_response(QUERY_PACKET, ServerInfo(status=lambda: Status(players)))
     assert answer is not None and len(answer) == 0x800 and answer[-1] == 0
+
+
+def test_answer_of_a_cooperative_server_matches_the_recording() -> None:
+    """The add-on's server on 2026-12-26; its heartbeat had the same behind its own fields."""
+    recorded = bytes.fromhex(
+        "00434f5259686f73746e616d65006f726967696e616c0067616d6576657200312e313200686f7374706f"
+        "7274003331353637006d61706e616d65004c6962796131006e756d706c61796572730030006d6178706c"
+        "617965727300360067616d656d6f646500300067616d657479706500436f6f7065726174697665006973"
+        "64656469636174656400310070617373776f7264003000766f69636563686174003000657870616e7369"
+        "6f6e003200000000706c617965725f0073636f72655f006465617468735f0070696e675f007465616d5f"
+        "000000027465616d5f740073636f72655f74000061786973003000616c6c696564003000"
+    )
+    info = ServerInfo(
+        hostname="original",
+        mapname="Libya1",
+        gametype="Cooperative",
+        maxplayers=6,
+        host_port=31567,
+        expansion=2,
+        status=lambda: Status(team_scores=(0, 0)),
+    )
+    assert build_response(QUERY_PACKET, info) == recorded
+    heartbeat = build_heartbeat(b"abcd", info, (), statechanged=3)
+    assert heartbeat.endswith(b"\0gamename\0hd2\0" + recorded[5:])

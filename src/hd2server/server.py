@@ -18,6 +18,7 @@ from hd2server.directplay.host import BASE_GAME, SABRE_SQUADRON, DP8Host
 from hd2server.gamefiles.default_map import AFRICA1 as DEFAULT_MAP
 from hd2server.gamefiles.game_map import GameFiles
 from hd2server.gamefiles.maplist import MAP_LIST, Map, parse_map_list
+from hd2server.gamespy.admission import ADMISSION_PORT_OFFSET, Admission
 from hd2server.gamespy.master import (
     HEARTBEAT_INTERVAL,
     MASTER_ADDRESS,
@@ -325,6 +326,7 @@ async def _run(
 ) -> None:
     rotation = rotation or MapRotation()
     master: GameSpyMaster | None = None
+    admission: Admission | None = None
     stop = asyncio.Event()
     _stop_on_signals(stop)
     try:
@@ -376,7 +378,10 @@ async def _run(
         master = GameSpyMaster(
             ip, info, master_address=master_address, heartbeat_interval=heartbeat_interval
         )
-        await master.start()
+        if master_address is not None:  # The original has this port only then, too.
+            admission = Admission(ip, port + ADMISSION_PORT_OFFSET)
+            await admission.start()
+        await master.start()  # Last, because it announces the server.
         _LOG.info(
             "listening",
             extra={
@@ -394,6 +399,8 @@ async def _run(
             if master is not None:
                 master.close()
         finally:
+            if admission is not None:
+                admission.close()
             rotation.close()
             host.close()
             session.close()
@@ -422,7 +429,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     except OSError as error:
         _LOG.error(
             "cannot start",
-            extra={"host": args.host, "port": args.port, "error": str(error)},
+            extra={
+                "host": args.host,
+                "ports": f"{args.port} to {args.port + QUERY_PORT_OFFSET}",
+                "error": str(error),
+            },
         )
         return 1
     return 0

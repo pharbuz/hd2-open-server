@@ -52,8 +52,8 @@ uv sync --extra dev
 uv run python -m hd2server.server --port 31567 --name testgame
 ```
 
-The server uses UDP `port` (DirectPlay 8), `port + 1` (game session) and `port + 3`
-(GameSpy). On hosts with several network interfaces, bind the LAN address with `--host`.
+The server uses UDP `port` (DirectPlay 8), `port + 1` (game session), `port + 3`
+(GameSpy), and with a master also `port + 2` (players of the internet list, before they join). On hosts with several network interfaces, bind the LAN address with `--host`.
 It announces itself to a community master server; use `--master none` to stay unlisted.
 Events are logged to stderr as JSON lines. Ctrl+C or SIGTERM stops the server cleanly.
 

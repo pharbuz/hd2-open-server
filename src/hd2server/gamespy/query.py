@@ -32,8 +32,8 @@ testgame -style deathmatch -dedicated 1``), 238 bytes, decoded field order:
 
 With players the values follow the field names, player after player, each as text with a NUL
 [CONFIRMED: static, HD2DS.exe 0x795AD0, 0x77A770, 0x77A8F0, 0x77AAA0]. The numbers are
-big-endian. Deathmatch has one team, the other styles have "axis" and "allied". No answer with
-players was recorded: in LAN mode the original server does not open this port.
+big-endian. Deathmatch has one team, the other styles have "axis" and "allied"; the empty answers
+of the other styles were recorded too. No answer with players was recorded (docs/protocol.md).
 """
 
 from __future__ import annotations
@@ -86,8 +86,9 @@ class ServerInfo:
     status: Callable[[], Status] = field(default=Status)  # Asked for every answer.
 
 
-def _encode_response(info: ServerInfo, token: bytes) -> bytes:
-    out = bytearray(b"\x00" + token)
+def with_status(start: bytes, info: ServerInfo) -> bytes:
+    """Put the fields, the players and the teams behind the start of a message."""
+    out = bytearray(start)
 
     def add(key: bytes, value: bytes) -> None:
         out.extend(key)
@@ -136,4 +137,4 @@ def is_query(request: bytes) -> bool:
 
 def build_response(request: bytes, info: ServerInfo) -> bytes | None:
     """Answer a full QR2 query, echoing its token."""
-    return _encode_response(info, request[3:7]) if is_query(request) else None
+    return with_status(b"\x00" + request[3:7], info) if is_query(request) else None
