@@ -70,7 +70,7 @@ Where it comes from:
   (picture `x_f_012.bmp`, texture `e_f012.bmp`) and not the health of the actor; party 3 has a number and its own health.
 * **Items** are those of `items.dat` with its name as owner. The object numbers count from 0 in the order of the file, and the first player gets the next one, also on Czech2 with
   objectives, where 12 of them belong to a gun that the map does not have. The second byte of a record is the place on the owner: 0 head, 1 holsters, 2 shoulder, 3 hands, 4 uniform, 5 back, 6 backpack.
-* **Faces and animations** come from scripts (`AF1_face_assigner.scr` gives 14 in turn). On five missions some soldiers have a face at once, on Libya1 only for who joins later.
+* **Faces and animations** come from scripts (`AF1_face_assigner.scr` gives 14 in turn). In the first roster soldiers have a face on Brest, Burgundy2, Burgundy3 and Libya3 (on the last two only those of `HumanStore.def`), on Libya1 only for who joins later.
 
 Kind 23, `d_navplace` on Brest, has 2 bits, 0 there [UNKNOWN what it is].
 

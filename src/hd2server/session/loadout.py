@@ -36,9 +36,8 @@ _MAX_ITEMS = 64  # Bounds the reply; the captured choices expand to 13 items.
 _COPIED_BITS = 8 * 32
 _END_OF_MESSAGES = 19
 _UNIFORM = 1  # Index of a fixed slot; 0 is the head's.
-ON_HEAD, IN_BAGS, ON_SHOULDER, IN_HANDS, IN_UNIFORM, ON_BACK, IN_BACKPACK = range(
-    7
-)  # Numbers of places.
+# Numbers of places.
+ON_HEAD, IN_BAGS, ON_SHOULDER, IN_HANDS, IN_UNIFORM, ON_BACK, IN_BACKPACK = range(7)
 ONLY_WATCHES, IS_VIP = 1, 2  # The flags.
 FIXED_PLACES = (ON_HEAD, IN_UNIFORM, ON_BACK, ON_SHOULDER, IN_HANDS)
 # [CONFIRMED: experiment] By the item table, whose field at 0x90 is 0 for these; the original
@@ -165,8 +164,8 @@ class Loadout:
         """Return the roster bits for a player who is already in the game, and their number.
 
         ``items`` are the objects that the player has now, with their item numbers, and ``worn``
-        those in the fixed places. No player has anything in ``backpack``. A dead player has no health and has dropped what was in the
-        hands.
+        those in the fixed places. No player has anything in ``backpack``. A dead player has no
+        health and has dropped what was in the hands.
         """
         slots = [worn.get(place) for place in FIXED_PLACES]
         numbers = [_NONE if number is None else items[number] for number in slots]

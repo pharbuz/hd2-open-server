@@ -122,7 +122,8 @@ class MapItem:
     item: int
     number: int  # Its object number in the messages.
     place: Place | None = None  # Where it lies.
-    # The place on the owner: 0 head, 1 holsters, 2 shoulder, 3 hands, 4 uniform, 6 backpack.
+    # The place on the owner: 0 head, 1 holsters, 2 shoulder, 3 hands, 4 uniform, 5 back,
+    # 6 backpack.
     kept: int = 0
 
 

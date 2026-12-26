@@ -12,6 +12,7 @@ from hd2server.gamefiles.game_map import Place, chunks, damage_reported, rotate,
 from hd2server.gamefiles.map_bombs import MapBomb, Part
 from hd2server.gamefiles.map_objects import Actor, ActorType, MapObjects
 from hd2server.gamefiles.obstacles import Obstacle
+from hd2server.session.loadout import IN_BACKPACK
 from hd2server.session.map_soldiers import Carried, MapSoldier
 from hd2server.session.messages import ALLIES, AXIS, Spawn
 from hd2server.session.mission import Mission, read_mission
@@ -256,11 +257,15 @@ def _soldier(entity: int, actor: Actor, objects: MapObjects) -> MapSoldier:
     if party in _FROM_THE_TABLE:
         person = objects.people[number]
         health, face = person.health, person.face
+    if not health:  # The roster would have to tell where the body lies.
+        raise ValueError(f"the soldier {actor.name} is dead when the map begins")
     own = tuple(
         Carried(item.kept, item.number, item.item)
         for item in objects.items
         if item.owner == actor.name
     )
+    if any(thing.place > IN_BACKPACK for thing in own):
+        raise ValueError(f"the place of something that {actor.name} has is not known")
     return MapSoldier(entity, _SIDES[party], number & 0xFF, health, own, face)
 
 

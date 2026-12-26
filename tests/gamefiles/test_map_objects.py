@@ -292,10 +292,12 @@ def test_soldiers_that_are_not_understood_are_refused(tmp_path: Path) -> None:
         ("party", _soldier("guard", 6, 413), "side of the soldier guard"),
         ("number", _soldier("guard", 4, 413, 1), "invalid map files"),
         ("short", _actor(3, "guard", bytes(60)), "invalid map files"),
+        ("dead", _soldier("guard", 2, 0), "guard is dead"),
+        ("place", _soldier("guard", 2, 413), "place of something that guard has"),
     ):
         folder = tmp_path / name
         folder.mkdir()
-        _write_game(folder, thing)
+        _write_game(folder, thing, items=_items(("guard", 93, 0, 7 if name == "place" else 0)))
         write_archive(folder / "Others.dta", table, *ISD0_KEYS["others.dta"])
         with GameFiles(folder) as files:
             objects = load_objects(MapModels(files, "small_mp"))
@@ -616,6 +618,14 @@ def test_cooperative_missions(directory: str, soldiers: int, bits: int, digest: 
     world.write(writer, (), (), ground)
     assert sum(isinstance(thing, MapSoldier) for thing in world.things) == soldiers
     assert (writer.width, sha256(writer.to_bytes()).hexdigest()[:16]) == (bits, digest)
+
+
+@pytest.mark.skipif(not (GAME_DIR / "Missions.dta").exists(), reason="game dir not present")
+def test_items_of_a_missing_gun_have_numbers_too() -> None:
+    with GameFiles(GAME_DIR) as files:
+        points = playable(load_objects(MapModels(files, "czech2_obj")), "czech2_obj")
+    # Recorded from the original server on 2026-12-26: the first player's objects are 12 to 24.
+    assert points.world.object_count == 12
 
 
 @pytest.mark.skipif(not (GAME_DIR / "Missions.dta").exists(), reason="game dir not present")
