@@ -35,7 +35,7 @@ is unchanged (`docs/workflows/hermes.md`).
 ## Done (cumulative)
 
 - One engine for the scripts of all maps, B39 part 2 (2026-12-26): the old reader of a few fixed kinds of blocks is gone (`session/mission.py`, `session/script_runs.py`). New for players: the radios in the
-  houses of Burma1 play while their door is open, the light of doors on Czech4 changes, Africa2 has its sounds, who joins later gets the list of them as from the original. The same events on all 24 maps with
+  houses of Burma1 play while their door is open, the light of doors on Czech4 changes, Africa2 has its sounds (Czech2 and Czech5 with zones have some too, not compared with a recording), who joins later gets the list of them as from the original. The same events on all 24 maps with
   scripts give the same messages as before but for two corrections (`docs/reference/objectives.md`, "When scripts run"). Checked with recordings of the original (`w1` to `w3`, `c1`, local only) and scripted players. **Not seen:** a real client.
 - Cooperative games, B39 part 1 (2026-12-26, `docs/reference/cooperative.md`, "What the scripts ask and do"): scripts set objectives, open start zones, move and lock doors, let things explode, show subtitles
   and let people speak; players use switches and put the radio of Brest down. Three scripted players won Brest on the original and on this server with the same messages in the same order (local recordings

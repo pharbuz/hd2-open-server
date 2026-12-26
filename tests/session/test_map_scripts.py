@@ -467,3 +467,14 @@ def test_who_joins_is_told_of_the_sounds_so_far() -> None:
     points = stage.fight.points
     assert points is not None and len(stage.sent) == 3
     assert stage.fight.scripts.now(points.world).sounds == ()
+
+
+def test_time_that_the_server_slept_through_is_not_made_up_for(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    scripts = _stage(gun="A();").fight.scripts
+    passes: list[float] = []
+    monkeypatch.setattr(scripts, "go_through", lambda: passes.append(now))
+    for now in (50.0, 50.05, 50.12, 50.35, 90.0):
+        scripts.advance(now)
+    assert passes == [50.0, 50.12, 50.35, 50.35, 90.0]

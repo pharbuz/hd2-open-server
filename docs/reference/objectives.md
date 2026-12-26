@@ -40,7 +40,7 @@ Burma2 (`allied="0" axis="1"`), 40, 60 on Africa1 (`allied="60" axis="40"`); 255
 ## Scripts
 
 `MISSIONS\<MAP>_OBJ\mpscripts.dta` pairs the name of a thing with a file in `SCRIPTS\<MAP>_OBJ\`; files that no thing has do not run. This server reads and runs them as whole programs, on every map
-of every style (`cooperative.md`, "How they run", "What the scripts ask and do", "Calls that the clients get"). `rotation.py` counts an objective as known if a script says `SetObjectiveStatus(number, 1)` or a zone names it.
+of every style (`cooperative.md`, "How they run", "What the scripts ask and do", "Calls that the clients get"). `rotation.py` counts an objective as known if a script says `SetObjectiveStatus(number, 1)` or a zone names it. Missions are not asked: the first objective of Burgundy3 is only hidden, status 4.
 
 **Signals** [CONFIRMED: experiment, Africa1 and Arctic3, 2026-12-25]. `SendSignal(thing, number)` runs the block `OnSignal(number)` in the script of the other thing, which often is nothing
 but a name. Its lines `if (value) { goto END; }` end it; the value is one that a script saved (`SaveGameValue`, on Africa1 1 for every tank from the start, 0 when it is gone) or the state of a

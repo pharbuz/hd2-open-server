@@ -47,7 +47,8 @@ def _read_map(
                 models = MapModels(files, game_map.directory)
                 try:
                     points = playable(load_objects(models), game_map.directory)
-                    missing = _numbers(game_map) - points.objectives
+                    # A mission also has some that it only hides: status 4 of the first on Burgundy3.
+                    missing = set() if points.posts else _numbers(game_map) - points.objectives
                     if missing:
                         points = None
                         raise ValueError(f"objectives not supported: {sorted(missing)}")
