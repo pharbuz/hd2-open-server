@@ -12,6 +12,7 @@ from math import inf
 from random import Random
 from time import monotonic
 
+from hd2server.gamefiles.figures import Figures
 from hd2server.gamefiles.game_map import GameMap
 from hd2server.session import combat, explosions, messages, reports
 from hd2server.session.charges import Charges
@@ -60,6 +61,7 @@ class Fight:
         self._counts = counts  # Whether a death changes the score now.
         self.points: SpawnPoints | None = None
         self.walls: GameMap | None = None
+        self.figures: Figures | None = None
         self.friendly_fire = True  # Whether friends can hurt each other,
         self.inverse_damage = 100  # and the percentage of that which comes back.
         self.spawn_protection = _SPAWN_PROTECTION
@@ -265,13 +267,13 @@ class Fight:
             and not absorbed
             and not self._is_spared(shooter, victim)
         ):
-            lost = combat.truncated(blow * hit.part.factor)
+            lost = combat.truncated(blow * hit.factor)
             if self._comes_back(shooter, victim, lost):
                 self.broadcast(
                     messages.stabbed(
                         shooter.number,
                         shooter.health,
-                        hit.part.number,
+                        hit.part,
                         shooter.number,
                         self._lost_things(shooter),
                     )
@@ -282,7 +284,7 @@ class Fight:
                 messages.stabbed(
                     victim.number,
                     victim.health,
-                    hit.part.number,
+                    hit.part,
                     shooter.number,
                     self._lost_things(victim),
                     self._lost_helmet(victim, hit, shot.direction),
@@ -298,8 +300,22 @@ class Fight:
             if other is not shooter
             and other.health
             and not self.wrecks.is_shielded(other)
-            and (hit := combat.trace(shot, other.position, other.stance)) is not None
+            and (hit := self._trace(shot, other)) is not None
         ]
+
+    def _trace(self, shot: Shot, victim: Peer) -> combat.Hit | None:
+        """Return where a shot hits a player, whose legs this server does not see walking."""
+        if victim.seat is None:
+            pose = combat.Pose(
+                victim.position, victim.stance, victim.yaw, victim.held_item, victim.helmet
+            )
+        else:
+            # [CONFIRMED: experiment] A gunner's hands are empty, and turning the gun moves nothing.
+            posture = self._vehicles.posture(victim.seat[0])
+            if posture is None:
+                return combat.trace(shot, combat.Pose(victim.position, victim.stance))
+            pose = combat.Pose(victim.position, *posture, helmet=victim.helmet)
+        return combat.trace(shot, pose, self.figures)
 
     def _left_at(self, distance: float, shooter: Peer, shot: Shot, weapon: combat.Weapon) -> float:
         """Return the power of a bullet at some distance, less what was in the way took."""
@@ -354,22 +370,22 @@ class Fight:
         if damage <= 0 or self._is_spared(shooter, victim):
             return
         if (
-            hit.part.number == combat.HEAD
+            hit.part == combat.HEAD
             and victim.has_helmet
             and self.random.random() < combat.HELMET_CHANCE
         ):
             lost = combat.through_helmet(damage)
         else:
-            lost = combat.truncated(damage * hit.part.factor)
+            lost = combat.truncated(damage * hit.factor)
         if not lost:
             return
-        self._shot_comes_back(shooter, victim, lost, hit.part.number, hit.offset, shot.direction)
+        self._shot_comes_back(shooter, victim, lost, hit.part, hit.offset, shot.direction)
         victim.lose_health(lost)
         self.broadcast(
             messages.hurt(
                 victim.number,
                 victim.health,
-                hit.part.number,
+                hit.part,
                 shooter.number,
                 hit.offset,
                 shot.direction,
@@ -441,7 +457,7 @@ class Fight:
         self, victim: Peer, hit: combat.Hit, direction: Vector
     ) -> messages.Dropped | None:
         """[CONFIRMED: experiment] Every hit on the head tears the helmet off."""
-        if hit.part.number != combat.HEAD:
+        if hit.part != combat.HEAD:
             return None
         return self.things.drop_helmet(victim, direction)
 
@@ -515,7 +531,7 @@ class Fight:
             and not self.wrecks.is_shielded(other)
             and not (is_new and other is thrower)
             and not (is_new and explosions.is_within(grenade.position, other.position, 0))
-            and (hit := combat.trace(start, other.position, other.stance)) is not None
+            and (hit := self._trace(start, other)) is not None
             and hit.reached <= length
         ]
         met = self.wrecks.meet(start)

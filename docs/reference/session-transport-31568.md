@@ -402,20 +402,24 @@ were read from the memory of the running original server and are those of the ga
 (`docs/reverse-engineering.md` §10.2); walls take some of the power (`map-geometry.md`); shots confirm those of Bren and MP40 in full
 and the power of MP44 and BAR.
 
-| Part | Number | Factor | Height, standing |
-|---|---|---|---|
-| trunk | 0 | 1 | 1.0-1.5 m |
-| neck | 1 | 5 | 1.5-1.63 m |
-| arms | 2-5 | 0.2 | 1.0-1.5 m, beside the trunk |
-| legs | 6-9 | 0.33 | 0-1.0 m |
-| head | 11 | 5 | 1.63-1.85 m |
+| Part | Number | Factor |
+|---|---|---|
+| trunk | 0 | 1 |
+| head without a helmet, or what the helmet leaves free | 1 | 5 |
+| arms, two pieces each | 2-5 | 0.2 |
+| legs, two pieces each | 6-9 | 0.33 |
+| helmet | 11 | 5 |
 
 * A helmet stopped 31 of 46 shots at the head: damage 0.2 x power - 30 instead of 5 x power, and it is
-  lost. The neck is not protected. The chance is 0.7
+  lost. Part 1 is not protected. The chance is 0.7
   [CONFIRMED: static].
-* A crouching player is about 1.0 m high with the head 0.3 m in front of the axis; a lying one about
-  0.3 m. This server uses upright cylinders and counts a crouching or lying player's
-  head as trunk. The original uses the posed model.
+* *The body* [CONFIRMED: static, experiment, 2026-12-26; `gamefiles/figures.py`, `docs/reverse-engineering.md` §10.3]. Ten boxes and the mesh of the helmet follow the
+  stance, the yaw and the weapon in the hands. The first one in a fixed order counts, also when another is nearer: trunk, helmet, head, arms, legs. 126 new shots at
+  chosen parts (standing, crouching, lying, and at the gunners of five guns on two maps, 2026-12-26): of the 89 that hit on the original 88 met the part computed before, one another
+  (8 for 5). Of the 77 that hit on both servers 74 met the same part.
+* **Not the same here**: a player in motion. The original's body turns 0.4 to 1 s behind the look, changes its stance in 1 to 1.3 s, walks, and flinches by up to 10 cm for
+  a moment after a hit; this server uses the resting body of the state that the client sent last. Without the game's files, and for a gunner at a Flak or a lying machine gun, upright cylinders stand for the body,
+  and the head of who does not stand is trunk.
 * No damage in the first 4.7 to 5.0 s after a spawn (`spawnprotection 5`).
 * The killer gets one point and one kill, the victim one death. Teams do not matter in deathmatch.
 
@@ -423,8 +427,8 @@ and the power of MP44 and BAR.
 500 times the factor of the part, as `4d8050c500008059074f` (slot 2, 85 left, by 0). A helmet falls off but does not
 help. The score counts as for a shot. Actions 2, 3, 7 and 9, or bare hands, did nothing. The program looks 1.2 m along
 the ray [CONFIRMED: static]; the posed model decided at the limit: hits with the victim's middle at 0.6 to 1.0 m,
-once at 1.25 m, once a miss at 1.05 m. This server hits up to 1.2 m. The same twelve blows against both servers: nine equal
-results; this one also hit at 1.05 m and at the ankle (0.3 m), and named another leg once. That things in the way stop a knife is this server's policy.
+once at 1.25 m, once a miss at 1.05 m. This server hits up to 1.2 m. The same twelve blows against both servers, before it knew the body of the files: nine equal
+results; this one also hit at 1.05 m and at the ankle (0.3 m), and named another leg once; not repeated since. That things in the way stop a knife is this server's policy.
 that kills at once (kind 11 in the program) could not be triggered [UNKNOWN].
 
 **Falls** [CONFIRMED: static and experiment, `original-falls-scores-2026-12-22.log`; Africa1 and Czech2, 2026-12-24]. The client works out
@@ -494,6 +498,7 @@ Fuel tanks, a plane and barrels, all read from the map files by `map_bombs.py`:
   hits read from the original 122 came at the computed time within 0.13 s, four up to 0.02 s after that. The list is sorted by the squares, except that a new thing is never compared with the last one (0x72717c): it goes
   behind it if it is smaller than none of the others. So a player can stand behind a piece of a wreck and waits for its square. Seen three times on Arctic3 (squares of pieces 615, 1299 and 1299, the player's own 11, 4 and 4): one was hurt
   2.9 s late as computed, the other two not before the recording ended. In the other explosions beside wrecks the players were hurt at once.
+  Six other things were never hurt although their turn had come more than 11 s before the recording ended; the program skips what a wall shelters, whether that was it was not looked at.
 * **Not the same here** (backlog B45): this server hurts everybody at once. Who gets behind a piece depends on the order in which the engine finds the things, which is [UNKNOWN].
 * *Numbers* [CONFIRMED: static, 0x5c5500; experiment]. The program looks for `BODYCOLB00`, `01` and so on until one is missing: `#dm_nadrz03` has a 07 but no 06, and 07 was never on a list.
 * Not done here: a bullet with less power than the armour can fly off at an angle [static].
@@ -518,15 +523,15 @@ Fuel tanks, a plane and barrels, all read from the map files by `map_bombs.py`:
 * *Materials* [static]. Slot 54 of each class' table tells the material of a part: 11 for guns (`0x5cb860`) and most others, 25 (thin wood) for boxes (`0x61d630`), the part's own for barrels
   (`0x6313f0`), the part's or else the whole thing's for charges (`0x635df0`), else 11. A ladder reads it once from its model, else 25 (`0x60afb4`).
 * *What only the gunner sees* stops nothing: the nodes `FPV...` and `VIEW<nn>` with what hangs on it (5 shots). The sight of the Flak 38 hangs on the gun and counts.
-* *Shins*: five more shots at boxes hurt nobody on the original and take 151 here. They aim between the shins. Four of them without a box hurt nobody there either (8 shots, 2026-12-26), while 0.1 m to the side they hit a leg (4 shots) and
-  0.85 m higher the trunk (4 shots): the legs of the original have a gap, here they are one cylinder (backlog B44).
+* *Shins*: five more shots at boxes hurt nobody on the original. They aim between the shins. Four of them without a box hurt nobody there either (8 shots, 2026-12-26), while 0.1 m to the side they hit a leg (4 shots) and
+  0.85 m higher the trunk (4 shots): the legs have a gap.
 * *A gun with a gunner* takes nothing from a shot that hits him: full 550 through the gun, four shots at four guns. Nor does it take anything from his own shots. What somebody else behind a manned gun
   loses is [UNKNOWN]; here 120.
 * *Grenades* go off at the box around the whole thing, turned with it (0.01 to 0.07 m from the computed place for four throws in the first 0.2 s, at guns). Later ones go off up to 0.45 m farther
   on than here, two at the side of an MG 42 0.6 and 0.8 m: there the original's grenade seems to turn aside first [HYPOTHESIS].
-* Not done here: the parts of a gun stay where they are in the file and do not turn with the gunner. What a gun that is shot at loses, whether a laid charge, an exploded one, an emptied box or a gun that a script destroyed (Ardennes1, Alps3 of Sabre Squadron) is different, and whether these things shelter from an explosion, [UNKNOWN]; here nothing
+* Not done here: the parts of a gun stay where they are in the file and do not turn with the gunner. That can only matter to somebody else behind a manned gun. What a gun that is shot at loses, whether a laid charge, an exploded one, an emptied box or a gun that a script destroyed (Ardennes1, Alps3 of Sabre Squadron) is different, and whether these things shelter from an explosion, [UNKNOWN]; here nothing
   of that changes what they stop, and they give no shelter.
-* The body of a gunner is that of the pose of the seat on the original: a shot at the knees behind a low MG 42 hit the trunk, here the leg (backlog B44).
+* The body of a gunner is that of the pose of the seat: a shot at the knees behind a low MG 42 hits the trunk ("The body" above).
 
 **Laid explosives 66 to 68** [CONFIRMED: experiment, `original-explosives-*-2026-12-23.log`]. The action that lays a mine does
 nothing with them; places for them exist only in the missions. Twice the original server even stopped answering

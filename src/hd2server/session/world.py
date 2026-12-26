@@ -82,6 +82,8 @@ class Gun:
     # Where who fires it sits. Without the game's files it is not known and nobody can.
     seats: tuple[tuple[int, Vector], ...] = field(default=(), compare=False)
     is_destroyed: bool = False
+    # How who fires it holds the body: the stance and the yaw.
+    posture: tuple[int, float] | None = field(default=None, compare=False)
 
     def write(self, writer: BitWriter, used: Collection[int]) -> None:
         writer.add(_GUN_DESTROYED if self.is_destroyed else _GUN_READY, 2)

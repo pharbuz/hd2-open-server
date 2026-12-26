@@ -186,8 +186,14 @@ class Peer:
         return self.worn.get(ON_SHOULDER)
 
     @property
+    def helmet(self) -> int | None:
+        """Return the item number of the helmet, if one is worn."""
+        item = self.items.get(self.worn.get(ON_HEAD, -1))
+        return item if item in combat.HELMETS else None
+
+    @property
     def has_helmet(self) -> bool:
-        return self.items.get(self.worn.get(ON_HEAD, -1)) in combat.HELMETS
+        return self.helmet is not None
 
     @property
     def held_item(self) -> int | None:

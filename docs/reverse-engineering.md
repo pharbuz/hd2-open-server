@@ -303,6 +303,32 @@ guns and rocket launchers, 53/54 medical kits, 56/57 knives, 60-63 grenades, 66-
 mines, 73-94 and 102-113 head gear, 114-169 uniforms, 170-220 ammunition. No list of
 these numbers was found on the web.
 
+### 10.3 The shape of a soldier for shots [CONFIRMED: static, experiment, 2026-12-26]
+
+Read by `gamefiles/figures.py`. What it means for a hit: `docs/reference/session-transport-31568.md`, "The body".
+
+* *Test of a ray* (`0x46e190` in HD2DS.exe). Ten boxes of `models\humanzones.4ds`, on the bones `c f l m h i s t o p` of the soldier
+  (parts 0 to 9 of the hit record), are tried in this order and the first that the line enters counts, not the nearest. Before the box of the head comes the
+  mesh of the worn helmet, part 11. Nothing met: 0xff.
+* *Helmet*. The mesh is the first node of the model that the item names (20 characters at `0x2C` of its record). Its place on the bone `f` is the same for
+  all, (0.0167346, 0.138342, -0.0175083), a constant of the program (`0x7f9800`).
+* *Pose*. The bones follow the animation of the stance and, for the arms, the one of the weapon in the hands. `TABLES\anim.sav`: two tables of
+  22008 bytes with rows of 28 (`u32`, `f32`, 20 characters), then from 44016 on seven tables of 8736 bytes, one for each class, with 91 rows of three stances
+  (standing, crouching, lying) of 32 bytes with the name at 4. Row 30 is the one of a soldier who only holds the weapon. The class of a weapon is the `u32`
+  at `0x13C` of its item: 1 submachine guns, 3 rifles, 4 light machine guns; pistols, knives and an empty hand have none and leave the arms as they are. What the rest of the file is for: gestures
+  and gunners by their names, not used here.
+* *Rest*. `!static02NEW` standing, `!drep1` crouching. For lying the table names `#leh1b1`, which the game does not have; the bones recorded are those of the first frame of
+  `!leh_vyklL1b`.
+* *Animation files* (`models\*.5ds`): `5DS\0`, `u16` 0x7a, together a header of 18 bytes; all offsets count from its end. `u16` tracks, `u16` frames, for every track
+  `u32` offset of the name and `u32` offset of the data. A track: `u32` flags (4 rotation, 2 position, 8 scale); for each of them `u16` count, that many `u16` frames,
+  padding (rotations to 16 bytes, the others to 4), the values. Rotations are stored inverted.
+* *Evidence*. The bones of players on the running original, read from its memory, against the files: ten bones, three stances, all classes, 1 to 14 mm. Of 317
+  recorded shots at players at rest 313 met the same part when computed (standing 219 of 223, crouching 55 of 55, lying 39 of 39); the other four passed an edge
+  within the 2 cm that a resting soldier sways.
+* *Gunners* have a pose of their own seat: the first digit of `SEAT<nn>` in the settings of the model of the gun. 3 (MG 42 and Type 97 on low mounts) is the crouching one, 2 (MG 42 on a high mount or a motorcycle) the standing one,
+  1 to 11 mm, on the motorcycle up to 17 mm; the arms of an empty hand. The body faces the gun from the seat and does not move when the gunner looks elsewhere (up to 0.5 radians tried). 1 (Flak) and 6 (a lying MG 42, on one
+  map) were not observed.
+
 ## 11. Command-line interface [CONFIRMED: shipped Readme.htm, section 6]
 
 `hd2ds.exe` (dedicated server console) accepts:

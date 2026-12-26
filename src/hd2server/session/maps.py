@@ -69,7 +69,7 @@ _BOX_FLAGS = 0b110111  # [CONFIRMED: experiment] The original does not tell the 
 
 @dataclass(frozen=True, slots=True)
 class _Scripted:
-    """What the scripts of a map set up. This server does not run them."""
+    """What the scripts of a map set up at the start; only those of objectives run here."""
 
     weather: Weather | None = None
     sounds: tuple[str, ...] = ()
@@ -211,7 +211,8 @@ def _things(objects: MapObjects, geometry: Geometry) -> Iterator[Thing]:
             own = [item for item in objects.items if item.owner == actor.name]
             numbers = tuple(item.number for item in own)
             seats = objects.gunners.get(actor.name, ())
-            yield Gun(entity, own[0].item if own else 0, numbers, seats)
+            posture = objects.postures.get(actor.name)
+            yield Gun(entity, own[0].item if own else 0, numbers, seats, posture=posture)
         elif actor.kind == ActorType.ANIMATION:
             yield Animation(entity)
         elif actor.kind == ActorType.BLAST:

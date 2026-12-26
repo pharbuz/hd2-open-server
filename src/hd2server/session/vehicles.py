@@ -60,6 +60,11 @@ class Vehicles:
         """Return the map with the cars where they are, for a player who joins."""
         return replace(world, things=tuple(self._cars.get(t.entity, t) for t in world.things))
 
+    def posture(self, entity: int) -> tuple[int, float] | None:
+        """Return the stance and the yaw of who sits at a mounted gun, if they are known."""
+        gun = self._guns.get(entity)
+        return None if gun is None else gun.posture
+
     @property
     def cars(self) -> Collection[Car]:
         return self._cars.values()

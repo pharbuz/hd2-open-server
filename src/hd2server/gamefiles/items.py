@@ -14,6 +14,9 @@ ITEM_TABLE = "tables\\items.sav"
 _FLAG, _RECORD = 4, 504
 _FILLING = 0xCDCDCDCD
 _WEIGHT, _SIZE, _KIND = 0x6C, 0x70, 0x84
+_MODEL, _MODEL_SIZE = 0x2C, 20
+_HOLD = 0x13C  # Of a weapon; pistols do not have it.
+_HOLDS = range(1, 7)  # The classes; there is a table 0 too, for grenades.
 # A weapon's record: a number that tells where the item is with which it is loaded.
 _WEAPON_FORM = {3: 0x110, 4: 0x108}  # By the kind.
 _AMMUNITION = {0: 0x30, 5: 0x40}  # From there, by that number.
@@ -40,6 +43,8 @@ class Item:
     size: int  # 0 to 2.
     kind: int  # A ``Kind``, or a number without a name.
     ammunition: int | None = None  # The number of the item with which it is loaded.
+    model: str = ""  # The name of the model that others see.
+    hold: int | None = None  # The class of a weapon by which the arms hold it.
 
     @property
     def volume(self) -> int:
@@ -67,6 +72,8 @@ def read_items(data: bytes) -> dict[int, Item]:
                 unpack_from("<I", record, _SIZE)[0],
                 kind,
                 _ammunition(record, kind),
+                record[_MODEL : _MODEL + _MODEL_SIZE].split(b"\0")[0].decode("cp1250", "replace"),
+                _hold(record, kind),
             )
             at += _RECORD
         at += _FLAG
@@ -83,3 +90,8 @@ def _ammunition(record: bytes, kind: int) -> int | None:
         return None
     item = int(unpack_from("<i", record, form + after)[0])
     return item if item >= 0 else None
+
+
+def _hold(record: bytes, kind: int) -> int | None:
+    number = int(unpack_from("<I", record, _HOLD)[0])
+    return number if kind == Kind.WEAPON and number in _HOLDS else None

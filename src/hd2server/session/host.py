@@ -11,6 +11,7 @@ from random import Random
 from time import monotonic
 from typing import cast
 
+from hd2server.gamefiles.figures import Figures
 from hd2server.gamefiles.game_map import GameMap
 from hd2server.gamefiles.items import Item
 from hd2server.gamefiles.maplist import Objective
@@ -136,9 +137,9 @@ class GameSessionHost(asyncio.DatagramProtocol):
         self.administration.change_rules = self.change_rules
         self.administration.rules = lambda: self.rules or SessionSettings()
 
-    def set_items(self, table: Mapping[int, Item]) -> None:
-        """Tell what items weigh and where they fit. Without it nobody can take anything."""
-        self._fight.things.table = table
+    def set_items(self, table: Mapping[int, Item], figures: Figures | None = None) -> None:
+        """Tell about items, without which nobody can take anything, and the shape of soldiers."""
+        self._fight.things.table, self._fight.figures = table, figures
 
     def set_map(
         self,

@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from enum import IntEnum
@@ -19,6 +20,7 @@ from struct import Struct, unpack, unpack_from
 
 from hd2server.gamefiles.armour import read_armour
 from hd2server.gamefiles.cars import CarModel, read_car, read_seats
+from hd2server.gamefiles.figures import CROUCHING, STANDING
 from hd2server.gamefiles.game_map import (
     CHUNK_HEADER,
     NAME,
@@ -58,6 +60,9 @@ _MEASURED: dict[str, tuple[tuple[float | None, ...], tuple[float | None, ...]]] 
     "missions\\czech5_mp_zone": ((None, -0.00346, -357.777), (290.94855, None, None)),
 }
 _AHEAD: Vector = (0.0, 0.0, 1.0)  # Where a thing that is not turned looks.
+# How a gunner sits is the first digit in the settings of the seat, such as SEAT38. Others were not observed.
+_SEAT_POSTURE = re.compile(r"SEAT(\d)")
+_POSTURES = {"2": STANDING, "3": CROUCHING}
 _ITEM = Struct("<IBIII")  # [UNKNOWN], [UNKNOWN], item number, object number, whether it lies.
 _LYING = Struct("<8f")  # Position, 1.0 and the rotation, w last.
 _ITEM_END = 8  # Bytes, always zero.
@@ -150,6 +155,7 @@ class MapObjects:
     cars: dict[str, CarModel] = field(default_factory=dict)  # By the name of the thing.
     # The seats behind the mounted guns, by the name of the gun, in map coordinates.
     gunners: dict[str, tuple[tuple[int, Vector], ...]] = field(default_factory=dict)
+    postures: dict[str, tuple[int, float]] = field(default_factory=dict)  # Of those who sit there.
     zones: tuple[ZoneArea, ...] = ()
     scripts: tuple[Script, ...] = ()
     # Where the things are to which something has to be brought, by name.
@@ -182,6 +188,7 @@ def load_objects(models: MapModels) -> MapObjects:
             tuple(load_doors(models, actors, places)),
             dict(_cars(models, actors, places)),
             dict(_gunners(models, actors, places)),
+            dict(_postures(models, actors, places)),
             tuple(_zones(models, placed, actors)),
             tuple(scripts.values()),
             dict(_goals(models, placed, scripts.values(), actors)),
@@ -247,6 +254,23 @@ def _gunners(
             if model is not None:
                 seats = read_seats(model.nodes)
                 yield actor.name, tuple((n, gun.place.apply(place)) for n, place in seats)
+
+
+def _postures(
+    models: MapModels, actors: tuple[Actor, ...], places: dict[str, SceneObject]
+) -> Iterator[tuple[str, tuple[int, float]]]:
+    """Say how the gunners sit: the stance, and that they face the gun, also when it turns.
+
+    [CONFIRMED: experiment] For the two stances below, at three kinds of guns.
+    """
+    for name, seats in _gunners(models, actors, places):
+        gun = places[name]
+        model = models.model(gun.model.removesuffix(".i3d"))
+        settings = "" if model is None else " ".join(node.properties for node in model.nodes)
+        found = _SEAT_POSTURE.search(settings)
+        if found and seats and (stance := _POSTURES.get(found[1])) is not None:
+            (x, _, z), (gun_x, _, gun_z) = seats[0][1], gun.place.position
+            yield name, (stance, atan2(gun_z - z, gun_x - x))
 
 
 def _number(raw: bytes) -> int:
