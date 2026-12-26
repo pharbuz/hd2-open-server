@@ -35,7 +35,8 @@ is unchanged (`docs/workflows/hermes.md`).
 ## Done (cumulative)
 
 - Soldiers of the missions walk, first part of B40 (2026-12-26, `docs/reference/cooperative.md`, "Ways" and "Walking"): the ways come from `check2.bin`; the search for one is read from the program, speeds, turns and states are measured. Of 89 recorded walks a third is more than 0.3 m off, one 4.2 m. The four guards on the
-  walls of Libya1 walk as recorded, at most 0.6 m beside the track. Checked with recordings of all nine missions and with scripts of our own on a copy of the original (LAN). **Not seen:** a real client. **Open in B40:** animations and faces.
+  walls of Libya1 walk as recorded, at most 0.6 m beside the track. Checked with recordings of all nine missions and with scripts of our own on a copy of the original (LAN). **Not seen:** a real client.
+- Animations and faces of those soldiers, the rest of B40 (2026-12-26): as recorded on Brest, Burgundy2, Libya3 and Sicily2. **Not seen:** a real client.
 - One engine for the scripts of all maps, B39 part 2 (2026-12-26): the old reader of a few fixed kinds of blocks is gone (`session/mission.py`, `session/script_runs.py`). New for players: the radios in the
   houses of Burma1 play while their door is open, the light of doors on Czech4 changes, Africa2 has its sounds (Czech2 and Czech5 with zones have some too, not compared with a recording), who joins later gets the list of them as from the original. The same events on all 24 maps with
   scripts give the same messages as before but for two corrections (`docs/reference/objectives.md`, "When scripts run"). Checked with recordings of the original (`w1` to `w3`, `c1`, local only) and scripted players. **Not seen:** a real client.
@@ -527,7 +528,7 @@ capture: local only
 
 ## In progress
 
-B40 — soldiers of a mission walk — the four guards on the walls of Libya1 pass the same points as recorded, at most 1 m beside the track and 1 s off after a minute (branch `feature/b40-walking`).
+B40, last step — a real Sabre Squadron client sees the guards of Libya1 walk, and one map with objectives and scripts (the engine of pull request 44 was not seen with one either).
 
 ## Blockers
 
@@ -559,7 +560,7 @@ capture: local only
 
 ## Next actions
 
-1. The cooperative style: B38 to B43 (`docs/reference/cooperative.md`), with B47 on the way; B30, B29; B45 last.
+1. The cooperative style: B41 to B43, B48 and B50 (`docs/reference/cooperative.md`), with B47 on the way; B30, B29; B45 last.
 2. For the human, B3 and B49: start this server with its default `--master` and join it with a real client from the internet list; UDP ports 31567 to 31570 have to be reachable from outside.
 - For the human: `win_play/ServerList.bin` (2606 bytes, a list of community servers, used by no code) is in the public repository since b01c3d8. Removing it leaves it in
   the history; rewriting that needs the human's yes. Holds up nothing.

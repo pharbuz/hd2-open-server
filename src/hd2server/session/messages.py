@@ -62,6 +62,7 @@ _POINTS_PER_RANK, _MAX_RANK = 10, 7
 _SLOTS_END = 33  # Ends a list of slots, u6 each.
 # Parts of an entity message, u5 each.
 _HIT_PART, _RANK_PART, _VOICE_PART, _EQUIPMENT_PART, _HIDDEN_PART = 1, 16, 19, 20, 22
+_ANIMATION_PART = 18
 _PLAYER_APPEARS_PART = 0  # u2, of a message to a start position.
 _BULLET, _EXPLOSION, _KNIFE = 1, 2, 3  # Kinds of hits, after FALL.
 _WRECKED_CAR = 5  # Another one: the car around the player was destroyed.
@@ -556,6 +557,30 @@ def hidden(who: Mapping[int, bool]) -> bytes:
         writer.add(entity, 10)
         writer.add(_HIDDEN_PART, 5)
         writer.add(int(is_hidden), 1)
+        writer.add(END_OF_PARTS, 5)
+    return _finish(writer)
+
+
+@dataclass(frozen=True, slots=True)
+class Animation:
+    """What a soldier of the map plays, with the three numbers of ``HUMAN_SetAnim``."""
+
+    name: str  # Empty for the end of the one before.
+    times: tuple[int, int]  # Milliseconds, it seems [HYPOTHESIS].
+    goes_on: bool
+
+
+def animations(played: Iterable[tuple[int, Animation]]) -> bytes:
+    """Build the record that lets soldiers of the map play something, by entity."""
+    writer = BitWriter()
+    for entity, animation in played:
+        writer.add(ENTITY_MESSAGE, 5)
+        writer.add(entity, 10)
+        writer.add(_ANIMATION_PART, 5)
+        writer.text(animation.name.encode("cp1250", "replace"))
+        for time in animation.times:
+            writer.add(time & 0xFFFF, 16)
+        writer.add(int(animation.goes_on), 1)
         writer.add(END_OF_PARTS, 5)
     return _finish(writer)
 

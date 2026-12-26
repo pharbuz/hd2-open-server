@@ -8,6 +8,7 @@ from math import pi
 import pytest
 
 from conftest import GAME_DIR
+from hd2server.bits import BitWriter
 from hd2server.gamefiles.game_map import GameFiles, MapModels
 from hd2server.gamefiles.map_objects import load_objects
 from hd2server.gamefiles.script_language import read_code
@@ -78,6 +79,63 @@ def test_soldier_is_hidden_until_somebody_comes_near() -> None:
 
     troops.clear()
     assert troops.now(points.world) == points.world
+
+
+def test_animations_and_faces() -> None:
+    points = _points("""HUMAN_SetAnim("%%kouka", 300, 400, 1); frame me; FRM_GetMyFrame(me);
+        FRM_SwitchFaceTexture(me, "e_f059"); Delay(1000); HUMAN_SetAnim("%%nuda", 300, 300, 0);
+        Delay(1000); HUMAN_SetAnim("%%kouka", 300, 300, 1);""")
+    stage = _stage(points)
+    troops = stage.fight.troops
+    stage.play(0.8)
+    goes_on = messages.Animation("%kouka", (300, 400), goes_on=True)
+    assert stage.sent == [messages.animations([(95, goes_on)])]
+    (shown,) = troops.now(points.world).things
+    assert shown == replace(_GUARD, face="e_f059", animation=("%kouka", 400))
+    stage.sent.clear()
+    stage.play(1)
+    # One that does not go on is not kept for those who join later.
+    once = messages.Animation("%nuda", (300, 300), goes_on=False)
+    assert stage.sent == [messages.animations([(95, once)])]
+    (shown,) = troops.now(points.world).things
+    assert shown == replace(_GUARD, face="e_f059")
+    stage.sent.clear()
+    troops.bodies[95].health = 0
+    stage.play(3)
+    assert not stage.sent
+    troops.clear()
+    assert troops.now(points.world) == points.world
+
+
+@pytest.mark.parametrize("text", ["a\0b", "a" * 64])
+def test_text_that_no_message_holds_is_refused(text: str) -> None:
+    stage = _stage(_points("Delay(1000);"))
+    troops = stage.fight.troops
+    name = troops.bodies[95].post.name
+    with pytest.raises(ValueError):
+        troops.play(name, messages.Animation(text, (1, 2), goes_on=True))
+    with pytest.raises(ValueError):
+        troops.set_face(name, text)
+    troops.tell()
+    assert not stage.sent
+    assert troops.bodies[95].animation == ("", 0)
+
+
+def test_animation_as_recorded() -> None:
+    # Brest, soldier 159, 2026-12-26.
+    recorded = int.from_bytes(bytes.fromhex("ed1359b2f656b71606c012c012104f"), "little")
+    ours = messages.animations([(159, messages.Animation("%kouka", (300, 300), goes_on=True))])
+    known = (1 << 5 + 10 + 5 + 56 + 33 + 5) - 1
+    assert int.from_bytes(ours, "little") & known == recorded & known
+
+
+def test_roster_with_an_animation() -> None:
+    """The face and an animation that goes on stand behind the soldier in the roster."""
+    writers = [BitWriter(), BitWriter()]
+    _GUARD.write(writers[0], ())
+    replace(_GUARD, face="e_f059", animation=("%nuda", 300)).write(writers[1], ())
+    # The texts, and the length of the empty one that stood there before.
+    assert writers[1].width - writers[0].width == 8 * 7 + 8 * 5
 
 
 def test_waking_as_recorded() -> None:

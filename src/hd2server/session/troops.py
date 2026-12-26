@@ -19,6 +19,7 @@ from hd2server.session.bodies import Body
 from hd2server.session.loadout import FIXED_PLACES
 from hd2server.session.map_soldiers import NO_NUMBER, MapSoldier, Stationed
 from hd2server.session.maps import SpawnPoints
+from hd2server.session.messages import Animation
 from hd2server.session.peer import Peer
 from hd2server.session.snapshot import (
     Geometry,
@@ -41,6 +42,7 @@ _STANCES = {
     "human_setmode_lie": LYING,
 }
 
+_LONGEST_TEXT = 63  # Local policy; the missions have at most 16 characters.
 _GAITS = {
     "human_setmode_silence": Gait.SILENT,
     "human_setmode_walk": Gait.WALK,
@@ -66,6 +68,8 @@ class MapBody(Body):
     mode: Gait = Gait.WALK  # What its script says [CONFIRMED: static, 0x5B3530; experiment],
     gait: Gait = Gait.RUN  # and what the clients are told: that comes with the first walk.
     walk: Walk | None = None
+    face: str = ""  # Only who joins later is told.
+    animation: tuple[str, int] = ("", 0)  # One that goes on.
     told: Vector | None = None  # Where the clients see it; ``None``: tell them the whole place.
 
     def motion(self, geometry: Geometry) -> Motion | None:
@@ -101,7 +105,14 @@ class MapBody(Body):
             position=post.position,
             yaw=post.yaw,
             health=health,
+            face=soldier.face,
         )
+
+
+def _check_text(text: str) -> None:
+    """Stop the script that has it, and not the game when the text is sent."""
+    if "\0" in text or len(text) > _LONGEST_TEXT:
+        raise ValueError("a text of a script that no message can hold")
 
 
 class Troops:
@@ -114,6 +125,7 @@ class Troops:
         self.bodies: dict[int, MapBody] = {}  # By entity.
         self._by_name: dict[str, MapBody] = {}
         self._news: dict[int, bool] = {}  # Who was hidden or shown in this pass.
+        self._played: list[tuple[int, Animation]] = []  # In this pass.
         self._states = 0
         self._walked_at: float | None = None
         self.difficulty = 3
@@ -133,6 +145,7 @@ class Troops:
         self.bodies = {post.soldier.entity: MapBody.at(post, self.difficulty) for post in posts}
         self._by_name = {body.post.name: body for body in self.bodies.values()}
         self._news.clear()
+        self._played.clear()
         self._walked_at = None
 
     def equipment(self) -> bytes | None:
@@ -145,10 +158,13 @@ class Troops:
         return [body for body in self.bodies.values() if body.health and not body.is_hidden]
 
     def tell(self) -> None:
-        """Tell everybody who was hidden or shown in this pass of the scripts."""
+        """Tell everybody who was hidden or shown in this pass of the scripts, and who plays what."""
         if self._news:
             self._broadcast(messages.hidden(self._news))
             self._news.clear()
+        if self._played:
+            played, self._played = self._played, []
+            self._broadcast(messages.animations(played))
 
     def states(self) -> bytes | None:
         """Return the states of everybody who can be seen."""
@@ -180,10 +196,28 @@ class Troops:
                     items=tuple(item for item in thing.items if item.object in body.items),
                     is_hidden=body.is_hidden,
                     was_woken=body.was_woken,
+                    face=body.face,
+                    animation=body.animation,
                     body=None if body.health else lying_at(geometry, body.position),
                 )
             things.append(thing)
         return replace(world, things=tuple(things))
+
+    # --- Looks -------------------------------------------------------------
+
+    def play(self, name: str, animation: Animation) -> None:
+        """[CONFIRMED: static, 0x59B190] Only one that goes on is kept for who joins later."""
+        _check_text(animation.name)
+        if (body := self._by_name.get(name)) is not None and body.health:
+            kept = bool(animation.name) and animation.goes_on
+            body.animation = (animation.name, animation.times[1]) if kept else ("", 0)
+            self._played.append((body.number, animation))
+
+    def set_face(self, name: str, texture: str) -> None:
+        """No client is told at once [CONFIRMED: experiment, nine missions]."""
+        _check_text(texture)
+        if (body := self._by_name.get(name)) is not None:
+            body.face = texture
 
     # --- Walking -----------------------------------------------------------
 
