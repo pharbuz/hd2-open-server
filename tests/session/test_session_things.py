@@ -18,10 +18,10 @@ from hd2server.gamefiles.bodywork import Bodywork, Branch
 from hd2server.gamefiles.cars import CarModel
 from hd2server.gamefiles.game_map import GameMap, Place, _Triangle
 from hd2server.gamefiles.items import Item, Kind
-from hd2server.gamefiles.map_bombs import ANIMATION, MapBomb, Part
+from hd2server.gamefiles.map_bombs import ANIMATION, MapBomb, Part, Wreck
 from hd2server.gamefiles.obstacles import BARREL, Obstacle, Skin
 from hd2server.gamefiles.turrets import Step
-from hd2server.session import fight, messages, reports
+from hd2server.session import explosions, fight, messages, reports
 from hd2server.session import host as gs
 from hd2server.session import things as things_module
 from hd2server.session.explosions import Mine
@@ -208,6 +208,36 @@ def test_destroyed_tank_explodes_and_takes_others_along(monkeypatch: pytest.Monk
             host._fight.clear()
             assert not host._fight.used
             assert not any(target.lost for target in host._fight.targets)
+
+    run_exchange(exchange)
+
+
+def test_wreck_of_a_tank_makes_an_explosion_worse(monkeypatch: pytest.MonkeyPatch) -> None:
+    """As recorded on Arctic3: its boxes raise the reach, so the thrower farther off dies too."""
+
+    async def exchange() -> None:
+        async with hosting() as host:
+            await duel(host)
+            thrower, victim = host._peers[0], host._peers[1]
+            victim.protected_until = 0
+            thrower.position, victim.position = (300.0, 0.0, 0.0), (0.0, 0.0, 0.0)
+            tank = _bomb(48, ANIMATION, (-5.0, 0.0, 0.0), 0)
+            far = Place((-5.0, 0.0, 0.0), (0, 0, 0, 1), (0.1, 0.1, 0.1))
+            piece = Part((far,), (-1, -1, -1), (1, 1, 1), in_metres=False)
+            target = explosions.Target(replace(tank, wreck=Wreck((piece,), 6.4)))
+            host._fight.targets, host._fight.walls = [target], None
+            now = 1000.0
+            for module in ("fight", "explosions"):
+                monkeypatch.setattr(f"hd2server.session.{module}.monotonic", lambda: now)
+            host._fight.destroy(48)
+            grenade, place = explosions.GRENADES[60], (-5.2, 1.0, 0.0)
+            now += 6.0
+            host._fight.explode(place, grenade, thrower)
+            assert victim.health == 585  # The farthest one on the list loses nothing.
+            host._fight.destroy(48)  # Told twice, it does not fall apart again.
+            now += 0.5
+            host._fight.explode(place, grenade, thrower)
+            assert victim.health == 0
 
     run_exchange(exchange)
 

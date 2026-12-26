@@ -1,7 +1,7 @@
 """What stops shots and grenades: the walls of the map and the things on it.
 
 ``tree.klz`` has only the walls. Barrels, mounted guns, ladders and the like stand in the way by the shapes
-of their own models; tanks, planes and barrels until they are destroyed. Evidence:
+of their own models; tanks, planes and barrels until they are destroyed. A wreck stops only grenades. Evidence:
 docs/reference/session-transport-31568.md, "Things in the way".
 """
 
@@ -24,7 +24,7 @@ class Solids:
 
     def first_surface(self, origin: Vector, direction: Vector, length: float) -> Surface | None:
         """Return what a grenade meets first; it touches the boxes around a thing."""
-        maps = [target.bomb.body for target in self.targets if not target.is_gone]
+        maps = [body for target in self.targets if (body := target.body) is not None]
         maps += (obstacle.body for obstacle in self.obstacles)
         if self.walls is not None:
             maps.append(self.walls)

@@ -22,6 +22,7 @@ from hd2server.gamefiles.map_bombs import ANIMATION, MapBomb, Part, explosion
 from hd2server.gamefiles.map_objects import load_objects
 from hd2server.gamefiles.obstacles import BARREL
 from hd2server.gamefiles.scripts import read_bindings
+from hd2server.session import explosions
 from hd2server.session.explosions import GRENADES, Grenade, Target, damages, is_open
 from hd2server.session.solids import Solids
 
@@ -32,6 +33,10 @@ _NO_TURN = (0.0, 0.0, 0.0, 1.0)
 def _bomb(kind: int = ANIMATION, health: float = 1500, *, at: Vector = (0, 0, 0)) -> MapBomb:
     part = Part((Place(at, _NO_TURN, (1, 1, 1)),), (-1, -1, -1), (1, 1, 1), in_metres=False)
     return MapBomb(16, kind, at, health, 2000, 10, (part,))
+
+
+def _squares(target: Target, place: Vector, radius: float) -> list[float]:
+    return [square for square, _ in target.near(place, radius)]
 
 
 def test_scripts_are_paired_with_their_things() -> None:
@@ -83,9 +88,9 @@ def test_things_on_the_map_stretch_the_radius() -> None:
 
 def test_target_needs_more_than_its_health() -> None:
     target = Target(_bomb())
-    assert target.squares((10.1, 0, 0), 10) == []
-    assert target.squares((0, 11, 0), 10) == [100]  # The height does not count.
-    assert target.squares((0, 3, 0), 10) == [4]
+    assert _squares(target, (10.1, 0, 0), 10) == []
+    assert _squares(target, (0, 11, 0), 10) == [100]  # The height does not count.
+    assert _squares(target, (0, 3, 0), 10) == [4]
     target.lost = 1500
     assert not target.is_gone
     target.lost = 1500.1
@@ -94,7 +99,7 @@ def test_target_needs_more_than_its_health() -> None:
     assert not barrel.is_gone
     barrel.lost = 1500
     assert barrel.is_gone
-    assert target.squares((0, 3, 0), 10) == []
+    assert _squares(target, (0, 3, 0), 10) == []
 
 
 def test_only_barrels_are_left_to_the_clients() -> None:
@@ -152,7 +157,7 @@ def test_distances_are_those_of_the_original(
     with GameFiles(GAME_DIR) as files:
         bombs = load_objects(MapModels(files, directory)).bombs
     (bomb,) = [bomb for bomb in bombs if bomb.index + 32 == entity]
-    squares = Target(bomb).squares(place, 10)
+    squares = _squares(Target(bomb), place, 10)
     assert min(squares) == pytest.approx(nearest, abs=tolerance)
     assert max(squares) == pytest.approx(farthest, rel=0.001, abs=tolerance)
 
@@ -166,8 +171,8 @@ def test_grenade_reaches_the_recorded_barrels_past_each_other() -> None:
     reached = {
         bomb.index + 32
         for bomb in bombs
-        if (squares := (target := Target(bomb)).squares(place, 10))
-        and target.nearest(walls, place, squares) is not None
+        if (parts := (target := Target(bomb)).near(place, 10))
+        and target.nearest(walls, place, parts) is not None
     }
     assert reached == {235, 236, 237, 247, 283}
 
@@ -209,12 +214,109 @@ def test_first_grenade_at_a_tank_is_not_enough() -> None:
     with GameFiles(GAME_DIR) as files:
         bombs = load_objects(MapModels(files, "arctic3_obj")).bombs
     (target,) = [Target(bomb) for bomb in bombs if bomb.index + 32 == 62]
-    nearest = target.nearest(
-        None, (-26.69, 2.799, 85.929), target.squares((-26.69, 2.799, 85.929), 5)
-    )
+    nearest = target.nearest(None, (-26.69, 2.799, 85.929), target.near((-26.69, 2.799, 85.929), 5))
     assert nearest is not None
     assert target.bomb.health == 1200
     assert 1199 < 1500 * (1 - nearest[0] / 13.722) - nearest[1] <= 1200
+
+
+@_NEEDS_GAME
+@pytest.mark.parametrize(
+    ("entity", "place", "expected"),
+    [
+        (74, (-20.84, 0.436, 34.764), [12.98]),
+        (74, (-12.375, 0.363, 36.946), [5.94, 7.71, 452.12, 1137.22, 9858.53, 12335.5, 14145.82]),
+    ],
+)
+def test_only_the_parts_within_the_radius_count(
+    entity: int, place: Vector, expected: list[float]
+) -> None:
+    """Read on Africa1 with objectives: the tank there has eight parts."""
+    with GameFiles(GAME_DIR) as files:
+        bombs = load_objects(MapModels(files, "africa1_obj")).bombs
+    (target,) = [Target(bomb) for bomb in bombs if bomb.index + 32 == entity]
+    assert len(target.bomb.parts) == 8
+    assert sorted(_squares(target, place, 5)) == pytest.approx(expected, rel=0.001, abs=0.05)
+
+
+_WRECKS = [
+    # Map, tank, seconds until its pieces lie still, their boxes, an explosion and its list there.
+    (
+        ("arctic3_obj", 62, 6.4, 6),
+        ((-23.25, 2.211, 86.327), [4.19, 354.29, 410.15, 1218.72]),
+    ),
+    (("arctic3_obj", 60, 6.4, 6), ((-23.274, 1.937, 93.271), [21.24, 301.17])),
+    # Its box 07 is not found, as there is no 06.
+    (
+        ("africa1_obj", 43, 8.04, 6),
+        ((-15.228, 0.436, 4.388), [12.85, 18.26, 96.84, 98.25, 212.88]),
+    ),
+]
+
+
+@_NEEDS_GAME
+@pytest.mark.parametrize(("wreck", "recorded"), _WRECKS)
+def test_wreck_widens_the_reach_once_its_pieces_lie_still(
+    monkeypatch: pytest.MonkeyPatch,
+    wreck: tuple[str, int, float, int],
+    recorded: tuple[Vector, list[float]],
+) -> None:
+    (directory, entity, seconds, boxes), (place, expected) = wreck, recorded
+    with GameFiles(GAME_DIR) as files:
+        bombs = load_objects(MapModels(files, directory)).bombs
+    (target,) = [Target(bomb) for bomb in bombs if bomb.index + 32 == entity]
+    assert (target.bomb.wreck.after, len(target.bomb.wreck.parts)) == (seconds, boxes)
+    now = 100.0
+    monkeypatch.setattr(explosions, "monotonic", lambda: now)
+    target.removed_at = now
+    now += seconds - 0.1
+    assert target.near(place, 5) == []
+    assert target.body is None
+    now += 0.2
+    assert sorted(_squares(target, place, 5)) == pytest.approx(expected, rel=0.002, abs=0.05)
+
+
+@_NEEDS_GAME
+@pytest.mark.parametrize("damage", [None, b"5DS\0", b"\xff" * 40])
+def test_wreck_without_a_good_animation(
+    monkeypatch: pytest.MonkeyPatch, damage: bytes | None
+) -> None:
+    """Without the file nobody knows when it is there, so it is left out; a damaged one is refused."""
+    read = GameFiles.read
+
+    def changed(files: GameFiles, name: str) -> bytes:
+        if not name.endswith(".5ds"):
+            return read(files, name)
+        if damage is None:
+            raise FileNotFoundError(name)
+        return damage
+
+    monkeypatch.setattr(GameFiles, "read", changed)
+    with GameFiles(GAME_DIR) as files:
+        models = MapModels(files, "arctic3_obj")
+        if damage is None:
+            assert not any(bomb.wreck.parts for bomb in load_objects(models).bombs)
+        else:
+            with pytest.raises(ValueError, match="not an animation|invalid map files"):
+                load_objects(models)
+
+
+@_NEEDS_GAME
+def test_wreck_stops_grenades_but_no_bullets(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Recorded on Arctic3, 7 to 15 s after the end of the tank."""
+    with GameFiles(GAME_DIR) as files:
+        bombs = load_objects(MapModels(files, "arctic3_obj")).bombs
+    (target,) = [Target(bomb, removed_at=0.0) for bomb in bombs if bomb.index + 32 == 60]
+    start, along = (-27.4304, 2.684, 87.88), (0.08712, 0.02889, 0.99578)
+    solids = Solids(None, [target])
+    monkeypatch.setattr(explosions, "monotonic", lambda: 15.0)
+    grenade = Grenade.thrown(GRENADES[60], start, along, 15)
+    while not grenade.advance(solids):
+        assert not grenade.is_lost
+    assert grenade.position == pytest.approx((-27.062, 2.809, 90.777), abs=0.25)
+    assert solids.power_lost(start, along, 10) == 0
+    monkeypatch.setattr(explosions, "monotonic", lambda: 6.0)
+    assert solids.first_surface(start, along, 10) is None
 
 
 @_NEEDS_GAME
@@ -239,13 +341,14 @@ def _wall(normal: float) -> GameMap:
 def test_only_the_front_of_a_wall_shelters() -> None:
     """The player at (8.65, 0.59, 53.99) died behind the back of a wall on Normandy."""
     target, place, feet = Target(_bomb(at=(5.0, 0.0, 0.0))), (0.0, 0.0, 0.0), (5.0, 0.0, 0.0)
+    near = target.near(place, 10)
     faces = {normal: _wall(normal) for normal in (1.0, -1.0)}
-    seen = {n: target.nearest(walls, place, [16.0]) for n, walls in faces.items()}
+    seen = {n: target.nearest(walls, place, near) for n, walls in faces.items()}
     assert sorted(seen.values(), key=str) == [(16.0, 0.0), None]
     for normal, walls in faces.items():
         assert is_open(walls, place, feet) is (seen[normal] is not None)
         assert is_open(walls, (3.0, 0.0, 0.0), feet)
-    assert target.nearest(None, place, [16.0]) == (16, 0)
+    assert target.nearest(None, place, near) == (16, 0)
 
 
 @_NEEDS_GAME

@@ -17,10 +17,11 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from math import cos, floor, hypot, sin
+from time import monotonic
 from typing import Protocol
 
 from hd2server.gamefiles.game_map import GameMap, Surface
-from hd2server.gamefiles.map_bombs import ANIMATION, MapBomb
+from hd2server.gamefiles.map_bombs import ANIMATION, MapBomb, Part
 from hd2server.gamefiles.obstacles import BARREL
 from hd2server.session.snapshot import Vector
 
@@ -191,12 +192,27 @@ class Target:
 
     bomb: MapBomb
     lost: float = 0.0
-    is_removed: bool = False  # Destroyed without being hurt, by a script.
+    removed_at: float | None = None  # When everybody was told that it is destroyed.
 
     @property
     def is_gone(self) -> bool:
         lost, health = self.lost, self.bomb.health
-        return self.is_removed or lost > health or (lost == health and self.bomb.kind == BARREL)
+        is_empty = lost == health and self.bomb.kind == BARREL
+        return self.removed_at is not None or lost > health or is_empty
+
+    @property
+    def is_wreck(self) -> bool:
+        """Whether its pieces lie still; until then neither it nor they are there."""
+        return (
+            self.removed_at is not None and monotonic() >= self.removed_at + self.bomb.wreck.after
+        )
+
+    @property
+    def body(self) -> GameMap | None:
+        """What grenades meet."""
+        if self.is_gone:
+            return self.bomb.wreck.body if self.is_wreck else None
+        return self.bomb.body
 
     @property
     def explosive(self) -> Explosive:
@@ -211,20 +227,26 @@ class Target:
     def delay(self) -> float:
         return _TANK_DELAY if self.bomb.kind == ANIMATION else _BARREL_DELAY
 
-    def squares(self, place: Vector, radius: float) -> list[float]:
-        """Return the squared distances to its parts; none if all are out of reach."""
-        if self.is_gone or not any(part.is_near(place, radius) for part in self.bomb.parts):
-            return []
-        return [part.distance_squared(place) for part in self.bomb.parts]
+    def near(self, place: Vector, radius: float) -> list[tuple[float, Part]]:
+        """Return its parts within the radius, or those of its wreck, with their squared distances.
+
+        [CONFIRMED: experiment] Each part counts for itself; a wreck only widens the reach.
+        """
+        parts = self.bomb.parts
+        if self.is_gone:
+            parts = self.bomb.wreck.parts if self.is_wreck else ()
+        return [
+            (part.distance_squared(place), part) for part in parts if part.is_near(place, radius)
+        ]
 
     def nearest(
-        self, walls: GameMap | None, place: Vector, squares: Sequence[float]
+        self, walls: GameMap | None, place: Vector, near: Sequence[tuple[float, Part]]
     ) -> tuple[float, float] | None:
         """Return the smallest square of a part with nothing in between, and the armour of the part.
 
         Other things do not count as something in between [CONFIRMED: experiment].
         """
-        for square, part in sorted(zip(squares, self.bomb.parts, strict=True), key=lambda p: p[0]):
+        for square, part in sorted(near, key=lambda found: found[0]):
             if walls is None or is_clear(walls, part.middle, place):
                 return square, part.armour
         return None
