@@ -568,7 +568,7 @@ capture: local only
 
 ## Next actions
 
-1. The cooperative style: B41 (`PLAN.md`; the rules: `docs/reference/soldiers.md`): sight is recorded, so part (a), then (b) and (d), then B42 and B43, with step 5 of B47 before the first code of B41; B30, B29; B45 last.
+1. The cooperative style: B41 (`PLAN.md`; the rules: `docs/reference/soldiers.md`): sight is recorded, so part (a), then (b) and (d), then B42 and B43; B30, B29; B45 last.
 2. For the human, B3 and B49: start this server with its default `--master` and join it with a real client from the internet list; UDP ports 31567 to 31570 have to be reachable from outside.
 - For the human: `win_play/ServerList.bin` (2606 bytes, a list of community servers, used by no code) is in the public repository since b01c3d8. Removing it leaves it in
   the history; rewriting that needs the human's yes. Holds up nothing.
