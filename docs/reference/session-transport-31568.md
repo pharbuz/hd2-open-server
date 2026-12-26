@@ -352,7 +352,8 @@ those of the spawn record. What is in the hands decides what a shot or a blow do
 * In an exchange the first object and place are those of the one who speaks, the second those of the other. Uniforms, hats, and the gun in the hands for the one on the shoulder were exchanged. Who
   joins later is told of both with their new things.
 * Nothing is answered if the thing is not in that place, if the place is taken or not for such things, or if the taker cannot carry it: the limits are those for things from the ground ("Dropped things"). A
-  uniform goes only to the place of a uniform.
+  uniform goes only to the place of a uniform. That both things of an exchange must fit is taken over from the moves: only three exchanges that worked were recorded.
+* A player in the uniform of the other side stays on the chosen side here; what the original makes of it is [UNKNOWN].
 * The original asks neither for the distance nor whether the other one is dead: a player took a magazine from a living soldier, and the things of another living player. **Here the other one must be dead**
   (local policy). A uniform moved onto the taker's own replaced it on the original; here only the exchange does that. What a real client sends was not seen; the dead were killed by a script.
 

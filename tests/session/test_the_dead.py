@@ -12,11 +12,13 @@ from hd2server.session import messages, reports
 from hd2server.session.bodies import Body
 from hd2server.session.cooperative import Cooperative
 from hd2server.session.loadout import (
+    IN_BACKPACK,
     IN_BAGS,
     IN_HANDS,
     IN_UNIFORM,
     ON_HEAD,
     ON_SHOULDER,
+    ONLY_WATCHES,
     Loadout,
 )
 from hd2server.session.map_soldiers import MapSoldier, Stationed
@@ -29,6 +31,7 @@ _GUARD = 95
 _KEY, _HAT, _HELMET, _RIFLE, _BREN, _PISTOL, _GREY, _GREEN = 240, 76, 69, 4, 29, 1, 129, 114
 _EQUIPMENT = {  # As in ``items.sav``.
     _KEY: Item(0.1, 0, Kind.OTHER),
+    60: Item(0.5, 0, Kind.GRENADE),
     _HAT: Item(2.0, 2, Kind.HEAD_GEAR),
     _HELMET: Item(2.0, 2, Kind.HEAD_GEAR),
     _RIFLE: Item(3.887, 2, Kind.WEAPON),
@@ -169,5 +172,47 @@ def test_the_living_are_not_robbed_and_nobody_carries_too_much() -> None:
             del player.items[number]
         stage.fight.hand_over(player, key)
         assert len(stage.sent) == 1
+
+    asyncio.run(take())
+
+
+def test_a_backpack_of_the_dead() -> None:
+    async def take() -> None:
+        stage, player, dead = _beside_the_dead()
+        dead.packed = frozenset({190})
+        stage.fight.hand_over(player, _move(190, IN_BAGS, IN_BAGS))
+        assert not stage.sent
+        stage.fight.hand_over(player, _move(190, IN_BACKPACK, IN_BAGS))
+        assert len(stage.sent) == 1
+        assert player.place_of(190) == IN_BAGS and not dead.packed
+
+    asyncio.run(take())
+
+
+def test_a_mine_given_away_is_not_being_laid() -> None:
+    async def give() -> None:
+        stage, player, dead = _beside_the_dead()
+        player.laying = 376
+        stage.fight.hand_over(player, _move(376, IN_HANDS, IN_HANDS, owner=0), _GUARD)
+        assert dead.held == 376 and player.laying is None and player.held is None
+
+    asyncio.run(give())
+
+
+def test_who_only_looks_on_is_not_robbed() -> None:
+    async def take() -> None:
+        stage, player, _ = _beside_the_dead()
+        other = stage.peers[1]
+        other.items, other.worn, other.health = {500: _KEY, 501: 60, 502: 60}, {}, 0
+        other.loadout = Loadout(b"", 1, 0, ONLY_WATCHES, 0, (0xFFFF,) * 5, (), 0)
+        stage.fight.hand_over(player, _move(500, IN_BAGS, IN_BAGS, owner=1))
+        assert not stage.sent
+        other.loadout = replace(other.loadout, flags=0)
+        other.quick_throws = 1
+        stage.fight.hand_over(player, _move(502, IN_BAGS, IN_BAGS, owner=1))
+        assert not stage.sent  # It was thrown.
+        stage.fight.hand_over(player, _move(501, IN_BAGS, IN_BAGS, owner=1))
+        stage.fight.hand_over(player, _move(500, IN_BAGS, IN_BAGS, owner=1))
+        assert len(stage.sent) == 2
 
     asyncio.run(take())

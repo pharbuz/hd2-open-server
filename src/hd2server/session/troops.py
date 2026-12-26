@@ -16,7 +16,7 @@ from hd2server.gamefiles.scene import Vector
 from hd2server.gamefiles.script_language import Value
 from hd2server.session import messages
 from hd2server.session.bodies import Body
-from hd2server.session.loadout import FIXED_PLACES
+from hd2server.session.loadout import FIXED_PLACES, IN_BACKPACK
 from hd2server.session.map_soldiers import NO_NUMBER, Carried, MapSoldier, Stationed
 from hd2server.session.maps import SpawnPoints
 from hd2server.session.messages import Animation
@@ -106,6 +106,7 @@ class MapBody(Body):
             post=post,
             items={thing.object: thing.item for thing in soldier.items},
             worn={t.place: t.object for t in soldier.items if t.place in FIXED_PLACES},
+            packed=frozenset(t.object for t in soldier.items if t.place == IN_BACKPACK),
             position=post.position,
             yaw=post.yaw,
             health=health,

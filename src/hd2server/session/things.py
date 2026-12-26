@@ -256,8 +256,8 @@ class Things:
             if weight + item.weight > body.loadout.person.strength:
                 return False
         if place == IN_BAGS:
-            worn = set(body.worn.values())
-            volume = sum(own.volume for n, own in stays if own is not None and n not in worn)
+            elsewhere = {*body.worn.values(), *body.packed}
+            volume = sum(own.volume for n, own in stays if own is not None and n not in elsewhere)
             # The program would also try a backpack; its limits are not known.
             return item.size <= _HOLSTERS_SIZE and volume + item.volume <= _HOLSTERS_VOLUME
         if body.worn.get(place) != leaving:
@@ -269,9 +269,8 @@ class Things:
 
 def _carry(giver: Body, taker: Body, number: int, place: int) -> None:
     """Put an object of one person into a place of another."""
-    if (old := giver.place_of(number)) is not None and giver.worn.get(old) == number:
-        del giver.worn[old]
-    taker.items[number] = giver.items.pop(number)
+    taker.items[number] = giver.items[number]
+    giver.use_up(number)
     if place != IN_BAGS:
         taker.worn[place] = number
 

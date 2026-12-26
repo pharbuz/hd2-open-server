@@ -316,6 +316,10 @@ class Fight:
         other = next((one for one in self._everybody_at_all() if one.number == number), None)
         if other is None or other is peer or other.health or peer.seat is not None:
             return
+        if other.loadout is not None and other.loadout.only_watches:  # Not dead, but no soldier.
+            return
+        if move.item in other.thrown() or move.other in other.thrown():
+            return
         if taker is None:
             self.things.hand_over(peer, other, move)
         else:
