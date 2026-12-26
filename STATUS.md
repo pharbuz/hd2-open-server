@@ -36,6 +36,7 @@ is unchanged (`docs/workflows/hermes.md`).
 
 - Soldiers of the missions walk, first part of B40 (2026-12-26, `docs/reference/cooperative.md`, "Ways" and "Walking"): the ways come from `check2.bin`; the search for one is read from the program, speeds, turns and states are measured. Corners are cut by the radius that each point has in the file. Of 89 recorded walks 82 stay within 0.3 m, one is 3.5 m off. The four guards on the
   walls of Libya1 walk as recorded, at most 0.6 m beside the track. Checked with recordings of all nine missions and with scripts of our own on a copy of the original (LAN). A real Sabre Squadron client saw them walk on Burgundy2 and Libya1 (2026-12-26).
+- The radio of Africa5 with zones, the rest of B39 (2026-12-26): its script puts it at one of four places, message and roster as in two recordings of the original (`docs/reference/occupation.md`). Not seen with a real client.
 - Animations and faces of those soldiers, the rest of B40 (2026-12-26): as recorded on Brest, Burgundy2, Libya3 and Sicily2. A real client showed `%kouka` and `%nuda` and different faces on Burgundy2.
 - What that check found (2026-12-26): soldiers turned their bodies at every small bend, the original only over 45 degrees. Ardennes1 with the script engine of all maps was played four rounds with a real client: charge, objective, restart of the map. **Open:** on the first start map, a minute into the round, that client showed no list of objectives; the messages are of the same kinds as the original's, which was not looked at with a real client.
 - One engine for the scripts of all maps, B39 part 2 (2026-12-26): the old reader of a few fixed kinds of blocks is gone (`session/mission.py`, `session/script_runs.py`). New for players: the radios in the
@@ -568,7 +569,6 @@ capture: local only
 
 ## Known limitations (honest scope)
 
-- `test_walls_stop_shots[-1-260-35]` failed once on 2026-12-26 with five parts of the tests at the same time, and not again in some 4500 tries, alone and under load. The cause is not known.
 - Bullets go through walls without `--game-dir`, and always through doors that players open or close: only
   the static shape of the map is known. The body for shots is the one of the game's files at rest: walking, turning slowly and
   flinching are not followed; without the files it is made of cylinders. Rate of fire and ammunition are not checked. A client tells itself how hard it fell.
@@ -580,7 +580,7 @@ capture: local only
   without `--game-dir` there is no ground, so grenades do no damage on contact and those with a fuse go off far below.
 - A client that is still loading when the map changes is dropped once it reports the old map (the original leaves it waiting).
 - When the last player leaves within seconds after a map change, reading the next map can stop all answers for 1-3 s.
-- The weather of Normandy, which stays off, is not sent. `ITEM_Teleport` is not done: on Africa5 with zones a script puts a radio at one of four places.
+- The weather of Normandy, which stays off, is not sent.
 - Without `--game-dir` Africa1 has room for 16 players and the other maps cannot be played.
 - Of the maps besides Africa1 only some were tried with a real client, among them Burma1, Africa5, Czech4 and Czech1 (objectives).
 - After a map change a client that still loads the next map can get the states of its cars; the effect is not known.

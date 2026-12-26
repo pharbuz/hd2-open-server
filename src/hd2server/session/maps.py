@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
-from math import acos, asin, atan2, cos, sin, sqrt
+from math import acos, atan2, cos, sin, sqrt
 from struct import Struct, unpack_from
 
 from hd2server.bits import BitWriter
@@ -41,10 +41,10 @@ from hd2server.session.world import (
     Thing,
     World,
     Zone,
-    fine_angle,
+    lying_angles,
+    quantize_angle,
 )
 
-_ANGLE_STEP = 6.29 / 255  # Radians, of an angle in 8 bits.
 # Kinds of things about which the roster says nothing.
 _WITHOUT_STATE = frozenset(
     {
@@ -214,18 +214,11 @@ def _posts(objects: MapObjects, world: World) -> Iterator[Stationed]:
 
 
 def _lying(objects: MapObjects) -> Iterator[Lying]:
-    """[CONFIRMED: experiment] The six on four maps of the original server's rosters.
-
-    [HYPOTHESIS] How small a tilt is not sent: a step of the angle, as in the records of hits.
-    One of 1.1 degrees is not, one of 65.7 is.
-    """
+    """[CONFIRMED: experiment] The six on four maps of the original server's rosters."""
     on_the_map = [item for item in objects.items if item.place is not None]
     for number, item in enumerate(on_the_map, objects.wires):
         assert item.place is not None
-        x, y, z = rotate(item.place.rotation, (0.0, 0.0, 1.0))
-        yaw = fine_angle(atan2(z, x))
-        tilt = asin(max(-1.0, min(1.0, y)))
-        pitch = quantize_angle(tilt) if abs(tilt) >= _ANGLE_STEP else None
+        yaw, pitch = lying_angles(rotate(item.place.rotation, (0.0, 0.0, 1.0)))
         yield Lying(number, item.item, item.number, item.place.position, yaw, pitch)
 
 
@@ -367,10 +360,6 @@ def _axis_and_angle(place: Place) -> tuple[tuple[float, float, float], float]:
         return (0.0, 1.0, 0.0), 0.0
     # The rotation is stored as its inverse (see stored_quaternion).
     return (-x / length, -y / length, -z / length), 2 * acos(max(-1.0, min(1.0, w)))
-
-
-def quantize_angle(radians: float) -> int:
-    return int((radians + 3.145) / _ANGLE_STEP)
 
 
 _MG42_MAGAZINE = 216

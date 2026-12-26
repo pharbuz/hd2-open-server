@@ -9,7 +9,7 @@ import pytest
 from client_messages import fall_report
 from hd2server.session import charges, messages, reports, world
 from hd2server.session import host as gs
-from hd2server.session.maps import AFRICA1, quantize_angle
+from hd2server.session.maps import AFRICA1
 from hd2server.session.messages import ALLIES, DONE, Score
 from hd2server.session.world import (
     Charge,
@@ -17,6 +17,7 @@ from hd2server.session.world import (
     Delivery,
     Ground,
     Photo,
+    quantize_angle,
 )
 from objective_games import (
     CHARGE,

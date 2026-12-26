@@ -791,12 +791,14 @@ def _thing(f: _Fields) -> None:
         number = f.number("number", 10)
         # The class of the thing reads what changed.
         width = 2 if number in f.session.mines else 3
-        change = f.number("change", width, {0: "gone", 1: "lies"})
+        change = f.number("change", width, {0: "gone", 1: "lies", 3: "moved"})
         if width == 2 and change:
             raise NotUnderstoodError(f"mine {change}")
         if change == 1:
             f.position("position")
             f.turned("direction")
+        elif change == 3:
+            f.text("place")
         elif change:
             raise NotUnderstoodError("change")
 

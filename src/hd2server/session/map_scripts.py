@@ -199,6 +199,10 @@ class MapScripts:
                 fight.troops.play(script.thing, shown)
             case "frm_switchfacetexture", (str() as thing, str() as texture):
                 fight.troops.set_face(thing, texture)
+            case "item_teleport", (str() as model, str() as thing):
+                stand = None if fight.points is None else fight.points.stands.get(thing)
+                if stand is not None:
+                    fight.things.move(model, stand)
             case "human_turnat", (str() as thing, *_):
                 fight.troops.turn(script.thing, self._place(thing))
             case "human_turnatnearestplayer", _:

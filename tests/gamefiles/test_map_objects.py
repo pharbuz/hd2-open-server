@@ -37,10 +37,10 @@ from hd2server.gamefiles.maplist import parse_map_list
 from hd2server.rotation import _read_map
 from hd2server.session import messages
 from hd2server.session.map_soldiers import Carried, MapSoldier
-from hd2server.session.maps import AFRICA1, playable, quantize_angle
+from hd2server.session.maps import AFRICA1, playable
 from hd2server.session.settings import build_settings
 from hd2server.session.snapshot import Geometry, appeared, encode_snapshot
-from hd2server.session.world import Animation, Car, Door, Ground, Gun, Switch, World
+from hd2server.session.world import Animation, Car, Door, Ground, Gun, Switch, World, quantize_angle
 from replay_records import RECORD_SIX_UPDATE, WORLD_RESET
 
 _TURNED = (0.0, sqrt(0.5), 0.0, sqrt(0.5))  # x, y, z, w: a quarter turn.

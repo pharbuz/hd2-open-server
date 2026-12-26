@@ -23,6 +23,7 @@ from hd2server.gamefiles.scene import (
     Vector,
     chunks,
     floats,
+    rotate,
     scene_records,
 )
 
@@ -32,6 +33,8 @@ _INNER = re.compile(r'"([^".]+\.[^"]+)"')  # A thing on the map and a node of it
 _TABLE, _LENGTHS = "tables\\ingamesounds.def", 1050
 # [CONFIRMED: static, 0x45D0C0] Milliseconds; and the seconds of a line that has no length.
 _SHORTEST, NO_SPEECH_LENGTH = 100, 2.0
+_AHEAD = 0.0, 0.0, 1.0
+_NOT_TURNED = 0.0, 0.0, 0.0, 1.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +43,7 @@ class Stand:
     position: Vector
     box: tuple[Vector, Vector] | None = None  # The lowest and highest corner in map coordinates.
     is_sound: bool = False
+    ahead: Vector = _AHEAD  # Where its front points, on the map; one metre long.
 
     def holds(self, position: Vector) -> bool:
         """Tell whether something is inside the box; not on its sides."""
@@ -76,7 +80,10 @@ def load_stands(models: MapModels, placed: bytes, sources: Iterable[str]) -> dic
 
 def _part(name: str, node: Node, places: list[Place]) -> Stand:
     box = None if node.box is None else _around(places, *node.box)
-    return Stand(name, _through(places, (0.0, 0.0, 0.0)), box)
+    ahead = _AHEAD
+    for place in places:
+        ahead = rotate(place.rotation, ahead)
+    return Stand(name, _through(places, (0.0, 0.0, 0.0)), box, ahead=ahead)
 
 
 def _sounds(models: MapModels) -> bytes:
@@ -89,12 +96,13 @@ def _sounds(models: MapModels) -> bytes:
 def _stand(models: MapModels, name: str, fields: dict[int, bytes]) -> Stand:
     x, y, z = floats(fields, POSITION, (0.0, 0.0, 0.0))
     kind = int.from_bytes(fields.get(_KIND, b""), "little")
+    ahead = rotate(models.turned.get(name.lower(), _NOT_TURNED), _AHEAD)
     if kind != _BOX or _CORNERS not in fields:
-        return Stand(name, (x, y, z), is_sound=kind == _SOUND)
+        return Stand(name, (x, y, z), is_sound=kind == _SOUND, ahead=ahead)
     sx, sy, sz = floats(fields, SCALE, (1.0, 1.0, 1.0))
     a, b, c, d, e, f = floats(fields, _CORNERS, (0.0,) * 6)
     place = Place((x, y, z), models.turned[name.lower()], (sx, sy, sz))
-    return Stand(name, (x, y, z), _around([place], (a, b, c), (d, e, f)))
+    return Stand(name, (x, y, z), _around([place], (a, b, c), (d, e, f)), ahead=ahead)
 
 
 def _through(places: Iterable[Place], point: Vector) -> Vector:

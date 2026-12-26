@@ -38,6 +38,7 @@ from hd2server.session.reports import (
     Riding,
     TakingSupplies,
 )
+from hd2server.session.script_calls import write_name
 from hd2server.session.settings import MAP_PART, RULES_BITS, MapSettings
 from hd2server.session.snapshot import Geometry, Vector
 from hd2server.session.world import DELIVERED, Ground, World, write_mine
@@ -700,6 +701,17 @@ def thing_gone(number: int) -> bytes:
     writer.add(0, 2)
     writer.add(number, 10)
     writer.add(0, 3)
+    return _finish(writer)
+
+
+def thing_moved(number: int, place: str) -> bytes:
+    """Build the record of a thing that lies somewhere else now: at a named place of the map."""
+    writer = BitWriter()
+    writer.add(_ITEM_ON_MAP, 5)
+    writer.add(0, 2)
+    writer.add(number, 10)
+    writer.add(3, 3)
+    write_name(writer, place)
     return _finish(writer)
 
 

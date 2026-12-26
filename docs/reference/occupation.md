@@ -105,6 +105,16 @@ Code: `session/supplies.py`, `session/maps.py`. Recorded on Burma1 with two scri
 * **Clock** (type 8): `u10` and `u10` points of the Axis and of the Allies for zones, `u8` and `u8` rounds they have won.
 * **Round over** (type 13): the winner. A clock stands before it.
 
+## The radio of Africa5
+
+[CONFIRMED: experiment, two runs of the original with two scripted clients, 2026-12-26; static, 0x5CA0B0 and 0x5CA3D0] With the map a
+script begins that draws one of four places and calls `ITEM_Teleport(d_radio, teleport1 to 4)`. `d_radio` is the model of item 243 in
+the table of items, not the name of a thing on the map. The radio lies at the place then, turned like it.
+
+* **Message** about the item on the map (type 12): `u2` 0, `u10` its number, `u3` 3, the name of the place with a zero at the end. It came 0.3 s after the roster, which still has the old place.
+* **Who joins later** gets the new place and direction in the roster, and no message; the 120 bits of the entry are the same as those of this server.
+* Only this map uses the call in multiplayer. If somebody has the radio in the bags the call does nothing here, and a new round puts it back and draws again [HYPOTHESIS, both; not recorded].
+
 ## What this server does not do yet
 
 * A box swings on its parachute: on the original it landed 0.43 m beside its place, both times. Who joins later sees it at its place here; the others see it where their own program let it land.

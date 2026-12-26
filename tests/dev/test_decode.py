@@ -80,6 +80,7 @@ def test_own_messages_are_understood() -> None:
         (messages.handled(0, reports.Handling(44, 45, 3, 1, 0, None)), "from=hands to=holsters"),
         (messages.laying_mine(1), "[action] action=17 target=0 parameter=0"),
         (messages.destroyed(43), "entity=43 destroyed=yes"),
+        (messages.thing_moved(0, "teleport2"), "number=0 change=moved place='teleport2'"),
     ):
         assert expected in _describe(body)
 
