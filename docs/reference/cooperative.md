@@ -77,7 +77,7 @@ Where it comes from:
 
 Kind 23, `d_navplace` on Brest, has 2 bits: 1 when the radio is there ("What players can do").
 
-This server writes the same roster for all 735 soldiers but for those faces and animations, and for Burgundy3 the same as recorded up to the states of the objectives. What else differs: the places of cars that have settled, boxes that are filled
+This server writes the same roster for all 735 soldiers, and for Burgundy3 the same as recorded up to the states of the objectives. What else differs: the places of cars that have settled, boxes that are filled
 again.
 
 ## Rules
@@ -131,7 +131,7 @@ Libya3 65 until the recording ends, Sicily1 85, Sicily2 69); waking on Libya1 as
 359 of 359 soldiers of Libya3, Brest, Burgundy3 and Sicily1 stand where the map file says, at most 0.09 m beside it, and look the same way.
 
 **What this server leaves out** until B41: a script stops for good at a call that lets a soldier drive or attack. A question that it cannot answer makes the whole condition not hold:
-`_GetAlarmType` and `_SPGetGameType` (in no condition). So nobody is alarmed, and who wakes only by another's alarm (`af1_27` to `af1_29`) stays hidden. Also without effect: faces and animations,
+`_GetAlarmType` and `_SPGetGameType` (in no condition). So nobody is alarmed, and who wakes only by another's alarm (`af1_27` to `af1_29`) stays hidden. Also without effect:
 `CheckpointJoin` and `CheckpointSeparate` (they change the ways), `SetActorState` of a box and of the barrier `la_zavora_.zavora` on Burgundy1, and everything that only a single player sees. Whether a hidden soldier can be hit is
 [UNKNOWN]; here it cannot. Knives, grenades and the explosion of a destroyed car hurt soldiers of the map here as they hurt players; that has not been recorded on the original [UNKNOWN].
 
@@ -210,6 +210,14 @@ Little-endian. Header of seven `u32`: mark `0x7ED00109`, length, number of point
 
 **Which way** (0x50E950) [CONFIRMED: static; experiment on Burgundy2]: the search always goes on from the point with the lowest cost so far plus a guess, 256 times the sum of the distances along the three axes. Links are
 looked at from the last to the first, of two equal points the later one comes first, and the search ends when it *sees* the last point. So it is not always the cheapest way.
+
+### Animations and faces [CONFIRMED: static, 0x59B190; experiment]
+
+* `HUMAN_SetAnim(name, a, b, goes on)`: part 18 to everybody at every call, also with an empty name, which ends the one before. `%%` in a script is one `%`. Only one that goes on is kept, with `b`, and stands in the
+  roster for who joins later. Of the numbers only their place is known: they look like milliseconds of blending [HYPOTHESIS].
+* `FRM_SwitchFaceTexture(frame, texture)`: no client is told; the roster has the texture. A script on each map gives them in turn, on most maps from a random one on.
+* Compared with the recordings: the faces of Brest, Burgundy2 and Libya3 are the same, on Sicily2 but for the random beginning; on Burgundy2 all animations of ten soldiers in one minute in the same order and at the same distances.
+* That the dead play nothing is local policy [UNKNOWN on the original].
 
 ### Walking [CONFIRMED: static for the calls; experiment, nine missions on the original and Libya1 with scripts of our own, 2026-12-26]
 

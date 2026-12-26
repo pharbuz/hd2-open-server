@@ -18,7 +18,7 @@ from hd2server.gamefiles.script_language import Value
 from hd2server.gamefiles.stands import NO_SPEECH_LENGTH
 from hd2server.session import script_calls
 from hd2server.session.explosions import Explosive
-from hd2server.session.messages import ALLIES, AXIS
+from hd2server.session.messages import ALLIES, AXIS, Animation
 from hd2server.session.peer import Peer
 from hd2server.session.script_machine import FOREVER, PASS, Machine, Script
 from hd2server.session.snapshot import Vector
@@ -193,6 +193,12 @@ class MapScripts:
                     fight.set_fuel(entity, fuel / 10)
             case _ if name in _WALKS:
                 self._walk(script, name, arguments)
+            case "human_setanim", (str() as animation, int() as one, int() as two, goes_on):
+                # Two per cent signs are one, as in all texts of the scripts.
+                shown = Animation(animation.replace("%%", "%"), (one, two), goes_on=bool(goes_on))
+                fight.troops.play(script.thing, shown)
+            case "frm_switchfacetexture", (str() as thing, str() as texture):
+                fight.troops.set_face(thing, texture)
             case "human_turnat", (str() as thing, *_):
                 fight.troops.turn(script.thing, self._place(thing))
             case "human_turnatnearestplayer", _:

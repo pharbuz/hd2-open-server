@@ -40,9 +40,10 @@ class MapSoldier:
     soldier: int  # Its number among the soldiers whom players can choose, or NO_NUMBER.
     health: int
     items: tuple[Carried, ...] = ()
-    face: str = ""  # Of the one it is in the table of soldiers.
+    face: str = ""  # From a script, or of the one it is in the table of soldiers.
     is_hidden: bool = False
     was_woken: bool = False
+    animation: tuple[str, int] = ("", 0)  # One that goes on, and its time.
     body: tuple[int, int] | None = None  # The bits of the place where a dead one lies.
 
     def _things(self) -> tuple[dict[int, int], dict[int, int], list[int]]:
@@ -75,14 +76,15 @@ class MapSoldier:
         if self.body is not None:
             writer.add(*self.body)
         writer.add(int(self.is_hidden), 1)
-        # The scripts also choose faces; those do not run here.
         writer.add(int(bool(self.face)), 1)
         if self.face:
-            writer.text(self.face.encode("latin-1"))
-        writer.add(int(not self.was_woken), 1)
-        if not self.was_woken:
-            writer.text(b"")
-            writer.add(0, _TIME_BITS)
+            writer.text(self.face.encode("latin-1", "replace"))
+        name, time = self.animation
+        has_one = bool(name) or not self.was_woken
+        writer.add(int(has_one), 1)
+        if has_one:
+            writer.text(name.encode("latin-1", "replace"))
+            writer.add(time & (1 << _TIME_BITS) - 1, _TIME_BITS)
         writer.add(0, _POSTURE_BITS)
 
 
