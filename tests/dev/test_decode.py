@@ -17,9 +17,10 @@ from hd2server.gamefiles.cars import CarModel
 from hd2server.gamefiles.default_map import AFRICA1
 from hd2server.session import datagram, messages, reports
 from hd2server.session.explosions import Mine
+from hd2server.session.map_soldiers import MapSoldier
 from hd2server.session.maps import AFRICA1 as AFRICA1_POINTS
 from hd2server.session.settings import build_settings
-from hd2server.session.snapshot import Geometry, empty_snapshot
+from hd2server.session.snapshot import Geometry, appeared, empty_snapshot, encode_snapshot
 from hd2server.session.world import Car, Ground, Gun, World
 
 _HELMET_RANK_DEATH = (
@@ -233,11 +234,78 @@ def test_map_that_cannot_be_read_does_not_end_the_command(tmp_path: Path) -> Non
     assert not understood and "map Nowhere is not known" in text  # Not read with another's size.
 
 
-def test_cooperative_clock_is_not_guessed() -> None:
+def test_cooperative_clock_has_the_lives() -> None:
+    writer = BitWriter()
+    for value, width in ((20, 5), (8, 32), (33, 6), (5100, 32), (15200, 32), (0x7FFF, 15)):
+        writer.add(value, width)
+    for width in (46, 46, 10, 10, 8, 8):  # Two scores, points and rounds of both sides.
+        writer.add(0, width)
+    writer.add(19, 5)
     _, text, understood = decode.describe(
-        messages.clock(0, 0, []), decode.Session(style=3), from_client=False, state=False
+        writer.to_bytes(), decode.Session(style=3), from_client=False, state=False
     )
-    assert not understood and "cooperative" in text
+    assert understood and "map_ms=15200 lives_used=-1 score=total" in text
+
+
+_AFTER_A_FIGHT = {
+    # Recorded on Libya1 for a player who came later: one who was shot, one who is hidden and one
+    # who went to a mounted gun.
+    126: (
+        "00fcff0f00f9005d000100018d0001ffffffff00ffffffff00ffffffff0005fa00ae0001fb00ae0001fc00ae"
+        "0001fd00000001fe00aa00010000000000000000000000000000000000000000000000000000000000000000"
+        "00e34a99961c742dfb3283a9990108000000",
+        847,
+        "health=0 head=249:item93x1 | lies_at=(-95.81 0.28 67.66) hidden=0 own_face=1 "
+        "face='e_f053' animated=1",
+    ),
+    178: (
+        "00fcffcf5744024b00014b028b0001ffffffff00ffffffff004a02040001054502ae00014602ae00014702ae"
+        "00014802ae00014902ae00010000000000000000000000000000000000000000000000000000000000000000"
+        "0005000000",
+        742,
+        "health=351 | hidden=1 own_face=0 animated=1",
+    ),
+    179: (
+        "c30000feffe72b26812580802981458080ffffff7f80ffffff7f002901028080822601578000270157808027"
+        "0157800028015780802801578000000000000000000000000000000000000000000000000000000000000000"
+        "00000000",
+        733,
+        "in_vehicle=1 vehicle=97 seat=0 | hidden=0 own_face=0 animated=0 posture=0",
+    ),
+}
+
+
+def test_soldiers_of_the_map_after_a_fight() -> None:
+    low, step = (-226.476974, -16.839230, -406.043488), (0.00681601667, 0.0008882099, 0.0099455444)
+    soldiers = tuple(MapSoldier(entity, 0, 0xFF, 0) for entity in _AFTER_A_FIGHT)
+    points = replace(
+        AFRICA1_POINTS, world=World(soldiers, 32), geometry=Geometry((16, 16, 16), low, step)
+    )
+    writer = BitWriter()
+    for value, width in ((20, 5), (21, 32), (1, 1), (0, 8)):  # Nobody else is in the game.
+        writer.add(value, width)
+    for value, width in ((0, 1), (0, 16), (0xFFE0, 16), (0, 16), (0, 6)):
+        writer.add(value, width)
+    for entry, width, _ in _AFTER_A_FIGHT.values():
+        writer.add(int.from_bytes(bytes.fromhex(entry), "little"), width)
+    writer.add(19, 5)
+    _, text, understood = decode.describe(
+        writer.to_bytes(), decode.Session(points=points), from_client=False, state=False
+    )
+    assert understood, text
+    for part in " | ".join(expected for *_, expected in _AFTER_A_FIGHT.values()).split(" | "):
+        assert part in text
+    # Messages and states name a soldier of the map like a player.
+    geometry = points.geometry
+    where = (geometry.quantize((-95.0, 0.3, 67.0)), geometry)
+    for body, state in (
+        (messages.killed_in_wreck(126, 0), False),
+        (encode_snapshot(126, *appeared(*where)), True),
+    ):
+        _, _, understood = decode.describe(
+            body, decode.Session(points=points), from_client=False, state=state
+        )
+        assert understood
 
 
 def test_new_connection_from_the_same_port() -> None:

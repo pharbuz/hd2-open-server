@@ -18,6 +18,7 @@ from hd2server.gamefiles.cars import CarModel
 from hd2server.gamefiles.game_map import Place
 from hd2server.gamefiles.map_objects import ZoneArea
 from hd2server.session.explosions import Mine
+from hd2server.session.map_soldiers import MapSoldier
 from hd2server.session.snapshot import Geometry, Vector
 
 FIRST_ENTITY = 32  # Smaller numbers are the players' slots.
@@ -520,6 +521,16 @@ class Photo:
         """[CONFIRMED: experiment] The roster does not tell its state."""
 
 
+@dataclass(frozen=True, slots=True)
+class NavigationPlace:
+    """[UNKNOWN] what it is for. Its state in the roster of the original was 0."""
+
+    entity: int
+
+    def write(self, writer: BitWriter, used: Collection[int]) -> None:
+        writer.add(0, 2)
+
+
 def _charge_news(entity: int, *fields: tuple[int, int]) -> bytes:
     writer = BitWriter()
     writer.add(_ENTITY_MESSAGE, 5)
@@ -568,6 +579,8 @@ type Thing = (
     | Charge
     | Delivery
     | Photo
+    | MapSoldier
+    | NavigationPlace
 )
 
 
@@ -581,6 +594,7 @@ class World:
     weather: Weather | None = None
     sounds: tuple[str, ...] = ()  # Names of the sounds that a script starts.
     lying: tuple[Lying, ...] = ()  # From the start, with the numbers after the wires.
+    object_count: int = 0  # Objects that somebody or something has before anybody plays.
     objectives: tuple[int, ...] = ()  # What became of each: 0 to be done, 1 done, 2 failed.
 
     @property
@@ -624,13 +638,6 @@ class World:
     def own_things(self) -> int:
         """How many numbers of things on the ground the map takes for itself."""
         return self.wires + len(self.lying)
-
-    @property
-    def object_count(self) -> int:
-        """Number of objects that lie on the map before anybody plays."""
-        guns = sum(len(thing.magazines) for thing in self.things if isinstance(thing, Gun))
-        cars = sum(len(thing.items) for thing in self.things if isinstance(thing, Car))
-        return guns + cars + len(self.lying)
 
     def write(
         self,

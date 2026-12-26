@@ -12,7 +12,8 @@ from hd2server.gamefiles.game_map import Place, chunks, damage_reported, rotate,
 from hd2server.gamefiles.map_bombs import MapBomb, Part
 from hd2server.gamefiles.map_objects import Actor, ActorType, MapObjects
 from hd2server.gamefiles.obstacles import Obstacle
-from hd2server.session.messages import Spawn
+from hd2server.session.map_soldiers import Carried, MapSoldier
+from hd2server.session.messages import ALLIES, AXIS, Spawn
 from hd2server.session.mission import Mission, read_mission
 from hd2server.session.snapshot import Geometry
 from hd2server.session.world import (
@@ -27,6 +28,7 @@ from hd2server.session.world import (
     Door,
     Gun,
     Lying,
+    NavigationPlace,
     Photo,
     SupplyBox,
     Switch,
@@ -63,6 +65,13 @@ _DELIVERY_ITEM, _DELIVERY_SIDE, _BOTH_SIDES = 100, 101, 2
 _BOX, _BOX_LIST = Struct("<x5I10i10i"), 10
 # The data of an explosion: unknown, radius, power [CONFIRMED: experiment]; then what it looks like.
 _BLAST = Struct("<13x2f")
+# The data of a soldier: its party, 1, its health, eleven numbers and which one it is among those whom
+# players can choose, -1 for none.
+_SOLDIER = Struct("<x3I11II")
+# [CONFIRMED: experiment] The sides of the parties in the rosters of the nine missions: the enemies,
+# people who take no part, comrades and prisoners. The last two are as the table of soldiers says.
+_SIDES = {2: AXIS, 3: AXIS, 4: ALLIES, 5: AXIS}
+_FROM_THE_TABLE = frozenset({4, 5})
 _BLAST_HEIGHT = 1.0  # Metres above its place [CONFIRMED: static, 0x639820].
 _BOX_FLAGS = 0b110111  # [CONFIRMED: experiment] The original does not tell the fourth.
 
@@ -149,6 +158,7 @@ def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
             scripted.weather,
             scripted.sounds,
             tuple(_lying(objects)),
+            object_count=len(objects.items),
         )
         # Numbers that do not fit the messages show here, not when somebody joins.
         world.write(BitWriter(), ())
@@ -205,6 +215,10 @@ def _things(objects: MapObjects, geometry: Geometry) -> Iterator[Thing]:
             )
         elif actor.kind == ActorType.SWITCH:
             yield Switch(entity, unpack_from("<I", actor.fields()[_SWITCH_STATE])[0])
+        elif actor.kind == ActorType.SOLDIER:
+            yield _soldier(entity, actor, objects)
+        elif actor.kind == ActorType.NAVIGATION:
+            yield NavigationPlace(entity)
         elif actor.kind == ActorType.CAR:
             yield _car(entity, actor, objects)
         elif actor.kind == ActorType.GUN:
@@ -232,6 +246,22 @@ def _things(objects: MapObjects, geometry: Geometry) -> Iterator[Thing]:
             yield Zone(entity, area.owner, area)
         elif actor.kind not in _WITHOUT_STATE:
             raise ValueError(f"the state of {actor.name} (kind {actor.kind}) is not known")
+
+
+def _soldier(entity: int, actor: Actor, objects: MapObjects) -> MapSoldier:
+    party, _, health, *_, number = _SOLDIER.unpack_from(actor.data)
+    if party not in _SIDES:
+        raise ValueError(f"the side of the soldier {actor.name} ({party}) is not known")
+    face = ""
+    if party in _FROM_THE_TABLE:
+        person = objects.people[number]
+        health, face = person.health, person.face
+    own = tuple(
+        Carried(item.kept, item.number, item.item)
+        for item in objects.items
+        if item.owner == actor.name
+    )
+    return MapSoldier(entity, _SIDES[party], number & 0xFF, health, own, face)
 
 
 def _supply_box(entity: int, actor: Actor, objects: MapObjects, geometry: Geometry) -> SupplyBox:
@@ -331,5 +361,6 @@ AFRICA1 = SpawnPoints(
         ),
         first_start=42,
         groups=53,
+        object_count=37,
     ),
 )

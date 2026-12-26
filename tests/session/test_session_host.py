@@ -17,7 +17,7 @@ from hd2server.session.snapshot import (
     empty_snapshot,
     encode_snapshot,
 )
-from hd2server.session.world import Barrier, Door, World
+from hd2server.session.world import Barrier, Door, Lying, World
 from replay_records import RECORD_ZERO
 from scripted_players import (
     CHOICE,
@@ -124,6 +124,10 @@ def test_second_player_sees_the_first_and_both_see_the_second() -> None:
             assert (bits_of(first, 17, 8), bits_of(second, 17, 8)) == (0, 1)
             assert bits_of(first, 33, 48) != bits_of(second, 33, 48)
             assert host._peers[1].first_object == host._peers[0].first_object + 13
+            # The numbers of the map stay with it, also when something of it lies on the ground.
+            host._fight.things.lying[5] = Lying(5, 93, 2, (0.0, 0.0, 0.0), 0, None)
+            host.rounds.next_object = 1942
+            assert host._free_objects(13) == 37 + 2 * 13
 
     run_exchange(exchange)
 

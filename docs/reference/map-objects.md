@@ -45,7 +45,7 @@ the map; the original server ignores a client with another number.
   bumper 40). Seats and guns: nodes `SEATnn` and `BARRELnn_mm`, on mounted guns too. The server
   reads all this from the game copy (`gamefiles/cars.py`).
 * The name "locked" is a [HYPOTHESIS]. A map with a kind of thing that is not in this table is refused: nobody can start there.
-* `items.dat`: `u32` 16, then per item `u32` length and name of the owner, `u32`, `u8` [UNKNOWN], `u32` item,
+* `items.dat`: `u32` 16, then per item `u32` length and name of the owner, `u8` [UNKNOWN], `u8` the place on the owner (`cooperative.md`), 3 bytes [UNKNOWN], `u32` item,
   `u32` object number, `u32` 1 if it lies on the map, 8 bytes. One that lies has 32 bytes more: 3 `f32` position, `f32` scale, 4 `f32` rotation. The players' objects
   begin behind these numbers. The original numbers the items by their order: on `africa2_mp_zone` and `africa5_mp_zone` the numbers in the file are others
   [CONFIRMED: experiment]. What lies on the map is a dropped item (kind 11) of the roster and of session message 20.

@@ -116,7 +116,10 @@ def read_armour(models: MapModels, name: str) -> Armour | None:
                 thresholds[_setting(_MATERIAL, node)],
             )
             for node, shape in found
-            if node.name.lower().startswith(_PLATE)
+            # [CONFIRMED: game files] One plate of the motorcycle la_bmwr75 has no settings at all.
+            # The program then takes -1 for both [CONFIRMED: static 0x4D14C0] and so a threshold from
+            # outside its table: what a hit there does is [UNKNOWN], and the plate is left out.
+            if node.name.lower().startswith(_PLATE) and node.properties.strip()
         ),
         tuple(
             # The Sherman has one without a time.
