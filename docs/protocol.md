@@ -125,7 +125,8 @@ followed by a `u32`, the sum over the wire bytes before it of `(c << 16) | c` wi
 4. The server repeats every 200 ms one letter without NUL: `m` when it agrees, `u` when the reason that came back begins with "C", `e` for all other reasons.
 
 Then the client opens its DirectPlay connection. If its address and name are not among those who got `m`, it is declined with reason 5, and with 6 after a `u`.
-This server does the same when it has a master, but it cannot check CD keys: every response gets `m` (`gamespy/admission.py`). It lets 8 of one address wait at once, and keeps repeating for 15 s, while
+This server does the same when it has a master, but it cannot check CD keys: every response gets `m` (`gamespy/admission.py`). Differences, all local policy: 8 ports of one address wait at once; the challenge comes
+5 times at that pace, then once a second; who never responds is ignored for 15 s more, as a forged greeting could otherwise let two such servers talk to each other for ever. `m` is repeated for 15 s, while
 the original stops when the player has joined. No real client has joined it from the internet list yet [UNKNOWN whether that works]; from the LAN list they do.
 
 ## 3. Server discovery (GameSpy)
@@ -144,7 +145,7 @@ the original stops when the player has joined. No real client has joined it from
   "No challenge value was received from the master server."
 
 [CONFIRMED: experiment, 2026-12-26] Behind `gamename` a heartbeat has the same bytes as the answer to a query, players and teams included. One is sent at the start and every 60 s; 20 s and 40 s
-after each comes a sign of life, `08 | instance_id[4]`.
+after the first came a sign of life, `08 | instance_id[4]`.
 
 The server sends QR2 heartbeats from `base + 3` to the community master on UDP 27900:
 `03 | instance_id[4] | NUL-separated key/value pairs | NUL | player/team sections`.
@@ -203,7 +204,7 @@ left the computer). None with players: in that mode the original declines script
 
 In this server: `numplayers` and the list hold the players who loaded the map, while the original counts everybody connected. The ping is that of the
 clock (one way), which is the original's field too. The side is that of the newest uniform, also between two lives or rounds; the original takes over a newly
-chosen side when a round ends [CONFIRMED: static, 0x6DA600]. Answers are limited to 5 a second per address and 50 in all (local policy). 
+chosen side when a round ends [CONFIRMED: static, 0x6DA600]. Answers are limited to 5 a second per address and 50 in all (local policy).
 
 Game name: the response has no `gamename` field; the query port is base port + 3
 (server binds base+1..base+3).

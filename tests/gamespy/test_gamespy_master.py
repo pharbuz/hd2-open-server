@@ -218,6 +218,41 @@ def test_server_qr2_registration_lifecycle(bind_host: str) -> None:
     asyncio.run(exercise())
 
 
+@pytest.mark.parametrize("is_announced", [True, False])
+def test_port_for_greetings_is_taken(is_announced: bool) -> None:
+    """Only a server with a master needs it, and it says nothing to the master before."""
+
+    async def exercise() -> None:
+        port = _free_game_port("127.0.0.1")
+        with (
+            socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as master,
+            socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as other,
+        ):
+            master.bind(("127.0.0.1", 0))
+            master.setblocking(False)
+            other.bind(("127.0.0.1", port + 2))
+            task = asyncio.create_task(
+                _run(
+                    DP8Host("127.0.0.1", port, session_name="Loopback"),
+                    GameSessionHost("127.0.0.1", port + 1),
+                    "Loopback",
+                    master_address=master.getsockname() if is_announced else None,
+                )
+            )
+            done, _ = await asyncio.wait([task], timeout=0.5)
+            if is_announced:
+                assert isinstance(task.exception(), OSError)
+            else:
+                assert not done
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
+            with pytest.raises(BlockingIOError):
+                master.recv(2048)
+
+    asyncio.run(exercise())
+
+
 def test_forged_requests_get_few_answers(monkeypatch: pytest.MonkeyPatch) -> None:
     now = 7.0
     monkeypatch.setattr("hd2server.gamespy.master.monotonic", lambda: now)

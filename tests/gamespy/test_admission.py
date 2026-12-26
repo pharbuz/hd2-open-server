@@ -68,10 +68,10 @@ def test_client_is_let_in(monkeypatch: pytest.MonkeyPatch) -> None:
                 pass
             assert heard == b"m" == await client.hear()
 
-            for guest in server._guests.values():
-                guest.until = 0.0
-            await asyncio.sleep(0.05)
-            assert not server._guests and server._timer is None
+            await client.say(b"c:Anna\0")  # The same client with another name begins again.
+            while (heard := await client.hear()) == b"m":
+                pass
+            assert heard is not None and heard[:2] == b"c:" and heard != challenge
         finally:
             client.socket.close()
             server.close()
@@ -79,15 +79,52 @@ def test_client_is_let_in(monkeypatch: pytest.MonkeyPatch) -> None:
     asyncio.run(exchange())
 
 
+def test_two_servers_do_not_talk_for_ever(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The challenge of one is a greeting to the other; a forged greeting began that."""
+    monkeypatch.setattr(admission, "_REPEAT", 0.01)
+    monkeypatch.setattr(admission, "_PATIENCE", 0.2)
+
+    async def exchange() -> None:
+        servers = Admission("127.0.0.1", 0), Admission("127.0.0.1", 0)
+        for server in servers:
+            await server.start()
+        first, second = servers
+        assert first._transport is not None and second._transport is not None
+        for sender in (first, second):  # The first gets one that seems to come from itself, too.
+            assert sender._transport is not None
+            address = sender._transport.get_extra_info("sockname")
+            first.datagram_received(encode(b"c:x"), address)
+        async with asyncio.timeout(3):
+            while first._guests or second._guests:
+                await asyncio.sleep(0.02)
+        assert first._timer is None and second._timer is None
+        for server in servers:
+            server.error_received(OSError("gone"))
+            server.close()
+
+    asyncio.run(exchange())
+
+
+def test_challenges_become_rare(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(admission, "_PATIENCE", 100.0)
+    guest = admission._Guest(b"Anna", b"c:abc", until=15.0)
+    assert sum(guest.wants(n * 0.2) for n in range(100)) == 5 + 14
+    guest.answer, guest.until = b"m", 30.0
+    assert all(guest.wants(20 + n * 0.2) for n in range(40))
+
+
 def test_number_of_guests_is_limited() -> None:
     async def exchange() -> None:
         server = Admission("127.0.0.1", 0)
         for number in range(20):
-            server.datagram_received(encode(b"c:%d" % number), ("10.0.0.1", 1000))
+            server.datagram_received(encode(b"c:Anna"), ("10.0.0.1", 1000 + number))
         assert len(server._guests) == 8
+        server.datagram_received(encode(b"r:0:Anna"), ("10.0.0.1", 1000))
         for number in range(200):
             server.datagram_received(encode(b"c:Anna"), (f"10.0.1.{number}", 1000))
         assert len(server._guests) == 100
+        # Who has answered keeps the place; of the others the newest are there.
+        assert [ip for ip, _ in server._guests][:2] == ["10.0.0.1", "10.0.1.101"]
         server.close()
 
     asyncio.run(exchange())

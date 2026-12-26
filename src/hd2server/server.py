@@ -378,10 +378,10 @@ async def _run(
         master = GameSpyMaster(
             ip, info, master_address=master_address, heartbeat_interval=heartbeat_interval
         )
-        await master.start()
         if master_address is not None:  # The original has this port only then, too.
             admission = Admission(ip, port + ADMISSION_PORT_OFFSET)
             await admission.start()
+        await master.start()  # Last, because it announces the server.
         _LOG.info(
             "listening",
             extra={
@@ -429,7 +429,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     except OSError as error:
         _LOG.error(
             "cannot start",
-            extra={"host": args.host, "port": args.port, "error": str(error)},
+            extra={
+                "host": args.host,
+                "ports": f"{args.port} to {args.port + QUERY_PORT_OFFSET}",
+                "error": str(error),
+            },
         )
         return 1
     return 0
