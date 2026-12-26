@@ -78,12 +78,12 @@ class MapSoldier:
         writer.add(int(self.is_hidden), 1)
         writer.add(int(bool(self.face)), 1)
         if self.face:
-            writer.text(self.face.encode("latin-1", "replace"))
+            writer.text(self.face.encode("cp1250", "replace"))
         name, time = self.animation
         has_one = bool(name) or not self.was_woken
         writer.add(int(has_one), 1)
         if has_one:
-            writer.text(name.encode("latin-1", "replace"))
+            writer.text(name.encode("cp1250", "replace"))
             writer.add(time & (1 << _TIME_BITS) - 1, _TIME_BITS)
         writer.add(0, _POSTURE_BITS)
 

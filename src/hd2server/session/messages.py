@@ -565,7 +565,7 @@ def hidden(who: Mapping[int, bool]) -> bytes:
 class Animation:
     """What a soldier of the map plays, with the three numbers of ``HUMAN_SetAnim``."""
 
-    name: str  # None for the end of the one before.
+    name: str  # Empty for the end of the one before.
     times: tuple[int, int]  # Milliseconds, it seems [HYPOTHESIS].
     goes_on: bool
 
@@ -577,7 +577,7 @@ def animations(played: Iterable[tuple[int, Animation]]) -> bytes:
         writer.add(ENTITY_MESSAGE, 5)
         writer.add(entity, 10)
         writer.add(_ANIMATION_PART, 5)
-        writer.text(animation.name.encode("latin-1", "replace"))
+        writer.text(animation.name.encode("cp1250", "replace"))
         for time in animation.times:
             writer.add(time & 0xFFFF, 16)
         writer.add(int(animation.goes_on), 1)

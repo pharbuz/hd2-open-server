@@ -42,6 +42,7 @@ _STANCES = {
     "human_setmode_lie": LYING,
 }
 
+_LONGEST_TEXT = 63  # Local policy; the missions have at most 16 characters.
 _GAITS = {
     "human_setmode_silence": Gait.SILENT,
     "human_setmode_walk": Gait.WALK,
@@ -108,6 +109,12 @@ class MapBody(Body):
         )
 
 
+def _check_text(text: str) -> None:
+    """Stop the script that has it, and not the game when the text is sent."""
+    if "\0" in text or len(text) > _LONGEST_TEXT:
+        raise ValueError("a text of a script that no message can hold")
+
+
 class Troops:
     """All soldiers of the map."""
 
@@ -156,8 +163,8 @@ class Troops:
             self._broadcast(messages.hidden(self._news))
             self._news.clear()
         if self._played:
-            self._broadcast(messages.animations(self._played))
-            self._played.clear()
+            played, self._played = self._played, []
+            self._broadcast(messages.animations(played))
 
     def states(self) -> bytes | None:
         """Return the states of everybody who can be seen."""
@@ -200,6 +207,7 @@ class Troops:
 
     def play(self, name: str, animation: Animation) -> None:
         """[CONFIRMED: static, 0x59B190] Only one that goes on is kept for who joins later."""
+        _check_text(animation.name)
         if (body := self._by_name.get(name)) is not None and body.health:
             kept = bool(animation.name) and animation.goes_on
             body.animation = (animation.name, animation.times[1]) if kept else ("", 0)
@@ -207,6 +215,7 @@ class Troops:
 
     def set_face(self, name: str, texture: str) -> None:
         """No client is told at once [CONFIRMED: experiment, nine missions]."""
+        _check_text(texture)
         if (body := self._by_name.get(name)) is not None:
             body.face = texture
 

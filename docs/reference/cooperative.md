@@ -215,8 +215,9 @@ looked at from the last to the first, of two equal points the later one comes fi
 
 * `HUMAN_SetAnim(name, a, b, goes on)`: part 18 to everybody at every call, also with an empty name, which ends the one before. `%%` in a script is one `%`. Only one that goes on is kept, with `b`, and stands in the
   roster for who joins later. Of the numbers only their place is known: they look like milliseconds of blending [HYPOTHESIS].
-* `FRM_SwitchFaceTexture(frame, texture)`: no client is told; the roster has the texture. A script on each map gives them in turn, on most maps from a random one on.
-* Compared with the recordings: the faces of Brest, Burgundy2 and Libya3 are the same, on Sicily2 but for the random beginning; on Burgundy2 all animations of ten soldiers in one minute in the same order and at the same distances.
+* `FRM_SwitchFaceTexture(frame, texture)`: no client is told; the roster has the texture. One script gives them in turn on Libya1, Sicily1, Sicily2 and Burgundy1; on Brest, Libya2 and Burgundy2 every soldier's own script names its face; Libya3 and Burgundy3 have no such call.
+* Compared with the recordings: the faces of Brest, Burgundy2 and Libya3 are the same, on Sicily2 but for the random beginning; on Burgundy2 the animations of ten soldiers in one minute come in the same order; the time between two of them is up to 3 s off.
+* All 111 animations in the recordings of eight maps are of soldiers who could be seen. This server sends those of hidden ones too [UNKNOWN on the original].
 * That the dead play nothing is local policy [UNKNOWN on the original].
 
 ### Walking [CONFIRMED: static for the calls; experiment, nine missions on the original and Libya1 with scripts of our own, 2026-12-26]

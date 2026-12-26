@@ -107,6 +107,20 @@ def test_animations_and_faces() -> None:
     assert troops.now(points.world) == points.world
 
 
+@pytest.mark.parametrize("text", ["a\0b", "a" * 64])
+def test_text_that_no_message_holds_is_refused(text: str) -> None:
+    stage = _stage(_points("Delay(1000);"))
+    troops = stage.fight.troops
+    name = troops.bodies[95].post.name
+    with pytest.raises(ValueError):
+        troops.play(name, messages.Animation(text, (1, 2), goes_on=True))
+    with pytest.raises(ValueError):
+        troops.set_face(name, text)
+    troops.tell()
+    assert not stage.sent
+    assert troops.bodies[95].animation == ("", 0)
+
+
 def test_animation_as_recorded() -> None:
     # Brest, soldier 159, 2026-12-26.
     recorded = int.from_bytes(bytes.fromhex("ed1359b2f656b71606c012c012104f"), "little")
