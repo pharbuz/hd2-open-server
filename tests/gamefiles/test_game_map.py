@@ -18,14 +18,12 @@ from hd2server.gamefiles.game_map import (
     GameFiles,
     GameMap,
     MapModels,
-    Model,
-    Vector,
     _Triangle,
     load_map,
     read_costs,
-    read_scene,
 )
 from hd2server.gamefiles.map_objects import load_objects
+from hd2server.gamefiles.scene import Model, Vector, read_scene
 from hd2server.session.maps import AFRICA1, playable
 
 _HALF = sqrt(0.5)

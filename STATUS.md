@@ -525,7 +525,7 @@ capture: local only
 
 ## In progress
 
-Nothing.
+B40 — soldiers of a mission walk — the four guards on the walls of Libya1 pass the same points as recorded, at most 1 m beside the track and 1 s off after a minute (branch `feature/b40-walking`).
 
 ## Blockers
 

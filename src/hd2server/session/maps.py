@@ -8,10 +8,11 @@ from math import acos, asin, atan2, cos, sin, sqrt
 from struct import Struct, unpack_from
 
 from hd2server.bits import BitWriter
-from hd2server.gamefiles.game_map import Place, chunks, damage_reported, rotate, text
+from hd2server.gamefiles.game_map import damage_reported
 from hd2server.gamefiles.map_bombs import MapBomb, Part
 from hd2server.gamefiles.map_objects import Actor, ActorType, MapObjects
 from hd2server.gamefiles.obstacles import Obstacle
+from hd2server.gamefiles.scene import Place, chunks, rotate, text
 from hd2server.gamefiles.script_language import Call, Code
 from hd2server.gamefiles.stands import Stand
 from hd2server.session import messages

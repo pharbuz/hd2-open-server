@@ -15,7 +15,7 @@ from struct import unpack_from
 
 from hd2server.gamefiles.armour import Armour
 from hd2server.gamefiles.bodywork import PartKind
-from hd2server.gamefiles.game_map import Node, Vector
+from hd2server.gamefiles.scene import Node, Vector
 
 _VERSION, _HEADER, _PACKED = 3, 8, b"COMP"
 _MAXIMUM_RPM, _GEAR_COUNT, _FIRST_GEAR, _FUEL = 0x10, 0x4C, 0x5C, 0x154

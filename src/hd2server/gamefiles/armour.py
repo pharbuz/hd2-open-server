@@ -21,14 +21,8 @@ from math import inf
 from struct import unpack_from
 
 from hd2server.gamefiles.bodywork import Bodywork, read_bodywork
-from hd2server.gamefiles.game_map import (
-    MATERIAL_SIZE,
-    MapModels,
-    Model,
-    Node,
-    Vector,
-    crossing,
-)
+from hd2server.gamefiles.game_map import MATERIAL_SIZE, MapModels, crossing
+from hd2server.gamefiles.scene import Model, Node, Vector
 from hd2server.gamefiles.turrets import Joint, Turns, Turret, joint_of, read_turrets
 
 type Face = tuple[Vector, Vector, Vector]

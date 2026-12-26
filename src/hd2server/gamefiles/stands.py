@@ -12,12 +12,12 @@ from dataclasses import dataclass
 from itertools import product
 from struct import iter_unpack
 
-from hd2server.gamefiles.game_map import (
+from hd2server.gamefiles.game_map import MapModels
+from hd2server.gamefiles.scene import (
     CHUNK_HEADER,
     NAME,
     POSITION,
     SCALE,
-    MapModels,
     Node,
     Place,
     Vector,

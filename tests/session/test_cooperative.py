@@ -9,9 +9,10 @@ from time import monotonic
 import pytest
 
 from conftest import GAME_DIR
-from hd2server.gamefiles.game_map import GameFiles, MapModels, Place
+from hd2server.gamefiles.game_map import GameFiles, MapModels
 from hd2server.gamefiles.map_objects import Start, ZoneArea, load_objects
 from hd2server.gamefiles.maplist import Objective
+from hd2server.gamefiles.scene import Place
 from hd2server.session import messages
 from hd2server.session.cooperative import Cooperative
 from hd2server.session.explosions import GRENADES

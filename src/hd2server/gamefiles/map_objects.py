@@ -21,19 +21,22 @@ from struct import Struct, unpack, unpack_from
 from hd2server.gamefiles.armour import read_armour
 from hd2server.gamefiles.cars import CarModel, read_car, read_seats
 from hd2server.gamefiles.figures import CROUCHING, STANDING
-from hd2server.gamefiles.game_map import (
+from hd2server.gamefiles.game_map import MapModels, damage_reported
+from hd2server.gamefiles.human_store import PATH as PEOPLE
+from hd2server.gamefiles.human_store import Person, read_people
+from hd2server.gamefiles.map_bombs import MapBomb, Part, load_bombs, load_doors
+from hd2server.gamefiles.obstacles import Obstacle, Shapes, load_obstacles
+from hd2server.gamefiles.scene import (
     CHUNK_HEADER,
     NAME,
     POSITION,
     SCALE,
-    MapModels,
     Model,
     Node,
     Place,
     SceneObject,
     Vector,
     chunks,
-    damage_reported,
     floats,
     parent_of,
     read_scene,
@@ -42,10 +45,6 @@ from hd2server.gamefiles.game_map import (
     stored_quaternion,
     text,
 )
-from hd2server.gamefiles.human_store import PATH as PEOPLE
-from hd2server.gamefiles.human_store import Person, read_people
-from hd2server.gamefiles.map_bombs import MapBomb, Part, load_bombs, load_doors
-from hd2server.gamefiles.obstacles import Obstacle, Shapes, load_obstacles
 from hd2server.gamefiles.script_language import Code, read_code
 from hd2server.gamefiles.scripts import load_sources
 from hd2server.gamefiles.stands import Stand, load_speech_lengths, load_stands

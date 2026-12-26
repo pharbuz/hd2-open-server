@@ -14,7 +14,8 @@ from dataclasses import dataclass
 from enum import IntEnum
 from math import dist, inf
 
-from hd2server.gamefiles.game_map import Model, Place, Vector, crossing
+from hd2server.gamefiles.game_map import crossing
+from hd2server.gamefiles.scene import Model, Place, Vector
 from hd2server.gamefiles.turrets import Joint, Step, Turns, joint_of, step_of
 
 type Face = tuple[Vector, Vector, Vector]

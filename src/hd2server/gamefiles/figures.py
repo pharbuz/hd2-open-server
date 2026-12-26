@@ -17,19 +17,17 @@ from math import inf, isfinite
 from struct import unpack_from
 from typing import NamedTuple
 
-from hd2server.gamefiles.game_map import (
-    GameFiles,
+from hd2server.gamefiles.game_map import GameFiles, crossing, damage_reported
+from hd2server.gamefiles.items import Item, Kind
+from hd2server.gamefiles.scene import (
     Model,
     Place,
     Quaternion,
     Vector,
     combined,
-    crossing,
-    damage_reported,
     rotate,
     stored_quaternion,
 )
-from hd2server.gamefiles.items import Item, Kind
 
 STANDING, LYING, CROUCHING = 0, 1, 2  # As in player states.
 HELMET = 11  # The number of the helmet in the hit record; the other parts are 0 to 9.

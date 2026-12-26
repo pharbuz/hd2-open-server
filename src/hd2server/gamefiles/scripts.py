@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import re
 
-from hd2server.gamefiles.game_map import CHUNK_HEADER, MapModels, chunks, text
+from hd2server.gamefiles.game_map import MapModels
+from hd2server.gamefiles.scene import CHUNK_HEADER, chunks, text
 
 _COMMENT = re.compile(r"//.*|/\*.*?\*/", re.DOTALL)
 _LINE_COMMENT = re.compile(r"//.*")

@@ -7,7 +7,7 @@ from math import inf, pi, radians, sqrt
 import pytest
 
 from hd2server.gamefiles.bodywork import PartKind, Rim, read_bodywork
-from hd2server.gamefiles.game_map import Model, Node, Place, Vector
+from hd2server.gamefiles.scene import Model, Node, Place, Vector
 from hd2server.gamefiles.turrets import Turret, read_turrets
 
 _STILL = (0.0, 0.0, 0.0, 1.0)

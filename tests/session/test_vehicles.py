@@ -10,7 +10,7 @@ import pytest
 
 from hd2server.bits import BitReader, BitWriter
 from hd2server.gamefiles.cars import CarModel, read_seats
-from hd2server.gamefiles.game_map import Node, Place
+from hd2server.gamefiles.scene import Node, Place
 from hd2server.session import messages, reports
 from hd2server.session.maps import AFRICA1
 from hd2server.session.peer import Peer

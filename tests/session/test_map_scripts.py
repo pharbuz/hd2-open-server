@@ -9,9 +9,10 @@ from dataclasses import replace
 import pytest
 
 from conftest import GAME_DIR
-from hd2server.gamefiles.game_map import GameFiles, MapModels, Place
+from hd2server.gamefiles.game_map import GameFiles, MapModels
 from hd2server.gamefiles.map_objects import ZoneArea, load_objects
 from hd2server.gamefiles.maplist import Objective
+from hd2server.gamefiles.scene import Place
 from hd2server.gamefiles.script_language import Value, read_code
 from hd2server.gamefiles.stands import Stand
 from hd2server.session import charges, doors, messages, reports, script_calls, world

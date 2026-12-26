@@ -10,7 +10,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from struct import unpack_from
 
-from hd2server.gamefiles.game_map import CHUNK_HEADER, chunks, text
+from hd2server.gamefiles.scene import CHUNK_HEADER, chunks, text
 
 PATH = "tables\\HumanStore.def"
 _PERSON, _FACE, _ABILITIES = 0x2328, 0x23F0, 0x26AD

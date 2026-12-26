@@ -13,8 +13,9 @@ import pytest
 from test_wrecks import _AT, _FLAK, _NORTH, _WEST, _needs_game, _truck
 
 from conftest import GAME_DIR
-from hd2server.gamefiles.game_map import GameFiles, MapModels, Vector
+from hd2server.gamefiles.game_map import GameFiles, MapModels
 from hd2server.gamefiles.map_objects import load_objects
+from hd2server.gamefiles.scene import Vector
 from hd2server.session import explosions
 from hd2server.session.maps import SpawnPoints, playable
 from hd2server.session.snapshot import Shot

@@ -12,8 +12,6 @@ from hd2server.gamefiles.game_map import (
     GameFiles,
     GameMap,
     MapModels,
-    Place,
-    Vector,
     _Triangle,
     damage_reported,
     load_map,
@@ -21,6 +19,7 @@ from hd2server.gamefiles.game_map import (
 from hd2server.gamefiles.map_bombs import ANIMATION, MapBomb, Part, explosion
 from hd2server.gamefiles.map_objects import load_objects
 from hd2server.gamefiles.obstacles import BARREL
+from hd2server.gamefiles.scene import Place, Vector
 from hd2server.gamefiles.scripts import read_bindings
 from hd2server.session import explosions
 from hd2server.session.explosions import GRENADES, Grenade, Target, damages, is_open
