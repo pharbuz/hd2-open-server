@@ -684,7 +684,10 @@ object numbers (up to 1941 seen), and the first 99 bits of the spawn record's en
 **The end of both spawn records** starts with 7 zero bits, `u10` health and eleven `u7`
 abilities (the last three always 50, 80, 0; then `u5` 19) that depend only on the soldier: stamina, strength (kg), reactions, shooting, morale, stealth,
 first aid, lock picking. The client shows the same numbers for soldiers 0, 1 and 13 (WYT, SIŁ, STR, SKR,
-LCZ, WŁM) [CONFIRMED: experiment]. `session/soldiers.py` holds them for soldiers 0-64; 65-122 share one value.
+LCZ, WŁM) [CONFIRMED: experiment]. They are the nine floats from byte 4 of chunk 0x26AD
+in `tables\HumanStore.def`: health, strength, stamina, then the others in the order above [CONFIRMED: experiment, all 65 soldiers]. Sabre Squadron adds soldiers 65 to 72 and leaves
+these numbers of the others as they are; its server answered with the file's numbers for 0, 35, 61 and 64 to 72 (2026-12-26). A number that is not in the file gets 800, 80, 80, 80, 80, 80, 50, 30, 20
+on both. The server reads the file; `session/soldiers.py` holds the 65 for a server without the game's files.
 
 ## Equipment (2026-12-22)
 

@@ -15,7 +15,7 @@ from random import Random
 
 from hd2server.gamefiles.items import Item, Kind
 from hd2server.gamefiles.stands import Stand
-from hd2server.session import combat, explosions, messages, reports, soldiers
+from hd2server.session import combat, explosions, messages, reports
 from hd2server.session.bodies import Body
 from hd2server.session.loadout import IN_BAGS, IN_HANDS, ON_BACK, ON_HEAD, ON_SHOULDER
 from hd2server.session.peer import Peer
@@ -67,7 +67,8 @@ class Things:
     def move(self, model: str, stand: Stand) -> None:
         """Put the thing that a script calls by its model somewhere else, turned like the place.
 
-        [CONFIRMED: experiment] docs/reference/occupation.md, "The radio of Africa5".
+        [CONFIRMED: experiment] docs/reference/occupation.md, "The radio of Africa5". Meant for
+        what lies there from the start: a dropped thing would not vanish any more.
         """
         for thing in self.lying.values():
             known = self.table.get(thing.item)
@@ -190,7 +191,7 @@ class Things:
             return None
         carried = [self.table.get(own) for own in body.items.values()]
         weight = sum(own.weight for own in carried if own is not None)
-        if weight + item.weight > soldiers.soldier(body.loadout.soldier).strength:
+        if weight + item.weight > body.loadout.person.strength:
             return None
         if item.kind == Kind.BACK:
             return None if ON_BACK in body.worn else ON_BACK

@@ -22,6 +22,8 @@ from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from hd2server.bits import BitReader, BitWriter
+from hd2server.session import soldiers
+from hd2server.session.soldiers import MEASURED, OTHER, Soldier
 
 # u5 message type 20, u32 subtype 0 or, after the player's death, 1; then the u32 slot.
 _SPAWN_REQUEST, _RESPAWN_REQUEST = 20, 20 | 1 << 5
@@ -56,6 +58,7 @@ class Loadout:
     stacks: tuple[tuple[int, int], ...]  # (item, count)
     copied: int  # The eight numbers after the lists.
     side: int = 0  # The player fights for the Allies (1); 0 for the Axis and in a deathmatch.
+    person: Soldier = OTHER  # What the soldier with this number can do.
 
     @property
     def only_watches(self) -> bool:
@@ -196,7 +199,9 @@ class Loadout:
         return writer.value, writer.width
 
 
-def parse_loadout(body: bytes, slot: int = 0, *, respawn: bool = False) -> Loadout | None:
+def parse_loadout(
+    body: bytes, slot: int = 0, *, respawn: bool = False, people: Sequence[Soldier] = MEASURED
+) -> Loadout | None:
     """Read the equipment choice of the client in a slot, or return None for anything else.
 
     A dead player asks for the next life with the same choice under another subtype.
@@ -232,7 +237,8 @@ def parse_loadout(body: bytes, slot: int = 0, *, respawn: bool = False) -> Loado
     if not preset:
         return None
     # The flags are for the server alone to decide.
-    loadout = Loadout(bytes(preset), soldier, zone, 0, health, slots, stacks, copied, side)
+    person = soldiers.soldier(soldier, people)
+    loadout = Loadout(bytes(preset), soldier, zone, 0, health, slots, stacks, copied, side, person)
     if reader.left >= 8 or any(item == _NONE or count == 0 for item, count in stacks):
         return None
     return loadout if loadout.object_count <= _MAX_ITEMS else None

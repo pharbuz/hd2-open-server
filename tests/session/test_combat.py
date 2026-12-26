@@ -103,8 +103,14 @@ def test_plausible_shots(
 
 
 def test_health_of_soldiers() -> None:
-    assert [soldiers.health(number) for number in (0, 1, 64, 65, 122)] == [515, 585, 450, 800, 800]
-    assert soldiers.health(127) == 800
+    assert [soldiers.soldier(number).health for number in (0, 1, 64, 65, 122)] == [
+        515,
+        585,
+        450,
+        800,
+        800,
+    ]
+    assert soldiers.soldier(127).health == 800
 
 
 @pytest.mark.skipif(not (GAME_DIR / "Patch.dta").exists(), reason="game dir not present")
@@ -144,7 +150,7 @@ def test_numbers_are_those_of_the_games_item_table() -> None:
 
 def _record(number: int) -> int:
     writer = BitWriter()
-    soldiers.write(writer, number)
+    soldiers.write(writer, soldiers.soldier(number))
     assert writer.width == 87
     assert writer.value >> 66 == 50 | 80 << 7  # The same for everybody.
     return writer.value & (1 << 66) - 1

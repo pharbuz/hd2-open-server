@@ -111,9 +111,9 @@ Code: `session/supplies.py`, `session/maps.py`. Recorded on Burma1 with two scri
 script begins that draws one of four places and calls `ITEM_Teleport(d_radio, teleport1 to 4)`. `d_radio` is the model of item 243 in
 the table of items, not the name of a thing on the map. The radio lies at the place then, turned like it.
 
-* **Message** about the item on the map (type 12): `u2` 0, `u10` its number, `u3` 3, the name of the place with a zero at the end. It came 0.3 s after the roster, which still has the old place.
+* **Message** about the item on the map (type 12): `u2` 0, `u10` its number, `u3` 3, the name of the place with a zero at the end. It came 0.3 and 0.4 s after the roster, which still has the old place.
 * **Who joins later** gets the new place and direction in the roster, and no message; the 120 bits of the entry are the same as those of this server.
-* Only this map uses the call in multiplayer. If somebody has the radio in the bags the call does nothing here, and a new round puts it back and draws again [HYPOTHESIS, both; not recorded].
+* Only this map uses the call in multiplayer: Burma2 with objectives has a script with it too (`burma2_mp_mrtvoly.scr`), but its `mpscripts.dta` gives it to nothing. If somebody has the radio in the bags the call does nothing here, and a new round puts it back and draws again [HYPOTHESIS, both; not recorded].
 
 ## What this server does not do yet
 

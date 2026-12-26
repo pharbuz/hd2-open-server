@@ -104,17 +104,17 @@ class ScriptedClient:
         while True:
             part = await asyncio.get_running_loop().sock_recv(self.sock, 2048)
             decoded = datagram.decode(part)
-            own = int.from_bytes(decoded[4:8], "little")
-            is_rest = decoded[3] == 0x80 | len(parts) and own & 0x7FFFFFFF == number
-            # The last piece can be as short as a probe.
-            is_probe = len(part) == datagram.PROBE_SIZE and not is_rest
-            if is_probe or not decoded[3] & 0x80:
+            if not decoded[3] & 0x80:
                 return part
-            if own & 0x7FFFFFFF != number:  # The rest of the one before it was lost.
-                parts, number = [], own & 0x7FFFFFFF
-            parts.append(part)
-            if own >> 31:
-                return rejoin(tuple(parts))
+            own = int.from_bytes(decoded[4:8], "little")
+            index = decoded[3] & 0x7F
+            if index != len(parts) or index and own & 0x7FFFFFFF != number:
+                parts = []  # Another piece was lost: only a whole datagram helps.
+            if index == len(parts):
+                parts.append(part)
+                number = own & 0x7FFFFFFF
+                if own >> 31:
+                    return rejoin(tuple(parts))
 
     async def read(self) -> None:
         """Read one datagram and acknowledge what it brings."""

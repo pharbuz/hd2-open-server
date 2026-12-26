@@ -167,7 +167,10 @@ def test_captured_datagrams_match() -> None:
     )
 
 
-def test_scripted_client_begins_again_after_a_lost_piece() -> None:
+@pytest.mark.parametrize(
+    ("size", "lost"), [(503, 0), (503, 1), (700, 0), (1200, 0), (1200, 1), (1200, 2)]
+)
+def test_scripted_client_begins_again_after_a_lost_piece(size: int, lost: int) -> None:
     """As it happened once: only then the repetition of the first record can help."""
 
     async def exchange() -> bytes:
@@ -176,14 +179,11 @@ def test_scripted_client_begins_again_after_a_lost_piece() -> None:
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
                 sender.bind(("127.0.0.1", 0))
                 client.sock.connect(sender.getsockname())
-                pieces = [datagram.split_datagram(decoded, number) for number in (0, 1)]
-                assert len(pieces[1][1]) == datagram.PROBE_SIZE
-                for piece in (pieces[0][0], *pieces[1]):
+                first, second = (datagram.split_datagram(whole, number) for number in (0, 1))
+                for piece in (*first[:lost], *first[lost + 1 :], *second):
                     sender.sendto(piece, client.sock.getsockname())
                 async with asyncio.timeout(3):
                     return await client.packet()
 
-    decoded = datagram.decode(
-        rejoin(datagram.split_datagram(bytes(3) + bytes(range(250)) * 2 + bytes(3), 0))
-    )
-    assert datagram.decode(asyncio.run(exchange())) == decoded
+    whole = bytes(3) + (bytes(range(100)) * 12)[:size]
+    assert datagram.decode(asyncio.run(exchange()))[3:] == whole[3:]

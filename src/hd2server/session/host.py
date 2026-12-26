@@ -55,6 +55,7 @@ from hd2server.session.snapshot import (
     encode_snapshot,
     parse_client_snapshot,
 )
+from hd2server.session.soldiers import MEASURED, Soldier
 from hd2server.session.vehicles import Vehicles
 from hd2server.session.world import Ground
 from hd2server.udp import Address
@@ -132,11 +133,16 @@ class GameSessionHost(asyncio.DatagramProtocol):
             self._peers, self._broadcast, self._fight, self._vehicles, self._occupation, self._sides
         )
         self._random = Random()  # Start positions.
+        self._people: Sequence[Soldier] = MEASURED
         self.administration = Administration(
             self._peers, self._broadcast, self._send_reliable, self.rounds
         )
         self.administration.change_rules = self.change_rules
         self.administration.rules = lambda: self.rules or SessionSettings()
+
+    def set_people(self, people: Sequence[Soldier]) -> None:
+        """Tell what the soldiers can do whom players choose."""
+        self._people = people
 
     def set_items(self, table: Mapping[int, Item], figures: Figures | None = None) -> None:
         """Tell about items, without which nobody can take anything, and the shape of soldiers."""
@@ -596,14 +602,14 @@ class GameSessionHost(asyncio.DatagramProtocol):
         elif peer.loaded:
             # A first choice counts also when the round began again on its way: players may
             # spawn in the warm-up.
-            loadout = parse_loadout(body, peer.number)
+            loadout = parse_loadout(body, peer.number, people=self._people)
             if loadout is not None and peer.choice_allowance.take():
                 self._spawn(peer, loadout)
 
     def _handle_in_game(self, peer: Peer, body: bytes, *, old_round: bool) -> None:
         # Like the original server, do not insist that the player is dead: only the client
         # knows of deaths that this server does not handle.
-        again = parse_loadout(body, peer.number, respawn=True)
+        again = parse_loadout(body, peer.number, respawn=True, people=self._people)
         if old_round:
             return  # The client asks for its life once more when the new round starts.
         if again is not None:
