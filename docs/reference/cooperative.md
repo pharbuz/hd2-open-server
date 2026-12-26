@@ -132,7 +132,7 @@ Libya3 65 until the recording ends, Sicily1 85, Sicily2 69); waking on Libya1 as
 
 **What this server leaves out** until B40 and B41: a script stops for good at a call that lets a soldier walk, turn, drive or attack. A question that it cannot answer makes the whole condition not hold:
 `_GetAlarmType` and `_SPGetGameType` (in no condition). So nobody is alarmed, and who wakes only by another's alarm (`af1_27` to `af1_29`) stays hidden. Also without effect: faces and animations,
-`CheckpointJoin` and `CheckpointSeparate` (ways, B40), `SetActorState` of a box, and everything that only a single player sees. Whether a hidden soldier can be hit is
+`CheckpointJoin` and `CheckpointSeparate` (ways, B40), `SetActorState` of a box and of the barrier `la_zavora_.zavora` on Burgundy1, and everything that only a single player sees. Whether a hidden soldier can be hit is
 [UNKNOWN]; here it cannot. Knives, grenades and the explosion of a destroyed car hurt soldiers of the map here as they hurt players; that has not been recorded on the original [UNKNOWN].
 
 ### What the scripts ask and do [CONFIRMED: static, 0x43F320 the questions, 0x435E50 the calls]
@@ -153,7 +153,7 @@ Libya3 65 until the recording ends, Sicily1 85, Sicily2 69); waking on Libya1 as
 * `SetObjectiveStatus(n, status)` is told to everybody each time. `MP_EnableSpawnZone(zone, side)` gives a start zone away.
 * `SetActorState`: a door opens (not 0) or closes; a locked one only rattles. A charge and a gun get the state, a thing with an animation is destroyed by any value but 666 [UNKNOWN what that does], a switch turns without a word to the clients.
 * `Door_Lock(door, on)` locks only a closed door, its other wing with it. New parts of the door's message: 3 unlocked, 4 locked.
-* `HUMAN_Kill(thing)`, `HUMAN_KillAllInBox(box)`: who is there dies; the first also destroys a thing with an animation. `MakeExplosion(place, power, radius)`, both in thousandths, hurts but is not told to the clients.
+* `HUMAN_Kill(thing)`, `HUMAN_KillAllInBox(box)`: who is there dies (whether also somebody hidden is [UNKNOWN], here not); the first also destroys a thing with an animation. `MakeExplosion(place, power, radius)`, both in thousandths, hurts but is not told to the clients.
 * `Car_SetFuel(car, n)`: n tenths of a litre, at most a full tank. All scripts of the missions say 0.
 * `FRM_MorphSpeechDelayed` lets its script wait for the line, whose milliseconds are in `tables\ingamesounds.def`, chunk 1050 (0x45D0C0); 2 s if it has none or less than 100.
 * `OnUse` begins when a door, each of its wings, or a switch is used, by a player or by a script (0x43E590), unless `OnDeath` or `OnAlarm` is about to begin.
@@ -183,7 +183,7 @@ Message 4, then the number of the call in 9 bits (`session/script_calls.py`):
 ### A mission from the beginning to the end [CONFIRMED: experiment, 2026-12-26]
 
 Brest, three scripted players who stayed at the start, on the original and with the same plan on this server: the radio (objective 2), six charges (3 and 1), then objective 4, which all near `objectyves` fulfil.
-Both sent the same messages in the same order, with at most 0.6 s between them: "subtitles on", the objective, 0.1 s later the text; after the last one "round over" for the Allies within a second and 5.3 s later the
+Both sent the same messages in the same order, with at most 0.8 s between them: "subtitles on", the objective, 0.1 s later the text; after the last one "round over" for the Allies within a second and 5.3 s later the
 beginning of the map with its objectives open again. What differs: chance (which sound, which lightning), and the 2 s by which the scripts of soldiers are late there.
 
 ## Files for the soldiers

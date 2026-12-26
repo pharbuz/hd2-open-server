@@ -50,6 +50,10 @@ def _whole(number: int) -> int:
     return (number + 0x80000000) % 0x100000000 - 0x80000000
 
 
+class UnansweredError(Exception):
+    """This server does not know what a script asks."""
+
+
 class Game(Protocol):
     """What the scripts act on."""
 
@@ -200,7 +204,7 @@ class Machine:
 
     def _try(self, script: Script) -> None:
         """Do an instruction, or leave it out if it needs an answer that this server has not."""
-        with suppress(LookupError):
+        with suppress(UnansweredError):
             self._do(script)
 
     def _do(self, script: Script) -> None:
@@ -266,7 +270,7 @@ class Machine:
         """Tell whether something holds; what this server cannot answer does not, nor its opposite."""
         try:
             return bool(self.value(script, condition))
-        except LookupError:
+        except UnansweredError:
             return False
 
     def _argument(self, script: Script, given: Expression) -> Value:
@@ -276,7 +280,7 @@ class Machine:
         return self.value(script, given)
 
     def value(self, script: Script, given: Expression) -> Value:
-        """Return what something is; ``LookupError`` when the game has no answer."""
+        """Return what something is; ``UnansweredError`` when the game has no answer."""
         match given:
             case Name(name):
                 return _WORDS.get(name, script.values.get(name, 0))
@@ -295,7 +299,7 @@ class Machine:
                     script.values[into.name] = found or 0
                     return int(bool(found))
                 if found is None:
-                    raise LookupError(name)
+                    raise UnansweredError(name)
                 return found
             case Not(of):
                 return int(not self.value(script, of))

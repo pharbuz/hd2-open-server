@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections import Counter
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -23,6 +24,7 @@ class Doors:
     def __init__(self, fight: Fight) -> None:
         self._fight = fight
         self._locks: dict[int, bool] = {}  # Those that a script has changed.
+        self._scripted: Counter[int] = Counter()  # How often scripts have touched each door.
         self._world: World | None = None  # With these locks.
 
     def clear(self) -> None:
@@ -66,6 +68,7 @@ class Doors:
             return
         if is_locked and self._is_open(door):
             return
+        self._scripted.update(wing.entity for wing in self._world.wings(entity))
         self._locks[entity] = is_locked
         if door.other_wing is not None:
             self._locks[door.other_wing] = is_locked
@@ -76,6 +79,7 @@ class Doors:
         """Open or close a door [CONFIRMED: static, 0x624CC0]; False if it is none."""
         if self._door(entity) is None or self._world is None:
             return False
+        self._scripted.update(wing.entity for wing in self._world.wings(entity))
         self._turn(self._world, entity, opening=opening)
         self._fight.broadcast(self._world.end_of_use(entity, opening=opening))
         return True
@@ -103,14 +107,16 @@ class Doors:
         if world is None or door not in world.usable:
             _LOG.debug("not a door", extra={"slot": peer.number, "door": door})
             return
-        if not peer.message_allowance.take():
+        if not peer.health or not peer.message_allowance.take():
             return
         self._turn(world, door, opening=opening)
         _LOG.info("door used", extra={"slot": peer.number, "door": door, "opening": opening})
         end = world.end_of_use(door, opening=opening)
         self._fight.broadcast(body)
-        asyncio.get_running_loop().call_later(_MOVE_TIME, self._finish, end, self._fight.restarts)
+        since = self._fight.restarts, self._scripted[door]
+        asyncio.get_running_loop().call_later(_MOVE_TIME, self._finish, door, end, since)
 
-    def _finish(self, body: bytes, restarts: int) -> None:
-        if restarts == self._fight.restarts:  # A restart puts the doors back.
+    def _finish(self, door: int, body: bytes, since: tuple[int, int]) -> None:
+        # A restart puts the doors back; what a script has done to this one meanwhile is told.
+        if since == (self._fight.restarts, self._scripted[door]):
             self._fight.broadcast(body)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from dataclasses import replace
 
@@ -13,7 +14,7 @@ from hd2server.gamefiles.map_objects import ZoneArea, load_objects
 from hd2server.gamefiles.maplist import Objective
 from hd2server.gamefiles.script_language import read_code
 from hd2server.gamefiles.stands import Stand
-from hd2server.session import messages, reports, script_calls, world
+from hd2server.session import charges, doors, messages, reports, script_calls, world
 from hd2server.session.cooperative import Cooperative
 from hd2server.session.map_soldiers import MapSoldier, Stationed
 from hd2server.session.maps import AFRICA1, playable
@@ -223,6 +224,46 @@ def test_explosion_of_a_script_hurts_whom_it_reaches() -> None:
     assert [stage.peers[n].health for n in (0, 1)] == [0, 585]
 
 
+@pytest.mark.parametrize("is_touched", [False, True])
+def test_a_script_has_the_last_word_about_a_door(
+    monkeypatch: pytest.MonkeyPatch, is_touched: bool
+) -> None:
+    monkeypatch.setattr(doors, "_MOVE_TIME", 0.01)
+
+    async def use() -> None:
+        stage = _stage()
+        own = stage.fight.doors
+        request = messages.acted(0, 27, _LEFT, 0)
+        stage.peers[0].health = 0
+        own.use(stage.peers[0], request)
+        assert stage.sent == []
+        stage.peers[0].health = 585
+        own.use(stage.peers[0], request)
+        if is_touched:
+            own.move(_LEFT, opening=False)
+            own.lock(_LEFT, is_locked=True)
+        count = len(stage.sent)
+        await asyncio.sleep(0.05)
+        assert len(stage.sent) == count + (not is_touched)
+        assert own.state(_LEFT) == (4 if is_touched else 1)
+
+    asyncio.run(use())
+
+
+def test_a_charge_without_a_fuse_stays(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(charges, "_WORK_TIMES", {reports.LAY_CHARGE: 0.0})
+
+    async def lay() -> None:
+        stage = _stage()
+        stage.peers[0].items = {5: 68}
+        stage.fight.charges.act(stage.peers[0], reports.LAY_CHARGE, _CHARGE)
+        await asyncio.sleep(0.05)
+        assert stage.sent[1:] == [world.charge_laid(_CHARGE, 0, 5)]
+        assert stage.fight.charges.state(_CHARGE) == 1
+
+    asyncio.run(lay())
+
+
 def test_use_of_doors_and_switches_begins_scripts() -> None:
     use = "OnUse() { SetObjectiveStatus(%d, 1); }"
     stage = _stage(lever=use % 1, right=use % 2)
@@ -292,21 +333,21 @@ def test_brest_is_won_as_recorded() -> None:
     stage.fight.occupation.set_objective = (  # type: ignore[method-assign]
         lambda number, status: news.append((number, status))
     )
-    charges, player = stage.fight.charges, stage.peers[0]
-    charges.put_down(player, 236)  # Without the radio nobody sees anything.
+    places, player = stage.fight.charges, stage.peers[0]
+    places.put_down(player, 236)  # Without the radio nobody sees anything.
     player.items = {5: _RADIO}
     stage.sent.clear()
-    charges.put_down(player, 236)
+    places.put_down(player, 236)
     assert stage.sent == [messages.put_down(236, 0, 5)] and not player.items
-    charges.put_down(player, 236)
+    places.put_down(player, 236)
     assert len(stage.sent) == 1
     stage.play(1)
     assert news == [(2, DONE)]
     for entity in (225, 226):
-        charges.set_state(entity, world.ChargeState.LAID)
+        places.set_state(entity, world.ChargeState.LAID)
     stage.play(1)
     assert news[1:] == [(3, DONE)]
     for entity in (232, 233, 234, 235):
-        charges.set_state(entity, world.ChargeState.LAID)
+        places.set_state(entity, world.ChargeState.LAID)
     stage.play(3)
     assert news[2:] == [(4, OPEN), (1, DONE), (4, DONE)]
