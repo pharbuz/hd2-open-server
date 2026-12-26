@@ -447,7 +447,17 @@ capture: local only
   players; the same plans end the same here. A real client was moved three times; equipment screen, start and countdown as on the original, the view behind the countdown not (`sides.md`).
 - Barrels, mounted guns, supply boxes, ladders and places of charges stand in the way, B36 (2026-12-25): shots and grenades went through them before (`docs/reference/session-transport-31568.md`, "Things in the
   way"; `gamefiles/obstacles.py`). Bullets destroy barrels, whose explosion now counts for nobody. Materials from the program, recorded on Normandy, Africa1 and Africa5; 49 of the same shots and the games of B31
-  played again here. The same loss wherever both servers hit the victim; at boxes the shots just past the legs differ, and behind low guns the part (B44). REALCLIENT
+  played again here. The same loss wherever both servers hit the victim. Shots between the shins hit here and not there, also without a box; behind low guns the part differs (both B44).
+  With a real client: a player behind a Flak 38 loses 120 less (trunk 299 for 419, leg 98 for 138). A barrel that the server blows up kills the player beside it but stays whole on the screen, on the original too.
+
+```
+INTEROP B36 2026-12-25 and 26 windows/native, HD2.exe 1.12.0, Normandy deathmatch, one real client and two active scripted players; operated by the game-operator
+on this server at 61ff904 (--master none): shot through a Flak 38 PASS; two barrels, 3 hits each of an Enfield Mk. 4: player at 4.4 m dead, barrel whole on the screen
+on the original HD2DS.exe (-domain local): two barrels, one by the real client: player dead ("explosion of the map", by nobody), barrel whole on the screen: the same, PASS
+not tried: MG 42, manned guns, ladders, boxes and charges with a real client; a grenade at a barrel on the original; sound
+capture: local only
+```
+
 - Tanks, planes and guns of the map stand in the way, B31 (2026-12-25): bullets and grenades went through them before. Bullets hurt them, their material takes a part of every
   hit, and their own explosion counts for nobody (`docs/reference/session-transport-31568.md`, "Things that explode"; `session/solids.py`). Numbers read from the running original on
   Arctic1, Arctic3 and Africa1; seven scripted games here destroy the same things after the same number of shots and grenades; who is hurt differs once tanks nearby are gone (B37). A real client saw a fuel tank explode, not a tank or gun of the map; no message is new.

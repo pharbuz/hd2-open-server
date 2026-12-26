@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from dataclasses import replace
 from functools import cache
 from math import dist
 
 import pytest
 
 from conftest import GAME_DIR
-from hd2server.gamefiles.game_map import GameFiles, MapModels, Vector
+from hd2server.gamefiles.game_map import GameFiles, MapModels, Model, Vector
 from hd2server.gamefiles.map_objects import ActorType, MapObjects, load_objects
 from hd2server.gamefiles.obstacles import BARREL
 from hd2server.session.explosions import GRENADES, Grenade, Target
@@ -176,3 +177,38 @@ def test_material_of_a_barrel() -> None:
     for barrel in barrels:
         assert [(skin.armour, skin.cost) for skin in barrel.skins] == [(50, 120)]
         assert [part.armour for part in barrel.parts] == [50]
+
+
+@pytest.mark.parametrize(
+    ("directory", "old", "new"),
+    [
+        ("normandy_mp", b"matid11", b"matid99"),  # A material that the table does not have.
+        ("africa5_mp", b"matid75", b"matid99"),
+    ],
+)
+def test_ladder_of_an_unknown_material_is_refused(
+    monkeypatch: pytest.MonkeyPatch, directory: str, old: bytes, new: bytes
+) -> None:
+    read = GameFiles.read
+
+    def changed(files: GameFiles, name: str) -> bytes:
+        data = read(files, name)
+        return data.replace(old, new) if name.lower().endswith(".4ds") else data
+
+    monkeypatch.setattr(GameFiles, "read", changed)
+    with GameFiles(GAME_DIR) as files, pytest.raises(ValueError, match="no material 99"):
+        load_objects(MapModels(files, directory))
+
+
+def test_model_with_a_missing_corner_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    read = MapModels.with_faces
+
+    def broken(models: MapModels, name: str) -> Model | None:
+        model = read(models, name)
+        if model is not None and name == "m_n1_zebr3":
+            model.nodes[0] = replace(model.nodes[0], faces=[(0, 1, 9999)])
+        return model
+
+    monkeypatch.setattr(MapModels, "with_faces", broken)
+    with GameFiles(GAME_DIR) as files, pytest.raises(ValueError, match="invalid map files"):
+        load_objects(MapModels(files, "normandy_mp"))

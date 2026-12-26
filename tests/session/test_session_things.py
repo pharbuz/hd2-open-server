@@ -343,6 +343,31 @@ def test_mounted_gun_weakens_shots_but_not_of_or_at_its_gunner(
     run_exchange(exchange)
 
 
+def test_shell_goes_off_at_a_thing_but_not_at_the_gun_that_fires_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def exchange() -> None:
+        async with hosting() as host:
+            await duel(host)
+            gunner, other = host._peers[0], host._peers[1]
+            assert host._spawn_points is not None
+            things = tuple(Obstacle(n - 32, (Skin(_wall_at(x), 50, 120),)) for n, x in _GUNS)
+            host._fight.points = replace(host._spawn_points, bombs=(), obstacles=things)
+            host._fight.clear()
+            host._fight.walls = None
+            gunner.position, other.position = (-5.0, 0.0, 0.0), (-5.0, 0.0, 90.0)
+            gunner.seat = (48, 0)
+            places: list[float] = []
+            monkeypatch.setattr(host._fight, "explode", lambda at, what, by: places.append(at[0]))
+            host._fight.fire(gunner, Shot((1.0, 0.0, 0.0), (-4.5, 1.3, 0.0)), 209)
+            assert places == [pytest.approx(20, abs=0.1)]
+
+    run_exchange(exchange)
+
+
+_GUNS = ((48, -4.0), (49, 20.0))
+
+
 def test_mine_kills_whoever_steps_on_it_but_not_its_owner(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("hd2server.session.fight._SPAWN_PROTECTION", 0)
     monkeypatch.setattr(fight.explosions, "MINE_LAID_AFTER", 0)

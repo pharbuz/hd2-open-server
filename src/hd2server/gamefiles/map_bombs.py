@@ -33,7 +33,7 @@ from hd2server.gamefiles.scripts import Script, without_comments
 if TYPE_CHECKING:
     from hd2server.gamefiles.map_objects import Actor
 
-ANIMATION, _DOOR = 25, 6  # Kinds of things; scripts belong to the first two.
+ANIMATION, _DOOR = 25, 6  # Kinds of things.
 _ANIMATION_HEALTH = 1  # The field of an animation that holds it.
 _BARREL_FIELDS, _BARREL_HEALTH = 12345, 9000  # A barrel has its fields inside another one.
 _BODY = "bodycolb"  # Start of the names of the nodes that an explosion looks for.
