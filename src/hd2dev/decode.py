@@ -109,6 +109,7 @@ class Session:
     map_name: str = ""
     points: SpawnPoints | None = AFRICA1  # None: the map is not known.
     style: int = 0
+    has_team_lives: bool = True  # The players of a cooperative game share their lives.
     objectives: int = 0  # Of the map.
     mines: set[int] = field(default_factory=set)  # Their numbers among the things on the map.
     birds: frozenset[int] = _AFRICA1_BIRDS  # Entities whose message has no fields.
@@ -424,7 +425,9 @@ def _rules(f: _Fields) -> None:
     f.number("flags", 8)
     f.session.style = f.number("style", 8, _GAME_TYPES)
     for name in _SETTINGS:
-        f.signed(name, 16)
+        value = f.signed(name, 16)
+        if name == "teamlives":
+            f.session.has_team_lives = value != 0
 
 
 def _clock(f: _Fields) -> None:
@@ -433,7 +436,11 @@ def _clock(f: _Fields) -> None:
     f.number("round_ms", 32)
     f.number("map_ms", 32)
     if f.session.style == Style.COOPERATIVE:
-        f.signed("lives_used", 16)
+        if f.session.has_team_lives:
+            f.signed("lives_used", 16)
+        else:
+            for slot in range(6):
+                f.number(f"lives_used_{slot}", 7)
     for team in ("total", "second_total"):
         f.note("score", team)
         _score(f)

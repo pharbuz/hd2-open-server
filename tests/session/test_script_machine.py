@@ -161,3 +161,41 @@ def test_what_needs_an_unknown_answer_is_left_out() -> None:
     )
     game.run(machine, 10)
     assert [(name, arguments) for _, name, arguments in game.done] == [("b", (7,))]
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "Delay(0 - _Endless());",
+        "Delay(_Odd());",
+        "Whenever odd (_Whole(_Odd()) > 0) { A(); }",
+    ],
+)
+def test_script_that_cannot_be_calculated_stops_alone(source: str) -> None:
+    """Local policy: the other scripts and the game go on."""
+
+    class Strict(Notes):
+        def call(self, script: Script, name: str, arguments: tuple[Value, ...]) -> Value | None:
+            return int(arguments[0]) if name == "_whole" else super().call(script, name, arguments)
+
+        def seconds(self, script: Script, name: str, arguments: tuple[Value, ...]) -> float:
+            return float(arguments[0]) if name == "delay" else 0.0
+
+    game = Strict()
+    game.answers = {"_odd": float("nan"), "_endless": float("inf")}
+    machine = _machine(game, bad=source, good="Label again: Good(); goto again;")
+    done = game.run(machine, 20)
+    assert machine.scripts["bad"].at is None and machine.scripts["bad"].without_whenevers
+    assert [name for _, name in done if name == "good"] == ["good"] * 10
+
+
+def test_numbers_and_places_to_return_to_are_limited() -> None:
+    game = Notes()
+    source = "integer x = 3; Block { Label again: x = x * x; goto again; }"
+    machine = _machine(game, a=source, b="Block { Label again: GoSub again; }")
+    game.run(machine, 5)
+    x = machine.scripts["a"].values["x"]
+    assert isinstance(x, int) and abs(x) <= 0x80000000
+    assert len(machine.scripts["b"].back) == 100
+    with pytest.raises(ValueError, match="too long"):
+        read_code("x = 1" + " + 1" * 5000 + ";")

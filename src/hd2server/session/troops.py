@@ -26,7 +26,7 @@ from hd2server.session.world import World
 
 # The part of the health that is left for ``coopdifficulty`` 1 and 2; 3 and 4 leave all of it.
 _HEALTH = {1: 0.7, 2: 0.85}
-_TOO_LATE = 1.0  # Seconds that are not made up for when the server stood still.
+_TOO_LATE = 1.0  # Seconds that are not made up for when the server stood still; local policy.
 _PLACE_INTERVAL = 20  # States between two with the place; local policy, about once a second.
 _STANCES = {
     "human_setmode_stand": STANDING,

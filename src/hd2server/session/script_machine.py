@@ -6,6 +6,7 @@ leaves everything that a script asks about the game, or does in it, to a ``Game`
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
 from contextlib import suppress
 from dataclasses import dataclass, field
@@ -29,14 +30,23 @@ from hd2server.gamefiles.script_language import (
     Value,
 )
 
+_LOG = logging.getLogger(__name__)
+
 PASS = 0.1  # Seconds.
 _MILLISECONDS = 100  # The same.
 _LOOK = 500  # Milliseconds between two looks at what a ``Whenever`` waits for.
 _SIGNALS = 32  # Those from here on are not kept for ``_SignalReceived``.
-_MOST_AT_ONCE = 10_000  # Instructions of one ``block``, which could go round for ever.
+# Local policy, against scripts that are not from the game: instructions of one ``block``, which
+# could go round for ever, and places to come back to.
+_MOST_AT_ONCE, _MOST_BACK = 10_000, 100
 FOREVER = float("inf")
 _MYSELF = "frm_getmyframe"
 _WORDS = {"true": 1, "false": 0}
+
+
+def _whole(number: int) -> int:
+    """Return a whole number as 32 bits hold it."""
+    return (number + 0x80000000) % 0x100000000 - 0x80000000
 
 
 class Game(Protocol):
@@ -95,7 +105,12 @@ class Script:
 
 
 class Machine:
-    """All scripts of a map [CONFIRMED: static, 0x435630, 0x435410, 0x435E50, 0x43F320]."""
+    """All scripts of a map [CONFIRMED: static, 0x435630, 0x435410, 0x435E50, 0x43F320].
+
+    Local policy: an instruction that asks what this server cannot answer is left out, and a script
+    that cannot be calculated stops. [UNKNOWN] Whether an event forgets where a ``GoSub`` came
+    from; here it does not.
+    """
 
     def __init__(self, codes: Mapping[str, Code], game: Game) -> None:
         self.scripts = {thing: Script(thing, code) for thing, code in codes.items()}
@@ -104,15 +119,25 @@ class Machine:
     def go_through(self) -> None:
         """Make one pass through all scripts."""
         for script in self.scripts.values():
-            if not script.without_whenevers:
-                if script.waited > _LOOK:
-                    script.waited -= _LOOK
-                    self._look(script)
-                script.waited += _MILLISECONDS
-            if script.at is not None:
-                script.wait -= 1
-                if script.wait <= 0:
-                    self._step(script)
+            try:
+                self._pass(script)
+            except (ArithmeticError, ValueError, RecursionError) as error:
+                script.at, script.without_whenevers = None, True
+                _LOG.warning(
+                    "a script of the map stopped",
+                    extra={"thing": script.thing, "reason": repr(error)},
+                )
+
+    def _pass(self, script: Script) -> None:
+        if not script.without_whenevers:
+            if script.waited > _LOOK:
+                script.waited -= _LOOK
+                self._look(script)
+            script.waited += _MILLISECONDS
+        if script.at is not None:
+            script.wait -= 1
+            if script.wait <= 0:
+                self._step(script)
 
     def happen(self, thing: str, event: str) -> None:
         """Begin an event such as ``ondeath``, if the script of this thing knows it."""
@@ -187,7 +212,7 @@ class Machine:
                 script.values[name] = self.value(script, value)
             case Jump():
                 if step.comes_back:
-                    script.back.append(script.at)
+                    script.back = [*script.back, script.at][-_MOST_BACK:]
                 script.at = step.to
             case Test():
                 if not self._holds(script, step.condition):
@@ -269,7 +294,8 @@ class Machine:
             case Operation("or", left, right):
                 return int(self._holds(script, left) or bool(self.value(script, right)))
             case Operation(sign, left, right):
-                return self._operate(sign, self.value(script, left), self.value(script, right))
+                found = self._operate(sign, self.value(script, left), self.value(script, right))
+                return _whole(found) if isinstance(found, int) else found
             case _:
                 return given
 

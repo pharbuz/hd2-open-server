@@ -522,14 +522,14 @@ class GameSessionHost(asyncio.DatagramProtocol):
             if start is None:
                 self._broadcast(messages.no_start(peer.number, first=not peer.in_game))
                 return
-            if not self._occupation.takes_life(peer):
-                return
             loadout, spawn = start
         else:
             loadout = replace(loadout, side=messages.AXIS)
         first_object = self._free_objects(loadout.object_count)
         if first_object is None:
             _LOG.warning("no object numbers left", extra={"slot": peer.number})
+            return
+        if self._occupation.is_on and not self._occupation.takes_life(peer):
             return
         if spawn is None:
             taken = {other.spawn for other in self._peers.values() if other is not peer}

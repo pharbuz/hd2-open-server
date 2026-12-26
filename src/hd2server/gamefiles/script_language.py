@@ -165,9 +165,12 @@ class _Reader:
     def expression(self, level: int = 0) -> Expression:
         if level == len(_OPERATORS):
             return self.single()
-        left = self.expression(level + 1)
+        left, terms = self.expression(level + 1), 0
         while (sign := _OPERATORS[level].get(self.peek())) is not None:
             self.at += 1
+            terms += 1
+            if terms > _DEEPEST:
+                raise ValueError("a script has too long a calculation")
             left = Operation(sign, left, self.expression(level + 1))
         return left
 

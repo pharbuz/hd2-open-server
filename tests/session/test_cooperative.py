@@ -7,6 +7,7 @@ from hashlib import sha256
 from time import monotonic
 
 import pytest
+from test_wrecks import _CAR, _run, _Stage
 
 from conftest import GAME_DIR
 from hd2server.gamefiles.game_map import GameFiles, MapModels, Place
@@ -14,6 +15,7 @@ from hd2server.gamefiles.map_objects import Start, ZoneArea, load_objects
 from hd2server.gamefiles.maplist import Objective
 from hd2server.session import messages
 from hd2server.session.cooperative import Cooperative
+from hd2server.session.explosions import GRENADES
 from hd2server.session.loadout import IN_HANDS, parse_loadout
 from hd2server.session.map_soldiers import NO_NUMBER, Carried, MapSoldier, Stationed
 from hd2server.session.maps import AFRICA1, playable
@@ -21,7 +23,7 @@ from hd2server.session.messages import ALLIES, AXIS, CoopLives, Score, SideScore
 from hd2server.session.mission import DONE, FAILED, OPEN
 from hd2server.session.peer import Peer
 from hd2server.session.settings import COOPERATIVE_SETTINGS, Style
-from hd2server.session.troops import Troops
+from hd2server.session.troops import MapBody, Troops
 from hd2server.session.world import Zone
 from scripted_players import (
     CHOICE,
@@ -291,6 +293,78 @@ def test_players_fight_a_soldier_of_the_map() -> None:
             equipment = messages.new_equipment([_GUARD])
             await anna.until(lambda: equipment in anna.reliable)
             assert [body.health for body in host._fight.troops.awake()] == [400]
+
+    run_exchange(exchange)
+
+
+def _guarded() -> tuple[_Stage, MapBody]:
+    stage = _Stage()
+    x, y, z = _CAR.position
+    post = Stationed("guard", _GUARD, (x + 3.0, y, z), 0.0)
+    stage.fight.points = replace(AFRICA1, posts=(post,))
+    stage.fight.troops.set_points(stage.fight.points)
+    (guard,) = stage.fight.troops.bodies.values()
+    guard.is_hidden = False
+    return stage, guard
+
+
+def test_everything_that_hurts_players_hurts_soldiers_of_the_map() -> None:
+    def action() -> None:
+        stage, guard = _guarded()
+        x, y, z = guard.position
+        # What comes back to who hurts a friend does not come from them.
+        stage.fight.friendly_fire, stage.fight.inverse_damage = 1, 100
+        stage.shoot((x - 1.0, y + 1.25, z), (1.0, 0.0, 0.0), item=56, stab=True)
+        assert guard.health == 0 and stage.peers[3].health == 585
+        assert stage.peers[3].score.kills == 1
+
+        stage, guard = _guarded()
+        stage.fight.explode(guard.position, GRENADES[60], stage.peers[3])
+        assert guard.health == 0 and stage.peers[3].score.kills == 1
+
+        stage, guard = _guarded()
+        stage.fight.wrecks._wreck(_CAR, stage.peers[3])
+        assert guard.health < 400
+
+    _run(action)
+
+
+def test_no_life_is_taken_when_nobody_can_come() -> None:
+    async def exchange() -> None:
+        world = replace(AFRICA1.world, things=(Zone(_ZONE, ALLIES, _AREA),))
+        async with hosting(style=Style.COOPERATIVE) as host:
+            host.set_map(SETTINGS, replace(AFRICA1, world=world))
+            anna = ScriptedClient(host, "Anna", 1001)
+            await anna.join()
+            host._free_objects = lambda count: None  # type: ignore[method-assign]
+            host._peers[anna.number].health = 1
+            await anna.say(round_again(anna.number))
+            await anna.settle()
+            scores = host._occupation.side_scores
+            assert host._peers[anna.number].health == 1
+            assert scores is not None and scores.lives == CoopLives((0,))
+
+    run_exchange(exchange)
+
+
+def test_everybody_has_lives_of_ones_own_on_the_server() -> None:
+    async def exchange() -> None:
+        world = replace(AFRICA1.world, things=(Zone(_ZONE, ALLIES, _AREA),))
+        async with hosting(style=Style.COOPERATIVE) as host:
+            host.set_map(SETTINGS, replace(AFRICA1, world=world))
+            host.set_rules(replace(COOPERATIVE_SETTINGS, coop_lives=1, team_lives=0))
+            anna = ScriptedClient(host, "Anna", 1001)
+            await anna.join()
+            peer = host._peers[anna.number]
+            for health in (585, 1):  # The second time there is no life left.
+                peer.health = 1
+                await anna.say(round_again(anna.number))
+                await anna.settle()
+                assert peer.health == health
+            host._drop([peer], "left")
+            scores = host._occupation.side_scores
+            assert scores is not None and scores.lives is not None
+            assert scores.lives.used[anna.number] == 0
 
     run_exchange(exchange)
 

@@ -296,7 +296,7 @@ class Fight:
             )
             self.count_death(shooter, victim)
 
-    def _everybody(self) -> list[Peer | MapBody]:
+    def everybody(self) -> list[Peer | MapBody]:
         """Return the players and the soldiers of the map whom one can see."""
         return [*self.peers.values(), *self.troops.awake()]
 
@@ -304,7 +304,7 @@ class Fight:
         """Return everybody in the line of a shot, but not who sits behind the plates of a car."""
         return [
             (hit, other)
-            for other in self._everybody()
+            for other in self.everybody()
             if other is not shooter
             and other.health
             and not self.wrecks.is_shielded(other)
@@ -538,7 +538,7 @@ class Fight:
         length = length if surface is None else surface.distance
         reached = [
             hit.reached
-            for other in self._everybody()
+            for other in self.everybody()
             if other.health
             and not self.wrecks.is_shielded(other)
             and not (is_new and other is thrower)
@@ -560,7 +560,7 @@ class Fight:
         """
         near = [
             (peer, explosions.distance_squared(place, peer.position, peer.yaw, peer.held_item))
-            for peer in self._everybody()
+            for peer in self.everybody()
             if peer.health
             and not self.wrecks.is_shielded(peer)  # [CONFIRMED: experiment]
             and explosions.is_within(place, peer.position, explosive.radius)

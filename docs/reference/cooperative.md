@@ -1,4 +1,4 @@
-# Cooperative games (specification; the code has the maps and the roster)
+# Cooperative games (specification; what the server does not do yet is told in it)
 
 Only Sabre Squadron has cooperative maps: nine missions of style `cooperative` in the `mpmaplist.txt` of `SabreSquadron.dta`. The players are the Allies, the enemies are soldiers
 of the map whom the server leads. The tasks are B38 to B43 in `PLAN.md`; this file says what is known and what each of them still has to find out.
@@ -24,7 +24,7 @@ Every objective belongs to the Allies and is worth 3; there is no `<BALANCED>`. 
 | Burgundy2, `Co_Burgundy2` | 5 | 146 | 68 | 122 | 11043 |
 | Burgundy3, `Co_Burgundy3` | 7 | 73 | 46 | 67 | 3390 |
 
-This server loads all nine since B38, part 1, but does not play them yet: `--style` has no `cooperative`.
+This server loads all nine; what of them it plays is told under "Rules" and "How they run".
 Their sizes are those of the original, read from the running server (`0x9D63B0` in `HD2DS_SabreSquadron.exe`: low x, y, z, a zero, high x, y, z), on all nine, 2026-12-26. Two are not what the
 files give and stand in `map_objects.py` as measured: Burgundy1 reaches down to -158.30293, Burgundy2 up to 34.52779; what reaches so far is [UNKNOWN].
 One plate of the motorcycle `la_bmwr75` (Burgundy1, Burgundy2) has no settings. The program takes -1 for its health and its material [CONFIRMED: static `0x4D14C0`], so its threshold comes from
@@ -85,6 +85,7 @@ again, two charges of Burgundy1 that a script hides, the sounds and the states o
 * **Lives** [CONFIRMED: static, 0x6DEAB0, 0x78AC00, 0x6DD180; experiment]. `cooplives` is one supply for all players; -1 means no limit. The first start after joining takes none, each later one takes
   one, also when the player still lives. Who asks when none is left gets no answer. When the map begins again the count starts at minus the number of players who had a soldier, so that the
   first life of each is free again: -2 was recorded with two. `teamlives 0` gives every player a supply of that size.
+  Only -1 means no limit: with -2 or less nobody comes again. The administrator can set that here too.
 * **End** [CONFIRMED: static, 0x6DA820; the loss also by experiment]. Looked at once a second, not in the warm-up:
   * no objective is open any more, whether done or failed: the Allies win. Objectives with status 4 do not count; if all have it, nobody wins this way;
   * no player lives and no life is left: the Axis win, and every open objective gets status 2;
@@ -131,7 +132,7 @@ Libya3 65 until the recording ends, Sicily1 85, Sicily2 69); waking on Libya1 as
 
 **What this server leaves out** until B39 to B41: a script stops for good at a call that lets a soldier walk, turn, drive or attack. A question that it cannot answer makes the whole condition not hold.
 So nobody is alarmed, and who wakes only by another's alarm (`af1_27` to `af1_29`) stays hidden. Objectives are not set by scripts yet, so a mission cannot be won. Whether a hidden soldier can be hit is
-[UNKNOWN]; here it cannot.
+[UNKNOWN]; here it cannot. Knives, grenades and the explosion of a destroyed car hurt soldiers of the map here as they hurt players; that has not been recorded on the original [UNKNOWN].
 
 ## Files for the soldiers
 
