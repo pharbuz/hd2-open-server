@@ -16,7 +16,7 @@ PATH = "tables\\HumanStore.def"
 _PERSON, _FACE, _ABILITIES = 0x2328, 0x23F0, 0x26AD
 _HEALTH_AT = 4  # Among the abilities, a float.
 # The table names the picture x_f_012.bmp; the roster names the texture e_f012.bmp.
-# [CONFIRMED: experiment] For the numbers 28 and 35.
+# [CONFIRMED: experiment] For the numbers 26, 28 and 35; [HYPOTHESIS] for the others.
 _PICTURE, _TEXTURE = "x_f_", "e_f"
 
 

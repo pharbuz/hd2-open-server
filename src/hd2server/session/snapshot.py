@@ -12,6 +12,7 @@ Evidence: docs/reference/session-transport-31568.md, "Player states".
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from math import asin, atan2, floor, isfinite, log2, pi
 from struct import pack, unpack
@@ -33,6 +34,7 @@ _RELATIVE_DIRECTION = (5, 5, 5)
 _HALF_TURN = 511.5  # Of an absolute direction.
 _NO_VELOCITY, _NO_DIRECTION = (127, None, 127), (511, None, 511)  # The middle: zero.
 _APPEARED_MODE = 2
+_SOLDIER_HOLDS = 3  # [CONFIRMED: experiment] In all states of soldiers who do nothing.
 _AT_REST = 2  # The mode of a car that stands.
 _CAR_STEP_SHARES = (0.1, 0.05, 0.1)
 _CAR_STEP_PRECISION = (0.01, 0.013, 0.01)  # Metres.
@@ -479,11 +481,49 @@ def appeared(place: tuple[int, int | None, int], geometry: Geometry) -> tuple[in
     return writer.value, writer.width
 
 
+def standing(stance: int, place: tuple[Geometry, Vector, float] | None = None) -> tuple[int, int]:
+    """Return the state of a soldier who does nothing, and its width.
+
+    ``place``: the position and the yaw in radians, which are not in every state.
+    """
+    writer = BitWriter()
+    writer.add(1, 1)
+    if place is None:
+        writer.add(0, 3)  # Neither a position nor a velocity nor a direction.
+    else:
+        geometry, position, yaw = place
+        writer.add(0b01, 2)  # An absolute position.
+        geometry.write(writer, *geometry.nearest(position))
+        writer.add(1, 1)
+        _write_vector(writer, _NO_VELOCITY, _VELOCITY)
+        writer.add(0b01, 2)
+        angle = int((yaw / pi + 1) * _HALF_TURN)
+        _write_vector(writer, (angle, None, _NO_DIRECTION[2]), _ABSOLUTE_DIRECTION)
+    writer.add(_APPEARED_MODE, 2)
+    writer.add(0, 1)  # No events.
+    writer.add(1, 1)
+    writer.add(_SOLDIER_HOLDS << _STANCE_BITS | stance, _ITEM_BITS)
+    return writer.value, writer.width
+
+
+def lying_at(geometry: Geometry, position: Vector) -> tuple[int, int]:
+    """Return a position alone, and its width."""
+    writer = BitWriter()
+    geometry.write(writer, *geometry.nearest(position))
+    return writer.value, writer.width
+
+
 def encode_snapshot(slot: int, bits: int, width: int) -> bytes:
     """Build a server snapshot with the state of one player."""
+    return encode_snapshots([(slot, bits, width)])
+
+
+def encode_snapshots(states: Iterable[tuple[int, int, int]]) -> bytes:
+    """Build a server snapshot with the states of several, each with its number and width."""
     writer = BitWriter()
     writer.add(0, 1)
-    writer.add(slot, _OBJECT_BITS)
-    writer.add(bits, width)
+    for number, bits, width in states:
+        writer.add(number, _OBJECT_BITS)
+        writer.add(bits, width)
     writer.add(_END_OF_OBJECTS, _OBJECT_BITS)
     return writer.to_bytes()

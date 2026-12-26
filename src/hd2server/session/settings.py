@@ -106,10 +106,13 @@ OBJECTIVES_SETTINGS = SessionSettings(
     friendly_fire=1,
     auto_team_balance=1,
 )
+# [CONFIRMED: experiment] The same for the missions; with -1 as ``cooplives`` there is no limit.
+COOPERATIVE_SETTINGS = SessionSettings(max_clients=6, point_limit=0, friendly_fire=1, coop_lives=30)
 USUAL_SETTINGS = {
     Style.DEATHMATCH: SessionSettings(),
     Style.OCCUPATION: OCCUPATION_SETTINGS,
     Style.OBJECTIVES: OBJECTIVES_SETTINGS,
+    Style.COOPERATIVE: COOPERATIVE_SETTINGS,
 }
 
 

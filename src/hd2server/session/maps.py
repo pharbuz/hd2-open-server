@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-from dataclasses import dataclass
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass, field
 from math import acos, asin, atan2, cos, sin, sqrt
 from struct import Struct, unpack_from
 
@@ -12,10 +12,12 @@ from hd2server.gamefiles.game_map import Place, chunks, damage_reported, rotate,
 from hd2server.gamefiles.map_bombs import MapBomb, Part
 from hd2server.gamefiles.map_objects import Actor, ActorType, MapObjects
 from hd2server.gamefiles.obstacles import Obstacle
-from hd2server.session.map_soldiers import Carried, MapSoldier
+from hd2server.gamefiles.script_language import Code
+from hd2server.session.loadout import IN_BACKPACK
+from hd2server.session.map_soldiers import Carried, MapSoldier, Stationed
 from hd2server.session.messages import ALLIES, AXIS, Spawn
 from hd2server.session.mission import Mission, read_mission
-from hd2server.session.snapshot import Geometry
+from hd2server.session.snapshot import Geometry, Vector
 from hd2server.session.world import (
     FIRST_ENTITY,
     Animation,
@@ -120,6 +122,9 @@ class SpawnPoints:
     doors: tuple[Part, ...] = ()
     mission: Mission = Mission()
     obstacles: tuple[Obstacle, ...] = ()
+    posts: tuple[Stationed, ...] = ()  # The soldiers of the map.
+    programs: Mapping[str, Code] = field(default_factory=dict)  # Of a map with soldiers.
+    stands: Mapping[str, Vector] = field(default_factory=dict)  # The things with a program.
 
     @property
     def objectives(self) -> frozenset[int]:
@@ -168,8 +173,29 @@ def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
         }
         mission = read_mission(objects.scripts, entities, world.things, objects.goals)
     return SpawnPoints(
-        geometry, spawns, world, objects.bombs, objects.doors, mission, objects.obstacles
+        geometry,
+        spawns,
+        world,
+        objects.bombs,
+        objects.doors,
+        mission,
+        objects.obstacles,
+        tuple(_posts(objects, world)),
+        objects.programs,
+        {name: place for name, place in objects.stands.items() if name in objects.programs},
     )
+
+
+def _posts(objects: MapObjects, world: World) -> Iterator[Stationed]:
+    """Yield the soldiers with their places [CONFIRMED: experiment, 359 on four maps]."""
+    places = {name.lower(): thing.place for name, thing in objects.places.items()}
+    for thing in world.things:
+        if isinstance(thing, MapSoldier):
+            name = objects.actors[thing.entity - FIRST_ENTITY].name.lower()
+            if name not in places:
+                raise ValueError(f"the soldier {name} has no place")
+            x, _, z = rotate(places[name].rotation, (0.0, 0.0, 1.0))
+            yield Stationed(name, thing, places[name].position, atan2(z, x))
 
 
 def _lying(objects: MapObjects) -> Iterator[Lying]:
@@ -256,11 +282,15 @@ def _soldier(entity: int, actor: Actor, objects: MapObjects) -> MapSoldier:
     if party in _FROM_THE_TABLE:
         person = objects.people[number]
         health, face = person.health, person.face
+    if not health:  # The roster would have to tell where the body lies.
+        raise ValueError(f"the soldier {actor.name} is dead when the map begins")
     own = tuple(
         Carried(item.kept, item.number, item.item)
         for item in objects.items
         if item.owner == actor.name
     )
+    if any(thing.place > IN_BACKPACK for thing in own):
+        raise ValueError(f"the place of something that {actor.name} has is not known")
     return MapSoldier(entity, _SIDES[party], number & 0xFF, health, own, face)
 
 

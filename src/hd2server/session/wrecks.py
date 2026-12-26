@@ -34,6 +34,7 @@ from hd2server.session.world import (
 )
 
 if TYPE_CHECKING:
+    from hd2server.session.bodies import Body
     from hd2server.session.fight import Fight
     from hd2server.session.peer import Peer
     from hd2server.session.vehicles import Vehicles
@@ -84,7 +85,7 @@ class Wrecks:
         self._burning.clear()
         self._parts.clear()
 
-    def is_shielded(self, peer: Peer) -> bool:
+    def is_shielded(self, peer: Body) -> bool:
         """Tell whether a player sits in a car whose plates decide what gets through."""
         car = None if peer.seat is None else self._vehicles.car(peer.seat[0])
         return car is not None and car.model.armour is not None
@@ -313,14 +314,14 @@ class Wrecks:
             if self._fight.random.random() < 0.5
         ]
         self._vehicles.wreck(now.entity, wheels)
-        for victim in riders:
-            if victim.health:  # Who killed a friend in the same car is dead already.
-                self._fight.kill_in_wreck(victim, driver or cause)
+        for rider in riders:
+            if rider.health:  # Who killed a friend in the same car is dead already.
+                self._fight.kill_in_wreck(rider, driver or cause)
         self._fight.broadcast(car_wrecked(now.entity, wheels))
         self._fight.charges.thing_destroyed(now.entity, driver or cause)
         x, y, z = now.position
         place = (x, y + _WRECK_HEIGHT, z)
-        for victim in list(self._fight.peers.values()):
+        for victim in self._fight.everybody():
             if not victim.health:
                 continue
             # [CONFIRMED: experiment] Unlike other explosions it also hurts who sits in another car.

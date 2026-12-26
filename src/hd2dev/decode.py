@@ -109,6 +109,7 @@ class Session:
     map_name: str = ""
     points: SpawnPoints | None = AFRICA1  # None: the map is not known.
     style: int = 0
+    has_team_lives: bool = True  # The players of a cooperative game share their lives.
     objectives: int = 0  # Of the map.
     mines: set[int] = field(default_factory=set)  # Their numbers among the things on the map.
     birds: frozenset[int] = _AFRICA1_BIRDS  # Entities whose message has no fields.
@@ -232,6 +233,14 @@ def _entries(f: _Fields, name: str) -> None:
         f.note("object", "{}:item{}x{}".format(*entry))
 
 
+def _things(f: _Fields) -> None:
+    for place in _FIXED:
+        number, item, count = (f.reader.take(width) for width in (16, 16, 8))
+        f.note(place, "none" if item == _NO_ITEM else f"{number}:item{item}x{count}")
+    _entries(f, "holsters")
+    _entries(f, "backpack")
+
+
 def _soldier(f: _Fields) -> int:
     """Read what a soldier is and has; return the health."""
     f.text("soldier_name")
@@ -241,11 +250,7 @@ def _soldier(f: _Fields) -> int:
     f.flag("zone_flag")
     f.flag("vip")
     health = f.number("health", 10)
-    for place in _FIXED:
-        number, item, count = (f.reader.take(width) for width in (16, 16, 8))
-        f.note(place, "none" if item == _NO_ITEM else f"{number}:item{item}x{count}")
-    _entries(f, "holsters")
-    _entries(f, "backpack")
+    _things(f)
     f.reader.take(_BLOCK)
     f.note("copied_block", f"{_BLOCK}bits")
     return health
@@ -420,7 +425,9 @@ def _rules(f: _Fields) -> None:
     f.number("flags", 8)
     f.session.style = f.number("style", 8, _GAME_TYPES)
     for name in _SETTINGS:
-        f.signed(name, 16)
+        value = f.signed(name, 16)
+        if name == "teamlives":
+            f.session.has_team_lives = value != 0
 
 
 def _clock(f: _Fields) -> None:
@@ -429,7 +436,11 @@ def _clock(f: _Fields) -> None:
     f.number("round_ms", 32)
     f.number("map_ms", 32)
     if f.session.style == Style.COOPERATIVE:
-        f.signed("lives_used", 15)
+        if f.session.has_team_lives:
+            f.signed("lives_used", 16)
+        else:
+            for slot in range(6):
+                f.number(f"lives_used_{slot}", 7)
     for team in ("total", "second_total"):
         f.note("score", team)
         _score(f)
@@ -614,8 +625,9 @@ def _placed(f: _Fields) -> None:
 
 
 def _new_equipment(f: _Fields) -> None:
-    f.number("object", 16)
-    _soldier(f)
+    """Of a soldier of the map, when the map begins again; whether players get it is not known."""
+    f.number("soldier", 16)
+    _things(f)
 
 
 def _animation(f: _Fields) -> None:

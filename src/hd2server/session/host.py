@@ -17,6 +17,7 @@ from hd2server.gamefiles.items import Item
 from hd2server.gamefiles.maplist import Objective
 from hd2server.session import combat, messages, reports
 from hd2server.session.administration import Administration
+from hd2server.session.cooperative import Cooperative
 from hd2server.session.datagram import (
     LAST_FRAGMENT,
     MESSAGE_CLASS,
@@ -83,6 +84,9 @@ _MAX_NAME = 31  # Local policy; the client reads names into a 50-byte buffer.
 _LOG = logging.getLogger(__name__)
 
 
+_RULES = {Style.OBJECTIVES: Objectives, Style.COOPERATIVE: Cooperative}
+
+
 class GameSessionHost(asyncio.DatagramProtocol):
     """Serve the separate UDP game session for the players that DirectPlay admitted."""
 
@@ -116,8 +120,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         self.rules: SessionSettings | None = None  # None: nothing ends a round.
         self._spawn_points: SpawnPoints | None = None
         self._vehicles = Vehicles(self._peers, self._broadcast)
-        sides = Objectives if style is Style.OBJECTIVES else Occupation
-        self._occupation = sides(self._peers, self._broadcast)
+        self._occupation = _RULES.get(style, Occupation)(self._peers, self._broadcast)
         self._fight = Fight(
             self._peers,
             self._broadcast,
@@ -162,6 +165,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         )
         self._spawn_points = spawn_points
         self._fight.points, self._fight.walls = spawn_points, walls
+        self._fight.troops.set_points(spawn_points)
         self._fight.clear()
         world = None if spawn_points is None else spawn_points.world
         self._vehicles.set_world(world)
@@ -173,12 +177,16 @@ class GameSessionHost(asyncio.DatagramProtocol):
 
     def set_rules(self, rules: SessionSettings) -> None:
         """Let other rules count from now on, also in a round that runs."""
+        players = min(rules.max_clients, self._occupation.most_players)
+        rules = replace(rules, max_clients=players)
         self.rules = rules
         self._map_settings = self._map_settings.with_rules(rules)
         self.rounds.set_rules(rules)
         self._occupation.set_respawn_time(rules.respawn_time)
+        self._occupation.set_lives(rules.coop_lives, is_shared=rules.team_lives != 0)
         self._sides.are_evened = rules.auto_team_balance != 0
         self._fight.set_rules(rules)
+        self._fight.troops.set_difficulty(rules.coop_difficulty)
         self.administration.max_ping = rules.max_ping
         self.administration.max_inactivity = rules.max_inactivity
         self._peers_changed()
@@ -387,12 +395,18 @@ class GameSessionHost(asyncio.DatagramProtocol):
         if silent:
             self._drop(silent, "player timed out")
         self._fight.charges.runs.advance(now)
+        if self.rounds.started_at is not None:
+            self._fight.troops.advance(now)
         self.rounds.advance(now)
         self._ask_for_answers(now)
         self.administration.look(now)
         for peer in self._loaded_peers():
             self._send(peer, (self._next_update(peer),))
             self._resend_oldest(peer, now)
+        states = self._fight.troops.states()
+        if states is not None:
+            for peer in self._loaded_peers():
+                self._send(peer, (self._next_update(peer, states),))
         if self._spawn_points is not None:
             for pose in self._vehicles.poses(now, self._spawn_points.geometry):
                 for peer in self._loaded_peers():
@@ -446,6 +460,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         )
         world = self._occupation.now(self._vehicles.now(world))
         world = self._fight.charges.now(self._fight.supplies.now(world, monotonic()))
+        world = self._fight.troops.now(world)
         self._send_reliable(peer, messages.roster(players, world, self._fight.used, ground))
         for other in self._peers.values():
             if other.in_game:
@@ -513,6 +528,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
         first_object = self._free_objects(loadout.object_count)
         if first_object is None:
             _LOG.warning("no object numbers left", extra={"slot": peer.number})
+            return
+        if self._occupation.is_on and not self._occupation.takes_life(peer):
             return
         if spawn is None:
             taken = {other.spawn for other in self._peers.values() if other is not peer}

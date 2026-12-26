@@ -11,11 +11,12 @@ from dataclasses import dataclass
 
 from hd2server.bits import BitWriter
 from hd2server.session.loadout import FIXED_PLACES, IN_BACKPACK, Loadout
+from hd2server.session.snapshot import Vector
 
 _NOTHING, _NO_ZONE = 0xFFFF, 0x3FF
 # [CONFIRMED: experiment] What a soldier has whom no script has woken: an animation without a name and
 # without a time, then a number that is 0 or 1 for the others [UNKNOWN].
-_ANIMATED, _TIME_BITS, _POSTURE_BITS = 1, 16, 3
+_TIME_BITS, _POSTURE_BITS = 16, 3
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,21 +28,37 @@ class Carried:
     item: int
 
 
+NO_NUMBER = 0xFF
+
+
 @dataclass(frozen=True, slots=True)
 class MapSoldier:
-    """A soldier of the map as it is when the map begins."""
+    """What the roster tells about a soldier of the map."""
 
     entity: int
     side: int
-    soldier: int  # Its number among the soldiers whom players can choose, or 0xFF.
+    soldier: int  # Its number among the soldiers whom players can choose, or NO_NUMBER.
     health: int
     items: tuple[Carried, ...] = ()
     face: str = ""  # Of the one it is in the table of soldiers.
+    is_hidden: bool = False
+    was_woken: bool = False
+    body: tuple[int, int] | None = None  # The bits of the place where a dead one lies.
+
+    def _things(self) -> tuple[dict[int, int], dict[int, int], list[int]]:
+        """Return all things by object, those in the fixed places, and those in the backpack."""
+        return (
+            {thing.object: thing.item for thing in self.items},
+            {thing.place: thing.object for thing in self.items if thing.place in FIXED_PLACES},
+            [thing.object for thing in self.items if thing.place == IN_BACKPACK],
+        )
+
+    def write_things(self, writer: BitWriter) -> None:
+        """Write what the soldier has, as when the map begins again."""
+        Loadout.write_things(writer, *self._things())
 
     def write(self, writer: BitWriter, used: Collection[int]) -> None:
-        worn = {thing.place: thing.object for thing in self.items if thing.place in FIXED_PLACES}
-        backpack = [thing.object for thing in self.items if thing.place == IN_BACKPACK]
-        items = {thing.object: thing.item for thing in self.items}
+        items, worn, backpack = self._things()
         writer.add(0, 1)  # Not in a car or at a gun.
         soldier = Loadout(
             preset=b"",
@@ -55,12 +72,25 @@ class MapSoldier:
             side=self.side,
         )
         writer.add(*soldier.encode_present(0, self.health, items, worn, backpack))
-        writer.add(0, 1)  # Not hidden; a script does that.
+        if self.body is not None:
+            writer.add(*self.body)
+        writer.add(int(self.is_hidden), 1)
         # The scripts also choose faces; those do not run here.
         writer.add(int(bool(self.face)), 1)
         if self.face:
             writer.text(self.face.encode("latin-1"))
-        writer.add(_ANIMATED, 1)
-        writer.text(b"")
-        writer.add(0, _TIME_BITS)
+        writer.add(int(not self.was_woken), 1)
+        if not self.was_woken:
+            writer.text(b"")
+            writer.add(0, _TIME_BITS)
         writer.add(0, _POSTURE_BITS)
+
+
+@dataclass(frozen=True, slots=True)
+class Stationed:
+    """Where a soldier of the map stands when the map begins."""
+
+    name: str  # In lower case; the scripts call it so.
+    soldier: MapSoldier
+    position: Vector
+    yaw: float  # Radians.

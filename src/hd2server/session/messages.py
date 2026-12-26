@@ -8,7 +8,7 @@ docs/reference/session-transport-31568.md, "Session messages". ``reports`` reads
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from math import asin, atan2
 from struct import pack
@@ -18,6 +18,7 @@ from hd2server.gamefiles import maplist
 from hd2server.session import soldiers
 from hd2server.session.explosions import Mine
 from hd2server.session.loadout import Loadout
+from hd2server.session.map_soldiers import MapSoldier
 from hd2server.session.reports import (
     ACTION_PART,
     DROPPED_PART,
@@ -59,7 +60,7 @@ _MAX_COUNT = 1023  # Of points, kills and deaths.
 _POINTS_PER_RANK, _MAX_RANK = 10, 7
 _SLOTS_END = 33  # Ends a list of slots, u6 each.
 # Parts of an entity message, u5 each.
-_HIT_PART, _RANK_PART, _VOICE_PART = 1, 16, 19
+_HIT_PART, _RANK_PART, _VOICE_PART, _EQUIPMENT_PART, _HIDDEN_PART = 1, 16, 19, 20, 22
 _PLAYER_APPEARS_PART = 0  # u2, of a message to a start position.
 _BULLET, _EXPLOSION, _KNIFE = 1, 2, 3  # Kinds of hits, after FALL.
 _WRECKED_CAR = 5  # Another one: the car around the player was destroyed.
@@ -121,12 +122,28 @@ class Score:
 
 
 @dataclass(frozen=True, slots=True)
+class CoopLives:
+    """The lives that were used in a cooperative game: one number, or those of the first slots."""
+
+    used: tuple[int, ...]
+    is_shared: bool = True
+
+    def write(self, writer: BitWriter) -> None:
+        for number in self.used:
+            if self.is_shared:
+                writer.add(number & 0xFFFF, 16)
+            else:  # [CONFIRMED: static, 0x789B60] Also what is below zero.
+                writer.add(number if 0 <= number <= 0x7F else 0x7E, 7)
+
+
+@dataclass(frozen=True, slots=True)
 class SideScores:
     """What the clock of an occupation tells of the Axis and the Allies, in this order."""
 
     scores: tuple[Score, Score]  # Of their fights.
     points: tuple[int, int]  # For holding zones.
     wins: tuple[int, int]  # Rounds on this map.
+    lives: CoopLives | None = None  # Only in a cooperative game.
 
 
 @dataclass(frozen=True, slots=True)
@@ -303,7 +320,7 @@ def clock(
 ) -> bytes:
     """Build the clock update with the slot and score of every player in the game.
 
-    ``sides`` only in an occupation.
+    ``sides`` only where there are some, not in a deathmatch.
     """
     writer = _message(_CLOCK)
     for slot, score in scores:
@@ -313,6 +330,8 @@ def clock(
     writer.add(round_ms & 0xFFFFFFFF, 32)
     writer.add(map_ms & 0xFFFFFFFF, 32)
     if sides is not None:
+        if sides.lives is not None:
+            sides.lives.write(writer)
         for score in sides.scores:
             score.write(writer, ranked=False)
         for number in sides.points:
@@ -523,6 +542,34 @@ def killed_in_wreck(slot: int, by: int, lost: Sequence[Dropped] = ()) -> bytes:
     writer = _hit(slot, 0, _WRECKED_CAR, 0, by, lost)
     writer.add(0, 1)
     return _finish_hit(writer, _DEATH_VOICE)
+
+
+def hidden(who: Mapping[int, bool]) -> bytes:
+    """Build the record that takes soldiers of the map away or shows them, by entity."""
+    writer = BitWriter()
+    for entity, is_hidden in who.items():
+        writer.add(ENTITY_MESSAGE, 5)
+        writer.add(entity, 10)
+        writer.add(_HIDDEN_PART, 5)
+        writer.add(int(is_hidden), 1)
+        writer.add(END_OF_PARTS, 5)
+    return _finish(writer)
+
+
+def new_equipment(soldiers: Iterable[MapSoldier]) -> bytes:
+    """Build the record with everything that soldiers of the map have when it begins again.
+
+    [CONFIRMED: experiment] One message for all 81 of Libya1.
+    """
+    writer = BitWriter()
+    for soldier in soldiers:
+        writer.add(ENTITY_MESSAGE, 5)
+        writer.add(soldier.entity, 10)
+        writer.add(_EQUIPMENT_PART, 5)
+        writer.add(soldier.entity, 16)
+        soldier.write_things(writer)
+        writer.add(END_OF_PARTS, 5)
+    return _finish(writer)
 
 
 def acted(slot: int, action: int, target: int, parameter: int) -> bytes:

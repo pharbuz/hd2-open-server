@@ -89,7 +89,7 @@ At most 25 lessons (checked by the gates): merge or drop the least useful one in
 - 2026-12-25 windows: in the game a single first `click` often fires nothing: click twice and compare the round count (the Karabiner 98K then rises about 14 counts of `move:` per shot; with an empty magazine a click reloads, about 7 s); about 5 minutes without playing, even while choosing and accepting equipment, and the server sends the player to the main menu — screenshots, server log.
 - 2026-12-23 windows: `move:424,0` turns about 1 rad to the right; running is about 3.7 m/s, backwards 1.15 m/s — positions on the server.
 - 2026-12-23 windows: to reach a car or gun quickly, start the server from a scratch script that replaces the start positions of the map — used for B15.
-- 2026-12-22 windows: `-join <ip>` only opens the main menu; join from the LAN list — tried with and without the port.
+- 2026-12-22 windows: `-join <ip>` only opens the main menu; join from the LAN list, about 21 s until one stands on the map — tried with and without the port.
 - 2026-12-22 windows: a server announced with 0 of 16 places cannot be joined — seen in the LAN list.
 - 2026-12-22 windows: real games and scripted clients on the *original* server get mixed up; stop real games first — seen in recordings.
 - 2026-12-23 windows: closing the server before the client left froze the client; it had to be stopped and started again — screenshot.
@@ -102,12 +102,12 @@ At most 25 lessons (checked by the gates): merge or drop the least useful one in
 - 2026-12-24 windows: after a change of side (Esc, player settings) only a new preset and AKCEPTUJ leave the screen; while dead do it right after a wave, 31 s are barely enough — screenshots.
 - 2026-12-24 windows: a box with supplies is used from about 1.5 m with its name under the cross (aim at its near end): right click opens the menu, digits choose; bags must have room (drop things first) — seen.
 - 2026-12-24 windows: a door is used from about 1.5 m with "Drzwi" under the cross: right click, then 1 opens and 2 closes; `MapModels.named(<name>)` gives its place on the map. After closing step back 1 m: your own soldier can hold the wing partly open — seen.
-- 2026-12-24 windows: from joining to standing on the map takes about 21 s — seen.
 - 2026-12-24 windows: on the original server `-roundcount 0` changes the map after every round; `-pointlimit 1 -roundcount 20` gives a new round about 15 s after a death — recording.
-- 2026-12-24 windows: a script that turns and walks by the server's player position crosses Burma1 from zone 5 to 4 in 32 s — server state.
 - 2026-12-25 windows: explosive for a charge: weapon list `457,509`, "ŁADUNKI WYBUCHOWE" `200,642`; a click on a thing shows its name and weight below; "Dynamit" (with a clock) is at `319,550` or, for the Allies on Ardennes1, `402,550`; drag bag things from `261,324` to "Odrzuć" (`drag:-74,126`), then the dynamite to `261,324`; it burns about 20 s — screenshots.
 - 2026-12-24 windows: a place for a charge is a red dynamite; use it from about 1 m with its name under the cross (on the ground: crouch and look down), right click, then 1 lays; the fuse shows at the lower right — screenshots.
 - 2026-12-24 windows: the map changes after 3 rounds (`--round-count`), and a scripted pair does not come through it: keep a check within them — server log.
 - 2026-12-25 windows: a small thing on the ground shows its name only from about 1 m, crouched and with the cross on it; "Weź" is grey while the bags are full: in the inventory `at:76,90 drag:-29,0` drops a magazine, then `rclick`, `key:1` — screenshots.
 - 2026-12-25 windows: who joins objectives late, while somebody of the own side lives, only looks on through him: good for watching a scripted player; let none of that side live if the real player shall spawn — screenshots.
 - 2026-12-25 windows: a player whom the server moved to the other side gets the equipment screen without equipment: choose a preset at once. After WSTECZ instead, a green screen with texts only comes at the start of the round: WSTECZ, Esc, player settings, preset, AKCEPTUJ; he plays again from the next round. The countdown after that screen runs out too early. The original server gives all of this too, so it is no fault of ours — screenshots of both servers.
+- 2026-12-26 windows: in a cooperative game the equipment screen has no side boxes and its list lies 70 pixels lower: open `457,279`, arrow down `410,491`, last rows `180,461` and `180,491`; AKCEPTUJ stays at `640,649`, and the player starts without a start map — screenshots.
+- 2026-12-26 windows: a quick way to die: look straight down (`move:0,900`), `key:g`; dead within about 3 s — screenshots, server log.

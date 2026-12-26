@@ -32,6 +32,7 @@ from hd2server.session.settings import Style
 _MAX_ROUND_LIMIT = 1440
 _MAX_POINT_LIMIT = 1000  # The score field holds up to 1023 here.
 _MAX_ROUND_COUNT = 1000
+_MAX_LIVES = 99  # As in the original
 _MIN_PASSWORD, _MAX_PASSWORD = 6, 32  # Local policy; the client can send 127.
 _LOG = logging.getLogger("hd2server.server")  # Not __name__: this runs as __main__.
 
@@ -55,6 +56,13 @@ def _points(value: str) -> int:
     if not 0 <= points <= _MAX_POINT_LIMIT:
         raise argparse.ArgumentTypeError(f"must be 0-{_MAX_POINT_LIMIT} points")
     return points
+
+
+def _lives(value: str) -> int:
+    lives = int(value)
+    if not -1 <= lives <= _MAX_LIVES:
+        raise argparse.ArgumentTypeError(f"must be between -1 and {_MAX_LIVES}")
+    return lives
 
 
 def _rounds(value: str) -> int:
@@ -164,11 +172,23 @@ def _parse_args(argv: Sequence[str] | None = None) -> tuple[argparse.Namespace, 
     )
     parser.add_argument(
         "--style",
-        # A cooperative game cannot be played yet (docs/reference/cooperative.md).
-        choices=[style.name.lower() for style in Style if style is not Style.COOPERATIVE],
+        choices=[style.name.lower() for style in Style],
         default=Style.DEATHMATCH.name.lower(),
         help="What the players fight for (default deathmatch); the others need --map-list and "
-        "--game-dir",
+        "--game-dir, cooperative also --sabre-squadron. In a cooperative game the enemies only "
+        "stand there so far",
+    )
+    parser.add_argument(
+        "--coop-lives",
+        type=_lives,
+        help="Lives that all players of a cooperative game have together, besides the first one of "
+        "each (default 30); -1 means no limit",
+    )
+    parser.add_argument(
+        "--coop-difficulty",
+        type=int,
+        choices=range(1, 5),
+        help="Difficulty of a cooperative game (default 3)",
     )
     parser.add_argument(
         "--round-limit",
@@ -240,6 +260,8 @@ def _parse_args(argv: Sequence[str] | None = None) -> tuple[argparse.Namespace, 
     style = Style[args.style.upper()]
     if style is not Style.DEATHMATCH and None in (map_list, args.game_dir):
         parser.error(f"--style {args.style} needs --map-list and --game-dir")
+    if style is Style.COOPERATIVE and not args.sabre_squadron:
+        parser.error(f"--style {args.style} needs --sabre-squadron")
     try:
         maps = (
             _load_maps(map_list, args.maps, style.map_type, sabre=args.sabre_squadron)
@@ -256,6 +278,8 @@ def _parse_args(argv: Sequence[str] | None = None) -> tuple[argparse.Namespace, 
             args.max_inactivity,
             style,
             sabre=args.sabre_squadron,
+            coop_lives=args.coop_lives,
+            coop_difficulty=args.coop_difficulty,
         )
     except ValueError as error:
         parser.error(str(error))

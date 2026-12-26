@@ -19,6 +19,7 @@ from hd2server.session import datagram, messages, reports
 from hd2server.session.explosions import Mine
 from hd2server.session.map_soldiers import MapSoldier
 from hd2server.session.maps import AFRICA1 as AFRICA1_POINTS
+from hd2server.session.messages import CoopLives, Score, SideScores
 from hd2server.session.settings import build_settings
 from hd2server.session.snapshot import Geometry, appeared, empty_snapshot, encode_snapshot
 from hd2server.session.world import Car, Ground, Gun, World
@@ -236,7 +237,7 @@ def test_map_that_cannot_be_read_does_not_end_the_command(tmp_path: Path) -> Non
 
 def test_cooperative_clock_has_the_lives() -> None:
     writer = BitWriter()
-    for value, width in ((20, 5), (8, 32), (33, 6), (5100, 32), (15200, 32), (0x7FFF, 15)):
+    for value, width in ((20, 5), (8, 32), (33, 6), (5100, 32), (15200, 32), (0xFFFE, 16)):
         writer.add(value, width)
     for width in (46, 46, 10, 10, 8, 8):  # Two scores, points and rounds of both sides.
         writer.add(0, width)
@@ -244,7 +245,19 @@ def test_cooperative_clock_has_the_lives() -> None:
     _, text, understood = decode.describe(
         writer.to_bytes(), decode.Session(style=3), from_client=False, state=False
     )
-    assert understood and "map_ms=15200 lives_used=-1 score=total" in text
+    assert understood and "map_ms=15200 lives_used=-2 score=total" in text
+
+
+def test_cooperative_clock_has_the_lives_of_each() -> None:
+    lives = CoopLives((1, 0, 5, 0, 0, 3), is_shared=False)
+    sides = SideScores((Score(), Score()), (0, 0), (0, 0), lives)
+    _, text, understood = decode.describe(
+        messages.clock(5100, 15200, [], sides),
+        decode.Session(style=3, has_team_lives=False),
+        from_client=False,
+        state=False,
+    )
+    assert understood and "lives_used_0=1 lives_used_1=0 lives_used_2=5" in text
 
 
 _AFTER_A_FIGHT = {

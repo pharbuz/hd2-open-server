@@ -47,7 +47,9 @@ def _read_map(
                 models = MapModels(files, game_map.directory)
                 try:
                     points = playable(load_objects(models), game_map.directory)
-                    if missing := _numbers(game_map) - points.objectives:
+                    # Those of a cooperative mission come from its whole scripts.
+                    missing = set() if points.posts else _numbers(game_map) - points.objectives
+                    if missing:
                         points = None
                         raise ValueError(f"objectives not supported: {sorted(missing)}")
                 except (OSError, ValueError) as error:
@@ -99,8 +101,10 @@ class MapRotation:
         style: Style = Style.DEATHMATCH,
         *,
         sabre: bool = False,
+        coop_lives: int | None = None,
+        coop_difficulty: int | None = None,
     ) -> None:
-        """Without limits of the rounds those of the original server for the style count.
+        """Without limits or other rules those of the original server for the style count.
 
         ``sabre``: the maps may be those of Sabre Squadron, and its items count.
         """
@@ -112,7 +116,11 @@ class MapRotation:
             round_count=round_count,
             max_ping=max_ping,
             max_inactivity=max_inactivity,
+            coop_lives=usual.coop_lives if coop_lives is None else coop_lives,
+            coop_difficulty=usual.coop_difficulty if coop_difficulty is None else coop_difficulty,
         )
+        if style is Style.COOPERATIVE:
+            _LOG.warning("the soldiers of the map neither move nor shoot yet")
         seed = randrange(1 << 32)
         self.style = style
         self._settings = settings
@@ -130,7 +138,7 @@ class MapRotation:
         if style.needs_its_maps:
             self._index = self._next_playable(-1)
             if self._index < 0:
-                raise ValueError("no map whose objectives this server supports")
+                raise ValueError("no map that this server can play in this style")
 
     @property
     def map_name(self) -> str:

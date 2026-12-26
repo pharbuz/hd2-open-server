@@ -36,9 +36,8 @@ _MAX_ITEMS = 64  # Bounds the reply; the captured choices expand to 13 items.
 _COPIED_BITS = 8 * 32
 _END_OF_MESSAGES = 19
 _UNIFORM = 1  # Index of a fixed slot; 0 is the head's.
-ON_HEAD, IN_BAGS, ON_SHOULDER, IN_HANDS, IN_UNIFORM, ON_BACK, IN_BACKPACK = range(
-    7
-)  # Numbers of places.
+# Numbers of places.
+ON_HEAD, IN_BAGS, ON_SHOULDER, IN_HANDS, IN_UNIFORM, ON_BACK, IN_BACKPACK = range(7)
 ONLY_WATCHES, IS_VIP = 1, 2  # The flags.
 FIXED_PLACES = (ON_HEAD, IN_UNIFORM, ON_BACK, ON_SHOULDER, IN_HANDS)
 # [CONFIRMED: experiment] By the item table, whose field at 0x90 is 0 for these; the original
@@ -125,6 +124,26 @@ class Loadout:
         Loadout._write_pieces(writer, pieces)
 
     @staticmethod
+    def write_things(
+        writer: BitWriter,
+        items: Mapping[int, int],
+        worn: Mapping[int, int],
+        backpack: Collection[int] = (),
+        last: Collection[int] = (),
+        *,
+        has_hands: bool = True,
+    ) -> None:
+        """Write what somebody has now, by object, with the item numbers."""
+        slots = [worn.get(place) for place in FIXED_PLACES]
+        numbers = [_NONE if number is None else items[number] for number in slots]
+        bags = [n for n in items if n not in worn.values() and n not in backpack]
+        bags.sort(key=lambda number: number in last)
+        if not has_hands:
+            slots[-1], numbers[-1] = None, _NONE
+        Loadout._write(writer, numbers, slots, [n | items[n] << 16 for n in bags])
+        Loadout._write_pieces(writer, [n | items[n] << 16 for n in backpack])
+
+    @staticmethod
     def _write_pieces(writer: BitWriter, pieces: Sequence[int]) -> None:
         writer.add(len(pieces), 8)
         for piece in pieces:
@@ -165,21 +184,14 @@ class Loadout:
         """Return the roster bits for a player who is already in the game, and their number.
 
         ``items`` are the objects that the player has now, with their item numbers, and ``worn``
-        those in the fixed places. No player has anything in ``backpack``. A dead player has no health and has dropped what was in the
-        hands.
+        those in the fixed places. No player has anything in ``backpack``. A dead player has no
+        health and has dropped what was in the hands.
         """
-        slots = [worn.get(place) for place in FIXED_PLACES]
-        numbers = [_NONE if number is None else items[number] for number in slots]
         # What was in a fixed place at the start and is not any more comes behind the rest.
         moved = self.worn(first_object).values()
-        bags = [n for n in items if n not in worn.values() and n not in backpack]
-        bags.sort(key=lambda number: number in moved)
-        if not health:
-            slots[-1], numbers[-1] = None, _NONE
         writer = BitWriter()
         self._write_soldier(writer, b"", health)
-        self._write(writer, numbers, slots, [n | items[n] << 16 for n in bags])
-        self._write_pieces(writer, [n | items[n] << 16 for n in backpack])
+        self.write_things(writer, items, worn, backpack, moved, has_hands=bool(health))
         writer.add(0, _COPIED_BITS)
         return writer.value, writer.width
 
