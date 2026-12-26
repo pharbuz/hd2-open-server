@@ -635,7 +635,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         if isinstance(report, reports.Fall):
             self._fight.fall(peer, report)
         elif isinstance(report, reports.LayingMine):
-            self._fight.begin_laying(peer)
+            self._fight.mines.begin(peer)
         elif isinstance(report, reports.Dropping):
             self._fight.things.drop(peer, report)
         elif isinstance(report, reports.Taking):
@@ -715,7 +715,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
                 if magazine in peer.items and magazine not in peer.worn.values():
                     peer.use_up(magazine)
         elif peer.seat is None and (state.position is not None or state.step is not None):
-            self._fight.step_on_mine(peer)
+            self._fight.mines.step_on(peer)
 
     def _relay_vehicle(self, peer: Peer, state: VehicleState, *, newest: bool) -> None:
         """Pass on what a driver or gunner does; everybody knows the things of the map."""
@@ -731,7 +731,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
             if not newest or peer.event_allowance.take():
                 self._fight.fire(peer, shot, self._vehicles.ammunition(state))
         for car in steps:
-            if self._fight.drive_over_mine(peer, car):
+            if self._fight.mines.drive_over(peer, car):
                 break
 
     def _find_peer(self, number: int, addr: Address) -> Peer | None:

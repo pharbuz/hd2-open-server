@@ -33,6 +33,8 @@ STANDING, LYING, CROUCHING = 0, 1, 2  # As in player states.
 HELMET = 11  # The number of the helmet in the hit record; the other parts are 0 to 9.
 _ORDER = "cflmhistop"  # The bones of parts 0 to 9: trunk, head, two for each arm, two for each leg.
 _HEAD_BONE, _ROOT = "f", "a"
+# The bones that soldiers look at, in this order: breast, head, both arms, a leg. [CONFIRMED: static, 0x48A580]
+_SEEN = "dzimq"
 _WHOLE: Vector = (1.0, 1.0, 1.0)
 _UNTURNED: Quaternion = (0.0, 0.0, 0.0, 1.0)
 # Where the program puts the helmet in the coordinates of the head's bone [CONFIRMED: static].
@@ -88,6 +90,13 @@ class Figures:
     zones: Mapping[tuple[int, int | None], Sequence[Zone]]
     holds: Mapping[int, int] = field(default_factory=dict)  # The class of a weapon, by item.
     helmets: Mapping[int, Triangles] = field(default_factory=dict)  # By item.
+    # The five points that others look at, in the soldier's coordinates.
+    points: Mapping[tuple[int, int | None], Sequence[Vector]] = field(default_factory=dict)
+
+    def seen_at(self, stance: int, item: int | None = None) -> Sequence[Vector]:
+        """Return the points that others look at; the second one is the head."""
+        hold = None if item is None else self.holds.get(item)
+        return self.points.get((stance, hold)) or self.points[stance, None]
 
     def meet(
         self,
@@ -239,20 +248,25 @@ def load_figures(files: GameFiles, items: Mapping[int, Item], helmets: frozenset
             return read_animation(files.read(f"models\\{name}.5ds"), frame)
 
         skeleton = Model(files.read("models\\en01.4ds"))  # All soldiers have the same bones.
-        if missing := set(_ORDER) - {node.name for node in skeleton.nodes}:
+        if missing := {*_ORDER, *_SEEN} - {node.name for node in skeleton.nodes}:
             raise ValueError(f"no bones {sorted(missing)}")
         boxes = _boxes(Model(files.read("models\\humanzones.4ds"), with_faces=True))
         rest = {stance: animation(*which) for stance, which in _REST.items()}
         if any(_ROOT not in layer for layer in rest.values()):
             raise ValueError("an animation without a body")
-        zones: dict[tuple[int, int | None], Sequence[Zone]] = {
-            (stance, None): _zones(pose(skeleton, [layer]), boxes) for stance, layer in rest.items()
+        poses: dict[tuple[int, int | None], dict[str, Place]] = {
+            (stance, None): pose(skeleton, [layer]) for stance, layer in rest.items()
         }
         # Only of weapons: how a grenade is held was not observed.
         holds = {n: it.hold for n, it in items.items() if it.kind == Kind.WEAPON and it.hold}
         for (stance, number), name in read_holds(files.read("tables\\anim.sav")).items():
             if number in holds.values():
                 layers = [rest[stance], animation(name)]
-                zones[stance, number] = _zones(pose(skeleton, layers), boxes)
+                poses[stance, number] = pose(skeleton, layers)
         meshes = {n: _helmet(files, items[n].model) for n in helmets if n in items}
-        return Figures(zones, holds, meshes)
+        return Figures(
+            {how: _zones(places, boxes) for how, places in poses.items()},
+            holds,
+            meshes,
+            {how: [places[bone].position for bone in _SEEN] for how, places in poses.items()},
+        )

@@ -134,7 +134,9 @@ class MapRotation:
             coop_difficulty=usual.coop_difficulty if coop_difficulty is None else coop_difficulty,
         )
         if style is Style.COOPERATIVE:
-            _LOG.warning("the soldiers of the map do not notice anybody and do not shoot yet")
+            _LOG.warning(
+                "the soldiers of the map see the players but do not hear and do not shoot yet"
+            )
         seed = randrange(1 << 32)
         self.style = style
         self._settings = settings

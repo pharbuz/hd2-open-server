@@ -56,7 +56,8 @@ _WITHOUT_STATE = frozenset(
         ActorType.SPECTATOR,
     }
 )
-_DOOR_CHUNKS, _DOOR_WING = 39, 0x67  # Where they begin; the one with the other wing's name.
+_DOOR_CHUNKS = 39  # Where they begin.
+_DOOR_WING, _DOOR_CLOSES = 0x67, 0x68  # The other wing's name; 1 if it closes by itself.
 _DOOR_STATE, _DOOR_KEY, _DOOR_LOCKED = 4, 28, 32  # Places in the data of a door,
 _DOOR_ANGLE = 8  # Radians, then radians a second [CONFIRMED: static, 0x625AB0].
 _OPEN_STATES = (1, 2)  # and the states that mean open.
@@ -75,6 +76,7 @@ _BLAST = Struct("<13x2f")
 # The data of a soldier: its party, 1, its health, eleven numbers and which one it is among those whom
 # players can choose, -1 for none.
 _SOLDIER = Struct("<x3I11II")
+_SIGHT = 10  # After the party.
 # [CONFIRMED: experiment] The sides of the parties in the rosters of the nine missions: the enemies,
 # people who take no part, comrades and prisoners. The last two are as the table of soldiers says.
 _SIDES = {2: AXIS, 3: AXIS, 4: ALLIES, 5: AXIS}
@@ -209,8 +211,9 @@ def _posts(objects: MapObjects, world: World) -> Iterator[Stationed]:
             if name not in places:
                 raise ValueError(f"the soldier {name} has no place")
             x, _, z = rotate(places[name].rotation, (0.0, 0.0, 1.0))
-            (party,) = unpack_from("<I", objects.actors[thing.entity - FIRST_ENTITY].data, 1)
-            yield Stationed(name, thing, places[name].position, atan2(z, x), party)
+            party, *numbers = _SOLDIER.unpack_from(objects.actors[thing.entity - FIRST_ENTITY].data)
+            sight = float(numbers[_SIGHT])
+            yield Stationed(name, thing, places[name].position, atan2(z, x), party, sight)
 
 
 def _lying(objects: MapObjects) -> Iterator[Lying]:
@@ -222,12 +225,12 @@ def _lying(objects: MapObjects) -> Iterator[Lying]:
         yield Lying(number, item.item, item.number, item.place.position, yaw, pitch)
 
 
-def _other_wing(data: bytes) -> str:
-    """Return the name of a double door's other wing in lower case, or nothing."""
+def _of_door(data: bytes, wanted: int) -> bytes:
+    """Return what a chunk of a door's data holds, or nothing."""
     for number, start, end in chunks(data, min(_DOOR_CHUNKS, len(data)), len(data)):
-        if number == _DOOR_WING:
-            return text(data[start:end]).lower()
-    return ""
+        if number == wanted:
+            return data[start:end]
+    return b""
 
 
 def _things(objects: MapObjects, geometry: Geometry) -> Iterator[Thing]:
@@ -241,7 +244,7 @@ def _things(objects: MapObjects, geometry: Geometry) -> Iterator[Thing]:
         if actor.kind == ActorType.DOOR:
             (state,) = unpack_from("<I", actor.data, _DOOR_STATE)
             (key,) = unpack_from("<i", actor.data, _DOOR_KEY)
-            wing = doors.get(_other_wing(actor.data))
+            wing = doors.get(text(_of_door(actor.data, _DOOR_WING)).lower())
             angle, speed = unpack_from("<2f", actor.data, _DOOR_ANGLE)
             yield Door(
                 entity,
@@ -250,6 +253,7 @@ def _things(objects: MapObjects, geometry: Geometry) -> Iterator[Thing]:
                 None if wing == entity else wing,
                 key,
                 angle / speed if speed > 0 else 0.0,
+                any(_of_door(actor.data, _DOOR_CLOSES)),
             )
         elif actor.kind == ActorType.SWITCH:
             (state,) = unpack_from("<I", actor.fields()[_SWITCH_STATE])

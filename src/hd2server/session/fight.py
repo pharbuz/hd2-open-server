@@ -1,6 +1,6 @@
-"""Fighting: what shots, blows, falls, grenades and mines do to the players and the map.
+"""Fighting: what shots, blows, falls and grenades do to the players and the map.
 
-What they do to cars is in ``wrecks``.
+What they do to cars is in ``wrecks``; the mines are in ``mines``.
 """
 
 from __future__ import annotations
@@ -20,8 +20,10 @@ from hd2server.session.charges import Charges
 from hd2server.session.doors import Doors
 from hd2server.session.map_scripts import MapScripts
 from hd2server.session.maps import AFRICA1, SpawnPoints
+from hd2server.session.mines import Mines
 from hd2server.session.occupation import FOR_FRIEND, Occupation
 from hd2server.session.peer import Peer
+from hd2server.session.senses import Senses
 from hd2server.session.settings import SessionSettings
 from hd2server.session.snapshot import Geometry, Shot, Throw, Vector
 from hd2server.session.solids import Solids
@@ -30,10 +32,8 @@ from hd2server.session.things import Things
 from hd2server.session.troops import MapBody, Troops
 from hd2server.session.vehicles import Vehicles
 from hd2server.session.world import FIRST_ENTITY, Car
-from hd2server.session.wrecks import Met, Wrecks, stands_on
+from hd2server.session.wrecks import Met, Wrecks
 
-# Local policy. Every mine is one record for whoever joins, and those may not pile up.
-_MAX_MINES = 64
 _MAX_TEAM_KILLS = 3  # In a round. [CONFIRMED: static] Then a player has to leave.
 _SPAWN_PROTECTION = 5  # Seconds without damage in a new life; a rule.
 _MAX_FLYING = 8  # Grenades of one player.
@@ -76,9 +76,11 @@ class Fight:
         self.things = Things(broadcast, self.random)
         self.supplies = Supplies(self.things)
         self.wrecks = Wrecks(self, vehicles)
+        self.mines = Mines(self, vehicles)
         self.charges = Charges(self)
         self.troops = Troops(peers, broadcast)
         self.doors = Doors(self)
+        self.senses = Senses(self)
         self.scripts = MapScripts(self)
 
     @property
@@ -123,17 +125,13 @@ class Fight:
         self.charges.clear()
         self.troops.clear()
         self.doors.clear()
+        self.senses.clear()
         self.scripts.clear()
 
     def forget(self, peer: Peer) -> None:
-        """Take away the mines of a player who left.
-
-        Local policy: the next player with this number must not own these.
-        """
+        """Take away what belongs to a player who left."""
         self.charges.forget(peer)
-        for entry in [entry for entry in self.things.mines if entry[1] is peer]:
-            self.things.mines.remove(entry)
-            self.broadcast(messages.mine_gone(entry[0].number))
+        self.mines.forget(peer)
 
     def fall(self, peer: Peer, fall: reports.Fall) -> None:
         factor = combat.PART_FACTORS.get(fall.part)
@@ -146,14 +144,6 @@ class Fight:
                 messages.fallen(peer.number, peer.health, fall.part, self._lost_things(peer))
             )
             self.count_death(peer, peer)
-
-    def begin_laying(self, peer: Peer) -> None:
-        if peer.held_item in explosions.MINES and peer.laying is None and peer.seat is None:
-            peer.laying = peer.held
-            self.broadcast(messages.laying_mine(peer.number))
-            asyncio.get_running_loop().call_later(
-                explosions.MINE_LAID_AFTER, self._lay_mine, peer, peer.held, self.restarts
-            )
 
     def shoot(self, shooter: Peer, shot: Shot) -> None:
         """Let a shot or a knife hurt the first living player in its way."""
@@ -696,73 +686,6 @@ class Fight:
     @property
     def geometry(self) -> Geometry:
         return (self.points or AFRICA1).geometry
-
-    def _lay_mine(self, peer: Peer, number: int | None, restarts: int) -> None:
-        """Put the mine from the player's hands on the ground."""
-        if (
-            restarts != self.restarts
-            or self.peers.get(peer.number) is not peer
-            or not peer.health
-            or number is None
-            or not number == peer.laying == peer.held
-            or self.points is None
-        ):
-            return
-        peer.laying = None
-        position, normal = explosions.mine_place(self.walls, peer.position, peer.yaw)
-        geometry = self.points.geometry
-        if not geometry.holds(*geometry.quantize(position)) or len(self.things.mines) >= _MAX_MINES:
-            return
-        mine = explosions.Mine(
-            self.things.new_number(),
-            peer.number,
-            peer.items[number],
-            position,
-            normal,
-            monotonic() + explosions.MINE_ARMED_AFTER,
-        )
-        peer.use_up(number)
-        self.things.mines.append((mine, peer))
-        self.broadcast(messages.mine_laid(mine, geometry))
-
-    def step_on_mine(self, peer: Peer) -> None:
-        now = monotonic()
-        for mine, owner in self.things.mines:
-            if (
-                mine.item == explosions.PLAYER_MINE
-                and owner is not peer
-                and now >= mine.armed_at
-                and mine.is_touched(peer.position)
-            ):
-                self._set_off(mine, owner)
-                return
-
-    def drive_over_mine(self, driver: Peer, car: Car) -> bool:
-        """Let a heavy mine go off under a wheel of a car that anybody but the owner drives.
-
-        The car can be a moment older than where the driver has it now; it stays there then.
-        """
-        now = monotonic()
-        for mine, owner in self.things.mines:
-            if (
-                mine.item == explosions.CAR_MINE
-                and owner is not driver
-                and now >= mine.armed_at
-                and stands_on(car, mine.position)
-            ):
-                newest = self._vehicles.car(car.entity)
-                self._vehicles.put(car.entity, car.position)
-                self._set_off(mine, owner)
-                after = self._vehicles.car(car.entity)
-                if newest is not None and after is not None and not after.is_wrecked:
-                    self._vehicles.put(car.entity, newest.position)
-                return True
-        return False
-
-    def _set_off(self, mine: explosions.Mine, owner: Peer) -> None:
-        self.things.mines.remove((mine, owner))
-        self.broadcast(messages.mine_gone(mine.number))
-        self.explode(mine.blast, explosions.MINES[mine.item], owner)
 
     def kill(self, victim: Peer | MapBody) -> None:
         """Let somebody die because a script says so [CONFIRMED: static, 0x435E50]."""

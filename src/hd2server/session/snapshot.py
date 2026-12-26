@@ -184,6 +184,7 @@ class PlayerState:
     yaw: float | None = None
     pitch: float | None = None  # Up is positive [CONFIRMED: experiment].
     is_active: bool = False  # The player walks, turns or does something.
+    is_moving: bool = False  # It has a speed.
 
 
 class Form(NamedTuple):
@@ -229,6 +230,7 @@ class _Copier:
         self.pitch: float | None = None
         self.turn: Vector | None = None
         self.is_active = False
+        self.is_moving = False
 
     def copy(self, width: int) -> int:
         value = self.reader.take(width)
@@ -279,7 +281,7 @@ def _copy_state(state: _Copier, geometry: Geometry) -> None:
             else:
                 state.position = geometry.position(*state.vector(geometry.widths))
         if state.copy(1):
-            state.vector(_VELOCITY)
+            state.is_moving = state.vector(_VELOCITY) != _NO_VELOCITY
         if state.copy(1):
             if state.copy(1):
                 state.vector(_RELATIVE_DIRECTION)
@@ -406,6 +408,7 @@ def _read_player(reader: BitReader, geometry: Geometry) -> PlayerState:
         state.yaw,
         state.pitch,
         state.is_active or state.step is not None,
+        state.is_moving,
     )
 
 

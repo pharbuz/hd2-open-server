@@ -49,6 +49,12 @@ class Solids:
         met = (_nearest(those, origin, direction, length) for those in skins)
         return min((found[0] for found in met if found is not None), default=None)
 
+    def is_clear(self, origin: Vector, direction: Vector, length: float) -> bool:
+        """Tell whether a soldier can look along a ray."""
+        if self.walls is not None and not self.walls.is_clear(origin, direction, length):
+            return False
+        return self.first_seen(origin, direction, length) is None
+
     def struck(
         self, origin: Vector, direction: Vector, length: float
     ) -> list[tuple[float, Skin, Target]]:

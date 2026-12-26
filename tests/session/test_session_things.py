@@ -429,12 +429,12 @@ def test_mine_kills_whoever_steps_on_it_but_not_its_owner(monkeypatch: pytest.Mo
             for peer in (owner, victim):
                 peer.position = (mine.position[0] + 3, *mine.position[1:])
             owner.position = mine.position
-            host._fight.step_on_mine(owner)
-            host._fight.step_on_mine(victim)
+            host._fight.mines.step_on(owner)
+            host._fight.mines.step_on(victim)
             assert (owner.health, victim.health, len(host._fight.things.mines)) == (585, 585, 1)
             owner.position = (mine.position[0] + 300, *mine.position[1:])
             victim.position = (mine.position[0] + 0.4, *mine.position[1:])
-            host._fight.step_on_mine(victim)
+            host._fight.mines.step_on(victim)
             assert (victim.health, host._fight.things.mines) == (0, [])
             assert owner.score == messages.Score(points=1, kills=1)
             await bert.until(lambda: messages.mine_gone(mine.number) in bert.reliable)
@@ -457,18 +457,18 @@ def test_mines_wait_to_be_armed_and_leave_with_their_owner() -> None:
             assert len(owner.unacked) == count + 1
             for start, end in ((3, 1), (1, 3)):  # Taking it out of the hands stops the work.
                 host._handle_report(owner, reports.Handling(gun, None, start, end, 0, None))
-            host._fight._lay_mine(owner, gun, host._fight.restarts)
+            host._fight.mines.lay(owner, gun, host._fight.restarts)
             assert not host._fight.things.mines
             host._handle_report(owner, laying)
-            host._fight._lay_mine(owner, gun, host._fight.restarts - 1)
+            host._fight.mines.lay(owner, gun, host._fight.restarts - 1)
             owner.health = 0
-            host._fight._lay_mine(owner, gun, host._fight.restarts)
+            host._fight.mines.lay(owner, gun, host._fight.restarts)
             assert not host._fight.things.mines
             owner.health = 585
-            host._fight._lay_mine(owner, gun, host._fight.restarts)
+            host._fight.mines.lay(owner, gun, host._fight.restarts)
             (mine, _), *_ = host._fight.things.mines
             victim.position, victim.protected_until = mine.position, 0
-            host._fight.step_on_mine(victim)
+            host._fight.mines.step_on(victim)
             assert (victim.health, len(host._fight.things.mines)) == (585, 1)
             host._remove([owner], "test")
             assert not host._fight.things.mines

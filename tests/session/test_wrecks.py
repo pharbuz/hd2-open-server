@@ -307,7 +307,7 @@ def _drive(stage: Stage, driver: Peer) -> None:
     assert before is not None
     stage.vehicles._cars[130] = replace(before, position=(0.0, 0.0, 90.0))
     for way in range(37):
-        if stage.fight.drive_over_mine(driver, replace(before, position=(0.0, 0.0, way / 4))):
+        if stage.fight.mines.drive_over(driver, replace(before, position=(0.0, 0.0, way / 4))):
             break
 
 
@@ -317,7 +317,7 @@ def test_heavy_mine_destroys_a_car() -> None:
         driver, owner = stage.ride(0, 0), stage.peers[2]
         mine = _lay(stage, 71, -1.2)
         driver.position = mine.position
-        stage.fight.step_on_mine(driver)
+        stage.fight.mines.step_on(driver)
         assert stage.fight.things.mines  # Nobody sets it off on foot.
         _drive(stage, driver)
         assert stage.sent[:2] == [messages.mine_gone(9), messages.killed_in_wreck(0, 2)]
@@ -338,7 +338,7 @@ def test_car_that_survives_a_mine_is_where_its_driver_has_it() -> None:
         after = replace(before, position=(0.0, 0.0, 90.0))
         stage.vehicles._cars[130] = after
         ways = (replace(before, position=(0.0, 0.0, way / 4)) for way in range(37))
-        assert any(stage.fight.drive_over_mine(driver, car) for car in ways)
+        assert any(stage.fight.mines.drive_over(driver, car) for car in ways)
         assert stage.vehicles.car(130) == after and not stage.fight.things.mines
 
     run_action(action)

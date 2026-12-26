@@ -102,12 +102,7 @@ class Return:
     pass
 
 
-@dataclass(frozen=True, slots=True)
-class Stop:
-    """The end of an event."""
-
-
-type Instruction = Call | Set | Jump | Test | Together | Skip | Brace | Return | Stop
+type Instruction = Call | Set | Jump | Test | Together | Skip | Brace | Return
 
 
 @dataclass(frozen=True, slots=True)
@@ -327,7 +322,7 @@ class _Reader:
         self.code.append(skip)
         self.handlers.append(Handler(name, len(self.code), arguments, condition))
         self.braces()
-        self.code.append(Stop())
+        # What stands behind an event is done after it [CONFIRMED: experiment on Burgundy3].
         skip.to = len(self.code)
 
     def declaration(self) -> None:

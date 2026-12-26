@@ -348,6 +348,37 @@ def test_a_door_that_a_script_locks_meanwhile_stays(monkeypatch: pytest.MonkeyPa
     asyncio.run(use())
 
 
+def test_doors_that_close_by_themselves() -> None:
+    """As recorded on Burgundy2 and Burgundy3, 2026-12-26: after 15 s, counted from the last opening."""
+    stage = _stage(right='OnUse() { SaveGameValue("used", _LoadGameValue("used") + 1); }')
+    left, right = (world.Door(e, other_wing=o) for e, o in ((_LEFT, _RIGHT), (_RIGHT, _LEFT)))
+    points = stage.fight.points
+    assert points is not None
+    others = tuple(t for t in points.world.things if t.entity not in (_LEFT, _RIGHT))
+    pair = replace(left, closes=True), replace(right, closes=True)
+    stage.set_points(replace(points, world=replace(points.world, things=(*others, *pair))))
+    own, sent = stage.fight.doors, stage.sent
+    sent.clear()
+    own.move(_LEFT, opening=True)
+    stage.play(4)
+    own.move(_LEFT, opening=True)
+    stage.play(14.7)
+    assert len(sent) == 2
+    stage.play(0.6)
+    assert sent[2:] == [world.World(pair, 200).end_of_use(_LEFT, opening=False)]
+    assert (own.state(_LEFT), own.state(_RIGHT)) == (0, 0)
+    assert stage.fight.scripts._saved == {"used": 3}
+
+    own.move(_LEFT, opening=True)
+    own.move(_LEFT, opening=False)
+    stage.play(16)
+    assert len(sent) == 5
+    stage.set_points(replace(points, world=replace(points.world, things=(*others, left, right))))
+    own.move(_LEFT, opening=True)
+    stage.play(20)
+    assert len(sent) == 6  # The map does not say that these close.
+
+
 def test_a_charge_without_a_fuse_stays(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(charges, "_WORK_TIMES", {reports.LAY_CHARGE: 0.0})
 

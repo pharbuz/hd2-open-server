@@ -83,6 +83,7 @@ class _Triangle(NamedTuple):
     two_sided: bool
     cost: float  # Power that a shot loses by entering; inf stops it.
     solid: int  # Which object.
+    is_see_through: bool = False
 
 
 class _Box(NamedTuple):
@@ -90,6 +91,7 @@ class _Box(NamedTuple):
     low: Vector
     high: Vector
     cost: float
+    is_see_through: bool = False
 
 
 class Surface(NamedTuple):
@@ -185,6 +187,19 @@ class GameMap:
                         nearest = Surface(distance, _against(direction, thing.normal))
         return nearest
 
+    def is_clear(self, origin: Vector, direction: Vector, length: float) -> bool:
+        """Tell whether a soldier can look along a ray."""
+        for cell in self._way(origin, direction, length):
+            for thing in self._cells.get(cell, ()):
+                if thing.is_see_through:
+                    continue
+                if isinstance(thing, _Box):
+                    if _enters_box(thing, origin, direction, length) is not None:
+                        return False
+                elif _enters_triangle(thing, origin, direction, length) is not None:
+                    return False
+        return True
+
     @staticmethod
     def _way(origin: Vector, direction: Vector, length: float) -> Iterator[tuple[int, int]]:
         """Yield the cells under a ray in order."""
@@ -278,6 +293,8 @@ def _enters_box(
 
 _COLLISION_VERSION = 0x00010005
 _TWO_SIDED = 4  # Flag of a triangle, such as the canvas of a tent.
+# Of a triangle or a box: soldiers see through it, such as barbed wire [CONFIRMED: static, 0x4896C0].
+_SEE_THROUGH = 0x10
 _FACE = Struct("<4B6H4f")
 _BOX_SIZE, _TURNED_BOX_SIZE, _OTHER_SIZE = 192, 160, 32
 
@@ -389,7 +406,8 @@ def _read_face(
             first, second, third = corners
             edges = _minus(second, first), _minus(third, first)
             two_sided = bool(flags & _TWO_SIDED)
-            triangle = _Triangle(first, *edges, normal, two_sided, costs[material], link)
+            sees = bool(flags & _SEE_THROUGH)
+            triangle = _Triangle(first, *edges, normal, two_sided, costs[material], link, sees)
             game_map.add(triangle, corners)
             return
     game_map.lost += 1
@@ -417,7 +435,8 @@ def _read_box(
                     for n in range(3)
                 )
                 corners.append((px, py, pz))
-    game_map.add(_Box(inverse, low, high, costs[material]), corners)
+    sees = bool(data[at + 2] & _SEE_THROUGH)
+    game_map.add(_Box(inverse, low, high, costs[material], sees), corners)
 
 
 MATERIAL_SIZE, _MATERIAL_COST = 256, 44

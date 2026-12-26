@@ -130,8 +130,12 @@ but **how it sees, hears, aims and picks its way is in the program, not in the f
 Libya3 65 until the recording ends, Sicily1 85, Sicily2 69); waking on Libya1 as in five recordings with three difficulties, within one pass, as long as no soldier has noticed anything.
 359 of 359 soldiers of Libya3, Brest, Burgundy3 and Sicily1 stand where the map file says, at most 0.09 m beside it, and look the same way.
 
-**What this server leaves out** until B41: a script stops for good at a call that lets a soldier drive or attack. A question that it cannot answer makes the whole condition not hold:
-`_GetAlarmType` and `_SPGetGameType` (in no condition). So nobody is alarmed, and who wakes only by another's alarm (`af1_27` to `af1_29`) stays hidden. Also without effect:
+**Alarm:** a soldier who sees somebody of the other side begins `OnAlarm` (`session/senses.py`, `soldiers.md`), unless `OnDeath` is about to begin (0x43E690); `_GetAlarmType` is the type of his last alarm.
+
+`bur03_27` of Burgundy3 did not get up again on the original once a script of our own had let him lie down, nor crouch; `bur03_26` with the same script did, in three recordings (2026-12-26). Why is [UNKNOWN]; here both get up.
+
+**What this server leaves out** until the end of B41: hearing and the fight. After `EndScript` in `OnAlarm` a soldier stays where he is, and `OnAlarmDone` never comes. A script stops for good at a call that lets a soldier drive or attack. A question that it cannot answer makes the whole condition not hold:
+`_SPGetGameType` (in no condition). Also without effect:
 `CheckpointJoin` and `CheckpointSeparate` (they change the ways), `SetActorState` of a box and of the barrier `la_zavora_.zavora` on Burgundy1, and everything that only a single player sees. Whether a hidden soldier can be hit is
 [UNKNOWN]; here it cannot. Knives, grenades and the explosion of a destroyed car hurt soldiers of the map here as they hurt players; that has not been recorded on the original [UNKNOWN].
 
@@ -158,8 +162,7 @@ Libya3 65 until the recording ends, Sicily1 85, Sicily2 69); waking on Libya1 as
 * `FRM_MorphSpeechDelayed` lets its script wait for the line, whose milliseconds are in `tables\ingamesounds.def`, chunk 1050 (0x45D0C0); 2 s if it has none or less than 100.
 * `OnUse` begins when a door, each of its wings, or a switch is used, by a player or by a script (0x43E590), unless `OnDeath` or `OnAlarm` is about to begin. With a door that is the moment of its message, 0.75 s after the player's
   action (0x624CC0), also when it is locked. The script then sees 2 or 3 for as long as the door moves: its angle (`f32` at 8, radians) divided by its speed (`f32` at 12), mostly 0.7 to 1.8 s (0x625AB0). Recorded on
-  Burma1: the radio comes 0.42 to 0.57 s after the message of the door and goes with the next one, each of 15 times; on Czech4 the light after `Delay(1050)`, 1.27 s. The program can also close a door by itself after 15 s
-  (0x625AB0); for which doors was not read [UNKNOWN], this server does not.
+  Burma1: the radio comes 0.42 to 0.57 s after the message of the door and goes with the next one, each of 15 times; on Czech4 the light after `Delay(1050)`, 1.27 s. Many doors close by themselves after 15 s (`map-objects.md`).
 
 ### Calls that the clients get
 
@@ -177,7 +180,7 @@ Message 4, then the number of the call in 9 bits (`session/script_calls.py`):
 | 250 | `SUBTITLES_SetOn` | `u1` [CONFIRMED: experiment] |
 | 251 | `SUBTITLES_SetText` | `u32` number of a text [CONFIRMED: experiment] |
 
-`FRM_RotateY`, `PlaySound` and `printf` are not told to the clients. The original sent one 131 for a group on Czech4 (`whbuild815`, 0) 1.6 s after its start, before anybody did anything: why is [UNKNOWN], this server does not.
+`FRM_RotateY`, `PlaySound` and `printf` are not told to the clients. The original sent one 131 for a group on Czech4 (`whbuild815`, 0) 1.6 s after its start, before anybody did anything: this door is open when the map begins, and the program opens it once more then, which begins its `OnUse` (`map-objects.md`). This server does not.
 
 **Sounds and who joins later** [CONFIRMED: experiment, Africa2, Burma1]. The roster names every sound (kind 4 in `sounds.bin`) that a script has set so far with `FRM_SetOn`, on or off, the last new one first,
 and says of all that they are off: also of a radio that plays. Other things are not in it (the lights of Normandy). A sound that the roster or the beginning of the map has told to be off is not told again here.

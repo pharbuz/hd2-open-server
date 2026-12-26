@@ -13,7 +13,6 @@ from hd2server.gamefiles.script_language import (
     Operation,
     Set,
     Skip,
-    Stop,
     Together,
     read_code,
 )
@@ -32,22 +31,20 @@ def test_program_with_an_event() -> None:
     assert code.instructions == (
         Set("a", 1),
         Call("frm_getmyframe", (Name("me"),)),
-        Skip(7),
+        Skip(6),
         Brace(),
-        Jump("end", to=20),
+        Jump("end", to=18),
         Brace(),
-        Stop(),
-        Skip(11),
+        Skip(9),
         Brace(),
         Brace(),
-        Stop(),
-        Check(Operation("==", Name("a"), Not(Name("b"))), 16),
+        Check(Operation("==", Name("a"), Not(Name("b"))), 14),
         Brace(),
         Call("do", ("Some Text",)),
         Brace(),
-        Skip(17),
+        Skip(15),
         Set("a", Operation("-", 0, 1)),
-        Together(20),
+        Together(18),
         Brace(),
         Brace(),
     )
@@ -58,7 +55,7 @@ def test_program_with_an_event() -> None:
         (10,),
         None,
     )
-    assert (near.name, near.start) == ("near", 8)
+    assert (near.name, near.start) == ("near", 7)
     enough = Operation(">=", Operation("+", Name("a"), 1), 2.5)
     assert near.condition == Operation("and", Not(Call("_x", (Name("me"),))), enough)
 

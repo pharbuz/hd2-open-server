@@ -1,7 +1,7 @@
 """The soldiers of a map while a round runs: who is hidden, who lives, what their scripts do.
 
-Their scripts (``map_scripts``) send them along the ways of the map (``walking``); they do not think
-yet. Evidence: docs/reference/cooperative.md.
+Their scripts (``map_scripts``) send them along the ways of the map (``walking``); what they see is in
+``senses``. They do not fight yet. Evidence: docs/reference/cooperative.md.
 """
 
 from __future__ import annotations
@@ -73,6 +73,10 @@ class MapBody(Body):
     walk: Walk | None = None
     face: str = ""  # Only who joins later is told.
     animation: tuple[str, int] = ("", 0)  # One that goes on.
+    sight: float = 0.0  # Metres.
+    ignores: int = 0  # The types of alarm that its script does not want.
+    alarm: int = 0  # The type of the last one.
+    is_alarmed: bool = False  # Then nothing more alarms it until its script says so.
     told: Vector | None = None  # Where the clients see it; ``None``: tell them the whole place.
 
     def motion(self, geometry: Geometry) -> Motion | None:
@@ -111,6 +115,7 @@ class MapBody(Body):
             yaw=post.yaw,
             health=health,
             face=soldier.face,
+            sight=post.sight,
         )
 
 
@@ -285,6 +290,11 @@ class Troops:
             body.mode = _GAITS[call]
         elif call == "human_stop":
             body.walk = body.told = None
+
+    def named(self, name: str) -> MapBody | None:
+        """Return the soldier with this name, if it lives."""
+        body = self._by_name.get(name)
+        return body if body is not None and body.health else None
 
     def _hide(self, name: str, is_hidden: bool) -> None:
         body = self._by_name.get(name)

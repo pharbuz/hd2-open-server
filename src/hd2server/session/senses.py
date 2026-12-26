@@ -1,0 +1,177 @@
+"""What the soldiers of a map notice, and the alarm that it raises in their scripts.
+
+So far they see. Every soldier looks at everybody on the other side in turn, each time at one of five
+points of the body. The first point that is free raises the alarm. Evidence: docs/reference/soldiers.md,
+"Sight" and "Sight on the original".
+
+[UNKNOWN] and left out: when the motion of somebody makes less than ``_IN_MOTION`` of the distance, and
+which side a player in the clothes of the enemy counts for.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from math import atan2, cos, degrees, dist, pi, sin
+from typing import TYPE_CHECKING
+
+from hd2server.gamefiles.figures import CROUCHING, LYING, STANDING
+from hd2server.gamefiles.scene import Vector
+from hd2server.session import combat
+from hd2server.session.bodies import Body
+from hd2server.session.script_machine import PASS
+from hd2server.session.troops import MapBody
+
+if TYPE_CHECKING:
+    from hd2server.session.fight import Fight
+
+SEEN = 0x20  # The type of alarm, as scripts name it [CONFIRMED: static, 0x599AF0].
+_FIRST_LOOK = 4.0  # Seconds after the start of the map [CONFIRMED: static, 0x48ACA0].
+_BETWEEN_LOOKS = 0.95  # Seconds between two at the same one [CONFIRMED: experiment on Burgundy3].
+_POINTS, _EYES = 5, 1  # Of a body, and which one is the head [CONFIRMED: static, 0x48A580].
+# How far somebody can be seen, in metres, and how much further in motion [CONFIRMED: experiment].
+_VISIBLE = {STANDING: 100.0, CROUCHING: 70.0, LYING: 50.0}
+_IN_MOTION = 1.6
+# Degrees to both sides of where the head looks [CONFIRMED: static, 0x571850], and how far it is turned to
+# the left [HYPOTHESIS]: that makes the -60 to +43 degrees that were measured.
+_HALF_VIEW, _HEAD_TURNED = 50.0, 6.0
+_TO_THE_RIGHT, _TO_THE_LEFT = _HALF_VIEW - _HEAD_TURNED, _HALF_VIEW + 2 * _HEAD_TURNED
+# The parties by whom they fight [CONFIRMED: static, 0x5ACED0]; the third takes no part.
+_PLAYERS = 1
+_ALLIES, _ENEMIES = frozenset({_PLAYERS, 4}), frozenset({2, 5})
+
+
+@dataclass(slots=True)
+class _Look:
+    """What a soldier has seen of somebody."""
+
+    point: int = 0  # The one that is next.
+    free: int = 0  # A bit for each point that was free.
+
+
+class Senses:
+    def __init__(self, fight: Fight) -> None:
+        self._fight = fight
+        self._looks: dict[tuple[int, int], _Look] = {}  # By the numbers of both.
+        self._played = 0.0  # Seconds since the map began.
+        self._due = 0.0  # Looks that are still to be made.
+        self._next = 0  # The pair whose turn it is.
+
+    def clear(self) -> None:
+        """Forget everything for a new round."""
+        self._looks.clear()
+        self._played = self._due = 0.0
+        self._next = 0
+
+    def go_through(self) -> None:
+        """Make the looks that belong to one pass of the scripts."""
+        self._played += PASS
+        if self._played < _FIRST_LOOK:
+            return
+        pairs = self._pairs()
+        there = {(body.number, other.number) for body, other in pairs}
+        for gone in self._looks.keys() - there:
+            del self._looks[gone]
+        self._due = min(self._due + len(pairs) * PASS / _BETWEEN_LOOKS, float(len(pairs)))
+        while self._due >= 1:
+            self._due -= 1
+            self._next = (self._next + 1) % len(pairs)
+            self._look(*pairs[self._next])
+
+    def _pairs(self) -> list[tuple[MapBody, Body]]:
+        """Return who can look at whom."""
+        awake = self._fight.troops.awake()
+        by_side: dict[frozenset[int], list[Body]] = {
+            _ALLIES: [peer for peer in self._fight.peers.values() if peer.health],
+            _ENEMIES: [],
+        }
+        for body in awake:
+            for side, members in by_side.items():
+                if body.post.party in side:
+                    members.append(body)
+        against = {_ALLIES: by_side[_ENEMIES], _ENEMIES: by_side[_ALLIES]}
+        return [
+            (body, other)
+            for body in awake
+            for side, others in against.items()
+            if body.post.party in side
+            for other in others
+        ]
+
+    # --- Sight -------------------------------------------------------------
+
+    def _look(self, body: MapBody, other: Body) -> None:
+        look = self._looks.setdefault((body.number, other.number), _Look())
+        if not _is_noticeable(body, other):
+            look.free = 0
+            return
+        was_seen = bool(look.free)
+        point = 1 << look.point
+        if self._is_free(body, other, look.point):
+            look.free |= point
+        else:
+            look.free &= ~point
+        look.point = (look.point + 1) % _POINTS
+        if look.free and not was_seen:
+            self._alarm(body, SEEN)
+
+    def _is_free(self, body: MapBody, other: Body, point: int) -> bool:
+        eyes = self._points_of(body)[_EYES]
+        there = self._points_of(other)[point]
+        away = dist(eyes, there)
+        if not away:
+            return True
+        x, y, z = ((b - a) / away for a, b in zip(eyes, there, strict=True))
+        way = eyes, (x, y, z), away
+        return self._fight.solids.is_clear(*way) and not self._fight.doors.hides(*way)
+
+    def _points_of(self, body: Body) -> list[Vector]:
+        """Return where on the map the points of a body are."""
+        figures = self._fight.figures
+        if figures is None:
+            return [combat.head(body.position, body.stance)] * _POINTS
+        x, y, z = body.position
+        # The soldier of the files looks along the z axis; one with yaw 0 looks along the x axis.
+        ahead, aside = cos(body.yaw), sin(body.yaw)
+        return [
+            (x + a * aside + c * ahead, y + b, z - a * ahead + c * aside)
+            for a, b, c in figures.seen_at(body.stance, body.held_item)
+        ]
+
+    def _sees_somebody(self, body: MapBody) -> bool:
+        return any(look.free for (own, _), look in self._looks.items() if own == body.number)
+
+    # --- Alarm -------------------------------------------------------------
+
+    def _alarm(self, body: MapBody, kind: int) -> None:
+        """[CONFIRMED: static, 0x599AF0] Begin ``OnAlarm``, once until the script lets the next one in."""
+        if body.is_alarmed or kind & body.ignores:
+            return
+        body.is_alarmed, body.alarm = True, kind
+        self._fight.scripts.happen(body.number, "onalarm")
+
+    def end_alarm(self, body: MapBody) -> None:
+        """[CONFIRMED: static, 0x597A20; experiment] Who still sees somebody is alarmed again at once."""
+        body.is_alarmed = False
+        if self._sees_somebody(body):
+            self._alarm(body, SEEN)
+
+    def heed(self, body: MapBody, kinds: int, *, is_on: bool) -> None:
+        """[CONFIRMED: static, 0x597920] Let these types of alarm count for a soldier, or not."""
+        sees_again = is_on and bool(kinds & body.ignores & SEEN)
+        body.ignores = body.ignores & ~kinds if is_on else body.ignores | kinds
+        if sees_again and self._sees_somebody(body):
+            self._alarm(body, SEEN)
+
+
+def _is_noticeable(body: MapBody, other: Body) -> bool:
+    """Tell whether somebody is near enough and in front, whatever stands between."""
+    is_moving = other.walk is not None if isinstance(other, MapBody) else other.is_moving
+    far = _VISIBLE.get(STANDING if other.seat else other.stance, _VISIBLE[STANDING])
+    far *= _IN_MOTION if is_moving else 1.0
+    eyes = combat.head(body.position, body.stance)
+    there = combat.head(other.position, other.stance)
+    if dist(eyes, there) > min(far, body.sight):
+        return False
+    way = atan2(there[2] - eyes[2], there[0] - eyes[0])
+    to_the_left = degrees((way - body.yaw + pi) % (2 * pi) - pi)
+    return -_TO_THE_RIGHT <= to_the_left <= _TO_THE_LEFT

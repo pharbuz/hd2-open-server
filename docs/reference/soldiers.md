@@ -1,4 +1,4 @@
-# How the soldiers of a cooperative mission notice and shoot (B41, specification; nothing of it is implemented)
+# How the soldiers of a cooperative mission notice and shoot (B41; so far this server has sight and the alarm that it raises, `session/senses.py`)
 
 Found on 2026-12-26 in `HD2DS.exe` by reading the program; `HD2DS_SabreSquadron.exe`, which runs the cooperative missions, has the
 functions of sight, noises, hearing, aim, fire and difficulty at the same addresses, the same but for addresses in them, and all 255 numbers that they load are the same. Only sight was recorded so far ("Sight on the original"). **[CONFIRMED: static]** says that the program holds a rule, not that a mission shows it. Before code depends on
@@ -30,8 +30,8 @@ Somebody is **noticeable** when he is near enough and in front, both reckoned on
   * lying 50 m, crouching 70 m, standing or in a vehicle 100 m; in motion times 1.05, 1.2, 1.3, 1.6 or 1.8, by the kind of motion (bits 0x1000, 0x8000, 0x2000, 0x4000, none of them) and then at least 2, 4, 5, 10 or 15 m;
     a player who moves lying gets 1.6 (measured below), when the others come is [UNKNOWN];
   * at least 300 m lying, 380 m crouching and 450 m standing within 8 s after his last shot (7 s for people of a list that is [UNKNOWN]). **Not for players on a dedicated server** (measured below);
-  * times the **light** on him (`+0xDA4` of his model): 1 at first, then computed from the lights of the scene at his place (0x7F9310, 0x6DFD30: 0.3 red + 0.6 green + 0.1 blue of each, twice, less with the distance, none behind something). It is set up with him and again
-    when the flag `+0xDB4` is set. What sets the flag, whether the value is limited, and whether all this runs on a dedicated server is [UNKNOWN]; on Burgundy3 it was about 1 (0.98 to 1.03, measured below). A dark place may well shorten the sight;
+  * times the **light** on him (`+0xDA4` of his model), 0 to 1, so it can only shorten the sight. **Not on a dedicated server** (measured below). In the program it is computed from the lights of the scene at his place when he is set up (0x7F9310, 0x6DFD30): of each light
+    2 * power * (0.3 red + 0.6 green + 0.1 blue); kinds 1 and 2 fall off with the distance and are blocked by what stands between, kind 3 has only a direction and is blocked by something within 100 m, kind 4 always counts, the others do not;
   * lying also times a number of the ground under him, crouching times the mean of that number and 1: the function hands back 1 (0x4A1D10). The dead: 50 m times the light.
   * The program also takes the range of the camera of the scene into account (0x4831B0). That of the game's own camera is chunk 0x3011 of `scene2.bin` (60 m on Brest, 120 m on Burgundy3), but it does not count on a dedicated
     server (measured below); a new camera has 1000 m (`LS3DF.dll`), more than anybody can see.
@@ -39,7 +39,9 @@ Somebody is **noticeable** when he is near enough and in front, both reckoned on
   mind (that of the body [HYPOTHESIS], what writes it was not looked for), the triangle opens by that angle on the side **away** from this direction, but no side gets past 1.4 rad (80 degrees): body at 0, head at +30, seen from -20 to +110.
   Height does not count.
 * A mind of kind 3 (`+0x48`; comrades and prisoners, parties 4 and 5, after `EndScript`, 0x598E30) has 60 degrees, 1.3 times the distance, and no sight of its own.
-* **Free line:** then a ray goes from the head to one point of the other one's body after the other, one at a time, in turn. Each point is remembered as seen or not. Somebody is **seen** from the first free point on, and **lost** when no
+* **Who looks at whom** (0x5ACED0): the parties 1 and 4 are enemies of 2 and 5; nobody is an enemy of 3.
+* **Free line:** then a ray goes from the head to one point of the other one's body after the other, one at a time, in turn. The five points are the bones `d` (breast), `z` (head), `i` and `m` (arms), `q` (a leg) of the soldier's model (0x48A580). Each point is remembered as seen or not.
+  The ray passes faces and boxes of `tree.klz` with the flag 0x10 (0x4896C0, 0x7422B0): barbed wire, borders for enemies, some canvas. Which moving things it leaves out (mask 0x2CC108) was read only for the kinds 0x4000 and 0x800, a ladder and a supply box [HYPOTHESIS]: the first does not count, the second does. Somebody is **seen** from the first free point on, and **lost** when no
   point is free any more or he is not noticeable. A soldier whom a script has hidden or suspended (bit 0x40000000) neither sees nor hears (0x5B27C0); bit 0x800 blinds as well.
 
 **How often** (0x48ACA0): all pairs of one who sees and one who is seen come up in turn, each time in both directions, beginning 4 s after the start of the map. The program aims at as many pairs a second as there are pairs; for the time measured see below.
@@ -63,10 +65,13 @@ shows in his state. A scripted player was put before him for 2.2 to 6 s, then be
 | his own sight from `actors.bin`, 60 | 55.8 m | 60.1 m | 60 m |
 | `HUMAN_SETSIGHTRANGE(30)` | 29 m | 31 m | 30 m |
 | angle, at 14 m | -60 to +43 degrees | -64, +45 degrees | see below |
+| a closed door between them (Burgundy2, `ge_bednar_out`, 4.8 and 9.6 m) | open, 2 of 2 and 1 of 1; 1.0 s after it had begun to open | closed, 2 of 2 and 2 of 2 | closed doors hide |
 | Brest, where chunk 0x3011 says 60 | 61 to 82 m, on a narrow free line | often from 77 m on, always from 85 m | the chunk does not count; the limit there is [UNKNOWN] |
 
 * **What is thin:** 1.6 is measured for lying at 0.5 m/s only (1.57 to 1.65); the runs crouching, standing and lying at other speeds fit it, but their upper places were tried once or may be hidden. He did not see a crouching player at 60.1 m, nor one in motion
   at 83.3 m, though he saw one further away on other lines: something hid him there [HYPOTHESIS].
+* **Light:** Brest is the darkest mission. By its lights (chunks 0x4040 of `scene2.bin`) the open ground where the player appeared, and the places at 57 and 72 to 82 m, have 0.35: one of kind 4 and no lamp in range. With the rule of the program he would be seen up to 35 m, or 56 m
+  in motion. He was seen standing at 57, 72, 74.5, 76, 77, 79 and 82 m, and walking at 57, 61 and 72 m. So the light is left out on a dedicated server; why was not looked for.
 * **Late cases:** the player at -63 degrees and the one in crouching motion at 103.2 m were gone for 0.17 s and 0.12 s when he crouched, 2.4 and 2.7 s after they came. They count neither as seen nor as not seen.
 * **Angle:** 103 to 109 degrees in all, not even on both sides. That is what the rule of the triangle gives when the head is turned by about 6 degrees to the left: 50 - 6 on the right, 50 + 2 * 6 on the left. The turn itself was not measured
   [HYPOTHESIS]; it may come from the way he holds his weapon.
@@ -76,6 +81,18 @@ shows in his state. A scripted player was put before him for 2.2 to 6 s, then be
   [HYPOTHESIS]: some rows of the list cost twice.
 * **When a player is lost** is [UNKNOWN]: after he had stopped at 103.2 m the soldier was alarmed again up to 3.2 s later. The message that stopped him gave no speed, so the server may have kept the old one.
 * **Still seen:** `HUMAN_SetAlarm(False)` while the player stood there raised the next alarm within 0.4 s, as the program says.
+
+### This server beside the original (2026-12-26)
+
+The same scripts and the same scripted player, Burgundy3, `bur03_26`, sight 200, ten times each:
+
+| Distance | Original | This server | Median time to the alarm |
+|---|---|---|---|
+| 44.6 m | seen 10 of 10 | 10 of 10 | 0.81 and 0.49 s |
+| 97.7 m | 10 of 10 | 10 of 10 | 0.78 and 0.69 s |
+| 103.2 m | 0 of 10 | 0 of 10 | |
+
+The door of Burgundy2 gives the same on both, as long as it is open. Left out here: the leaf of an open door hides nobody; cars and other people hide nobody; the dead are not looked at; each pair has its turn every 0.95 s, however many there are.
 
 ## Hearing [CONFIRMED: static, 0x45A8A0, 0x5B2A20]
 
@@ -249,7 +266,7 @@ So a comrade learns of an alarm in three ways: he sees or hears the player himse
 
 * Goal 6 (mounted weapons), what kind 3 does, the events 0x20000004 and 0x10000003, what else sets the point `+0x190` besides the start, how a place is judged covered (0x54B1F0, 0x54CF80, 0x551FE0), which class a weapon has.
 * How long he hesitates before the first shot: no rule for a wait was found, only turning, taking the weapon up and the place he goes to.
-* The light on somebody (see "Sight"): to be measured on a dark map, or in light and shade of one map, before code depends on it. When a player who stops is lost.
+* When a player who stops is lost.
 * When somebody who moves gets another factor than 1.6, and where the head of a soldier points while he stands.
 * Whether a hidden soldier can be hit, and what killing a comrade costs: not looked for in this search.
 
