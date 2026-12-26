@@ -34,7 +34,7 @@ from hd2server.session.world import World
 
 # The part of the health that is left for ``coopdifficulty`` 1 and 2; 3 and 4 leave all of it.
 _HEALTH = {1: 0.7, 2: 0.85}
-# [CONFIRMED: experiment] Degrees between the way and the direction that was told last. Up to here
+# [CONFIRMED: experiment] About how many degrees between the way and the direction that was told last. Up to here
 # only the velocity tells of a bend, and even the whole place repeats the old direction.
 _STRAIGHT_ON = 45.0
 _PLACE_INTERVAL = 20  # States between two with the place; local policy, about once a second.
@@ -253,7 +253,7 @@ class Troops:
         way = () if start is None else ways.between(start, end)
         if len(way) > 1:
             # From where it stands straight to the second point, so that nobody goes back.
-            route = [ways.points[point] for point in way[1:]]
+            route = [(ways.points[point], ways.radii[point]) for point in way[1:]]
             body.gait = body.mode
             body.walk = Walk.begin(body.position, body.yaw, route, body.gait, body.stance)
             body.yaw, body.told = body.walk.heading(body.position, body.yaw), None

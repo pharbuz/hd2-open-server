@@ -17,7 +17,8 @@ from hd2server.gamefiles.scene import Vector
 _MARK = 0x7ED00109
 # Mark, length, then how many points, links, names, names of frames and names of actors there are.
 _HEADER = Struct("<7I")
-_POINT = Struct("<3f8xH10x")
+_POINT = Struct("<3f7xBH10x")
+_RADIUS = 1 / 16  # Metres in one of a radius [CONFIRMED: static, 0x5692C0].
 _LINK = Struct("<2H")
 _METRE = 256.0  # What the program takes a metre for when it guesses a cost.
 _COST = 224.0  # Of a metre, for the points that are within reach.
@@ -33,6 +34,7 @@ class Ways:
     points: tuple[Vector, ...] = ()
     links: tuple[tuple[tuple[int, int], ...], ...] = ()
     names: Mapping[str, int] = field(default_factory=dict)  # In lower case; the scripts use them.
+    radii: tuple[float, ...] = ()  # Metres around each point that are as good as the point.
 
     def named(self, name: str) -> int | None:
         """Return the point that a script means [CONFIRMED: static, 0x507F60]."""
@@ -97,9 +99,9 @@ def read_ways(data: bytes) -> Ways:
         mark, length, points, _, names, _, _ = _HEADER.unpack_from(data)
         if mark != _MARK or length > len(data):
             raise ValueError("invalid file of ways")
-        at, places, links = _HEADER.size, [], []
+        at, places, links, radii = _HEADER.size, [], [], []
         for _ in range(points):
-            x, y, z, flags = _POINT.unpack_from(data, at)
+            x, y, z, radius, flags = _POINT.unpack_from(data, at)
             at += _POINT.size
             ends_here = flags & _LINKS
             ends = [_LINK.unpack_from(data, at + _LINK.size * i) for i in range(ends_here)]
@@ -108,6 +110,7 @@ def read_ways(data: bytes) -> Ways:
             if any(end >= points for end, _ in ends):
                 raise ValueError("a way leads to no point")
             places.append((x, y, z))
+            radii.append(radius * _RADIUS)
             links.append(tuple(ends))
             at += _LINK.size * ends_here
         named = {}
@@ -119,4 +122,4 @@ def read_ways(data: bytes) -> Ways:
             named[name.split(b"\0")[0].decode("cp1250", "replace").lower()] = point
     except error:
         raise ValueError("invalid file of ways") from None
-    return Ways(tuple(places), tuple(links), named)
+    return Ways(tuple(places), tuple(links), named, tuple(radii))

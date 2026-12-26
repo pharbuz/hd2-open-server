@@ -19,7 +19,8 @@ def _file(
 ) -> bytes:
     body = b""
     for place, links in points:
-        body += pack("<3f8xH10x", *place, len(links) | 0x40)  # A flag besides the number of links.
+        # A radius of 1.5 metres, and a flag besides the number of links.
+        body += pack("<3f7xBH10x", *place, 24, len(links) | 0x40)
         body += b"".join(pack("<2H", *link) for link in links)
     body += b"".join(pack("<H16s", point, name) for point, name in names)
     count = sum(len(links) for _, links in points)
@@ -43,6 +44,7 @@ def test_points_links_and_names() -> None:
     ways = read_ways(_SQUARE)
     assert ways.points[2] == (1.0, 2.0, 1.0)
     assert ways.links[0] == ((1, 224), (3, 240))
+    assert ways.radii == (1.5,) * 5
     assert (ways.named("GUARD_01"), ways.named("guard_02")) == (2, None)
     # The program compares sixteen characters.
     assert ways.named("A_Name_of_16_bytes_and_more") == 0
