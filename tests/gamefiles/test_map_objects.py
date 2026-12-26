@@ -272,12 +272,20 @@ def _soldier(name: str, party: int, health: int, number: int = 0xFFFFFFFF) -> by
 def test_soldiers_of_the_map(tmp_path: Path) -> None:
     things = (_soldier("guard", 2, 413), _soldier("doctor", 3, 500, 58), _soldier("pow", 5, 800, 1))
     items = _items(("GUN", 216, 0), ("Guard", 93, 0), ("Guard", 18, 0, 3), ("Guard", 97, 0, 6))
-    _write_game(tmp_path, *things, items=items)
+    frames = b"".join(_frame(name, x, 1, 2) for x, name in enumerate(("Guard", "doctor", "pow")))
+    _write_game(tmp_path, *things, items=items, frames=frames)
     table = bytes(6) + person(500, "x_f_001.bmp") + person(560, "x_f_066.bmp")
     others = {"TABLES\\HumanStore.def": table}
     write_archive(tmp_path / "Others.dta", others, *ISD0_KEYS["others.dta"])
     with GameFiles(tmp_path) as files:
-        world = playable(load_objects(MapModels(files, "small_mp"))).world
+        points = playable(load_objects(MapModels(files, "small_mp")))
+    world = points.world
+    assert [(post.name, post.position) for post in points.posts] == [
+        ("guard", (0.0, 1.0, 2.0)),
+        ("doctor", (1.0, 1.0, 2.0)),
+        ("pow", (2.0, 1.0, 2.0)),
+    ]
+    assert [post.soldier for post in points.posts] == list(world.things[-3:])
     assert world.things[-3:] == (
         MapSoldier(42, 0, 0xFF, 413, (Carried(0, 1, 93), Carried(3, 2, 18), Carried(6, 3, 97))),
         MapSoldier(43, 0, 58, 500),
@@ -294,6 +302,7 @@ def test_soldiers_that_are_not_understood_are_refused(tmp_path: Path) -> None:
         ("short", _actor(3, "guard", bytes(60)), "invalid map files"),
         ("dead", _soldier("guard", 2, 0), "guard is dead"),
         ("place", _soldier("guard", 2, 413), "place of something that guard has"),
+        ("nowhere", _soldier("guard", 2, 413), "guard has no place"),
     ):
         folder = tmp_path / name
         folder.mkdir()
@@ -618,6 +627,8 @@ def test_cooperative_missions(directory: str, soldiers: int, bits: int, digest: 
     world.write(writer, (), (), ground)
     assert sum(isinstance(thing, MapSoldier) for thing in world.things) == soldiers
     assert (writer.width, sha256(writer.to_bytes()).hexdigest()[:16]) == (bits, digest)
+    # Only a part of a model with a script of its own is not found.
+    assert set(points.programs) - set(points.stands) <= {"la_zavora_.zavora"}
 
 
 @pytest.mark.skipif(not (GAME_DIR / "Missions.dta").exists(), reason="game dir not present")

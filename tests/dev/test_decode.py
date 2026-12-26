@@ -236,7 +236,7 @@ def test_map_that_cannot_be_read_does_not_end_the_command(tmp_path: Path) -> Non
 
 def test_cooperative_clock_has_the_lives() -> None:
     writer = BitWriter()
-    for value, width in ((20, 5), (8, 32), (33, 6), (5100, 32), (15200, 32), (0x7FFF, 15)):
+    for value, width in ((20, 5), (8, 32), (33, 6), (5100, 32), (15200, 32), (0xFFFE, 16)):
         writer.add(value, width)
     for width in (46, 46, 10, 10, 8, 8):  # Two scores, points and rounds of both sides.
         writer.add(0, width)
@@ -244,7 +244,7 @@ def test_cooperative_clock_has_the_lives() -> None:
     _, text, understood = decode.describe(
         writer.to_bytes(), decode.Session(style=3), from_client=False, state=False
     )
-    assert understood and "map_ms=15200 lives_used=-1 score=total" in text
+    assert understood and "map_ms=15200 lives_used=-2 score=total" in text
 
 
 _AFTER_A_FIGHT = {

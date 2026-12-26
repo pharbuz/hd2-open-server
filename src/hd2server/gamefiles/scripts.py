@@ -30,6 +30,7 @@ from hd2server.gamefiles.game_map import CHUNK_HEADER, MapModels, chunks, text
 
 _COMMENT = re.compile(r"//.*|/\*.*?\*/", re.DOTALL)
 _LINE_COMMENT = re.compile(r"//.*")
+_INCLUDE = re.compile(r'(#include\s+"([^"\n]*)")', re.IGNORECASE)
 _FRAME = re.compile(r'\bFRM_FindFrame\s*\(\s*(\w+)\s*,\s*"([^"]*)"\s*\)', re.IGNORECASE)
 _DEATH = re.compile(r"\bOnDeath\s*\(\s*\)\s*\{", re.IGNORECASE)
 _WATCH = re.compile(
@@ -171,11 +172,19 @@ def load_sources(models: MapModels) -> dict[str, str]:
     found = {}
     for thing, script in bindings.items():
         try:
-            source = models.files.read(f"scripts\\{folder}\\{script}")
+            source = _read(models, folder, script)
+            # Two scripts of Burgundy1 begin with the text of another file.
+            for whole, other in _INCLUDE.findall(source):
+                source = source.replace(whole, _read(models, folder, other))
         except FileNotFoundError:
             continue
-        found[thing] = without_comments(source.decode("cp1250", "replace"))
+        found[thing] = source
     return found
+
+
+def _read(models: MapModels, folder: str, script: str) -> str:
+    source = models.files.read(f"scripts\\{folder}\\{script}")
+    return without_comments(source.decode("cp1250", "replace"))
 
 
 def parse_script(thing: str, source: str) -> Script:

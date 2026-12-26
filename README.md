@@ -85,6 +85,14 @@ without `--map-list`; only players with Sabre Squadron can join. Without the opt
 uv run python -m hd2server.server --game-dir "game" --sabre-squadron --style objectives --map Alps3
 ```
 
+`--style cooperative` plays the nine missions of the add-on for up to 6 players. **Not finished:** the enemies stand at their places and can be shot, but they neither move nor
+shoot, and nothing that the scripts of a mission do for its objectives happens, so it cannot be won. `--coop-lives LIVES` (default 30, -1: no limit) are for all players together,
+besides the first one of each; `--coop-difficulty 1` to `4` (default 3).
+
+```bash
+uv run python -m hd2server.server --game-dir "game" --sabre-squadron --style cooperative --map Libya1
+```
+
 The files are only read. Doors that players open do not stop bullets.
 
 `--round-limit MINUTES` (default 0, in occupation 30, with objectives 5) and `--point-limit POINTS` of one player (default 20; in occupation of a side for its zones, default 0)

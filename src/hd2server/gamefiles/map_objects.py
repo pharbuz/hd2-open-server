@@ -46,6 +46,7 @@ from hd2server.gamefiles.human_store import PATH as PEOPLE
 from hd2server.gamefiles.human_store import Person, read_people
 from hd2server.gamefiles.map_bombs import MapBomb, Part, load_bombs, load_doors
 from hd2server.gamefiles.obstacles import Obstacle, Shapes, load_obstacles
+from hd2server.gamefiles.script_language import Code, read_code
 from hd2server.gamefiles.scripts import Script, load_sources, parse_script
 
 _ACTORS, _ACTOR, _ACTOR_TYPE, _ACTOR_NAME, _ACTOR_DATA = 0xAE20, 0xAE21, 0xAE22, 0xAE23, 0xAE24
@@ -173,6 +174,8 @@ class MapObjects:
     goals: dict[str, Vector] = field(default_factory=dict)
     obstacles: tuple[Obstacle, ...] = ()  # What else stops shots and grenades.
     people: tuple[Person, ...] = ()  # Whom players can choose; only on maps with soldiers.
+    programs: dict[str, Code] = field(default_factory=dict)  # All scripts, on the same maps,
+    stands: dict[str, Vector] = field(default_factory=dict)  # and where their things are.
 
 
 def load_objects(models: MapModels) -> MapObjects:
@@ -188,6 +191,7 @@ def load_objects(models: MapModels) -> MapObjects:
         shapes = Shapes(models)
         bombs = tuple(load_bombs(models, shapes, actors, places, sources, scripts))
         others = frozenset(bomb.index for bomb in bombs)
+        programs = _programs(models, actors)
         return MapObjects(
             low,
             high,
@@ -206,7 +210,32 @@ def load_objects(models: MapModels) -> MapObjects:
             dict(_goals(models, placed, scripts.values(), actors)),
             tuple(load_obstacles(shapes, actors, places, others)),
             _people(models, actors),
+            programs,
+            _stands(models, placed) if programs else {},
         )
+
+
+def _programs(models: MapModels, actors: Iterable[Actor]) -> dict[str, Code]:
+    if all(actor.kind != ActorType.SOLDIER for actor in actors):
+        return {}
+    return {thing.lower(): read_code(source) for thing, source in load_sources(models).items()}
+
+
+def _stands(models: MapModels, placed: bytes) -> dict[str, Vector]:
+    """Return where every thing is that a script can be bound to, by name, also without a model."""
+    stands: dict[str, Vector] = {}
+    for data in (placed, models.scenery):
+        for fields in scene_records(data):
+            if POSITION in fields:
+                x, y, z = floats(fields, POSITION, (0.0, 0.0, 0.0))
+                stands.setdefault(text(fields.get(NAME, b"")), (x, y, z))
+    for node in models.scene.nodes:
+        if node.name.lower() not in stands:
+            point = (0.0, 0.0, 0.0)
+            for place in models.scene.places(node):
+                point = place.apply(point)
+            stands[node.name.lower()] = point
+    return stands
 
 
 def read_actors(data: bytes) -> tuple[Actor, ...]:

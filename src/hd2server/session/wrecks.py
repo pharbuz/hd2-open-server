@@ -34,6 +34,7 @@ from hd2server.session.world import (
 )
 
 if TYPE_CHECKING:
+    from hd2server.session.bodies import Body
     from hd2server.session.fight import Fight
     from hd2server.session.peer import Peer
     from hd2server.session.vehicles import Vehicles
@@ -84,7 +85,7 @@ class Wrecks:
         self._burning.clear()
         self._parts.clear()
 
-    def is_shielded(self, peer: Peer) -> bool:
+    def is_shielded(self, peer: Body) -> bool:
         """Tell whether a player sits in a car whose plates decide what gets through."""
         car = None if peer.seat is None else self._vehicles.car(peer.seat[0])
         return car is not None and car.model.armour is not None

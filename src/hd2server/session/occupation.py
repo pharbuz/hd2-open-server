@@ -57,6 +57,8 @@ class Occupation:
     """The zones of one map; without any the style is another one and nothing happens here."""
 
     keeps_scores = False  # Whether the scores go on in the next round.
+    has_time_limit = True
+    most_players = 32
     pause = 9.3  # Seconds after a round [CONFIRMED: experiment]. Three times 9.28 to 9.30.
 
     def __init__(self, peers: Mapping[int, Peer], broadcast: Callable[[bytes], None]) -> None:
@@ -83,6 +85,16 @@ class Occupation:
         """Change how long the dead wait, also in the wait that has begun [experiment]."""
         self._next_wave += seconds + 1.0 - self._wave_interval
         self._wave_interval = seconds + 1.0
+
+    def set_lives(self, supply: int, *, is_shared: bool) -> None:
+        """Take the rules for the lives of a cooperative game."""
+
+    def begin_again(self) -> None:
+        """The map begins again, with the players who are there."""
+
+    def takes_life(self, peer: Peer) -> bool:
+        """Count a new life; False if there is none left, which nobody is told."""
+        return True
 
     def begin_map(self) -> None:
         """Forget the rounds before."""

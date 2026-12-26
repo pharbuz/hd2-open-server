@@ -34,6 +34,10 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
+- Cooperative games, B38 parts 2 and 3 (2026-12-26, `docs/reference/cooperative.md`): `--style cooperative`. The scripts of a mission run (`gamefiles/script_language.py`, `session/script_machine.py`) and
+  decide who is hidden and who wakes, as in 14 recordings of the original; soldiers of the map are in the states and can be shot, for a point and a kill; common lives, the end of the round and the
+  new beginning follow the program, the clock and the equipment message byte for byte. A real Sabre Squadron client played on this server (Libya1, 2026-12-26, Windows, 5 min 40 s on the map): it shot a soldier for 1 kill, used up 5 lives, lost the round and began the next one.
+  **Not yet:** the soldiers neither move nor shoot (B40, B41), scripts do nothing for objectives (B39).
 - Cooperative games, B38 part 1 (2026-12-26, `docs/reference/cooperative.md`, "The roster"): the nine missions of Sabre Squadron load with their 735 soldiers, who are in the roster
   as on the original (recorded with scripted clients on all nine; Burgundy3 to the last bit but the objectives), and the decoder reads the roster, the clock and what is said about soldiers. The size of
   Burgundy1 and Burgundy2 was measured. Fixed on the way: on Czech2 with objectives the players' object numbers began at 0 instead of 12. **Not yet:** no game can be started, `--style` has no `cooperative`.
@@ -513,7 +517,7 @@ capture: local only
 
 ## In progress
 
-B38 — cooperative without thinking enemies (acceptance in `PLAN.md`), one pull request for each part. Next: part 2, the soldiers in the states, hidden, and shots at them.
+B39 — the rest of the script calls, first those for objectives and start zones (acceptance in `PLAN.md`), and the old reader of scripts replaced by the new one.
 
 ## Blockers
 

@@ -214,7 +214,7 @@ def test_objectives_style_plays_only_maps_that_can_be_won(
         return names
 
     assert asyncio.run(exercise()) == ["Good", "Other", "Good"]
-    with pytest.raises(ValueError, match="no map whose objectives"):
+    with pytest.raises(ValueError, match="no map that this server can play"):
         MapRotation((papers,), style=Style.OBJECTIVES)
 
 
@@ -528,3 +528,19 @@ def test_bind_failure_exits_with_error() -> None:
     assert result.returncode == 1
     last = json.loads(result.stderr.splitlines()[-1])
     assert (last["level"], last["msg"]) == ("error", "cannot start")
+
+
+def test_cooperative_game_has_its_own_options(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    maps = tmp_path / "mpmaplist.txt"
+    maps.write_text("")
+    options = ["--style", "cooperative", "--game-dir", str(tmp_path), "--map-list", str(maps)]
+    for more, problem in (
+        ([], "needs --sabre-squadron"),
+        (["--coop-lives", "100"], "between -1 and 99"),
+        (["--coop-difficulty", "5"], "invalid choice"),
+    ):
+        with pytest.raises(SystemExit):
+            _parse_args([*options, *more])
+        assert problem in capsys.readouterr().err
