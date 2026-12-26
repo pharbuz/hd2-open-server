@@ -204,7 +204,7 @@ beginning of the map with its objectives open again. What differs: chance (which
 
 Little-endian. Header of seven `u32`: mark `0x7ED00109`, length, number of points, of links, of names, and of the names of frames and of actors. Libya1 has 3427 points and 15263 links. Then:
 
-* **Points**, 32 bytes each: position (3 `f32`), 8 bytes [UNKNOWN], `u16` flags whose low six bits count the links, 10 bytes [UNKNOWN]. The links follow at once: `u16` point, `u16` cost, 224 for a metre.
+* **Points**, 32 bytes each: position (3 `f32`), 7 bytes [UNKNOWN], `u8` radius in 1/16 m (0x5692C0), `u16` flags whose low six bits count the links, 10 bytes [UNKNOWN]. The links follow at once: `u16` point, `u16` cost, 224 for a metre.
 * **Names**, 18 bytes each: `u16` point and 16 characters. They are what `HUMAN_Move` names; the program compares 16 characters without regard to capitals (0x507F60). All of the more than 1300 such calls of the nine missions name a point of their map.
 * Then the names of frames (ladders, doors, machine guns) and actors with their points; not used here.
 
@@ -227,6 +227,7 @@ looked at from the last to the first, of two equal points the later one comes fi
   An event does not end the walk: only another order or `HUMAN_Stop` does; here an order without such a point does not end it either [HYPOTHESIS, from 0x443B50: the soldier is not told anything]. Somebody hidden stands still and goes on when it is shown [HYPOTHESIS].
 * `HUMAN_TurnAt` (62) and `TurnAtNearestPlayer` (67) turn without holding up the script.
 * The way begins at the nearest point; the soldier goes straight to the one after it. It stops 0.05 m before the last (0x564AC0).
+* **Corners** are cut [CONFIRMED: experiment, 89 walks]: as soon as the straight line to the point after the next passes the next one within its radius, that is where the soldier goes. The rule was found by comparing; the program's own code for it was not read.
 * **The five bits above the stance in a state are how somebody goes**, not what it holds: 0 silent, 1 walking, 2 on guard, 3 running. A soldier who has not walked yet has 3; without a `SETMODE` it walks with 1.
   `HUMAN_WeaponOnArm` changed neither this nor the speed.
 * **Speed** in metres a second:
@@ -238,11 +239,11 @@ looked at from the last to the first, of two equal points the later one comes fi
   | lying | 0.274 | 0.656 | 0.656 | 1.1 |
 
 * **Turning** before a walk: a standing guard needs 1.15 s for half a turn, 0.6 to 0.7 s for 130 to 140 degrees, 0.45 s for a quarter, 0.2 s for 60 to 70 degrees; the others 0.4 to 0.5 s standing, 0.7 to 1.0 s crouching and 0.5 s lying for half a turn.
-* **States.** About every 0.05 s a step and the velocity (8 bits on each axis, 7.31 to 7.40 m/s at the end of the scale, never a height), about once a second the whole place with the direction. A bend changes the velocity only: a new direction is told, with the whole place, when the way is more than 45 degrees off the direction told last (16 told ones are 46 to 85 degrees, of 6300 other states none is over 46 [CONFIRMED: experiment, eight maps and Libya1]). Until then even the whole place repeats the old direction.
+* **States.** About every 0.05 s a step and the velocity (8 bits on each axis, 7.31 to 7.40 m/s at the end of the scale, never a height), about once a second the whole place with the direction. A bend changes the velocity only: a new direction is told, with the whole place, when the way is more than 45 degrees off the direction told last (16 told ones are 46 to 85 degrees, of 6300 other states none is over 46 [CONFIRMED: experiment, eight maps and Libya1]). Until then even the whole place repeats the old direction, also the one at the end of a walk (ten stops on Burgundy2). The turn before the next walk is counted here from that direction; not compared.
 
-This server does the same. On Libya1 the four guards on the walls were at most 0.6 m beside the recorded track, and half a second off after a minute. Of 89 recorded walks on four maps two thirds
-are within 0.3 m of the recorded place at every moment; the others up to 2 m away, most of them on Burgundy2, and one 4.2 m. Heights are at most 0.44 m beside the recorded ones (Libya3). **Left out:**
-the way that soldiers make for each other and for players (0.5 m beside the track on Libya1), how they cut corners [UNKNOWN; soldier 51 of Burgundy2 seems to walk towards a point after the next one, so he never makes the turns of 46 and 58 degrees near (22.3, -3.3) that this server makes], five places on Libya3 and one on Libya1 where they stop already 0.25 to 0.5 m before the point [UNKNOWN], turns of less than 55 degrees [UNKNOWN], `HUMAN_LookAt`, `HUMAN_LookAround`, and heights other than those of the points: the original follows the ground between them.
+This server does the same. On Libya1 the four guards on the walls were at most 0.6 m beside the recorded track, and half a second off after a minute. Of 89 recorded walks on four maps 82 stay within 0.3 m of
+the recorded places the whole time (59 without the radii); six are up to 0.9 m off. One, in the first second of the recording of Burgundy2, is 3.5 m off [UNKNOWN why]. Heights are at most 0.14 m beside the recorded ones on Brest, Libya1 and Libya3, and 0.74 m in that one walk of Burgundy2. **Left out:** the height of a point that is cut off (the soldier goes evenly to that of the next one; between points drawn at random that is up to 4.1 m beside the stretch he is on, on Libya3),
+the way that soldiers make for each other and for players (0.5 m beside the track on Libya1), five places on Libya3 and one on Libya1 where they stop already 0.25 to 0.5 m before the point [UNKNOWN], turns of less than 55 degrees [UNKNOWN], `HUMAN_LookAt`, `HUMAN_LookAround`, and heights other than those of the points: the original follows the ground between them.
 
 ## What is not known, and stops which task
 

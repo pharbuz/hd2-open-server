@@ -1,10 +1,10 @@
 """How a soldier of the map walks along the points of ``check2.bin``.
 
-It goes straight from one point of its way to the next with the speed that belongs to how it walks,
-and turns before it begins. Evidence: docs/reference/cooperative.md, "Walking".
+It goes from one point of its way to the next with the speed that belongs to how it walks, cuts the
+corners as far as the radius of each point allows, and turns before it begins. Evidence:
+docs/reference/cooperative.md, "Walking".
 
-[UNKNOWN] and left out: how soldiers make way for each other and for players, and the way itself in
-the first metres, which the original cuts a little.
+[UNKNOWN] and left out: how soldiers make way for each other and for players.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from math import atan2, degrees, hypot, pi
 from hd2server.gamefiles.figures import CROUCHING, LYING, STANDING
 from hd2server.gamefiles.scene import Vector
 
+_STEP = 0.05  # Metres after which it looks where to go again; local policy.
 _NEAR = 0.05  # Metres before its last point a soldier stops [CONFIRMED: static, 0x564AC0].
 
 
@@ -60,20 +61,26 @@ def speed(gait: Gait, stance: int) -> float:
 class Walk:
     """Somebody on the way."""
 
-    route: list[Vector]  # The points that are still ahead.
+    route: list[tuple[Vector, float]]  # The points that are still ahead, with their radii.
     waits: float  # Seconds until the turn is over.
 
     @classmethod
     def begin(
-        cls, position: Vector, yaw: float, route: list[Vector], gait: Gait, stance: int
+        cls,
+        position: Vector,
+        yaw: float,
+        route: list[tuple[Vector, float]],
+        gait: Gait,
+        stance: int,
     ) -> Walk:
         walk = cls(route, 0.0)
         walk.waits = _turning_time(angle_between(walk.heading(position, yaw), yaw), gait, stance)
         return walk
 
     def heading(self, position: Vector, yaw: float) -> float:
-        """Return where the next point is; where somebody looks who is there."""
-        x, z = self.route[0][0] - position[0], self.route[0][2] - position[2]
+        """Return where it goes from here; where somebody looks who is there."""
+        end, _ = self.route[self._aim(position)]
+        x, z = end[0] - position[0], end[2] - position[2]
         return atan2(z, x) if x or z else yaw
 
     def go(self, position: Vector, metres_a_second: float, seconds: float) -> Vector:
@@ -82,13 +89,43 @@ class Walk:
         self.waits -= turning
         left = metres_a_second * (seconds - turning)
         while self.route and left > 0:
-            end, is_last = self.route[0], len(self.route) == 1
+            aim = self._aim(position)
+            end, is_last = self.route[aim][0], aim == len(self.route) - 1
             whole = hypot(end[0] - position[0], end[2] - position[2])
             way = max(whole - _NEAR, 0.0) if is_last else whole
-            if left >= way:
-                self.route.pop(0)
-            part = min(left, way) / whole if whole else 1.0
-            left -= min(left, way)
-            x, y, z = (a + (b - a) * part for a, b in zip(position, end, strict=True))
-            position = (x, y, z)
+            part = min(left, way, _STEP)
+            left -= part
+            if part:
+                x, y, z = (a + (b - a) * part / whole for a, b in zip(position, end, strict=True))
+                position = (x, y, z)
+            if part == way:
+                del self.route[: aim + 1]
+            elif aim and _is_behind(self.route[0][0], position, end):
+                del self.route[0]
         return position
+
+    def _aim(self, position: Vector) -> int:
+        """Return which of the next two points it goes to.
+
+        [CONFIRMED: experiment] To the second one as soon as the straight line there passes the
+        first one within its radius.
+        """
+        if len(self.route) == 1:
+            return 0
+        (first, radius), (second, _) = self.route[:2]
+        return int(_beside(first, position, second) <= radius)
+
+
+def _is_behind(point: Vector, position: Vector, end: Vector) -> bool:
+    """Tell whether somebody who goes to the end has passed a point."""
+    x, z = end[0] - position[0], end[2] - position[2]
+    return (point[0] - position[0]) * x + (point[2] - position[2]) * z <= 0
+
+
+def _beside(point: Vector, position: Vector, end: Vector) -> float:
+    """Return how near the straight line between two places comes to a point, from above."""
+    x, z = end[0] - position[0], end[2] - position[2]
+    a, b = point[0] - position[0], point[2] - position[2]
+    whole = x * x + z * z
+    part = min(max((a * x + b * z) / whole, 0.0), 1.0) if whole else 0.0
+    return hypot(a - x * part, b - z * part)

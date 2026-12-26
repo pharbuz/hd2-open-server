@@ -101,7 +101,7 @@ plans went on this server is below the table]:
 with the tank that comes through). Alps3: both charges, the tank that comes through, the tank that is lost with a driver
 who has just begun (lives) or not (dies), three players near the explosions: the same deaths, objectives, points and winners. Ardennes1: the defender's charge kills
 the last attacker and hits the second gun; the round is over before the script gets to objective 2, which fails (since 2026-12-25 here too). Up to 1.2 s pass until the objective and up to
-1 s until the round is over, so this can end otherwise on another day, on both servers: here with a real client once done (0.61 s from the explosion to the end of the round) and once failed (0.25 s). Not the same:
+1 s until the round is over, so this can end otherwise on another day, on both servers: here with a real client once done (0.61 s from the explosion to the end of the round) and once failed (0.25 s); in the other two of four rounds the last attacker did not die that way. Not the same:
 
 * Ten players in a ring of 6 m around the explosion of Alps3: there all died, here nine; the one behind the gun, away from the obstacles, lived [UNKNOWN why; this server looks at three heights of the body, the original at six points].
 

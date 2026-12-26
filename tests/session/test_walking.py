@@ -33,6 +33,7 @@ _WAYS = Ways(
     ((0.0, 0.0, 0.0), (5.0, 0.0, 0.0), (5.0, 5.0, 5.0), (90.0, 0.0, 0.0)),
     (((1, 1120),), ((0, 1120), (2, 1120)), ((1, 1120),), ()),
     {"near": 1, "far": 2, "start": 0, "away": 3},
+    (0.0,) * 4,
 )
 
 
@@ -82,12 +83,40 @@ def test_only_a_bend_over_45_degrees_turns_the_body(bend: int, is_told: bool) ->
     assert motion.velocity[2] / motion.velocity[0] == pytest.approx(
         sin(radians(bend)) / cos(radians(bend))
     )
+    # A whole place on the way and the one at the end tell the same direction.
+    told = body.yaw
+    body.told = None
+    motion = body.motion(points.geometry)
+    assert motion is not None and motion.place is not None and motion.place[2] == told
+    stage.play(10)
+    assert (body.walk, body.yaw) == (None, told)
+
+
+def test_small_bends_add_up() -> None:
+    """The way counts against the direction told last, not against the stretch before."""
+    walk = _stage('HUMAN_Move("near"); Delay(1000);')
+    body = walk.fight.troops.bodies[95]
+    walk.play(0.5)
+    first, second = (cos(radians(30)), 0.0, sin(radians(30))), (
+        cos(radians(60)),
+        0.0,
+        sin(radians(60)),
+    )
+    corner = (body.position[0] + first[0], 0.0, first[2])
+    end = (corner[0] + 5 * second[0], 0.0, corner[2] + 5 * second[2])
+    body.walk = Walk([(corner, 0.0), (end, 0.0)], 0.0)
+    walk.play(0.3)
+    assert body.yaw == 0.0
+    walk.play(1.0)
+    assert body.yaw == pytest.approx(radians(60))
 
 
 def test_walk_goes_from_point_to_point() -> None:
-    walk = Walk.begin((0.0, 0.0, 0.0), 0.0, [(3.0, 0.0, 0.0), (3.0, 4.0, 4.0)], Gait.WALK, STANDING)
+    walk = Walk.begin(
+        (0.0, 0.0, 0.0), 0.0, [((3.0, 0.0, 0.0), 0.0), ((3.0, 4.0, 4.0), 0.0)], Gait.WALK, STANDING
+    )
     assert walk.waits == 0
-    assert walk.go((0.0, 0.0, 0.0), 2.0, 1.0) == (2.0, 0.0, 0.0)
+    assert walk.go((0.0, 0.0, 0.0), 2.0, 1.0) == pytest.approx((2.0, 0.0, 0.0))
     here = walk.go((2.0, 0.0, 0.0), 2.0, 1.0)
     assert here == pytest.approx((3.0, 1.0, 1.0))
     assert walk.heading(here, 0.0) == pytest.approx(pi / 2)
@@ -96,8 +125,28 @@ def test_walk_goes_from_point_to_point() -> None:
     assert not walk.route
 
 
+def test_corner_is_cut_within_the_radius_of_its_point() -> None:
+    """The next point is the aim as soon as the line there passes this one near enough."""
+    route = [((4.0, 0.0, 0.0), 1.0), ((4.0, 0.0, 4.0), 0.0)]
+    walk = Walk.begin((0.0, 0.0, 0.0), 0.0, route, Gait.WALK, STANDING)
+    here, nearest = (0.0, 0.0, 0.0), 9.0
+    for _ in range(80):
+        here = walk.go(here, 1.0, 0.1)
+        nearest = min(nearest, dist(here, (4.0, 0.0, 0.0)))
+    assert not walk.route
+    assert here == pytest.approx((4.0, 0.0, 3.95), abs=0.06)
+    assert nearest == pytest.approx(1.0, abs=0.06)
+
+
+def test_point_that_was_cut_off_is_not_gone_back_to() -> None:
+    """Also when the last point is reached before the one with the large radius."""
+    walk = Walk([((9.0, 0.0, 0.0), 20.0), ((3.0, 0.0, 0.0), 0.0)], 0.0)
+    assert walk.go((0.0, 0.0, 0.0), 1.0, 100.0) == pytest.approx((2.95, 0.0, 0.0))
+    assert not walk.route
+
+
 def test_who_looks_elsewhere_turns_first() -> None:
-    walk = Walk.begin((0.0, 0.0, 0.0), pi, [(3.0, 0.0, 0.0)], Gait.GUARD, STANDING)
+    walk = Walk.begin((0.0, 0.0, 0.0), pi, [((3.0, 0.0, 0.0), 0.5)], Gait.GUARD, STANDING)
     assert walk.go((0.0, 0.0, 0.0), 1.0, 1.0) == (0.0, 0.0, 0.0)
     assert walk.go((0.0, 0.0, 0.0), 1.0, 1.15) == pytest.approx((1.0, 0.0, 0.0))
 
@@ -247,6 +296,22 @@ def test_states_as_recorded() -> None:
     )
     known = (1 << 119) - 1
     assert int.from_bytes(ours, "little") & known == recorded & known
+
+
+@pytest.mark.skipif(not (GAME_DIR / "SabreSquadron.dta").exists(), reason="game dir not present")
+def test_corner_as_recorded() -> None:
+    """The original on Libya3, 2026-12-26: a guard who was 1.5 metres off without the radii."""
+    recorded = ((0.3, -161.97, 4.69), (1.32, -162.42, 4.25), (2.33, -162.87, 3.79))
+    with GameFiles(GAME_DIR, sabre=True) as files:
+        ways = load_objects(MapModels(files, "co_libye3")).ways
+    here, end = (-161.81, 3.43, 4.85), ways.named("opel_guard_1_1")
+    start = ways.nearest(here)
+    assert start is not None and end is not None
+    route = [(ways.points[point], ways.radii[point]) for point in ways.between(start, end)[1:]]
+    walk, now = Walk(route, 0.0), 0.0
+    for time, x, z in recorded:
+        here, now = walk.go(here, speed(Gait.GUARD, STANDING), time - now), time
+        assert dist((here[0], here[2]), (x, z)) < 0.05
 
 
 @pytest.mark.skipif(not (GAME_DIR / "SabreSquadron.dta").exists(), reason="game dir not present")

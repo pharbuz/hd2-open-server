@@ -19,7 +19,8 @@ def _file(
 ) -> bytes:
     body = b""
     for place, links in points:
-        body += pack("<3f8xH10x", *place, len(links) | 0x40)  # A flag besides the number of links.
+        # A radius of 1.5 metres, and a flag besides the number of links.
+        body += pack("<3f7xBH10x", *place, 24, len(links) | 0x40)
         body += b"".join(pack("<2H", *link) for link in links)
     body += b"".join(pack("<H16s", point, name) for point, name in names)
     count = sum(len(links) for _, links in points)
@@ -43,6 +44,7 @@ def test_points_links_and_names() -> None:
     ways = read_ways(_SQUARE)
     assert ways.points[2] == (1.0, 2.0, 1.0)
     assert ways.links[0] == ((1, 224), (3, 240))
+    assert ways.radii == (1.5,) * 5
     assert (ways.named("GUARD_01"), ways.named("guard_02")) == (2, None)
     # The program compares sixteen characters.
     assert ways.named("A_Name_of_16_bytes_and_more") == 0
@@ -67,6 +69,7 @@ def test_the_way_first_seen_is_taken_though_another_is_cheaper() -> None:
     ways = Ways(
         ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 0.0), (2.0, 0.0, 0.0)),
         (((1, 100), (2, 110)), ((3, 900),), ((3, 200),), ()),
+        radii=(0.0,) * 4,
     )
     assert ways.between(0, 3) == (0, 1, 3)
 
@@ -107,3 +110,8 @@ def test_ways_of_libya1() -> None:
     # One straight wall [CONFIRMED: experiment, the guard walks there], 28.8 metres.
     assert {round(ways.points[point][1], 2) for point in way} == {12.12}
     assert abs(ways.points[way[0]][0] - ways.points[way[-1]][0]) == pytest.approx(28.8, abs=0.3)
+
+
+def test_points_need_radii() -> None:
+    with pytest.raises(ValueError, match="radius"):
+        Ways(((0.0, 0.0, 0.0),), ((),))
