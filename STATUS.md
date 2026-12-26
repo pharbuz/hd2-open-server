@@ -29,7 +29,7 @@ is unchanged (`docs/workflows/hermes.md`).
 | WF-8  | coordinator       | DONE   | Pull requests that agents open and merge (user request, 2026-12-23): lifecycle §9, ADR 0004, `tools/merge_pr.py`, skill `hd2-pull-request`; three tests that kept the CI red. The first pull request (pharbuz/hd2-open-server#1) was merged with the script on 2026-12-23. The first release into `main` followed the same day (pharbuz/hd2-open-server#3). The human took the denials of push and `rm -rf` out of `.claude/settings.json`. |
 | B7    | coordinator | DONE | ISD1 reader; all blocks of the four archives' sampled files decode to their exact size. Compressed audio is reported as unsupported. |
 | B9    | coordinator | DONE | JSON logs, SIGINT/SIGTERM shutdown, option validation, `--master none`; tested through a real subprocess. |
-| B4–B6 | coordinator | B4 PARTIAL, B5 and B6 DONE | Of B4 the comparison with an answer of the original is missing (Next actions); the cooperative style, once in B5, is B38 to B43. |
+| B4–B6 | coordinator | B4 PARTIAL, B5 and B6 DONE | Of B4 an answer of the original with players in it was not recorded, because it declines scripted clients there; the cooperative style, once in B5, is B38 to B43. |
 | B3    | coordinator | PARTIAL | Address re-confirmed from the community page; the challenge test is the human's to run. |
 
 ## Done (cumulative)
@@ -47,7 +47,7 @@ is unchanged (`docs/workflows/hermes.md`).
   scripts give the same messages as before but for two corrections (`docs/reference/objectives.md`, "When scripts run"). Checked with recordings of the original (`w1` to `w3`, `c1`, local only) and scripted players. A real client played Ardennes1 with it (2026-12-26). **Not seen** with one: Burma1, Czech4, Africa2.
 - Cooperative games, B39 part 1 (2026-12-26, `docs/reference/cooperative.md`, "What the scripts ask and do"): scripts set objectives, open start zones, move and lock doors, let things explode, show subtitles
   and let people speak; players use switches and put the radio of Brest down. Three scripted players won Brest on the original and on this server with the same messages in the same order (local recordings
-  `k7`). In every style switches now turn, and a charge without a fuse (Arctic1, laid again) stays instead of exploding at once. The scripts of all nine missions ran with 8 players and random events, 7.5 minutes of game time each, without an error of theirs. **Not seen:** a real client in this state.
+  `k7`). In every style switches now turn, and a charge without a fuse (Arctic1, laid again) stays instead of exploding at once. The scripts of all nine missions ran with 8 players and random events, 7.5 minutes of game time each, without an error of theirs. A real client was later on Libya1 and Burgundy2 only; Brest with its radio and switches was not seen with one.
 - B4 (2026-12-26): heartbeats have the same bytes as the original's, with `gamemode`, players and teams, and a sign of life every 20 s; the original ran with `-domain internet` as a copy whose master was 127.0.0.1. The human was not asked
   about this run beforehand: the general yes of 2026-12-24 is for starting the original server, and until then it was used with `-domain local` only.
 - B49, the code (2026-12-26): the exchange on UDP base + 2 before a client of the internet list connects; CD keys are not checked. Not seen with a real client.
@@ -57,7 +57,7 @@ is unchanged (`docs/workflows/hermes.md`).
   **Not yet:** the soldiers do not shoot (B41).
 - Cooperative games, B38 part 1 (2026-12-26, `docs/reference/cooperative.md`, "The roster"): the nine missions of Sabre Squadron load with their 735 soldiers, who are in the roster
   as on the original (recorded with scripted clients on all nine; Burgundy3 to the last bit but the objectives), and the decoder reads the roster, the clock and what is said about soldiers. The size of
-  Burgundy1 and Burgundy2 was measured. Fixed on the way: on Czech2 with objectives the players' object numbers began at 0 instead of 12. **Not yet:** no game can be started, `--style` has no `cooperative`.
+  Burgundy1 and Burgundy2 was measured. Fixed on the way: on Czech2 with objectives the players' object numbers began at 0 instead of 12.
 - WF: the role `continuation-judge` and stage 10 of the lifecycle (2026-12-24, ADR 0005): after each task a fresh agent says whether the work goes
   on and with what; going on is normal while something can be done without the human.
 - B8 (2026-12-24, Windows): the Sabre Squadron client joined this server and played for 126 s on Africa1 (walk, one shot, chat); no change of the server was needed. **Not seen:** maps and
@@ -599,10 +599,10 @@ capture: local only
 - The ping on the scoreboard is measured with the game's probes, not by DirectPlay as on the original. More than two real clients at once were not tested.
 - A map that is refused (or any other than Africa1 without `--game-dir`) can be chosen with `--map`; clients then get the
   world state of Africa1 and cannot start.
-- Of the scripts of the maps only those of the objectives run; weather and sounds are those of the beginning.
+- When a script changes the weather during a round, nobody is told: the weather is the one of the beginning.
 - Who destroys a car with a friend in it dies too: recorded with scripted clients, not seen with a real one.
 - Differences with an entry of their own in `PLAN.md`: parts that explosions exchange (B29), voices of the wounded (B30), who is hurt late at a wreck (B45).
-- Requests to lock or unlock a door are ignored; HD2.exe did not offer them on Czech4 (`docs/reference/map-objects.md`, "Locks").
+- Locking and unlocking doors was not seen with a real client; HD2.exe did not offer it on Czech4. Picking a lock is only told to the others (`docs/reference/map-objects.md`, "Locks").
 - Public listing, GameSpy answers with players against a recording, ISD1 audio,
   most of the equipment that Sabre Squadron adds, other maps/styles: not verified.
 - The repeat timing (0.25 s, doubling to 2 s) is local policy; the original server's is not measured.
