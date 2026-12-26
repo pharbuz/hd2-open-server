@@ -17,7 +17,7 @@ from hd2server.session.loadout import IN_HANDS, ON_HEAD
 from hd2server.session.map_soldiers import Carried, MapSoldier, Stationed
 from hd2server.session.maps import AFRICA1, SpawnPoints, playable
 from hd2server.session.peer import Peer
-from hd2server.session.snapshot import encode_snapshots, standing
+from hd2server.session.snapshot import encode_snapshots, soldier_state
 from hd2server.session.troops import Troops
 from stage import Stage
 
@@ -91,7 +91,7 @@ def test_waking_as_recorded() -> None:
 def test_states_as_recorded() -> None:
     # The first three of the first state on Libya1, 2026-12-26.
     recorded = int.from_bytes(bytes.fromhex("be84320013ca404c288331a1"), "little")
-    ours = encode_snapshots((entity, *standing(0)) for entity in (95, 96, 98))
+    ours = encode_snapshots((entity, *soldier_state(0)) for entity in (95, 96, 98))
     known = 1 + 3 * 26
     assert int.from_bytes(ours, "little") & (1 << known) - 1 == recorded & (1 << known) - 1
 

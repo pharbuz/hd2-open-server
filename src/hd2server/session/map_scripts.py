@@ -2,7 +2,7 @@
 
 ``script_machine`` knows the language and when each step comes; here are the calls. One that is not
 known here does nothing, and a condition that needs its answer does not hold: that is how it is with
-everything that soldiers think and how they move. Evidence: docs/reference/cooperative.md, "What the
+everything that soldiers think. Evidence: docs/reference/cooperative.md, "What the
 scripts ask and do".
 """
 
@@ -32,21 +32,27 @@ _THOUSANDTHS = 1000  # Of a second, a metre and a unit of power.
 _NOWHERE = 1000  # Metres to somebody dead [CONFIRMED: static, 0x43F320].
 _PLAYER = "player "  # Before the slot, where a script keeps somebody in a variable.
 _ENEMY = 2  # The party.
-# What takes a soldier time that is not known here, because it does not move yet.
+# What takes a soldier time that is not known here, because it does not do it yet.
 _UNFINISHED = frozenset(
     {
         "human_attack",
-        "human_attackmove",
         "human_drive",
         "human_drivenearplayer",
+    }
+)
+
+# [CONFIRMED: static, 0x443B50] The script goes on when the soldier is there. As long as nobody
+# fights, an attack is a walk like the others [CONFIRMED: experiment on Libya1].
+_WALKS = frozenset(
+    {
+        "human_attackmove",
         "human_move",
         "human_movefromframe",
         "human_moverandomradius",
         "human_movetoframe",
-        "human_turnat",
-        "human_turnatnearestplayer",
     }
 )
+_NEAR_POINT = 5.0  # Metres to the point that belongs to a place [CONFIRMED: static, 0x443B50].
 
 
 class MapScripts:
@@ -60,6 +66,7 @@ class MapScripts:
         self._silent: set[str] = set()  # Sounds that everybody has been told are off.
         self._sounds: list[str] = []  # Those that a script has set so far, the last new one first.
         self._random = Random()
+        self._walks: dict[str, int | None] = {}  # Where the scripts wait for the end of a walk.
 
     def clear(self) -> None:
         """Let all scripts begin again."""
@@ -67,6 +74,7 @@ class MapScripts:
         self._machine = Machine(points.programs, self) if points and points.programs else None
         self._next = None
         self._saved.clear()
+        self._walks.clear()
         self._sounds = [] if points is None else list(points.world.sounds)
         self._silent = {name.lower() for name in self._sounds}
 
@@ -76,6 +84,8 @@ class MapScripts:
             return
         if self._next is None or now - self._next > _TOO_LATE:
             self._next = now
+        for thing in self._fight.troops.walk(now):
+            self._machine.go_on(thing, self._walks.pop(thing, None))
         while self._next <= now:
             self._next += PASS
             self.go_through()
@@ -111,6 +121,8 @@ class MapScripts:
             case "frm_morphspeechdelayed", (_, line, *_) if self._fight.points is not None:
                 lengths = self._fight.points.speeches
                 return lengths.get(line, NO_SPEECH_LENGTH) if isinstance(line, int) else 0.0
+        if name in _WALKS and self._fight.troops.is_on_the_way(script.thing):
+            return FOREVER
         return FOREVER if name in _UNFINISHED else 0.0
 
     def _answer(self, script: Script, name: str, arguments: tuple[Value, ...]) -> Value | None:
@@ -183,10 +195,48 @@ class MapScripts:
             case "car_setfuel", (str() as thing, int() | float() as fuel):
                 if (entity := self._entity(thing)) is not None:
                     fight.set_fuel(entity, fuel / 10)
+            case _ if name in _WALKS:
+                self._walk(script, name, arguments)
+            case "human_turnat", (str() as thing, *_):
+                fight.troops.turn(script.thing, self._place(thing))
+            case "human_turnatnearestplayer", _:
+                if (here := self._place(script.thing)) is not None:
+                    places = [peer.position for peer in self._living()]
+                    nearest = min(places, key=lambda one: dist(one, here), default=None)
+                    fight.troops.turn(script.thing, nearest)
             case _:
                 if not self._tell(name, arguments):
                     first = arguments[0] if arguments else 0
                     fight.troops.do(script.thing, name, first)
+
+    def _walk(self, script: Script, name: str, arguments: tuple[Value, ...]) -> None:
+        """[CONFIRMED: static, 0x443B50] Send a soldier to a point of the ways, if there is one."""
+        points, troops = self._fight.points, self._fight.troops
+        here = self._place(script.thing)
+        if points is None or here is None:
+            return
+        ways, end = points.ways, None
+        match name, arguments:
+            case ("human_move" | "human_attackmove"), (str() as point, *_):
+                end = ways.named(point)
+            case ("human_movetoframe" | "human_movefromframe"), (
+                str() as thing,
+                int() | float() as metres,
+            ):
+                if (there := self._place(thing)) is not None:
+                    start = there if name == "human_movetoframe" else here
+                    away = dist(here, there) or 1.0
+                    x, y, z = (
+                        a + (b - c) / away * metres
+                        for a, b, c in zip(start, here, there, strict=True)
+                    )
+                    end = ways.nearest((x, y, z), _NEAR_POINT)
+            case "human_moverandomradius", (int() | float() as metres, *_):
+                if (start_point := ways.nearest(here)) is not None:
+                    end = self._random.choice(ways.within(start_point, metres))
+        if end is not None:
+            troops.send(script.thing, end)
+            self._walks[script.thing] = script.at
 
     def _tell(self, name: str, arguments: tuple[Value, ...]) -> bool:
         """Do what only the clients show; False if it is something else."""

@@ -130,9 +130,9 @@ but **how it sees, hears, aims and picks its way is in the program, not in the f
 Libya3 65 until the recording ends, Sicily1 85, Sicily2 69); waking on Libya1 as in five recordings with three difficulties, within one pass, as long as no soldier has noticed anything.
 359 of 359 soldiers of Libya3, Brest, Burgundy3 and Sicily1 stand where the map file says, at most 0.09 m beside it, and look the same way.
 
-**What this server leaves out** until B40 and B41: a script stops for good at a call that lets a soldier walk, turn, drive or attack. A question that it cannot answer makes the whole condition not hold:
+**What this server leaves out** until B41: a script stops for good at a call that lets a soldier drive or attack. A question that it cannot answer makes the whole condition not hold:
 `_GetAlarmType` and `_SPGetGameType` (in no condition). So nobody is alarmed, and who wakes only by another's alarm (`af1_27` to `af1_29`) stays hidden. Also without effect: faces and animations,
-`CheckpointJoin` and `CheckpointSeparate` (ways, B40), `SetActorState` of a box and of the barrier `la_zavora_.zavora` on Burgundy1, and everything that only a single player sees. Whether a hidden soldier can be hit is
+`CheckpointJoin` and `CheckpointSeparate` (they change the ways), `SetActorState` of a box and of the barrier `la_zavora_.zavora` on Burgundy1, and everything that only a single player sees. Whether a hidden soldier can be hit is
 [UNKNOWN]; here it cannot. Knives, grenades and the explosion of a destroyed car hurt soldiers of the map here as they hurt players; that has not been recorded on the original [UNKNOWN].
 
 ### What the scripts ask and do [CONFIRMED: static, 0x43F320 the questions, 0x435E50 the calls]
@@ -198,15 +198,48 @@ beginning of the map with its objectives open again. What differs: chance (which
 ## Files for the soldiers
 
 * `actors.bin`, kind 3: 68 bytes. Byte 0 is 15, then `u32`: party, 1, health, eleven numbers that look like an age and abilities (29, 80, 95, 50, 80, 50, 30, 20, 50, ...) [HYPOTHESIS, order UNKNOWN], and the number ("The roster"); then 7 bytes [UNKNOWN].
-* `check2.bin`: the graph of the ways, 3427 points and 15263 links on Libya1. Mark `0x7ED00109`, length, number of points, links and names, then the points with their position, the
-  links, and the names of points (`car10`) [CONFIRMED: game files for mark, counts, position and names; the rest UNKNOWN]. 73 maps have such a file, not only these nine.
+* `check2.bin`: the ways, below.
+
+### Ways [CONFIRMED: game files, all 73 maps that have `check2.bin`]
+
+Little-endian. Header of seven `u32`: mark `0x7ED00109`, length, number of points, of links, of names, and of the names of frames and of actors. Libya1 has 3427 points and 15263 links. Then:
+
+* **Points**, 32 bytes each: position (3 `f32`), 8 bytes [UNKNOWN], `u16` flags whose low six bits count the links, 10 bytes [UNKNOWN]. The links follow at once: `u16` point, `u16` cost, 224 for a metre.
+* **Names**, 18 bytes each: `u16` point and 16 characters. They are what `HUMAN_Move` names; the program compares 16 characters without regard to capitals (0x507F60). All 1367 such calls of the nine missions name a point of their map.
+* Then the names of frames (ladders, doors, machine guns) and actors with their points; not used here.
+
+**Which way** (0x50E950) [CONFIRMED: static; experiment on Burgundy2]: the search always goes on from the point with the lowest cost so far plus a guess, 256 times the sum of the distances along the three axes. Links are
+looked at from the last to the first, of two equal points the later one comes first, and the search ends when it *sees* the last point. So it is not always the cheapest way.
+
+### Walking [CONFIRMED: static for the calls; experiment, nine missions on the original and Libya1 with scripts of our own, 2026-12-26]
+
+* `HUMAN_Move` (31) goes to a named point; `HUMAN_AttackMove` (32) is the same as long as nobody fights. `HUMAN_MoveToFrame` (51) and `MoveFromFrame` (53) take the point nearest to a place, at most 5 m from it: some metres before a thing, or away
+  from it. `HUMAN_MoveRandomRadius` (54) takes one of the points within that way. The script goes on when the soldier is there, and at once if it is there already or no such point exists (0x443B50, 0x597AB0).
+  An event does not end the walk: only another order or `HUMAN_Stop` does.
+* `HUMAN_TurnAt` (62) and `TurnAtNearestPlayer` (67) turn without holding up the script.
+* The way begins at the nearest point; the soldier goes straight to the one after it. It stops 0.05 m before the last (0x564AC0).
+* **The five bits above the stance in a state are how somebody goes**, not what it holds: 0 silent, 1 walking, 2 on guard, 3 running. A soldier who has not walked yet has 3; without a `SETMODE` it walks with 1.
+  `HUMAN_WeaponOnArm` changed neither this nor the speed.
+* **Speed** in metres a second:
+
+  | | silent | walk | guard | run |
+  |---|---|---|---|---|
+  | standing | 0.867 | 1.8 | 0.63 | 3.87 |
+  | crouching | 0.442 | 0.896 | 0.896 | 2.757 |
+  | lying | 0.274 | 0.656 | 0.656 | 1.1 |
+
+* **Turning** before a walk: a standing guard needs 1.15 s for half a turn, 0.6 to 0.7 s for 130 to 140 degrees, 0.45 s for a quarter, 0.2 s for 60 to 70 degrees; the others 0.4 to 0.5 s standing, 0.7 to 1.0 s crouching and 0.5 s lying for half a turn.
+* **States.** About every 0.05 s a step and the velocity (8 bits on each axis, 7.31 to 7.40 m/s at the end of the scale, never a height), about once a second the whole place with the direction. Bends of a few degrees are not told at once.
+
+This server does the same. On Libya1 the four guards on the walls were at most 0.6 m beside the recorded track, and half a second off after a minute. Of 89 recorded walks on four maps two thirds
+are within 0.3 m of the recorded place at every moment; the others up to 2 m away, most of them on Burgundy2, and one 4.2 m. Heights are at most 0.44 m beside the recorded ones (Libya3). **Left out:**
+the way that soldiers make for each other and for players (0.5 m beside the track on Libya1), how they cut corners [UNKNOWN], five places on Libya3 and one on Libya1 where they stop already 0.25 to 0.5 m before the point [UNKNOWN], turns of less than 55 degrees [UNKNOWN], `HUMAN_LookAt`, `HUMAN_LookAround`, and heights other than those of the points: the original follows the ground between them.
 
 ## What is not known, and stops which task
 
 | Question | Task | How to find it |
 |---|---|---|
 | The 3 bits at the end of the roster entry; whether a hidden soldier can be hit; what killing a comrade costs | B41 | recordings; static |
-| Fields of `check2.bin`, choice of the way, speeds | B40 | static; recorded tracks of soldiers without players near |
 | Sight, hearing, alarm types, aim, rate of fire, effect of the difficulty | B41 | static first, then recordings with players at set distances |
 
 If the last row cannot be found, the soldiers must not get a made-up mind (`AGENTS.md`, "Never invent"): then B41 stops, B42 and B43 with it, and the human decides.

@@ -15,6 +15,7 @@ from hd2server.gamefiles.obstacles import Obstacle
 from hd2server.gamefiles.scene import Place, chunks, rotate, text
 from hd2server.gamefiles.script_language import Call, Code
 from hd2server.gamefiles.stands import Stand
+from hd2server.gamefiles.ways import Ways
 from hd2server.session import messages
 from hd2server.session.loadout import IN_BACKPACK
 from hd2server.session.map_soldiers import Carried, MapSoldier, Stationed
@@ -130,6 +131,7 @@ class SpawnPoints:
     stands: Mapping[str, Stand] = field(default_factory=dict)  # What a program can name,
     entities: Mapping[str, int] = field(default_factory=dict)  # and which of that are things.
     speeches: Mapping[int, float] = field(default_factory=dict)  # Seconds of the spoken lines.
+    ways: Ways = field(default_factory=Ways)  # Where the soldiers walk.
 
     @property
     def objectives(self) -> frozenset[int]:
@@ -194,6 +196,7 @@ def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
         objects.stands,
         entities,
         objects.speeches,
+        objects.ways,
     )
 
 

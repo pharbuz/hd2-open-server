@@ -172,6 +172,12 @@ class Machine:
                 script.is_over = False  # [CONFIRMED: static, 0x43E600]
             script.begin(handler)
 
+    def go_on(self, thing: str, at: int | None) -> None:
+        """Let a script go on that still waits for ever at a place; an event may have moved it."""
+        script = self.scripts.get(thing)
+        if script is not None and script.at == at and script.wait == FOREVER:
+            script.wait = 0
+
     def signal(self, thing: str, number: int) -> None:
         """Send a signal to a script; one that is not wanted now is lost."""
         script = self.scripts.get(thing)

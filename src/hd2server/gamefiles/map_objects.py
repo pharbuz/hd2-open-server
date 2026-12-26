@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterator
+from contextlib import suppress
 from dataclasses import dataclass, field
 from enum import IntEnum
 from itertools import count, product
@@ -48,6 +49,7 @@ from hd2server.gamefiles.scene import (
 from hd2server.gamefiles.script_language import Code, read_code
 from hd2server.gamefiles.scripts import load_sources
 from hd2server.gamefiles.stands import Stand, load_speech_lengths, load_stands
+from hd2server.gamefiles.ways import Ways, read_ways
 
 _ACTORS, _ACTOR, _ACTOR_TYPE, _ACTOR_NAME, _ACTOR_DATA = 0xAE20, 0xAE21, 0xAE22, 0xAE23, 0xAE24
 _SKY = "backdrop"  # Start of the name of the sector that holds the sky.
@@ -175,6 +177,7 @@ class MapObjects:
     stands: dict[str, Stand] = field(default_factory=dict)  # where things are, and how many
     speeches: dict[int, float] = field(default_factory=dict)  # seconds the spoken lines take.
     switches: dict[str, int] = field(default_factory=dict)  # How many positions each one has.
+    ways: Ways = field(default_factory=Ways)  # Where soldiers walk; only on maps that have some.
 
 
 def load_objects(models: MapModels) -> MapObjects:
@@ -212,6 +215,7 @@ def load_objects(models: MapModels) -> MapObjects:
             load_stands(models, placed, sources.values()) if has_places else {},
             load_speech_lengths(models) if programs else {},
             dict(_switches(models, actors, places)),
+            _ways(models, actors),
         )
 
 
@@ -242,6 +246,13 @@ def _people(models: MapModels, actors: tuple[Actor, ...]) -> tuple[Person, ...]:
     if any(actor.kind == ActorType.SOLDIER for actor in actors):
         return read_people(models.files.read(PEOPLE))
     return ()
+
+
+def _ways(models: MapModels, actors: tuple[Actor, ...]) -> Ways:
+    if any(actor.kind == ActorType.SOLDIER for actor in actors):
+        with suppress(FileNotFoundError):  # Nobody walks there.
+            return read_ways(models.files.read(f"{models.folder}\\check2.bin"))
+    return Ways()
 
 
 def _physics(models: MapModels, places: dict[str, SceneObject]) -> tuple[int, bool, int]:

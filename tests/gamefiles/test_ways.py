@@ -1,0 +1,108 @@
+"""The points where soldiers walk, and how a way is chosen."""
+
+from __future__ import annotations
+
+from struct import pack
+
+import pytest
+
+from conftest import GAME_DIR
+from hd2server.gamefiles.game_map import GameFiles
+from hd2server.gamefiles.ways import Ways, read_ways
+
+_MARK = 0x7ED00109
+
+
+def _file(
+    points: list[tuple[tuple[float, float, float], list[tuple[int, int]]]],
+    names: list[tuple[int, bytes]],
+) -> bytes:
+    body = b""
+    for place, links in points:
+        body += pack("<3f8xH10x", *place, len(links) | 0x40)  # A flag besides the number of links.
+        body += b"".join(pack("<2H", *link) for link in links)
+    body += b"".join(pack("<H16s", point, name) for point, name in names)
+    count = sum(len(links) for _, links in points)
+    return pack("<7I", _MARK, 28 + len(body), len(points), count, len(names), 0, 0) + body
+
+
+# A square whose third side is long: 0 - 1 - 2, and 0 - 3 - 2.
+_SQUARE = _file(
+    [
+        ((0.0, 0.0, 0.0), [(1, 224), (3, 240)]),
+        ((1.0, 0.0, 0.0), [(0, 224), (2, 224)]),
+        ((1.0, 2.0, 1.0), [(1, 224), (3, 240)]),
+        ((0.0, 0.0, 1.0), [(0, 240), (2, 240)]),
+        ((9.0, 0.0, 9.0), []),
+    ],
+    [(2, b"Guard_01"), (0, b"a_name_of_16_byt")],
+)
+
+
+def test_points_links_and_names() -> None:
+    ways = read_ways(_SQUARE)
+    assert ways.points[2] == (1.0, 2.0, 1.0)
+    assert ways.links[0] == ((1, 224), (3, 240))
+    assert (ways.named("GUARD_01"), ways.named("guard_02")) == (2, None)
+    # The program compares sixteen characters.
+    assert ways.named("A_Name_of_16_bytes_and_more") == 0
+
+
+def test_nearest_point() -> None:
+    ways = read_ways(_SQUARE)
+    assert ways.nearest((0.9, 0.0, 0.2)) == 1
+    assert (ways.nearest((5.0, 0.0, 5.0), 5.0), Ways().nearest((0.0, 0.0, 0.0))) == (None, None)
+
+
+def test_way_between_points() -> None:
+    ways = read_ways(_SQUARE)
+    assert ways.between(1, 1) == (1,)
+    assert ways.between(0, 1) == (0, 1)
+    assert ways.between(0, 4) == ways.between(4, 0) == ()
+
+
+def test_the_way_first_seen_is_taken_though_another_is_cheaper() -> None:
+    """The search ends when it sees the end from the point that looks best so far."""
+    # Over 1 it costs 100 + 900, over 2 110 + 200; point 1 is nearer to the end and looked at first.
+    ways = Ways(
+        ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 0.0), (2.0, 0.0, 0.0)),
+        (((1, 100), (2, 110)), ((3, 900),), ((3, 200),), ()),
+    )
+    assert ways.between(0, 3) == (0, 1, 3)
+
+
+def test_points_within_reach() -> None:
+    ways = read_ways(_SQUARE)
+    assert ways.within(0, 0.5) == (0,)
+    assert set(ways.within(0, 1.0)) == {0, 1}
+    assert set(ways.within(0, 3.0)) == {0, 1, 2, 3}
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"",
+        _SQUARE[:20],
+        _SQUARE[:60],
+        _SQUARE[:-1],
+        b"\0" + _SQUARE[1:],
+        _file([((0.0, 0.0, 0.0), [(1, 224)])], []),
+        _file([((0.0, 0.0, 0.0), [])], [(1, b"nowhere")]),
+    ],
+)
+def test_damaged_file(data: bytes) -> None:
+    with pytest.raises(ValueError, match="way|name"):
+        read_ways(data)
+
+
+@pytest.mark.skipif(not (GAME_DIR / "SabreSquadron.dta").exists(), reason="game dir not present")
+def test_ways_of_libya1() -> None:
+    with GameFiles(GAME_DIR, sabre=True) as files:
+        ways = read_ways(files.read("missions\\co_libye1\\check2.bin"))
+    assert (len(ways.points), sum(map(len, ways.links))) == (3427, 15263)
+    ends = [ways.named(name) for name in ("AF1_05_01", "AF1_05_02")]
+    assert None not in ends
+    way = ways.between(ends[0] or 0, ends[1] or 0)
+    # One straight wall [CONFIRMED: experiment, the guard walks there], 28.8 metres.
+    assert {round(ways.points[point][1], 2) for point in way} == {12.12}
+    assert abs(ways.points[way[0]][0] - ways.points[way[-1]][0]) == pytest.approx(28.8, abs=0.3)
