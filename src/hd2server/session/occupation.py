@@ -13,11 +13,10 @@ from math import atan2, hypot, sqrt
 from hd2server.gamefiles.map_objects import Start, ZoneArea
 from hd2server.gamefiles.maplist import Objective
 from hd2server.session.loadout import Loadout
-from hd2server.session.maps import quantize_angle
 from hd2server.session.messages import ALLIES, AXIS, Score, SideScores, Spawn, promoted, wave
 from hd2server.session.peer import Peer
 from hd2server.session.snapshot import Geometry, Vector
-from hd2server.session.world import World, Zone, ZoneNews, zones_changed
+from hd2server.session.world import World, Zone, ZoneNews, quantize_angle, zones_changed
 
 NOBODY = 2
 CHECK_INTERVAL = 1.0  # Seconds between two looks at who is in the zones.

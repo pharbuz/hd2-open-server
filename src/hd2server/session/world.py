@@ -50,6 +50,7 @@ _ITEMS_PART, _STATE_PART = 0, 1
 _CAR_GLASS, _CAR_PIECE, _CAR_WHEEL_OFF, _CAR_TYRE, _CAR_WRECKED, _CAR_BURNS = range(6)
 _CAR_ITEMS_PART, _CAR_FUEL = 7, 10
 _FINE_HALF_TURN, _LEVEL = 127.5, 127  # Of an angle in 8 bits; a level pitch is not sent.
+_ANGLE_STEP = 6.29 / 255  # Radians, of an angle in 8 bits.
 _WHEEL_HEALTH = 100  # With less the wheel would also tell how it flies away.
 
 
@@ -327,6 +328,22 @@ def car_glass(entity: int, number: int, health: int, direction: Vector) -> bytes
 
 def fine_angle(radians: float) -> int:
     return int((radians / pi + 1) * _FINE_HALF_TURN)
+
+
+def quantize_angle(radians: float) -> int:
+    return int((radians + 3.145) / _ANGLE_STEP)
+
+
+def lying_angles(ahead: Vector) -> tuple[int, int | None]:
+    """Return the yaw and the pitch of a thing on the ground from where its front points.
+
+    [HYPOTHESIS] How small a tilt is not sent: a step of the angle, as in the records of hits.
+    One of 1.1 degrees is not, one of 65.7 is.
+    """
+    x, y, z = ahead
+    tilt = asin(max(-1.0, min(1.0, y)))
+    pitch = quantize_angle(tilt) if abs(tilt) >= _ANGLE_STEP else None
+    return fine_angle(atan2(z, x)), pitch
 
 
 def car_piece(entity: int, number: int, health: int, push: Vector, geometry: Geometry) -> bytes:

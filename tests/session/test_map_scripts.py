@@ -10,6 +10,7 @@ import pytest
 
 from conftest import GAME_DIR
 from hd2server.gamefiles.game_map import GameFiles, MapModels
+from hd2server.gamefiles.items import ITEM_TABLE, Item, Kind, read_items
 from hd2server.gamefiles.map_objects import ZoneArea, load_objects
 from hd2server.gamefiles.maplist import Objective
 from hd2server.gamefiles.scene import Place
@@ -22,7 +23,7 @@ from hd2server.session.map_soldiers import MapSoldier, Stationed
 from hd2server.session.maps import AFRICA1, playable
 from hd2server.session.messages import ALLIES, DONE, OPEN
 from hd2server.session.script_machine import Script
-from hd2server.session.world import World
+from hd2server.session.world import Lying, World
 from stage import CAR, Stage, run_action
 
 _HERE = (0.0, 0.0, 0.0)
@@ -479,3 +480,68 @@ def test_time_that_the_server_slept_through_is_not_made_up_for(
     for now in (50.0, 50.05, 50.12, 50.35, 90.0):
         scripts.advance(now)
     assert passes == [50.0, 50.12, 50.35, 50.35, 90.0]
+
+
+def test_thing_is_put_somewhere_else_by_its_model() -> None:
+    stage = _stage()
+    points = stage.fight.points
+    assert points is not None
+    lying = Lying(0, _RADIO, 109, _HERE, 5, 6), Lying(1, 7, 110, _HERE, 5, 6)
+    script = 'frame m, p; FRM_FindFrame(m, "D_Radio"); FRM_FindFrame(p, "{}"); ITEM_Teleport(m, p);'
+    things = stage.fight.things
+    things.table = {_RADIO: Item(1.0, 1, Kind.MISSION, model="d_radio")}
+    turned = Stand("Far", (30.5, 0.0, 0.0), ahead=(-1.0, 0.0, 0.0))
+
+    def play(place: str) -> None:
+        code = read_code(script.format(place))
+        stands = points.stands | {"far": turned}
+        world = replace(points.world, lying=lying)
+        stage.set_points(replace(points, world=world, programs={"gun": code}, stands=stands))
+        stage.sent.clear()
+        stage.play(1)
+
+    play("far")
+    assert stage.sent == [messages.thing_moved(0, "Far")]
+    assert things.lying == {0: Lying(0, _RADIO, 109, turned.position, 255, None), 1: lying[1]}
+    play("nowhere")
+    assert stage.sent == [] and things.lying[0] == lying[0]
+    things.table = {}
+    play("far")
+    assert stage.sent == [] and things.lying[0] == lying[0]
+
+
+@pytest.mark.skipif(not (GAME_DIR / "Missions.dta").exists(), reason="game dir not present")
+def test_radio_of_africa5_as_recorded() -> None:
+    """Recorded on 2026-12-26: what the first player is told, and the roster of the second."""
+    # The position, the yaw and that there is no pitch.
+    recorded = {2: (70694, 5537, 58804, 94), 3: (64379, 5100, 77418, 94)}
+    with GameFiles(GAME_DIR) as files:
+        points = playable(load_objects(MapModels(files, "africa5_mp_zone")), "africa5_mp_zone")
+        table = read_items(files.read(ITEM_TABLE))
+    stage = Stage(players=2)
+    stage.occupation.set_world(points.world, front_line=False)
+    stage.fight.things.table = table
+    drawn = set()
+    for _ in range(60):
+        stage.sent.clear()
+        stage.set_points(points)
+        assert list(stage.fight.things.lying.values()) == list(points.world.lying)
+        stage.play(1)
+        (radio,) = stage.fight.things.lying.values()
+        (number,) = (
+            n for n in range(1, 5) if stage.sent == [messages.thing_moved(0, f"teleport{n}")]
+        )
+        drawn.add(number)
+        if number in recorded:
+            place = points.geometry.quantize(radio.position)
+            assert (*place, radio.yaw) == recorded[number] and radio.pitch is None
+    assert drawn == {1, 2, 3, 4}
+
+
+def test_message_of_the_radio_as_recorded() -> None:
+    for number, body in ((2, "0c004657c65606f7264727033021"), (3, "0c004657c65606f7264737033001")):
+        used = (
+            5 + 2 + 10 + 3 + 8 * len("teleport2\0") + 5
+        )  # The rest of the last byte is left over.
+        own = int.from_bytes(messages.thing_moved(0, f"teleport{number}"), "little")
+        assert own == int.from_bytes(bytes.fromhex(body), "little") & ((1 << used) - 1)

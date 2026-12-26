@@ -9,16 +9,18 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable, Iterable, Mapping
+from dataclasses import replace
 from math import asin, atan2, cos, hypot, pi, sin
 from random import Random
 
 from hd2server.gamefiles.items import Item, Kind
+from hd2server.gamefiles.stands import Stand
 from hd2server.session import combat, explosions, messages, reports, soldiers
 from hd2server.session.bodies import Body
 from hd2server.session.loadout import IN_BAGS, IN_HANDS, ON_BACK, ON_HEAD, ON_SHOULDER
 from hd2server.session.peer import Peer
 from hd2server.session.snapshot import Vector, single
-from hd2server.session.world import Lying
+from hd2server.session.world import Lying, lying_angles
 
 _NUMBERS = 1 << 10
 MAX_LYING = 200  # Local policy: every one makes the roster longer.
@@ -61,6 +63,21 @@ class Things:
 
     def _after(self, number: int) -> int:
         return number + 1 if number + 1 < _NUMBERS else self._first_number
+
+    def move(self, model: str, stand: Stand) -> None:
+        """Put the thing that a script calls by its model somewhere else, turned like the place.
+
+        [CONFIRMED: experiment] docs/reference/occupation.md, "The radio of Africa5".
+        """
+        for thing in self.lying.values():
+            known = self.table.get(thing.item)
+            if known is not None and known.model.lower() == model:
+                yaw, pitch = lying_angles(stand.ahead)
+                self.lying[thing.number] = replace(
+                    thing, position=stand.position, yaw=yaw, pitch=pitch
+                )
+                self.broadcast(messages.thing_moved(thing.number, stand.name))
+                return
 
     # --- Dropping ----------------------------------------------------------
 

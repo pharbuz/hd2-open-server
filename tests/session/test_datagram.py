@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
+import socket
+
 import pytest
 
 import replay_records as replay
@@ -12,6 +15,8 @@ from scripted_players import (
     FRAME_55,
     FRAME_201,
     SETTINGS,
+    ScriptedClient,
+    hosting,
     rejoin,
 )
 
@@ -160,3 +165,25 @@ def test_captured_datagrams_match() -> None:
     assert (
         datagram.encode_datagram(0, (datagram.Record(0, 4, 1, replay.SMALL_UPDATE),)) == _FRAME_215
     )
+
+
+def test_scripted_client_begins_again_after_a_lost_piece() -> None:
+    """As it happened once: only then the repetition of the first record can help."""
+
+    async def exchange() -> bytes:
+        async with hosting() as host:
+            client = ScriptedClient(host)
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
+                sender.bind(("127.0.0.1", 0))
+                client.sock.connect(sender.getsockname())
+                pieces = [datagram.split_datagram(decoded, number) for number in (0, 1)]
+                assert len(pieces[1][1]) == datagram.PROBE_SIZE
+                for piece in (pieces[0][0], *pieces[1]):
+                    sender.sendto(piece, client.sock.getsockname())
+                async with asyncio.timeout(3):
+                    return await client.packet()
+
+    decoded = datagram.decode(
+        rejoin(datagram.split_datagram(bytes(3) + bytes(range(250)) * 2 + bytes(3), 0))
+    )
+    assert datagram.decode(asyncio.run(exchange())) == decoded
