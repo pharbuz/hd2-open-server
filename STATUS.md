@@ -34,6 +34,9 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
+- One engine for the scripts of all maps, B39 part 2 (2026-12-26): the old reader of a few fixed kinds of blocks is gone (`session/mission.py`, `session/script_runs.py`). New for players: the radios in the
+  houses of Burma1 play while their door is open, the light of doors on Czech4 changes, Africa2 has its sounds (Czech2 and Czech5 with zones have some too, not compared with a recording), who joins later gets the list of them as from the original. The same events on all 24 maps with
+  scripts give the same messages as before but for two corrections (`docs/reference/objectives.md`, "When scripts run"). Checked with recordings of the original (`w1` to `w3`, `c1`, local only) and scripted players. **Not seen:** a real client.
 - Cooperative games, B39 part 1 (2026-12-26, `docs/reference/cooperative.md`, "What the scripts ask and do"): scripts set objectives, open start zones, move and lock doors, let things explode, show subtitles
   and let people speak; players use switches and put the radio of Brest down. Three scripted players won Brest on the original and on this server with the same messages in the same order (local recordings
   `k7`). In every style switches now turn, and a charge without a fuse (Arctic1, laid again) stays instead of exploding at once. The scripts of all nine missions ran with 8 players and random events, 7.5 minutes of game time each, without an error of theirs. **Not seen:** a real client in this state.
@@ -478,7 +481,7 @@ capture: local only
 - Tanks, planes and guns of the map stand in the way, B31 (2026-12-25): bullets and grenades went through them before. Bullets hurt them, their material takes a part of every
   hit, and their own explosion counts for nobody (`docs/reference/session-transport-31568.md`, "Things that explode"; `session/solids.py`). Numbers read from the running original on
   Arctic1, Arctic3 and Africa1; seven scripted games here destroy the same things after the same number of shots and grenades; who is hurt differs once tanks nearby are gone (B37). A real client saw a fuel tank explode, not a tank or gun of the map; no message is new.
-- When scripts run, B34 (2026-12-25): one thing every 0.1 s and in the order of the original, instead of all at once (`docs/reference/objectives.md`, "When scripts run"; `session/script_runs.py`). Read from
+- When scripts run, B34 (2026-12-25): one thing every 0.1 s and in the order of the original, instead of all at once (`docs/reference/objectives.md`, "When scripts run"). Read from
   the program and checked against recordings of six maps. The same scripted games on Ardennes1, Alps3, Africa1, Arctic3 and Czech1 end the same on both servers; objective 2 of Ardennes1 now fails like there,
   and so does objective 3 of Alps3 when the tank is lost after it came to the end.
   Not seen with a real client; no message is new.
@@ -522,7 +525,7 @@ capture: local only
 
 ## In progress
 
-B39, part 2 — the old reader of scripts (`gamefiles/scripts.py`, `session/script_runs.py`, `session/mission.py`) replaced by the new one: the maps with objectives behave as before.
+Nothing.
 
 ## Blockers
 
@@ -572,7 +575,7 @@ capture: local only
   without `--game-dir` there is no ground, so grenades do no damage on contact and those with a fuse go off far below.
 - A client that is still loading when the map changes is dropped once it reports the old map (the original leaves it waiting).
 - When the last player leaves within seconds after a map change, reading the next map can stop all answers for 1-3 s.
-- The script calls of Normandy (lighthouse, weather that stays off) are not sent.
+- The weather of Normandy, which stays off, is not sent. `ITEM_Teleport` is not done: on Africa5 with zones a script puts a radio at one of four places.
 - Without `--game-dir` Africa1 has room for 16 players and the other maps cannot be played.
 - Of the maps besides Africa1 only some were tried with a real client, among them Burma1, Africa5, Czech4 and Czech1 (objectives).
 - After a map change a client that still loads the next map can get the states of its cars; the effect is not known.

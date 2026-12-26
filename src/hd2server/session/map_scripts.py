@@ -1,4 +1,4 @@
-"""What the scripts of a mission ask about the map and do on it.
+"""What the scripts of a map ask about the map and do on it.
 
 ``script_machine`` knows the language and when each step comes; here are the calls. One that is not
 known here does nothing, and a condition that needs its answer does not hold: that is how it is with
@@ -9,6 +9,7 @@ scripts ask and do".
 from __future__ import annotations
 
 from collections.abc import Iterator
+from dataclasses import replace
 from math import dist
 from random import Random
 from typing import TYPE_CHECKING
@@ -21,7 +22,7 @@ from hd2server.session.messages import ALLIES, AXIS
 from hd2server.session.peer import Peer
 from hd2server.session.script_machine import FOREVER, PASS, Machine, Script
 from hd2server.session.snapshot import Vector
-from hd2server.session.world import FIRST_ENTITY
+from hd2server.session.world import FIRST_ENTITY, World
 
 if TYPE_CHECKING:
     from hd2server.session.fight import Fight
@@ -49,13 +50,15 @@ _UNFINISHED = frozenset(
 
 
 class MapScripts:
-    """The scripts of a map with soldiers, and the ``Game`` that they act on."""
+    """The scripts of a map, and the ``Game`` that they act on."""
 
     def __init__(self, fight: Fight) -> None:
         self._fight = fight
         self._machine: Machine | None = None
         self._next: float | None = None
         self._saved: dict[Value, Value] = {}
+        self._silent: set[str] = set()  # Sounds that everybody has been told are off.
+        self._sounds: list[str] = []  # Those that a script has set so far, the last new one first.
         self._random = Random()
 
     def clear(self) -> None:
@@ -64,6 +67,8 @@ class MapScripts:
         self._machine = Machine(points.programs, self) if points and points.programs else None
         self._next = None
         self._saved.clear()
+        self._sounds = [] if points is None else list(points.world.sounds)
+        self._silent = {name.lower() for name in self._sounds}
 
     def advance(self, now: float) -> None:
         """Make the passes that are due."""
@@ -73,7 +78,13 @@ class MapScripts:
             self._next = now
         while self._next <= now:
             self._next += PASS
+            self.go_through()
+
+    def go_through(self) -> None:
+        """Make one pass."""
+        if self._machine is not None:
             self._machine.go_through()
+            self._fight.doors.go_through()
             self._fight.troops.tell()
 
     def happen(self, entity: int, event: str) -> None:
@@ -181,7 +192,11 @@ class MapScripts:
         """Do what only the clients show; False if it is something else."""
         match name, arguments:
             case "frm_seton", (str() as thing, is_on):
+                if not is_on and thing in self._silent:
+                    return True  # The roster or the beginning of the map has said so.
+                self._silent.discard(thing)
                 if (shown := self._written(thing)) is not None:
+                    self._remember(thing, shown)
                     self._fight.broadcast(script_calls.frame_on(shown, is_on=bool(is_on)))
             case (
                 ("frm_morphspeech" | "frm_morphspeechdelayed"),
@@ -195,6 +210,8 @@ class MapScripts:
             case "frm_setlightmap", (str() as thing, int() as number):
                 if (shown := self._written(thing)) is not None:
                     self._fight.broadcast(script_calls.light_map(shown, number))
+            case "frm_setgrouplightmap", (str() as group, int() as number):
+                self._fight.broadcast(script_calls.group_light_map(group, number))
             case "frm_createparticle", (int() as number, str() as thing):
                 if (shown := self._written(thing)) is not None:
                     self._fight.broadcast(script_calls.particle(number, shown))
@@ -212,6 +229,18 @@ class MapScripts:
 
     def _entity(self, name: str) -> int | None:
         return None if self._fight.points is None else self._fight.points.entities.get(name)
+
+    def now(self, world: World) -> World:
+        """Return the world with the sounds that scripts have set, for somebody who joins.
+
+        All are told to be off, also one that plays [CONFIRMED: experiment, Africa2 and Burma1].
+        """
+        return replace(world, sounds=tuple(self._sounds))
+
+    def _remember(self, thing: str, shown: str) -> None:
+        points = self._fight.points
+        if points is not None and points.stands[thing].is_sound and shown not in self._sounds:
+            self._sounds.insert(0, shown)
 
     def _written(self, name: str) -> str | None:
         """Return a name with the capitals of the map; ``None`` if there is no such thing."""

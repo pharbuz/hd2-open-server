@@ -841,6 +841,7 @@ _CALLS: dict[int, _Layout] = {
     115: ("FRM_MorphSpeechDelayed", _speech),
     126: ("FRM_SetLightMap", _light_map),
     127: ("FRM_CreateParticle", _particle),
+    131: ("FRM_SetGroupLightMap", _light_map),
     184: ("WEATHER_SetOn", _numbers(("on", 1, None))),
     185: ("WEATHER_SetCount", _numbers(("count", 32, None))),
     186: ("WEATHER_SetSpeed", _reals("speed")),

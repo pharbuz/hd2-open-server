@@ -11,7 +11,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from enum import IntEnum
 from itertools import count, product
@@ -47,7 +47,7 @@ from hd2server.gamefiles.human_store import Person, read_people
 from hd2server.gamefiles.map_bombs import MapBomb, Part, load_bombs, load_doors
 from hd2server.gamefiles.obstacles import Obstacle, Shapes, load_obstacles
 from hd2server.gamefiles.script_language import Code, read_code
-from hd2server.gamefiles.scripts import Script, load_sources, parse_script
+from hd2server.gamefiles.scripts import load_sources
 from hd2server.gamefiles.stands import Stand, load_speech_lengths, load_stands
 
 _ACTORS, _ACTOR, _ACTOR_TYPE, _ACTOR_NAME, _ACTOR_DATA = 0xAE20, 0xAE21, 0xAE22, 0xAE23, 0xAE24
@@ -170,12 +170,9 @@ class MapObjects:
     gunners: dict[str, tuple[tuple[int, Vector], ...]] = field(default_factory=dict)
     postures: dict[str, tuple[int, float]] = field(default_factory=dict)  # Of those who sit there.
     zones: tuple[ZoneArea, ...] = ()
-    scripts: tuple[Script, ...] = ()
-    # Where the things are to which something has to be brought, by name.
-    goals: dict[str, Vector] = field(default_factory=dict)
     obstacles: tuple[Obstacle, ...] = ()  # What else stops shots and grenades.
     people: tuple[Person, ...] = ()  # Whom players can choose; only on maps with soldiers.
-    programs: dict[str, Code] = field(default_factory=dict)  # All scripts, on the same maps,
+    programs: dict[str, Code] = field(default_factory=dict)  # The scripts by their things,
     stands: dict[str, Stand] = field(default_factory=dict)  # where things are, and how many
     speeches: dict[int, float] = field(default_factory=dict)  # seconds the spoken lines take.
     switches: dict[str, int] = field(default_factory=dict)  # How many positions each one has.
@@ -190,11 +187,12 @@ def load_objects(models: MapModels) -> MapObjects:
         starts = tuple(_starts(models, placed, actors))
         places = models.objects | read_scene(placed, models.turned, models.stretched)
         sources = load_sources(models)
-        scripts = {thing: parse_script(thing, source) for thing, source in sources.items()}
+        programs = {thing: read_code(source) for thing, source in sources.items()}
         shapes = Shapes(models)
-        bombs = tuple(load_bombs(models, shapes, actors, places, sources, scripts))
+        bombs = tuple(load_bombs(models, shapes, actors, places, sources, programs))
         others = frozenset(bomb.index for bomb in bombs)
-        programs = _programs(models, actors)
+        # An explosion of the map is not a thing with a model.
+        has_places = bool(programs) or any(actor.kind == ActorType.BLAST for actor in actors)
         return MapObjects(
             low,
             high,
@@ -209,21 +207,13 @@ def load_objects(models: MapModels) -> MapObjects:
             dict(_gunners(models, actors, places)),
             dict(_postures(models, actors, places)),
             tuple(_zones(models, placed, actors)),
-            tuple(scripts.values()),
-            dict(_goals(models, placed, scripts.values(), actors)),
             tuple(load_obstacles(shapes, actors, places, others)),
             _people(models, actors),
             programs,
-            load_stands(models, placed, sources.values()) if programs else {},
+            load_stands(models, placed, sources.values()) if has_places else {},
             load_speech_lengths(models) if programs else {},
             dict(_switches(models, actors, places)),
         )
-
-
-def _programs(models: MapModels, actors: Iterable[Actor]) -> dict[str, Code]:
-    if all(actor.kind != ActorType.SOLDIER for actor in actors):
-        return {}
-    return {thing.lower(): read_code(source) for thing, source in load_sources(models).items()}
 
 
 def read_actors(data: bytes) -> tuple[Actor, ...]:
@@ -376,22 +366,6 @@ def _zones(models: MapModels, placed: bytes, actors: tuple[Actor, ...]) -> Itera
             None if objective == _NO_OBJECTIVE else objective,
             bool(is_defended),
         )
-
-
-def _goals(
-    models: MapModels, placed: bytes, scripts: Iterable[Script], actors: Iterable[Actor]
-) -> Iterator[tuple[str, Vector]]:
-    wanted = {
-        script.thing
-        for script in scripts
-        if script.approaches or any(carried.within is not None for carried in script.carried)
-    }
-    wanted |= {actor.name.lower() for actor in actors if actor.kind == ActorType.BLAST}
-    if wanted:
-        for fields in (*scene_records(models.scenery), *scene_records(placed)):
-            if (name := text(fields.get(NAME, b"")).lower()) in wanted:
-                x, y, z = floats(fields, POSITION, (0.0, 0.0, 0.0))
-                yield name, (x, y, z)
 
 
 def _items(models: MapModels) -> tuple[MapItem, ...]:

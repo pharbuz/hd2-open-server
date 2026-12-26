@@ -318,7 +318,7 @@ class Wrecks:
             if rider.health:  # Who killed a friend in the same car is dead already.
                 self._fight.kill_in_wreck(rider, driver or cause)
         self._fight.broadcast(car_wrecked(now.entity, wheels))
-        self._fight.charges.thing_destroyed(now.entity, driver or cause)
+        self._fight.charges.thing_destroyed(now.entity)
         x, y, z = now.position
         place = (x, y + _WRECK_HEIGHT, z)
         for victim in self._fight.everybody():

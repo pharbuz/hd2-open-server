@@ -1,13 +1,14 @@
 """The language of the scripts of a map: a text becomes a row of instructions.
 
 The row keeps one instruction for each thing that the original does in a pass of its own
-(``session/script_runs.py``): a call, an assignment, a jump, an ``if``, each brace, a whole
+(``session/script_machine.py``): a call, an assignment, a jump, an ``if``, each brace, a whole
 ``block``. Names have no upper and lower case. Evidence: docs/reference/cooperative.md, "Scripts".
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 _TOKEN = re.compile(
@@ -124,6 +125,33 @@ class Code:
     instructions: tuple[Instruction, ...]
     labels: dict[str, int]
     handlers: tuple[Handler, ...]
+
+    def calls(self) -> Iterator[Call]:
+        """Yield everything that is called or asked anywhere in the script."""
+        for step in self.instructions:
+            match step:
+                case Call():
+                    yield from _calls(step)
+                case Set():
+                    yield from _calls(step.value)
+                case Test():
+                    yield from _calls(step.condition)
+        for handler in self.handlers:
+            if handler.condition is not None:
+                yield from _calls(handler.condition)
+
+
+def _calls(given: Expression) -> Iterator[Call]:
+    match given:
+        case Call():
+            yield given
+            for argument in given.arguments:
+                yield from _calls(argument)
+        case Operation():
+            yield from _calls(given.left)
+            yield from _calls(given.right)
+        case Not():
+            yield from _calls(given.of)
 
 
 @dataclass(slots=True)

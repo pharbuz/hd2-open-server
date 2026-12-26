@@ -30,7 +30,8 @@ from hd2server.gamefiles.game_map import (
     text,
 )
 from hd2server.gamefiles.obstacles import BARREL, Materials, Shapes, Skin
-from hd2server.gamefiles.scripts import Script, without_comments
+from hd2server.gamefiles.script_language import Call, Code, Name
+from hd2server.gamefiles.scripts import without_comments
 
 if TYPE_CHECKING:
     from hd2server.gamefiles.map_objects import Actor
@@ -46,6 +47,7 @@ _FRAMES_PER_SECOND = 25  # [CONFIRMED: experiment]
 _SCRIPT = re.compile(
     r"\bOnDeath\s*\(\s*\)\s*\{[^}]*?\bMakeExplosion\s*\(\s*\w+\s*,\s*(\d+)\s*,\s*(\d+)\s*\)"
 )
+_CHANGES = ("setactorstate", "setobjectivestatus", "sendsignal")
 _THOUSANDTHS = 1000
 
 
@@ -125,19 +127,20 @@ def load_bombs(
     actors: Sequence[Actor],
     objects: dict[str, SceneObject],
     sources: Mapping[str, str],
-    scripts: Mapping[str, Script],
+    programs: Mapping[str, Code],
 ) -> Iterator[MapBomb]:
     """Yield the things that explosions destroy.
 
     A barrel is only one of them when a script says what follows or asks for it.
     """
-    in_scripts = {name for script in scripts.values() for name in script.uses}
+    in_scripts = _with_states(programs)
     for index, actor in enumerate(actors):
         name, thing = actor.name.lower(), objects.get(actor.name)
         if actor.kind not in (ANIMATION, BARREL) or thing is None:
             continue
         blast = explosion(sources[name]) if name in sources else None
-        matters = name in scripts and scripts[name].changes_something
+        code = programs.get(name)
+        matters = code is not None and _tells_its_end(code)
         is_needed = actor.kind == ANIMATION or blast is not None or matters
         if not is_needed and name not in in_scripts:
             continue
@@ -150,6 +153,28 @@ def load_bombs(
             skins = shapes.skins(actor.kind, thing)
             health = _health(actor)
             yield MapBomb(index, actor.kind, place, health, *blast, parts, skins, body, wreck)
+
+
+def _tells_its_end(code: Code) -> bool:
+    """Tell whether the end of a thing matters for the charges or the objectives."""
+    has_end = any(handler.name == "ondeath" for handler in code.handlers)
+    return has_end and any(call.name in _CHANGES for call in code.calls())
+
+
+def _with_states(programs: Mapping[str, Code]) -> frozenset[str]:
+    """Return the things whose state a script asks for or sets."""
+    found = set()
+    for thing, code in programs.items():
+        frames: dict[str, str] = {}
+        for call in code.calls():
+            match call:
+                case Call("frm_findframe", (Name(name), str() as place)):
+                    frames[name] = place.lower()
+                case Call("frm_getmyframe", (Name(name),)):
+                    frames[name] = thing
+                case Call("setactorstate" | "_actor_getstate", (Name(name), *_)):
+                    found.add(frames.get(name, name))
+    return frozenset(found)
 
 
 def _body(parts: Sequence[Part]) -> GameMap:

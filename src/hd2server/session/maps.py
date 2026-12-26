@@ -12,12 +12,12 @@ from hd2server.gamefiles.game_map import Place, chunks, damage_reported, rotate,
 from hd2server.gamefiles.map_bombs import MapBomb, Part
 from hd2server.gamefiles.map_objects import Actor, ActorType, MapObjects
 from hd2server.gamefiles.obstacles import Obstacle
-from hd2server.gamefiles.script_language import Code
+from hd2server.gamefiles.script_language import Call, Code
 from hd2server.gamefiles.stands import Stand
+from hd2server.session import messages
 from hd2server.session.loadout import IN_BACKPACK
 from hd2server.session.map_soldiers import Carried, MapSoldier, Stationed
 from hd2server.session.messages import ALLIES, AXIS, Spawn
-from hd2server.session.mission import Mission, read_mission
 from hd2server.session.script_calls import Weather
 from hd2server.session.snapshot import Geometry
 from hd2server.session.world import (
@@ -56,6 +56,7 @@ _WITHOUT_STATE = frozenset(
 )
 _DOOR_CHUNKS, _DOOR_WING = 39, 0x67  # Where they begin; the one with the other wing's name.
 _DOOR_STATE, _DOOR_LOCKED = 4, 32  # Places in the data of a door,
+_DOOR_ANGLE = 8  # Radians, then radians a second [CONFIRMED: static, 0x625AB0].
 _OPEN_STATES = (1, 2)  # and the states that mean open.
 _SWITCH_STATE = 0  # The field of a switch that holds its state.
 # Fields of a place for a charge [CONFIRMED: static, 0x635800]; the fuse is in milliseconds.
@@ -82,7 +83,7 @@ _BOX_FLAGS = 0b110111  # [CONFIRMED: experiment] The original does not tell the 
 
 @dataclass(frozen=True, slots=True)
 class _Scripted:
-    """What the scripts of a map set up at the start; only those of objectives run here."""
+    """What the scripts of a map have set up before anybody comes."""
 
     weather: Weather | None = None
     sounds: tuple[str, ...] = ()
@@ -122,19 +123,24 @@ class SpawnPoints:
     # Known only with the game's files: fuel tanks and the like, and the boxes around the doors.
     bombs: tuple[MapBomb, ...] = ()
     doors: tuple[Part, ...] = ()
-    mission: Mission = Mission()
     obstacles: tuple[Obstacle, ...] = ()
     posts: tuple[Stationed, ...] = ()  # The soldiers of the map.
-    programs: Mapping[str, Code] = field(default_factory=dict)  # Of a map with soldiers.
+    programs: Mapping[str, Code] = field(default_factory=dict)  # Its scripts.
     stands: Mapping[str, Stand] = field(default_factory=dict)  # What a program can name,
     entities: Mapping[str, int] = field(default_factory=dict)  # and which of that are things.
     speeches: Mapping[int, float] = field(default_factory=dict)  # Seconds of the spoken lines.
 
     @property
     def objectives(self) -> frozenset[int]:
-        """The objectives of the map that this server can tell are reached."""
+        """The objectives that something on the map can fulfil: a script, or taking a zone."""
         areas = (zone.area.objective for zone in self.world.zones)
-        return self.mission.objectives | {number for number in areas if number is not None}
+        reached = set()
+        for code in self.programs.values():
+            for call in code.calls():
+                match call:
+                    case Call("setobjectivestatus", (int() as number, messages.DONE)):
+                        reached.add(number)
+        return frozenset(reached | {number for number in areas if number is not None})
 
 
 def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
@@ -175,19 +181,12 @@ def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
         entities = {
             actor.name.lower(): entity for entity, actor in enumerate(objects.actors, FIRST_ENTITY)
         }
-        # On a map with soldiers the whole programs run.
-        mission = (
-            Mission()
-            if objects.programs
-            else read_mission(objects.scripts, entities, world.things, objects.goals)
-        )
     return SpawnPoints(
         geometry,
         spawns,
         world,
         objects.bombs,
         objects.doors,
-        mission,
         objects.obstacles,
         tuple(_posts(objects, world)),
         objects.programs,
@@ -245,11 +244,13 @@ def _things(objects: MapObjects, geometry: Geometry) -> Iterator[Thing]:
         if actor.kind == ActorType.DOOR:
             (state,) = unpack_from("<I", actor.data, _DOOR_STATE)
             wing = doors.get(_other_wing(actor.data))
+            angle, speed = unpack_from("<2f", actor.data, _DOOR_ANGLE)
             yield Door(
                 entity,
                 bool(actor.data[_DOOR_LOCKED]),
                 state in _OPEN_STATES,
                 None if wing == entity else wing,
+                angle / speed if speed > 0 else 0.0,
             )
         elif actor.kind == ActorType.SWITCH:
             (state,) = unpack_from("<I", actor.fields()[_SWITCH_STATE])
@@ -319,7 +320,7 @@ def _supply_box(entity: int, actor: Actor, objects: MapObjects, geometry: Geomet
 
 def _blast(entity: int, actor: Actor, objects: MapObjects) -> Blast:
     radius, power = _BLAST.unpack_from(actor.data)
-    x, y, z = objects.goals[actor.name.lower()]
+    x, y, z = objects.stands[actor.name.lower()].position
     return Blast(entity, (x, y + _BLAST_HEIGHT, z), power, radius)
 
 

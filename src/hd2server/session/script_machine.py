@@ -1,7 +1,14 @@
 """Scripts of a map that run as whole programs, one step in each pass.
 
-How the original goes through them is told in ``script_runs``; this module knows the language and
-leaves everything that a script asks about the game, or does in it, to a ``Game``.
+[CONFIRMED: static, 0x435630, 0x43E910, 0x435410; experiment on six maps] The original goes through
+all scripts ten times a second, in the order of the map's file. Every script stands at one place, and
+in each pass it does the one thing that is written there: a call, an ``if``, or only a brace;
+everything in a ``block`` counts as one. What a ``Whenever`` waits for is looked at every 0.5 s, and
+each of them comes once. A new event takes a script away from what it was doing, and a script that has
+come to its end still waits.
+
+This module knows the language and leaves everything that a script asks about the game, or does in
+it, to a ``Game``.
 """
 
 from __future__ import annotations
@@ -10,6 +17,7 @@ import logging
 from collections.abc import Mapping
 from contextlib import suppress
 from dataclasses import dataclass, field
+from math import ceil
 from typing import Protocol
 
 from hd2server.gamefiles.script_language import (
@@ -81,6 +89,7 @@ class Script:
     thing: str
     code: Code
     at: int | None = 0  # None: it stands still until something happens.
+    is_over: bool = False  # Then it does not even look at what it waits for.
     wait: float = 0  # Passes until the next step.
     back: list[int] = field(default_factory=list)
     values: dict[str, Value] = field(default_factory=dict)
@@ -126,7 +135,7 @@ class Machine:
         for script in self.scripts.values():
             try:
                 self._pass(script)
-            except (ArithmeticError, ValueError, RecursionError) as error:
+            except (ArithmeticError, LookupError, ValueError, RecursionError) as error:
                 script.at, script.without_whenevers = None, True
                 _LOG.warning(
                     "a script of the map stopped",
@@ -134,6 +143,8 @@ class Machine:
                 )
 
     def _pass(self, script: Script) -> None:
+        if script.is_over:
+            return
         if not script.without_whenevers:
             if script.waited > _LOOK:
                 script.waited -= _LOOK
@@ -147,10 +158,18 @@ class Machine:
     def happen(self, thing: str, event: str) -> None:
         """Begin an event such as ``ondeath``, if the script of this thing knows it."""
         script = self.scripts.get(thing)
-        if script is not None and script.is_urgent and event == "onuse":
+        if script is None:
+            return
+        if script.is_urgent and event == "onuse":
             return  # [CONFIRMED: static, 0x43E590]
-        handler = None if script is None else script.event(event)
-        if script is not None and handler is not None:
+        handler = script.event(event)
+        if event == "ondeath":
+            # Nothing more happens, but a ``block`` is gone through to its end
+            # [CONFIRMED: static, 0x43E540, 0x435DD0; experiment on Arctic3].
+            script.is_over = handler is None
+        if handler is not None:
+            if event != "onuse":  # Like a signal, a use does not wake one that is over.
+                script.is_over = False  # [CONFIRMED: static, 0x43E600]
             script.begin(handler)
 
     def signal(self, thing: str, number: int) -> None:
@@ -216,7 +235,9 @@ class Machine:
                 values = tuple(self._argument(script, one) for one in arguments)
                 self._game.call(script, name, values)
                 seconds = self._game.seconds(script, name, values)
-                script.wait = FOREVER if seconds == FOREVER else max(round(seconds / PASS), 0) + 1
+                # The pass in which the time is over does the next thing [CONFIRMED: static, 0x435630;
+                # experiment on Alps3: ``Delay(200)`` between two calls makes 0.21 to 0.31 s].
+                script.wait = seconds if seconds == FOREVER else ceil(round(seconds / PASS, 6))
             case Set(name, value):
                 script.values[name] = self.value(script, value)
             case Jump():
@@ -229,6 +250,7 @@ class Machine:
             case Skip():
                 script.at = step.to
             case Return():
+                script.is_over = not script.back  # [CONFIRMED: static, 0x435630]
                 script.at = script.back.pop() if script.back else None
             case Stop():
                 script.at = None

@@ -229,7 +229,7 @@ Other entities:
 ## Script calls (type 4)
 
 95 `FRM_SetOn` name, `u1`; 184 `WEATHER_SetOn` `u1`; 185 `SetCount` `u32`; 186 `SetSpeed` `f32`; 189 `SetSize` 2 `f32`; 190 `SetColorIn`
-and 191 `SetColorOut` 4 `u8`; 193 `SetMode` `u1`; 194 `SetSpace` 2 `f32`; 195 `SetDir` 3 `f32`. Only 95 and 184-191 were recorded.
+and 191 `SetColorOut` 4 `u8`; 193 `SetMode` `u1`; 194 `SetSpace` 2 `f32`; 195 `SetDir` 3 `f32`. The other calls: `cooperative.md`, "Calls that the clients get".
 
 ## States of cars and mounted guns (state channel, object 32 and up)
 

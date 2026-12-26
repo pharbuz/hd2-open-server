@@ -1,8 +1,8 @@
 # Objectives: charges, scripts and rounds (2026-12-24)
 
 `mpmaplist.txt` calls the style `hd2multiplayer`, the program `objectives`; its number in the settings is 2. One side has something to do on
-the map, the other has to prevent it. Code: `session/objectives.py` (objectives, points, rounds), `session/charges.py` (charges), `session/script_runs.py` (what scripts do),
-`session/mission.py` and `gamefiles/scripts.py` (reading the scripts), `session/occupation.py` (sides, starts).
+the map, the other has to prevent it. Code: `session/objectives.py` (objectives, points, rounds), `session/charges.py` (charges), `session/script_machine.py` and
+`session/map_scripts.py` (running the scripts, on all maps), `gamefiles/script_language.py` (reading them), `session/occupation.py` (sides, starts).
 
 **Evidence.** The program of the original server (addresses of `HD2DS.exe`), the files of all ten maps, and fourteen recordings of the original server in LAN mode with
 up to six scripted clients (Czech1, Arctic1, Burma2, Africa1). Everything here is [CONFIRMED: static] and, where a number or an order is given, [CONFIRMED: experiment], unless it says something else.
@@ -39,9 +39,8 @@ Burma2 (`allied="0" axis="1"`), 40, 60 on Africa1 (`allied="60" axis="40"`); 255
 
 ## Scripts
 
-`MISSIONS\<MAP>_OBJ\mpscripts.dta` pairs the name of a thing with a file in `SCRIPTS\<MAP>_OBJ\`; files that no thing has do not run. This server reads four kinds
-of blocks: `OnDeath`, `Whenever` with the state of a thing or with an item in a side's equipment as its condition, and `OnSignal`; in them `SetActorState(charge, state)`, `SetObjectiveStatus(number, status)` and `MakeExplosion`.
-Not read: everything that only the clients show.
+`MISSIONS\<MAP>_OBJ\mpscripts.dta` pairs the name of a thing with a file in `SCRIPTS\<MAP>_OBJ\`; files that no thing has do not run. This server reads and runs them as whole programs, on every map
+of every style (`cooperative.md`, "How they run", "What the scripts ask and do", "Calls that the clients get"). `rotation.py` counts an objective as known if a script says `SetObjectiveStatus(number, 1)` or a zone names it. Missions are not asked: the first objective of Burgundy3 is only hidden, status 4.
 
 **Signals** [CONFIRMED: experiment, Africa1 and Arctic3, 2026-12-25]. `SendSignal(thing, number)` runs the block `OnSignal(number)` in the script of the other thing, which often is nothing
 but a name. Its lines `if (value) { goto END; }` end it; the value is one that a script saved (`SaveGameValue`, on Africa1 1 for every tank from the start, 0 when it is gone) or the state of a
@@ -63,20 +62,21 @@ The original goes through all scripts every 0.1 s. A script stands at one place 
 | `{` and `}`, those of the event and of an `if` too | 1 each |
 | `if` | 1; if it does not hold, its braces are left out |
 | `block { … }` | 1 for everything in it |
-| `Delay(ms)` | 1, and the time |
+| `Delay(ms)` | the time, at least 1; the pass in which it is over does the next thing. 200 between two calls: 0.21 to 0.31 s in ten recordings of Alps3 |
 | the condition of a `Whenever` | looked at every 0.5 s; if it holds, the block begins in the same pass. Once: only `SetWhenever` lets it come again |
 | `OnDeath`, `OnSignal` | begin in the next pass, and end what the script was doing |
+| the thing dies and there is no `OnDeath`; `return` with nowhere to go back | the script is over: only the `block` that is under way is done, and what it waits for does not count any more (0x43E540, 0x435DD0). `OnDeath` and `OnAlarm` wake it again (0x43E600), a signal or `OnUse` does not. Recorded on Arctic3: the transformer dies by its own script, which hides the charge and tells the objective in the same `block`; the lights that would follow never come |
 
 Recorded: five sounds of Africa2 one after the other at 34.64, 34.74, 34.84, 34.94, 35.04, the first 5.1 s after a `Delay(5000)`. Ardennes1: explosion 32.84, `Delay(200)`, explosion 33.14, gun
 33.24, objective 33.35. Alps3: from the first objective that fails to the second 0.4 s (`}`, `if`, `{`, call), to the third 0.2 s. Africa1: the fifth tank to the objective 0.8 s; Arctic3: the
 fourth 1.1 s. The last two come out only if the scripts take their turn in the order of the map's file
 [CONFIRMED: experiment, two maps]; the program goes through its own list from the end, how that is filled was not read.
 
-This server does the same (`session/script_runs.py`). The same plans on Ardennes1, Alps3 (three), Africa1, Arctic3 and Czech1 gave the same order of events within a script, delays that differ by about 0.1 s,
-and the same objectives and winners. Not the same: `SetWhenever` is not read (Burma1, where it changes nothing that is known);
+This server does the same (`session/script_machine.py`). The same plans on Ardennes1, Alps3 (three), Africa1, Arctic3 and Czech1 gave the same order of events within a script
+and the same objectives and winners. Those were played with the reader that came before; when it was replaced (2026-12-26), both got the same events on all 24 maps with scripts and sent the same messages, but for
+Arctic3 (the lights above) and Burgundy3 (`map-objects.md`, "Scripts"), where the new one is like the recordings. Not the same:
 the explosion of a destroyed thing keeps its own time (0.3 s, barrels 0.2 s), so the charge can be hidden and the objective be
-reached just before it; tanks of Africa1 that the original loses one after the other are lost at once here. Smaller: a block of which nothing is known here (sounds, lights) does not interrupt
-what its script does; a state that lasts less than 0.5 s can be missed there, not here; what `EndScript` stops was not read [UNKNOWN], here it only takes its time.
+reached just before it; tanks of Africa1 that the original loses one after the other are lost at once here. What `EndScript` stops was not read [UNKNOWN], here what the script waits for still counts.
 This server does not send the message about parts that are exchanged (type 7, group 166)
 that the original sends after some explosions.
 
@@ -90,7 +90,7 @@ plans went on this server is below the table]:
 | `SetActorState(explosion, 1)` | the explosion goes off, once in a round |
 | `SetActorState(thing, 0 or 1)` | the thing (kind 25) is destroyed |
 | `SetActorState(gun, 2)` | the gun is destroyed: `u5` 13, `u10` gun, `u2` 1, `u2` state 2; in the roster its first `u2` is 2 instead of 1 |
-| `Delay(ms)` | the rest of the block comes later: 200 were 0.3 s ("When scripts run") |
+| `Delay(ms)` | the rest of the block comes later ("When scripts run") |
 | `if (_LoadGameValue(n) == 0) { … }` | only while the saved value is 0 |
 | `Whenever … (_FrameInRange(car) < metres)` | when the car comes nearer to the script's own thing; nothing at 13 m for 10, at 17 m for 15 |
 | `!_ACTOR_GetState(car)` | when the car is a wreck |
@@ -133,12 +133,12 @@ was not recorded.
 (`message-fields.md`), the one that gets into a car. The original does not ask how far away the player is; neither does this server.
 
 * **Photograph** (kind 15; Czech3, `m_a1_plakat_01`). The player needs a camera (item 229); without one the server says nothing at all. Otherwise everybody gets the action back, and 2.0 s later the
-  state is 1 for the rest of the round, if the player still lives. Either side can do it. The camera stays. The script follows after another 0.2 to 0.6 s, here at once.
+  state is 1 for the rest of the round, if the player still lives. Either side can do it. The camera stays. The script follows after another 0.2 to 0.6 s, when it looks.
 * **A place for something** (kind 7; Burma2, `m_prist_a03b_01`). Fields: 100 `u32` a sound and `s32` the item (239, the client calls it documents too, and the place is a radio set; -1 none), 101 `u32` the side, 2 both. With the item and of the right
   side: one record with `u5` 13, `u10` the place, `u2` state 2, then the action, also when it is there already. Otherwise only the action. The player keeps the item. The state before is 1.
 * **Documents** (Burma1, item 254 at the start zone of the Axis). `_MP_IsItemInTeamInventory(side, item, who)`: somebody of the side has the item, 1 are the Allies. The Axis can carry it off without
-  any effect. The program looks 3 to 4 times a second, this server at every update. `_FrameInRange(who) < 30`: nearer than 30 m to the thing of the script, `dummy_obj_organizer`; at 31 m nothing
-  happened, at 29 m the objective was reached 0.4 s later. Who begins a life with documents near it reaches both, there 1.0 s apart, here at once. [UNKNOWN]: whether the original looks
+  any effect. Looked at every 0.5 s. `_FrameInRange(who) < 30`: nearer than 30 m to the thing of the script, `dummy_obj_organizer`; at 31 m nothing
+  happened, at 29 m the objective was reached 0.4 s later. Who begins a life with documents near it reaches both, one after the other (there 1.0 s apart). [UNKNOWN]: whether the original looks
   only at the first carrier if a side has several; here any of them counts.
 * The roster tells the state of neither, only the objectives.
 
