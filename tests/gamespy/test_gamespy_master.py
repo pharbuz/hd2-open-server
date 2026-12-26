@@ -10,6 +10,7 @@ from contextlib import suppress
 import pytest
 
 from hd2server.directplay.host import DP8Host
+from hd2server.gamespy.admission import decode, encode
 from hd2server.gamespy.master import (
     GameSpyMaster,
     build_challenge_response,
@@ -74,23 +75,28 @@ def test_startup_heartbeat_contains_server_callback_fields() -> None:
         b"0\0"
         b"statechanged\0"
         b"3\0"
-        b"gamename\0hd2\0hostname\0Caf\xe9\0mapname\0Africa1\0numplayers\0"
+        b"gamename\0hd2\0hostname\0Caf\xe9\0gamever\0"
+        b"1.12\0"
+        b"hostport\0"
+        b"11007\0"
+        b"mapname\0Africa1\0numplayers\0"
         b"3\0"
         b"maxplayers\0"
         b"12\0"
-        b"gametype\0Cooperative\0hostport\0"
-        b"11007\0"
-        b"isdedicated\0"
+        b"gamemode\0"
         b"0\0"
-        b"gamever\0"
-        b"1.12\0"
+        b"gametype\0Cooperative\0isdedicated\0"
+        b"0\0"
         b"password\0"
         b"1\0"
         b"voicechat\0"
         b"1\0"
         b"expansion\0"
         b"0\0"
-        b"\0\0\0\0\0\0\0"
+        b"\0"
+        b"\0\0player_\0score_\0deaths_\0ping_\0team_\0\0"
+        b"\0\1team_t\0score_t\0\0axis\0"
+        b"0\0"
     )
 
 
@@ -131,7 +137,7 @@ def _free_game_port(bind_host: str) -> int:
     gets the packets. So the port is not one that systems give to other tests of the same time.
     """
     for port in random.sample(range(20000, 30000), 10):
-        if all(_is_free(host, port + n) for n in (0, 1, 3) for host in (bind_host, "127.0.0.1")):
+        if all(_is_free(host, port + n) for n in range(4) for host in (bind_host, "127.0.0.1")):
             return port
     pytest.fail("No available set of UDP game, session, and query ports")
 
@@ -178,14 +184,19 @@ def test_server_qr2_registration_lifecycle(bind_host: str) -> None:
                     query_reply, query_source = await loop.sock_recvfrom(browser, 2048)
                     assert query_source == source
                     assert query_reply.startswith(b"\x00ABCDhostname\0Loopback\0")
+                    await loop.sock_sendto(browser, encode(b"c:Anna"), (localhost, game_port + 2))
+                    greeting = await loop.sock_recv(browser, 2048)
+                    assert (decode(greeting) or b"")[:2] == b"c:"
                     await loop.sock_sendto(master, challenge, source)
                     expected = RESPONSE[:1] + instance + RESPONSE[5:]
                     seen = set()
-                    while seen != {"challenge", "periodic"}:
+                    while seen != {"challenge", "alive", "periodic"}:
                         packet, sender = await loop.sock_recvfrom(master, 2048)
                         assert sender == source
                         if packet == expected:
                             seen.add("challenge")
+                        elif packet == b"\x08" + instance:
+                            seen.add("alive")
                         else:
                             assert packet.startswith(b"\x03" + instance)
                             assert b"statechanged\0" not in packet

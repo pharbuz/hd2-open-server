@@ -11,10 +11,14 @@ from math import isfinite
 from secrets import token_bytes
 from time import monotonic
 
-from hd2server.gamespy.query import GAME_VERSION, ServerInfo, build_response, is_query
+from hd2server.gamespy.query import ServerInfo, build_response, is_query, with_status
 
 MASTER_ADDRESS = ("78.47.255.224", 27900)
+# [CONFIRMED: experiment] Seconds between two heartbeats, and into how many parts signs of life
+# divide them: the original sent one 20 s and 40 s after each.
 HEARTBEAT_INTERVAL = 60.0
+_PARTS = 3
+_SIGN_OF_LIFE = b"\x08"
 QUERY_PORT_OFFSET = 3
 _GAME_KEY = b"sK8pQ9"
 _CHALLENGE_HEADER = b"\xfe\xfd\x01"
@@ -55,7 +59,11 @@ def build_heartbeat(
     *,
     statechanged: int = 0,
 ) -> bytes:
-    """Serialize QR2 server keys and empty player/team sections (SDK qr2.c)."""
+    """Write what the master gets: the answer to a query behind some fields of its own.
+
+    [CONFIRMED: experiment] So did the original server on 2026-12-26, whose heartbeats went to a
+    listener on the same computer.
+    """
     if len(instance_id) != 4:
         raise ValueError("QR2 instance ID must be exactly four bytes")
     fields: list[tuple[str, str | int]] = [(f"localip{i}", ip) for i, ip in enumerate(local_ips)]
@@ -63,33 +71,10 @@ def build_heartbeat(
     if statechanged:
         fields.append(("statechanged", statechanged))
     fields.append(("gamename", "hd2"))
-    if statechanged != 2:
-        fields.extend(
-            (
-                ("hostname", info.hostname),
-                ("mapname", info.mapname),
-                ("numplayers", info.numplayers),
-                ("maxplayers", info.maxplayers),
-                ("gametype", info.gametype),
-                ("hostport", info.host_port),
-                ("isdedicated", int(info.dedicated)),
-                ("gamever", GAME_VERSION),
-                ("password", int(info.password)),
-                ("voicechat", int(info.voicechat)),
-                ("expansion", info.expansion),
-            )
-        )
-
     packet = bytearray(b"\x03" + instance_id)
     for key, value in fields:
-        packet.extend(key.encode("ascii") + b"\0")
-        text = str(value).replace("\0", "?")
-        packet.extend(text.encode("latin-1", errors="replace") + b"\0")
-    packet.append(0)  # End of server keys.
-    if statechanged != 2:
-        # Each empty player/team section has a uint16 count and a key terminator.
-        packet.extend(b"\0" * 6)
-    return bytes(packet)
+        packet += f"{key}\0{value}\0".encode("ascii")
+    return bytes(packet) + b"\0" if statechanged == 2 else with_status(bytes(packet), info)
 
 
 def build_challenge_response(packet: bytes, instance_id: bytes) -> bytes | None:
@@ -148,7 +133,7 @@ class GameSpyMaster(asyncio.DatagramProtocol):
         )
         self._transport = transport
         self._send_heartbeat(3)
-        self._timer = loop.call_later(self._interval, self._tick)
+        self._timer = loop.call_later(self._interval / _PARTS, self._tick, 1)
 
     async def _discover_local_ips(self) -> tuple[str, ...]:
         host = self._bind_address[0]
@@ -183,9 +168,14 @@ class GameSpyMaster(asyncio.DatagramProtocol):
             )
             self._transport.sendto(packet, self._master_address)
 
-    def _tick(self) -> None:
-        self._send_heartbeat(0)
-        self._timer = asyncio.get_running_loop().call_later(self._interval, self._tick)
+    def _tick(self, part: int) -> None:
+        if part == _PARTS:
+            self._send_heartbeat(0)
+        elif self._transport is not None and self._master_address is not None:
+            self._transport.sendto(_SIGN_OF_LIFE + self._instance_id, self._master_address)
+        self._timer = asyncio.get_running_loop().call_later(
+            self._interval / _PARTS, self._tick, part % _PARTS + 1
+        )
 
     def datagram_received(self, data: bytes, addr: tuple[str, int]) -> None:
         if self._transport is None:
