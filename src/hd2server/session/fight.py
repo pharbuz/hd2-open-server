@@ -318,7 +318,7 @@ class Fight:
             return
         if other.loadout is not None and other.loadout.only_watches:  # Not dead, but no soldier.
             return
-        if move.item in other.thrown() or move.other in other.thrown():
+        if {move.item, move.other} & {*peer.thrown(), *other.thrown()}:
             return
         if taker is None:
             self.things.hand_over(peer, other, move)

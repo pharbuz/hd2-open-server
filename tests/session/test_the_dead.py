@@ -199,6 +199,18 @@ def test_a_mine_given_away_is_not_being_laid() -> None:
     asyncio.run(give())
 
 
+def test_a_thrown_grenade_is_not_given_away() -> None:
+    async def give() -> None:
+        stage, player, _ = _beside_the_dead()
+        player.items |= {500: 60, 501: 60}
+        player.quick_throws = 1
+        for number in (501, 500):
+            stage.fight.hand_over(player, _move(number, IN_BAGS, IN_BAGS, owner=0), _GUARD)
+        assert stage.sent == [messages.handled(_GUARD, _move(500, IN_BAGS, IN_BAGS, owner=0))]
+
+    asyncio.run(give())
+
+
 def test_who_only_looks_on_is_not_robbed() -> None:
     async def take() -> None:
         stage, player, _ = _beside_the_dead()
