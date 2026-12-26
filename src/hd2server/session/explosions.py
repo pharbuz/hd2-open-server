@@ -21,6 +21,7 @@ from typing import Protocol
 
 from hd2server.gamefiles.game_map import GameMap, Surface
 from hd2server.gamefiles.map_bombs import ANIMATION, MapBomb
+from hd2server.gamefiles.obstacles import BARREL
 from hd2server.session.snapshot import Vector
 
 
@@ -184,7 +185,8 @@ class Target:
     """A thing on the map that explodes when explosions have destroyed it.
 
     [CONFIRMED: static, experiment] An explosion hurts it once, by its nearest part that has a clear line;
-    it is destroyed when it has lost *more* than its health. Bullets hurt it too.
+    it is destroyed when it has lost *more* than its health, a barrel when it has none left
+    (0x5C8120, 0x630D50). Bullets hurt it too.
     """
 
     bomb: MapBomb
@@ -193,7 +195,8 @@ class Target:
 
     @property
     def is_gone(self) -> bool:
-        return self.is_removed or self.lost > self.bomb.health
+        lost, health = self.lost, self.bomb.health
+        return self.is_removed or lost > health or (lost == health and self.bomb.kind == BARREL)
 
     @property
     def explosive(self) -> Explosive:

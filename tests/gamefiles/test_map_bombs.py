@@ -18,8 +18,9 @@ from hd2server.gamefiles.game_map import (
     damage_reported,
     load_map,
 )
-from hd2server.gamefiles.map_bombs import ANIMATION, BARREL, MapBomb, Part, explosion
+from hd2server.gamefiles.map_bombs import ANIMATION, MapBomb, Part, explosion
 from hd2server.gamefiles.map_objects import load_objects
+from hd2server.gamefiles.obstacles import BARREL
 from hd2server.gamefiles.scripts import read_bindings
 from hd2server.session.explosions import GRENADES, Grenade, Target, damages, is_open
 from hd2server.session.solids import Solids
@@ -89,6 +90,10 @@ def test_target_needs_more_than_its_health() -> None:
     assert not target.is_gone
     target.lost = 1500.1
     assert target.is_gone
+    barrel = Target(_bomb(BARREL), lost=1499.9)
+    assert not barrel.is_gone
+    barrel.lost = 1500
+    assert barrel.is_gone
     assert target.squares((0, 3, 0), 10) == []
 
 

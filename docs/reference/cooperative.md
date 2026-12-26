@@ -46,7 +46,7 @@ Not read either: calls 250 and 251 of the scripts [UNKNOWN].
 ## Rules
 
 * **Lives.** `cooplives` is one supply for the whole side. The first start of a round takes none, each later one takes one, also when the player still lives. With `cooplives 1` the second
-  player who asked got no answer, and neither did the first one the next time (one recording). What the default -1 means was not tried [HYPOTHESIS: no limit].
+  player who asked got no answer, and neither did the first one the next time (one recording). The game's own configuration files have -1; what it means was not tried [HYPOTHESIS: no limit] (B38).
 * **End** (one recording). When no player lives and no life is left, 0.6 s after the last death: every open objective gets status 2, then the clock, then "round over" with the Axis as winner; 5.3 s later the round
   begins again as in other styles. The end by objectives, by `roundlimit`, and the points for objectives were not recorded [UNKNOWN].
 * **`coopdifficulty`** (1 to 4, default 3) reaches the scripts of Libya1 and Burgundy3 as `_SPGetGameDifficulty`. What else it changes is [UNKNOWN].
@@ -65,7 +65,7 @@ The language is that of `mpscripts.dta` (`docs/reference/objectives.md`), but wh
 | speech and subtitles | 48 | 17 | 37 | 24 | 43 | 93 | 54 | 72 | 59 |
 | all or one of the side near something | 1 | 0 | 3 | 1 | 0 | 0 | 2 | 2 | 1 |
 
-Dogs are only on Burgundy1. The scripts of a mission call 50 (Libya1, Libya3) to 72 (Brest) different functions, all nine together 102 (without comments, and without the handlers `On...`); they set how a soldier thinks (`SETAIMODE_*`, `SETMODE_*`, `SETSIGHTRANGE`, `SETHEARRANGE`, `SetSniper`),
+Dogs are only on Burgundy1. The scripts of a mission call 50 (Libya1, Libya3) to 72 (Brest) different functions, all nine together 102 (without comments, and without the handlers `On...` and `SetWhenever`); they set how a soldier thinks (`SETAIMODE_*`, `SETMODE_*`, `SETSIGHTRANGE`, `SETHEARRANGE`, `SetSniper`),
 but **how it sees, hears, aims and picks its way is in the program, not in the files.**
 
 ## Files for the soldiers

@@ -484,13 +484,40 @@ Fuel tanks, a plane and barrels, all read from the map files by `map_bombs.py`:
   behind a tank died of a grenade in front of it. That shells stop at the visible shape like bullets is a [HYPOTHESIS].
 * What a script destroys is gone in the same way.
 * The own explosion of a tank or plane is one of the map (kind 4, slot -1) [CONFIRMED: experiment]: the plane of Africa1 and a tank of Arctic1, shot by a player; the
-  tank killed somebody and nobody got a point in the three scores after it. That of a barrel counts here for the player who caused it [HYPOTHESIS]. Both set off the next things.
+  tank killed somebody and nobody got a point in the three scores after it. So is that of a barrel: on Normandy it killed the one who had shot it, by slot -1. Both set off the next things.
 * Not the same here (backlog B37): after tanks had been destroyed, the original's list had more things of the same type near them, with other places and boxes, which raised `R` to 41
   and 1219. Who threw a grenade from 6 m away was hurt or killed there, and not here. That these are the flying pieces is a [HYPOTHESIS].
 * Not done here: a bullet with less power than the armour can fly off at an angle [static].
-* Barrels: whether bullets hurt them and what their material takes was not looked at (backlog B36).
+* Barrels: a bullet hurts them as well. Two of 550 destroyed one with 1000 (twice): the material (none named, so 11) keeps 50 of each [static: the same
+  code as for tanks], and a barrel is gone when *nothing* is left (`0x630d50`), not only below it. One with health 0 (Africa1 with objectives) is never destroyed.
 * A tank or the plane is announced to all by `u5` 13, `u10` thing, `u1` 0: `0d0613` is thing 48. In the roster its bit is 1
-  for players who join later. A barrel is **not** announced: every client works it out, only the damage of the victims is sent.
+  for players who join later. A barrel is **not** announced, only the damage of the victims is sent, and
+  the real client does not show it [CONFIRMED: experiment, HD2.exe 1.12.0 on both servers, Normandy]: the player beside it falls, the barrel stays whole on the screen, no explosion
+  (pictures every 0.22 s; barrels 233 and 234 on the original, 2026-12-26; 233 and 240 here, 2026-12-25). For both servers it is gone all the same: a bullet then passes with all of its 550.
+
+**Things in the way** [CONFIRMED: experiment, original HD2DS in LAN mode, scripted players with a Bren (550, health 585), 2026-12-25; `gamefiles/obstacles.py`, `session/solids.py`].
+`tree.klz` does not have these things either. A bullet pays once for a thing, however many parts it meets:
+
+| Kind | A bullet loses | Seen | A grenade without a fuse |
+|---|---|---|---|
+| 5 barrel | material of the part, 120 | 1 shot, then destroyed; afterwards nothing (1 shot) | goes off, 2 throws |
+| 8 ladder | material that the model names: 120 (11), 0 (74 and 75) | 3 models, 8 shots | goes off, 1 throw |
+| 9 supply box | 90, whatever its parts name | 15 shots at 6 boxes, 9 of them at the trunk; another one lost nothing [UNKNOWN] why | goes off, 4 throws |
+| 21 mounted gun | 120, whatever its parts name (12 costs 300) | 3 models, 21 shots | goes off, 7 throws |
+| 22 place of a charge | 120 | 4 shots | flies through, 2 throws |
+
+* *Materials* [static]. Slot 54 of each class' table tells the material of a part: 11 for guns (`0x5cb860`) and most others, 25 (thin wood) for boxes (`0x61d630`), the part's own for barrels
+  (`0x6313f0`), the part's or else the whole thing's for charges (`0x635df0`), else 11. A ladder reads it once from its model, else 25 (`0x60afb4`).
+* *What only the gunner sees* stops nothing: the nodes `FPV...` and `VIEW<nn>` with what hangs on it (5 shots). The sight of the Flak 38 hangs on the gun and counts.
+* *Shins*: five more shots at boxes hurt nobody on the original and take 151 here. They aim between the shins. Four of them without a box hurt nobody there either (8 shots, 2026-12-26), while 0.1 m to the side they hit a leg (4 shots) and
+  0.85 m higher the trunk (4 shots): the legs of the original have a gap, here they are one cylinder (backlog B44).
+* *A gun with a gunner* takes nothing from a shot that hits him: full 550 through the gun, four shots at four guns. Nor does it take anything from his own shots. What somebody else behind a manned gun
+  loses is [UNKNOWN]; here 120.
+* *Grenades* go off at the box around the whole thing, turned with it (0.01 to 0.07 m from the computed place for four throws in the first 0.2 s, at guns). Later ones go off up to 0.45 m farther
+  on than here, two at the side of an MG 42 0.6 and 0.8 m: there the original's grenade seems to turn aside first [HYPOTHESIS].
+* Not done here: the parts of a gun stay where they are in the file and do not turn with the gunner. What a gun that is shot at loses, whether a laid charge, an exploded one, an emptied box or a gun that a script destroyed (Ardennes1, Alps3 of Sabre Squadron) is different, and whether these things shelter from an explosion, [UNKNOWN]; here nothing
+  of that changes what they stop, and they give no shelter.
+* The body of a gunner is that of the pose of the seat on the original: a shot at the knees behind a low MG 42 hit the trunk, here the leg (backlog B44).
 
 **Laid explosives 66 to 68** [CONFIRMED: experiment, `original-explosives-*-2026-12-23.log`]. The action that lays a mine does
 nothing with them; places for them exist only in the missions. Twice the original server even stopped answering
