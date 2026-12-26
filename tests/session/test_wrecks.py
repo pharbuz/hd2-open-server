@@ -16,6 +16,7 @@ from hd2server.bits import BitWriter
 from hd2server.gamefiles.armour import Armour, Charge, Face, Plate, Shape, Wheel
 from hd2server.gamefiles.bodywork import Bodywork, Box, Branch
 from hd2server.gamefiles.cars import CarModel
+from hd2server.gamefiles.figures import CROUCHING, Figures, Zone
 from hd2server.gamefiles.game_map import GameFiles, MapModels, Place, Vector
 from hd2server.gamefiles.map_objects import load_objects
 from hd2server.gamefiles.turrets import Step
@@ -27,7 +28,7 @@ from hd2server.session.occupation import Occupation
 from hd2server.session.peer import Peer
 from hd2server.session.snapshot import Shot, VehicleState
 from hd2server.session.vehicles import Vehicles
-from hd2server.session.world import Car, World, car_burns, car_wrecked
+from hd2server.session.world import Car, Gun, World, car_burns, car_wrecked
 from hd2server.session.wrecks import stands_on
 
 _BREN, _FLAK, _GRENADE = 29, 209, 60
@@ -597,3 +598,24 @@ def test_recorded_explosions_beside_a_truck() -> None:
         assert stage.is_wrecked and driver.health == 0
 
     _run(action)
+
+
+def test_shots_see_how_a_gunner_sits() -> None:
+    """The stance and the direction come from the seat, not from what the player reports."""
+    stage = _Stage()
+    gun = Gun(140, 216, (9,), ((0, (0.0, 0.0, 0.0)),), posture=(CROUCHING, 0.0))
+    stage.vehicles.set_world(World((_CAR, gun), 200))
+    turn = (0.0, 0.0, 0.0, 1.0)
+    chest = Zone(0, Place((0.0, 0.5, 0.4), turn, (1, 1, 1)), (-0.1, -0.1, -0.1), (0.1, 0.1, 0.1))
+    stage.fight.figures = Figures({(CROUCHING, None): [chest]})
+    gunner = stage.ride(0, 0, entity=140)
+    gunner.yaw = 2.0
+    for x, hurt in ((-0.4, False), (0.4, True)):
+        gunner.health = 585
+        _run(lambda x=x: stage.shoot((x, 5.0, 0.0), (0.0, -1.0, 0.0)))  # type: ignore[misc]
+        assert (gunner.health < 585) is hurt
+    # Without what is known about the seat, a cylinder where the player says that nobody bends.
+    stage.vehicles.set_world(World((_CAR, replace(gun, posture=None)), 200))
+    gunner.health = 585
+    _run(lambda: stage.shoot((-0.1, 5.0, 0.0), (0.0, -1.0, 0.0)))
+    assert gunner.health < 585

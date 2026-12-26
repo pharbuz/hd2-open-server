@@ -7,11 +7,12 @@ original server with scripted clients (docs/reference/session-transport-31568.md
   part of the body. The three numbers per weapon were read from the running original server and
   agree with the shots of the four weapons that were fired there;
 * a helmet stopped 31 of 46 shots at the head and is lost by that;
-* a knife takes its whole power within 1.2 m, the program's number, which is only approximate
-  for the bodies below; a helmet is lost but does not help.
+* a knife takes its whole power within 1.2 m, the program's number; a helmet is lost but does
+  not help.
 
-The body is an approximation: upright cylinders fitted to the points that were hit and missed.
-The original server uses the posed model. ``game_map`` tells what a shot loses in walls.
+The body is the one of the game's files (``gamefiles/figures.py``): boxes that follow the stance and what is in
+the hands. Without the files, and for who sits in a way that was not recorded, upright cylinders stand for it,
+fitted to the points that were hit and missed. ``game_map`` tells what a shot loses in walls.
 
 The numbers of the weapons and materials are the game's own: ``TABLES\\items.sav`` holds the name,
 the power, the reach and the falloff of every item. The names below are from there.
@@ -20,12 +21,13 @@ the power, the reach and the falloff of every item. The names below are from the
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import hypot, sqrt
+from math import cos, hypot, sin, sqrt
 from struct import Struct
+from typing import NamedTuple
 
+from hd2server.gamefiles.figures import CROUCHING, HELMET, LYING, STANDING, Figures
 from hd2server.session.snapshot import Shot, Vector
 
-CROUCHING, LYING = 2, 1  # Stances in player states; 0 is standing.
 HELMET_CHANCE = 0.7  # [CONFIRMED: static] That a helmet stops a shot.
 PISTOLS = frozenset({0, 1, 2, 3, 5})  # They do not fit on the shoulder.
 KNIVES = {56: 500, 57: 500}  # Power by item number: the German and the British one.
@@ -90,21 +92,35 @@ class Part:
     """A piece of the body: an upright cylinder around the player's axis."""
 
     number: int  # As in the hit record.
-    factor: float
     bottom: float
     top: float
     radius: float
 
 
+class Pose(NamedTuple):
+    """How somebody stands, as far as shots care."""
+
+    position: Vector
+    stance: int = STANDING
+    yaw: float = 0.0  # Radians.
+    item: int | None = None  # In the hands.
+    helmet: int | None = None  # The item, if one is worn.
+
+
 @dataclass(frozen=True, slots=True)
 class Hit:
-    part: Part
+    part: int  # As in the hit record.
     distance: float  # Metres from the muzzle, for the loss of power.
     offset: Vector  # From the player's position to the place that the hit record shows.
-    reached: float  # Metres from the muzzle to the middle of the body; walls before it count.
+    reached: float  # Metres from the muzzle to the body; walls before it count.
+
+    @property
+    def factor(self) -> float:
+        return PART_FACTORS[self.part]
 
 
-HEAD = 11
+HEAD = HELMET  # A head without one is the part that the cylinders call the neck.
+_WIDEST = 1.5  # Metres; no part of a soldier is farther from the axis.
 _BELOW_TOP = 0.18  # Metres from the top of the body to the place of the head.
 TRUNK, _NECK, _ARM, _LEG = 0, 1, 2, 6  # Arms are 2-5 and legs 6-9; which one does not matter.
 # The original server's places of hits are this far before the middle of the body.
@@ -112,20 +128,20 @@ _BEFORE_AXIS = 0.55
 
 # The outer parts come last: a shot that also goes through the trunk counts for the trunk.
 _STANDING = (
-    Part(HEAD, 5.0, 1.63, 1.85, 0.15),
-    Part(_NECK, 5.0, 1.5, 1.63, 0.15),
-    Part(TRUNK, 1.0, 1.0, 1.5, 0.15),
-    Part(_LEG, 0.33, 0.0, 1.0, 0.18),
-    Part(_ARM, 0.2, 1.0, 1.5, 0.32),
+    Part(HEAD, 1.63, 1.85, 0.15),
+    Part(_NECK, 1.5, 1.63, 0.15),
+    Part(TRUNK, 1.0, 1.5, 0.15),
+    Part(_LEG, 0.0, 1.0, 0.18),
+    Part(_ARM, 1.0, 1.5, 0.32),
 )
 # A crouching or lying player's head is in front of the axis. This server does not follow where
 # players look, so a hit there counts for the trunk.
 _CROUCHING = (
-    Part(TRUNK, 1.0, 0.4, 1.05, 0.2),
-    Part(_LEG, 0.33, 0.0, 0.4, 0.25),
-    Part(_ARM, 0.2, 0.4, 1.05, 0.32),
+    Part(TRUNK, 0.4, 1.05, 0.2),
+    Part(_LEG, 0.0, 0.4, 0.25),
+    Part(_ARM, 0.4, 1.05, 0.32),
 )
-_LYING = (Part(TRUNK, 1.0, 0.0, 0.3, 0.4), Part(_LEG, 0.33, 0.0, 0.3, 0.7))
+_LYING = (Part(TRUNK, 0.0, 0.3, 0.4), Part(_LEG, 0.0, 0.3, 0.7))
 _BODIES = {CROUCHING: _CROUCHING, LYING: _LYING}
 # What a part of the body makes of the damage, by its number.
 PART_FACTORS = {
@@ -163,17 +179,39 @@ def _crossing(origin: Vector, direction: Vector, part: Part) -> float | None:
     return min(max(middle, near), far) if near <= far else None
 
 
-def trace(shot: Shot, position: Vector, stance: int) -> Hit | None:
-    """Return where a shot hits a player who stands, crouches or lies at the position."""
-    x, y, z = (a - b for a, b in zip(shot.muzzle, position, strict=True))
-    for part in _BODIES.get(stance, _STANDING):
-        crossing = _crossing((x, y, z), shot.direction, part)
-        if crossing is not None:
-            distance = max(0.0, crossing - _BEFORE_AXIS)
-            dx, dy, dz = shot.direction
-            offset = (x + distance * dx, y + distance * dy, z + distance * dz)
-            return Hit(part, distance, offset, crossing)
-    return None
+def _hit(part: int, start: Vector, direction: Vector, nearest: float, reached: float) -> Hit:
+    distance = max(0.0, nearest - _BEFORE_AXIS)
+    x, y, z = (a + distance * b for a, b in zip(start, direction, strict=True))
+    return Hit(part, distance, (x, y, z), reached)
+
+
+def trace(shot: Shot, pose: Pose, figures: Figures | None = None) -> Hit | None:
+    """Return where a shot hits somebody."""
+    x, y, z = (a - b for a, b in zip(shot.muzzle, pose.position, strict=True))
+    dx, dy, dz = shot.direction
+    if figures is None:
+        for part in _BODIES.get(pose.stance, _STANDING):
+            crossing = _crossing((x, y, z), shot.direction, part)
+            if crossing is not None:
+                return _hit(part.number, (x, y, z), shot.direction, crossing, crossing)
+        return None
+    across = dx * dx + dz * dz
+    middle = -(x * dx + z * dz) / across if across > 1e-9 else 0.0
+    if hypot(x + middle * dx, z + middle * dz) > _WIDEST:
+        return None
+    # The soldier of the files looks along the z axis; a player with yaw 0 looks along the x axis.
+    ahead, aside = cos(pose.yaw), sin(pose.yaw)
+    met = figures.meet(
+        (x * aside - z * ahead, y, x * ahead + z * aside),
+        (dx * aside - dz * ahead, dy, dx * ahead + dz * aside),
+        pose.stance,
+        pose.item,
+        pose.helmet,
+    )
+    if met is None:
+        return None
+    nearest = min(max(middle, met.enters), met.leaves)
+    return _hit(met.part, (x, y, z), shot.direction, nearest, met.enters)
 
 
 def head(position: Vector, stance: int) -> Vector:

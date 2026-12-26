@@ -1,7 +1,7 @@
 # Objectives: charges, scripts and rounds (2026-12-24)
 
 `mpmaplist.txt` calls the style `hd2multiplayer`, the program `objectives`; its number in the settings is 2. One side has something to do on
-the map, the other has to prevent it. Code: `session/objectives.py` (objectives, points, rounds), `session/charges.py` (charges, what scripts do),
+the map, the other has to prevent it. Code: `session/objectives.py` (objectives, points, rounds), `session/charges.py` (charges), `session/script_runs.py` (what scripts do),
 `session/mission.py` and `gamefiles/scripts.py` (reading the scripts), `session/occupation.py` (sides, starts).
 
 **Evidence.** The program of the original server (addresses of `HD2DS.exe`), the files of all ten maps, and fourteen recordings of the original server in LAN mode with

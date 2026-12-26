@@ -88,7 +88,7 @@ In this order [CONFIRMED: experiment, all eight maps; meaning of the parts: stat
    (kind 35: `u16` number, `u1` cut): nodes with `phobj`, `break` and `plotdir`; 114 on Arctic1, 59 on Czech3.
 6. `u1` 0 per player in the game, then the things of the table above in the order of their numbers, with objectives `u4` for each (`objectives.md`), `u5` 19.
 
-Weather and sounds are set by scripts, which this server does not run; `session/maps.py` holds the values of
+Weather and sounds are set by scripts, of which this server runs only what objectives need (`objectives.md`); `session/maps.py` holds the values of
 Burma1. Normandy has a weather script too, but no weather when it was recorded.
 
 **Doors.** Action 27 opens and action 28 closes a door; the menu of the Polish client offers both ("Otwórz", "Zamknij"). When the hand has moved
@@ -115,7 +115,7 @@ Burma1, Normandy and Africa5 (four cars).
 
 `MISSIONS\<map>_mp\mpscripts.dta` names the scripts of a multiplayer map: `u16` 0, `u32` size, then pairs of chunks, each
 `u16` 1, `u32` size with this header and a string with NUL: the object, the script. The scripts are plain
-text, `SCRIPTS\<MAP>\*.scr`. The server does not run them; what they do in deathmatch:
+text, `SCRIPTS\<MAP>\*.scr`. The server runs only what objectives need (`objectives.md`); what they do in deathmatch:
 
 | Map | Scripts |
 |---|---|

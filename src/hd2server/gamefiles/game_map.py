@@ -348,7 +348,7 @@ def _node_rotations(scene: Model) -> dict[str, Quaternion]:
     for node in scene.nodes:
         rotation = node.place.rotation
         for place in scene.places(node)[1:]:
-            rotation = _combined(place.rotation, rotation)
+            rotation = combined(place.rotation, rotation)
         turned.setdefault(node.name.lower(), rotation)
     return turned
 
@@ -360,7 +360,7 @@ def _node_scales(scene: Model) -> dict[str, Vector]:
         scale, rotation = node.place.scale, node.place.rotation
         for place in scene.places(node)[1:]:
             scale = _scaled(place.scale, rotation, scale)
-            rotation = _combined(place.rotation, rotation)
+            rotation = combined(place.rotation, rotation)
         stretched.setdefault(node.name.lower(), scale)
     return stretched
 
@@ -384,7 +384,7 @@ def read_scene(
         around = stretched.get(parent, (1.0, 1.0, 1.0))
         sx, sy, sz = _scaled(around, rotation, (scale[0], scale[1], scale[2]))
         if (above := turned.get(parent)) is not None:
-            rotation = _combined(above, rotation)
+            rotation = combined(above, rotation)
         if _ROTATION in fields or name not in turned:
             turned[name] = rotation  # Otherwise it only adds to a node of the map's model.
         if SCALE in fields or name not in stretched:
@@ -428,7 +428,7 @@ def _scaled(outer: Vector, rotation: Quaternion, inner: Vector) -> Vector:
     return ax * inner[0], ay * inner[1], az * inner[2]
 
 
-def _combined(outer: Quaternion, inner: Quaternion) -> Quaternion:
+def combined(outer: Quaternion, inner: Quaternion) -> Quaternion:
     a, b, c, d = outer
     x, y, z, w = inner
     return (

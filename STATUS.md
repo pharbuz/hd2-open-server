@@ -499,6 +499,15 @@ not tried: Burgundy3, Ardennes2 and Normandy4 with the real client (scripted onl
 capture: local only
 ```
 
+### B44 — the body for shots (2026-12-26) DONE
+```text
+work:    gamefiles/figures.py reads the boxes of the body, the helmets and the animations; session/combat.py uses them for bullets, grenades and knives
+found:   ten boxes on the bones, first in a fixed order; how the arms are held depends on the class of the weapon; gunners by the first digit of SEAT<nn>
+checked: 317 recorded shots at players at rest: 313 the same part. 126 new shots on each server (Arctic3, Africa1, Burma1; 11 players and gunners): 88 of 89 hits of the original as computed, 74 of 77 the same on both; 9 hit here and not there, cause unknown (transport document, "The nine")
+not:     bodies in motion, people in cars, gunners of a Flak or a lying gun, a real client; knives not repeated
+capture: local only
+```
+
 ## In progress
 
 Nothing.
@@ -533,7 +542,7 @@ capture: local only
 
 ## Next actions
 
-1. Structure review before B38 (`host.py` 797 lines); B44, B45, B30, B29; cooperative is specified (B33) and split into B38 to B43, `docs/reference/cooperative.md`.
+1. B46, then the cooperative style: B38 to B43 (`docs/reference/cooperative.md`), with B47 on the way; B30, B29; B45 last.
 2. B4 — needs the human's yes: the original server answers GameSpy only with `domain internet`, which announces it to the public master.
 - For the human: `win_play/ServerList.bin` (2606 bytes, a list of community servers, used by no code) is in the public repository since b01c3d8. Removing it leaves it in
   the history; rewriting that needs the human's yes. Holds up nothing.
@@ -541,8 +550,8 @@ capture: local only
 ## Known limitations (honest scope)
 
 - Bullets go through walls without `--game-dir`, and always through doors that players open or close: only
-  the static shape of the map is known. The body is approximated by cylinders; a crouching or lying player's
-  head counts as trunk. Rate of fire and ammunition are not checked. A client tells itself how hard it fell.
+  the static shape of the map is known. The body for shots is the one of the game's files at rest: walking, turning slowly and
+  flinching are not followed; without the files it is made of cylinders. Rate of fire and ammunition are not checked. A client tells itself how hard it fell.
   Items that a player moves to the back or the head are not shown to others (nor by the original).
 - Laid explosives (items 67 and 68) work only at the places for charges of the maps with objectives, as on the original.
 - Objectives: Africa3, Africa4 and Arctic1 were not played with a real client, Africa1 and Arctic3 only entered; who leaves the game with the documents of Burma1 takes them along, as on the original.
@@ -567,7 +576,7 @@ capture: local only
   world state of Africa1 and cannot start.
 - Of the scripts of the maps only those of the objectives run; weather and sounds are those of the beginning.
 - Who destroys a car with a friend in it dies too: recorded with scripted clients, not seen with a real one.
-- Differences with an entry of their own in `PLAN.md`: parts that explosions exchange (B29), voices of the wounded (B30), who is hurt late at a wreck (B45), the pose of gunners (B44).
+- Differences with an entry of their own in `PLAN.md`: parts that explosions exchange (B29), voices of the wounded (B30), who is hurt late at a wreck (B45).
 - Requests to lock or unlock a door are ignored; HD2.exe did not offer them on Czech4 (`docs/reference/map-objects.md`, "Locks").
 - Public listing, GameSpy answers with players against a recording, ISD1 audio,
   most of the equipment that Sabre Squadron adds, other maps/styles: not verified.

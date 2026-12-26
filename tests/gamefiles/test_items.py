@@ -17,6 +17,7 @@ def _entry(weight: float, size: int, kind: int) -> bytes:
     pack_into("<I", record, 0, 1)
     pack_into("<fI", record, 4 + 0x6C, weight, size)
     pack_into("<I", record, 4 + 0x84, kind)
+    pack_into("<I", record, 4 + 0x2C, 0)
     return bytes(record)
 
 
@@ -41,6 +42,17 @@ def test_ammunition_of_a_weapon(kind: int, form: tuple[int, int], at: int) -> No
         assert read_items(bytes(record))[0].ammunition == expected
 
 
+@pytest.mark.parametrize(
+    ("kind", "stored", "hold"), [(4, 3, 3), (4, 0xCDCDCDCD, None), (4, 0, None), (3, 3, None)]
+)
+def test_how_a_weapon_is_held(kind: int, stored: int, hold: int | None) -> None:
+    record = bytearray(_entry(1.5, 2, kind))
+    pack_into("<I", record, 4 + 0x13C, stored)
+    pack_into("<8s", record, 4 + 0x2C, b"w_kar98")
+    assert read_items(bytes(record))[0].hold == hold
+    assert read_items(bytes(record))[0].model == "w_kar98"
+
+
 def test_volume_grows_with_the_size() -> None:
     assert [Item(1.0, size, 0).volume for size in range(3)] == [1, 2, 4]
 
@@ -49,10 +61,10 @@ def test_volume_grows_with_the_size() -> None:
 def test_items_of_the_game() -> None:
     with GameFiles(GAME_DIR) as files:
         items = read_items(files.read(ITEM_TABLE))
-    assert items[29] == Item(pytest.approx(10.13), 2, Kind.WEAPON, ammunition=198)
+    assert items[29] == Item(pytest.approx(10.13), 2, Kind.WEAPON, 198, "w_bren", hold=4)
     loaded = {item.ammunition for item in items.values() if item.ammunition is not None}
     assert {items[number].kind for number in loaded} == {Kind.OTHER}
-    assert items[69] == Item(2.0, 2, Kind.HEAD_GEAR)
+    assert items[69] == Item(2.0, 2, Kind.HEAD_GEAR, model="B_US_HELMA")
     kinds = {
         Kind.WEAPON: combat.WEAPONS,
         Kind.KNIFE: combat.KNIVES,

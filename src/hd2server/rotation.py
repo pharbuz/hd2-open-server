@@ -4,16 +4,18 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 from random import randrange
 
 from hd2server.gamefiles.default_map import AFRICA1 as DEFAULT_MAP
+from hd2server.gamefiles.figures import Figures, load_figures
 from hd2server.gamefiles.game_map import GameFiles, GameMap, MapModels, load_map
 from hd2server.gamefiles.items import ITEM_TABLE, Item, read_items
 from hd2server.gamefiles.map_objects import load_objects
 from hd2server.gamefiles.maplist import VIP, Map
+from hd2server.session.combat import HELMETS
 from hd2server.session.host import GameSessionHost
 from hd2server.session.maps import AFRICA1, SpawnPoints, playable
 from hd2server.session.settings import USUAL_SETTINGS, Style, build_settings
@@ -67,6 +69,19 @@ def _read_items(game_dir: Path | None, *, sabre: bool = False) -> dict[int, Item
         except (OSError, ValueError) as error:
             _LOG.warning("items not read: nothing can be taken up", extra={"error": str(error)})
     return {}
+
+
+def _read_figures(
+    game_dir: Path | None, items: Mapping[int, Item], *, sabre: bool = False
+) -> Figures | None:
+    """Return the shapes of soldiers; without the files cylinders stand for them."""
+    if game_dir is not None:
+        try:
+            with GameFiles(game_dir, sabre=sabre) as files:
+                return load_figures(files, items, HELMETS)
+        except (OSError, ValueError) as error:
+            _LOG.warning("soldiers not read: hits are less exact", extra={"error": str(error)})
+    return None
 
 
 class MapRotation:
@@ -166,7 +181,9 @@ class MapRotation:
         points, walls = self._files(self._index)
         if self._items is None:
             self._items = _read_items(self._game_dir, sabre=self.sabre)
-            session.set_items(self._items)
+            session.set_items(
+                self._items, _read_figures(self._game_dir, self._items, sabre=self.sabre)
+            )
         if session.rules is None:  # Later the administrator may have changed them.
             session.set_rules(self._settings)
         session.set_map(
