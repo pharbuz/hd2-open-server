@@ -41,10 +41,8 @@ _BARREL_FIELDS, _BARREL_HEALTH = 12345, 9000  # A barrel has its fields inside a
 # The nodes that an explosion looks for are numbered from 0; what follows a gap is not found
 # [CONFIRMED: static, 0x5C5500; experiment].
 _BODY = "bodycolb{:02}"
-_LENGTH_OF_ANIMATION, _FRAMES_PER_SECOND = (
-    20,
-    25,
-)  # Place in a ``.5ds`` file [CONFIRMED: experiment].
+_ANIMATION_MARK, _FRAMES = b"5DS\0", 20  # Of a ``.5ds`` file, and the place of its length.
+_FRAMES_PER_SECOND = 25  # [CONFIRMED: experiment]
 _SCRIPT = re.compile(
     r"\bOnDeath\s*\(\s*\)\s*\{[^}]*?\bMakeExplosion\s*\(\s*\w+\s*,\s*(\d+)\s*,\s*(\d+)\s*\)"
 )
@@ -167,8 +165,13 @@ def _wreck(models: MapModels, actor: Actor, thing: SceneObject, materials: Mater
     parts = tuple(_parts(models, ANIMATION, replace(thing, model=name), materials)) if name else ()
     if not parts:
         return Wreck()
-    animation = models.files.read(f"models\\{name}.5ds")
-    (frames,) = unpack_from("<H", animation, _LENGTH_OF_ANIMATION)
+    try:
+        animation = models.files.read(f"models\\{name}.5ds")
+    except FileNotFoundError:  # [UNKNOWN] What the original does then.
+        return Wreck()
+    if not animation.startswith(_ANIMATION_MARK):
+        raise ValueError(f"{name}.5ds is not an animation of this game")
+    (frames,) = unpack_from("<H", animation, _FRAMES)
     return Wreck(parts, frames / _FRAMES_PER_SECOND, _body(parts))
 
 

@@ -277,6 +277,31 @@ def test_wreck_widens_the_reach_once_its_pieces_lie_still(
 
 
 @_NEEDS_GAME
+@pytest.mark.parametrize("damage", [None, b"5DS\0", b"\xff" * 40])
+def test_wreck_without_a_good_animation(
+    monkeypatch: pytest.MonkeyPatch, damage: bytes | None
+) -> None:
+    """Without the file nobody knows when it is there, so it is left out; a damaged one is refused."""
+    read = GameFiles.read
+
+    def changed(files: GameFiles, name: str) -> bytes:
+        if not name.endswith(".5ds"):
+            return read(files, name)
+        if damage is None:
+            raise FileNotFoundError(name)
+        return damage
+
+    monkeypatch.setattr(GameFiles, "read", changed)
+    with GameFiles(GAME_DIR) as files:
+        models = MapModels(files, "arctic3_obj")
+        if damage is None:
+            assert not any(bomb.wreck.parts for bomb in load_objects(models).bombs)
+        else:
+            with pytest.raises(ValueError, match="not an animation|invalid map files"):
+                load_objects(models)
+
+
+@_NEEDS_GAME
 def test_wreck_stops_grenades_but_no_bullets(monkeypatch: pytest.MonkeyPatch) -> None:
     """Recorded on Arctic3, 7 to 15 s after the end of the tank."""
     with GameFiles(GAME_DIR) as files:

@@ -489,7 +489,12 @@ Fuel tanks, a plane and barrels, all read from the map files by `map_bombs.py`:
   (`#dm_nadrz01.i3d`). From the end of the thing nothing is there; when the animation of that model (`.5ds`, number of frames at byte 20, 25 each second) is over, its `BODYCOLB<nn>` lie where the
   model has them. In all six recorded runs they were missing before and there after: 130 frames (5.2 s) there at 5.15, 160 (6.4 s) missing at 6.20 and there at 6.36, 201 (8.04 s) missing at 7.49 and there at 8.19
   (counted from the record `0d06`, which comes up to 0.1 s late). They are flat (scale down to 0.09), and the distance is in their own units, so they raise `R` to hundreds and thousands: who is anywhere on the list then
-  loses nearly everything. They stop grenades (one throw, 0.25 m farther on than here) and no bullets (three shots of 550 through its boxes). Not tried: wrecks of other things than tanks, and shells.
+  loses nearly everything once it is his turn (below). They stop grenades (one throw, 0.25 m farther on than here) and no bullets (three shots of 550 through its boxes). Not tried: wrecks of other things than tanks, and shells.
+* *One after the other* [CONFIRMED: static, 0x727640; experiment]. An explosion hurts the things on its list in order, each when a front has reached its square: 40 at once, then 20 more in every 0.1 s. Of 126
+  hits read from the original 122 came at the computed time within 0.13 s, four up to 0.02 s after that. The list is sorted by the squares, except that a new thing is never compared with the last one (0x72717c): it goes
+  behind it if it is smaller than none of the others. So a player can stand behind a piece of a wreck and waits for its square. Seen three times on Arctic3 (squares of pieces 615, 1299 and 1299, the player's own 11, 4 and 4): one was hurt
+  2.9 s late as computed, the other two not before the recording ended. In the other explosions beside wrecks the players were hurt at once.
+* **Not the same here** (backlog B45): this server hurts everybody at once. Who gets behind a piece depends on the order in which the engine finds the things, which is [UNKNOWN].
 * *Numbers* [CONFIRMED: static, 0x5c5500; experiment]. The program looks for `BODYCOLB00`, `01` and so on until one is missing: `#dm_nadrz03` has a 07 but no 06, and 07 was never on a list.
 * Not done here: a bullet with less power than the armour can fly off at an angle [static].
 * Barrels: a bullet hurts them as well. Two of 550 destroyed one with 1000 (twice): the material (none named, so 11) keeps 50 of each [static: the same

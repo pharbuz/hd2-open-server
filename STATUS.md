@@ -447,8 +447,8 @@ capture: local only
   players; the same plans end the same here. A real client was moved three times; equipment screen, start and countdown as on the original, the view behind the countdown not (`sides.md`).
 - Wrecks of tanks count for explosions, B37 (2026-12-26): once the pieces lie still, their boxes from the wreck's model widen the reach, so that players on its edge die, and stop grenades
   (`docs/reference/session-transport-31568.md`, "Wrecks"; `gamefiles/map_bombs.py`, `session/explosions.py`). Model and time come from the game files. Only parts within the radius count now, for whole things too.
-  Compared with lists read from the running original on Arctic3 and Africa1. The same scripted games, played again here: the same tanks go and the same players die beside wrecks; one thrower without a wreck
-  near lost 345 there and nothing here. Not seen with a real client: no message is new.
+  Compared with lists read from the running original on Arctic3 and Africa1. Two scripted games of Arctic3 played in full on both: the same tanks go, and who throws at a wreck dies; one thrower without a wreck
+  near lost 345 there and nothing here. In two other recordings the second player at a wreck was hurt 2.9 s late or not at all there: an explosion works through a list (B45). Not seen with a real client: no message is new.
 - Barrels, mounted guns, supply boxes, ladders and places of charges stand in the way, B36 (2026-12-25): shots and grenades went through them before (`docs/reference/session-transport-31568.md`, "Things in the
   way"; `gamefiles/obstacles.py`). Bullets destroy barrels, whose explosion now counts for nobody. Materials from the program, recorded on Normandy, Africa1 and Africa5; 49 of the same shots and the games of B31
   played again here. The same loss wherever both servers hit the victim. Shots between the shins hit here and not there, also without a box; behind low guns the part differs (both B44).
@@ -533,7 +533,7 @@ capture: local only
 
 ## Next actions
 
-1. Structure review before B38 (`host.py` 797 lines); B44, B30, B29; cooperative is specified (B33) and split into B38 to B43, `docs/reference/cooperative.md`.
+1. Structure review before B38 (`host.py` 797 lines); B44, B45, B30, B29; cooperative is specified (B33) and split into B38 to B43, `docs/reference/cooperative.md`.
 2. B4 — needs the human's yes: the original server answers GameSpy only with `domain internet`, which announces it to the public master.
 - For the human: `win_play/ServerList.bin` (2606 bytes, a list of community servers, used by no code) is in the public repository since b01c3d8. Removing it leaves it in
   the history; rewriting that needs the human's yes. Holds up nothing.
@@ -567,7 +567,7 @@ capture: local only
   world state of Africa1 and cannot start.
 - Of the scripts of the maps only those of the objectives run; weather and sounds are those of the beginning.
 - Who destroys a car with a friend in it dies too: recorded with scripted clients, not seen with a real one.
-- Differences with an entry of their own in `PLAN.md`: parts that explosions exchange (B29), voices of the wounded (B30), the pose of gunners (B44).
+- Differences with an entry of their own in `PLAN.md`: parts that explosions exchange (B29), voices of the wounded (B30), who is hurt late at a wreck (B45), the pose of gunners (B44).
 - Requests to lock or unlock a door are ignored; HD2.exe did not offer them on Czech4 (`docs/reference/map-objects.md`, "Locks").
 - Public listing, GameSpy answers with players against a recording, ISD1 audio,
   most of the equipment that Sabre Squadron adds, other maps/styles: not verified.

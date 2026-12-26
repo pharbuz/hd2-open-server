@@ -77,6 +77,7 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
 | B42 | The rest of the missions: vehicles that soldiers drive, mounted guns, speech and subtitles, dogs (Burgundy1), the loader of Burgundy1 and Burgundy2 | B41 | each of the nine missions can be finished by scripted players |
 | B43 | A cooperative game with two real clients | B42 | one mission from start to end |
 | B44 | The body of a gunner follows the pose of his seat (`SEAT<nn>` in the model names it), and the parts of a mounted gun turn with him: on the original a shot at the knees behind a low MG 42 hits the trunk, here the leg. The legs of a standing player have a gap there, here they are one cylinder | B36 | recordings at three kinds of guns and at the shins; the same shots hit the same parts |
+| B45 | An explosion hurts the things on its list one after the other; a player behind a piece of a wreck is hurt up to several seconds later on the original, or not at all in the recorded time (`session-transport-31568.md`, "One after the other"). In which order the engine finds the things is [UNKNOWN] | B37 | the order is found; two players at a wreck are hurt at the same times, or the reason why not |
 | B11 | ~~Normalize line endings~~ DONE 2026-12-21 (`.gitattributes`, `* text=auto`) | — | no CRLF-only diffs across Windows/macOS |
 
 ## Cross-cutting risks
