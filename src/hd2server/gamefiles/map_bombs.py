@@ -19,17 +19,9 @@ from math import hypot, inf
 from struct import unpack, unpack_from
 from typing import TYPE_CHECKING
 
-from hd2server.gamefiles.game_map import (
-    GameMap,
-    MapModels,
-    Node,
-    Place,
-    SceneObject,
-    Vector,
-    chunks,
-    text,
-)
+from hd2server.gamefiles.game_map import GameMap, MapModels
 from hd2server.gamefiles.obstacles import BARREL, Materials, Shapes, Skin
+from hd2server.gamefiles.scene import Node, Place, SceneObject, Vector, chunks, text
 from hd2server.gamefiles.script_language import Call, Code, Name
 from hd2server.gamefiles.scripts import without_comments
 

@@ -1,0 +1,258 @@
+"""How soldiers of the map walk."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from math import dist, pi
+
+import pytest
+
+from conftest import GAME_DIR
+from hd2server.gamefiles.figures import CROUCHING, STANDING
+from hd2server.gamefiles.game_map import GameFiles, MapModels
+from hd2server.gamefiles.map_objects import load_objects
+from hd2server.gamefiles.script_language import read_code
+from hd2server.gamefiles.stands import Stand
+from hd2server.gamefiles.ways import Ways
+from hd2server.session import messages
+from hd2server.session.map_soldiers import MapSoldier, Stationed
+from hd2server.session.maps import AFRICA1, SpawnPoints, playable
+from hd2server.session.peer import Peer
+from hd2server.session.snapshot import (
+    Motion,
+    encode_snapshots,
+    soldier_state,
+    step_between,
+)
+from hd2server.session.walking import Gait, Walk, speed
+from stage import Stage
+
+_GUARD = MapSoldier(95, messages.AXIS, 0xFF, 400, ())
+# Points 5 metres from each other, the third one 5 metres higher.
+_WAYS = Ways(
+    ((0.0, 0.0, 0.0), (5.0, 0.0, 0.0), (5.0, 5.0, 5.0), (90.0, 0.0, 0.0)),
+    (((1, 1120),), ((0, 1120), (2, 1120)), ((1, 1120),), ()),
+    {"near": 1, "far": 2, "start": 0, "away": 3},
+)
+
+
+def _points(script: str) -> SpawnPoints:
+    return replace(
+        AFRICA1,
+        world=replace(AFRICA1.world, things=(_GUARD,)),
+        posts=(Stationed("guard", _GUARD, (0.0, 0.0, 0.0), 0.0),),
+        programs={"guard": read_code(script)},
+        stands={
+            "guard": Stand("Guard", (0.0, 0.0, 0.0)),
+            "post": Stand("Post", (0.0, 0.0, 9.0)),
+        },
+        entities={"guard": _GUARD.entity},
+        ways=_WAYS,
+    )
+
+
+def _stage(script: str) -> Stage:
+    stage = Stage(players=0)
+    stage.set_points(_points(script))
+    return stage
+
+
+def _place(stage: Stage) -> tuple[float, ...]:
+    return tuple(round(one, 1) for one in stage.fight.troops.bodies[95].position)
+
+
+def test_walk_goes_from_point_to_point() -> None:
+    walk = Walk.begin((0.0, 0.0, 0.0), 0.0, [(3.0, 0.0, 0.0), (3.0, 4.0, 4.0)], Gait.WALK, STANDING)
+    assert walk.waits == 0
+    assert walk.go((0.0, 0.0, 0.0), 2.0, 1.0) == (2.0, 0.0, 0.0)
+    here = walk.go((2.0, 0.0, 0.0), 2.0, 1.0)
+    assert here == pytest.approx((3.0, 1.0, 1.0))
+    assert walk.heading(here, 0.0) == pytest.approx(pi / 2)
+    # It stops five centimetres before the last point.
+    assert walk.go(here, 2.0, 100.0) == pytest.approx((3.0, 3.95, 3.95))
+    assert not walk.route
+
+
+def test_who_looks_elsewhere_turns_first() -> None:
+    walk = Walk.begin((0.0, 0.0, 0.0), pi, [(3.0, 0.0, 0.0)], Gait.GUARD, STANDING)
+    assert walk.go((0.0, 0.0, 0.0), 1.0, 1.0) == (0.0, 0.0, 0.0)
+    assert walk.go((0.0, 0.0, 0.0), 1.0, 1.15) == pytest.approx((1.0, 0.0, 0.0))
+
+
+def test_speeds() -> None:
+    assert speed(Gait.GUARD, STANDING) < speed(Gait.SILENT, STANDING) < speed(Gait.RUN, CROUCHING)
+
+
+def test_script_goes_on_when_the_soldier_is_there() -> None:
+    stage = _stage('HUMAN_Move("Near"); HUMAN_SETMODE_Lie(); HUMAN_TurnAt(Post);')
+    body = stage.fight.troops.bodies[95]
+    stage.play(2.5)
+    assert (body.gait, body.stance) == (Gait.WALK, STANDING)
+    assert 3.5 < body.position[0] < 4.95
+    stage.play(1)
+    assert _place(stage) == (5.0, 0.0, 0.0)
+    assert body.stance != STANDING
+    assert body.yaw == pytest.approx(2.08, abs=0.01)
+
+
+@pytest.mark.parametrize("call", ['Move("start")', 'Move("nowhere")', 'Move("away")'])
+def test_script_does_not_wait_for_a_walk_that_is_none(call: str) -> None:
+    stage = _stage(f"HUMAN_{call}; HUMAN_SETMODE_Crouch();")
+    stage.play(0.5)
+    assert stage.fight.troops.bodies[95].stance == CROUCHING
+    assert _place(stage) == (0.0, 0.0, 0.0)
+
+
+def test_an_event_takes_the_script_away_and_the_walk_goes_on() -> None:
+    stage = _stage("""OnSignal(1) { HUMAN_SETMODE_Crouch(); Delay(9000); HUMAN_SETMODE_Lie(); }
+        HUMAN_Move("near"); HUMAN_SETMODE_Lie();""")
+    body = stage.fight.troops.bodies[95]
+    stage.play(1)
+    stage.fight.scripts._machine.signal("guard", 1)  # type: ignore[union-attr]
+    stage.play(8)
+    assert _place(stage) == (5.0, 0.0, 0.0)
+    assert body.stance == CROUCHING  # Its arrival does not end the ``Delay``.
+
+
+@pytest.mark.parametrize("call", ['Move("nowhere")', "MoveFromFrame(Post, 20)"])
+def test_an_order_without_a_point_does_not_wait_for_the_walk_from_before(call: str) -> None:
+    stage = _stage(f"""OnSignal(1) {{ HUMAN_{call}; HUMAN_SETMODE_Crouch(); }}
+        HUMAN_Move("near"); HUMAN_SETMODE_Lie();""")
+    stage.play(1)
+    stage.fight.scripts._machine.signal("guard", 1)  # type: ignore[union-attr]
+    stage.play(0.5)
+    assert stage.fight.troops.bodies[95].stance == CROUCHING
+    stage.play(9)
+    assert _place(stage) == (5.0, 0.0, 0.0)
+    assert stage.fight.troops.bodies[95].stance == CROUCHING
+
+
+def test_walk_at_the_end_of_a_block_is_waited_for() -> None:
+    stage = _stage('Block { HUMAN_Move("near"); a = 1; } HUMAN_SETMODE_Crouch();')
+    body = stage.fight.troops.bodies[95]
+    stage.play(1)
+    assert body.stance == STANDING
+    stage.play(5)
+    assert body.stance == CROUCHING
+
+
+def test_order_in_the_event_of_a_death() -> None:
+    stage = _stage(
+        'OnDeath() { HUMAN_Move("far"); SaveGameValue(1, 7); } HUMAN_Move("near"); SaveGameValue(1, 5);'
+    )
+    stage.play(1)
+    scripts = stage.fight.scripts
+    stage.fight.troops.bodies[95].health = 0
+    scripts.happen(95, "ondeath")
+    stage.play(1)
+    assert scripts._saved == {1: 7}
+
+
+def test_stop_hidden_and_dead() -> None:
+    stage = _stage('OnSignal(1) { HUMAN_Stop(); } HUMAN_Move("far");')
+    stage.play(1)
+    troops, body = stage.fight.troops, stage.fight.troops.bodies[95]
+    here = body.position
+    body.is_hidden = True
+    stage.play(1)
+    assert body.position == here
+    body.is_hidden = False
+    stage.play(0.5)
+    assert body.position != here
+    stage.fight.scripts._machine.signal("guard", 1)  # type: ignore[union-attr]
+    stage.play(0.3)
+    here = body.position
+    stage.play(1)
+    assert body.position == here
+    body.health = 0
+    assert troops.send("guard", 2) is None
+
+
+def test_walks_to_and_from_a_thing_and_around() -> None:
+    stage = _stage("HUMAN_MoveFromFrame(Post, 5);")
+    stage.play(5)
+    assert _place(stage) == (0.0, 0.0, 0.0)  # The nearest point is the one where it is.
+    stage = _stage("HUMAN_MoveToFrame(Post, 5);")
+    stage.play(9)
+    assert _place(stage) == (0.0, 0.0, 0.0)  # No point within five metres but its own.
+    stage = _stage("HUMAN_MoveRandomRadius(6);")
+    stage.fight.scripts._random.choice = max  # type: ignore[assignment, method-assign]
+    stage.play(5)
+    assert _place(stage) == (5.0, 0.0, 0.0)
+
+
+def test_states_of_a_walk() -> None:
+    stage = _stage('HUMAN_SETMODE_Guard(); HUMAN_Move("near");')
+    troops, body = stage.fight.troops, stage.fight.troops.bodies[95]
+    geometry = AFRICA1.geometry
+    troops.states()
+    stage.play(0.3)
+    first = body.motion(geometry)
+    assert first is not None
+    assert first.place == (geometry, body.position, 0.0)
+    told = body.told
+    for _ in range(200):
+        stage.play(0.05)
+        motion = body.motion(geometry)
+        if body.walk is not None:
+            assert motion is not None
+            assert motion.step is not None
+            assert motion.velocity[0] == pytest.approx(0.63)
+            # What the clients add up does not leave the place where the soldier is.
+            assert body.told is not None
+            assert dist(body.told, body.position) < 0.02
+    assert body.told != told
+    assert body.motion(geometry) is not None or body.walk is None
+
+
+def test_a_step_that_is_too_long_becomes_a_place() -> None:
+    assert step_between((0.0, 0.0, 0.0), (0.5, 0.0, 0.0)) is None
+    found = step_between((0.0, 0.0, 0.0), (0.1, 0.0, 0.0))
+    assert found is not None
+    assert found[0][1] is None
+
+
+def test_states_as_recorded() -> None:
+    """Two guards of Brest who walk along x and along z on the original, 2026-12-26."""
+    recorded = int.from_bytes(bytes.fromhex("3efde857d11f45e0ec3fc77f142982"), "little")
+    rate = speed(Gait.GUARD, STANDING)
+    ours = encode_snapshots(
+        (
+            (159, *soldier_state(0, Gait.GUARD, Motion((rate, 0.0, 0.0), (71, None, 63)))),
+            (206, *soldier_state(0, Gait.GUARD, Motion((0.0, 0.0, rate), (63, None, 71)))),
+        )
+    )
+    known = (1 << 119) - 1
+    assert int.from_bytes(ours, "little") & known == recorded & known
+
+
+@pytest.mark.skipif(not (GAME_DIR / "SabreSquadron.dta").exists(), reason="game dir not present")
+def test_guards_on_the_walls_of_libya1_as_recorded() -> None:
+    """The original, 2026-12-26: seconds since the first guard started, x and z."""
+    recorded = {
+        102: ((7.0, -42.06, -2.82), (30.7, -46.49, -2.62), (55.5, -62.12, -2.64)),
+        104: ((7.0, -22.12, -2.75), (31.7, -33.79, -2.6), (56.6, -18.14, -2.6)),
+        106: ((7.0, 11.76, -2.7), (31.7, 19.03, -2.54), (56.6, 9.17, -2.6)),
+        107: ((7.0, 29.51, -2.65), (31.7, 36.53, -2.51), (56.6, 27.56, -2.49)),
+    }
+    with GameFiles(GAME_DIR, sabre=True) as files:
+        points = playable(load_objects(MapModels(files, "co_libye1")), "co_libye1")
+    stage = Stage(players=0)
+    stage.set_points(points)
+    stage.play(1)
+    stage.peers[0] = Peer(
+        0, dpnid=1, name=b"Anna", ip="", last_seen=0.0, position=(-20.0, 0.0, -40.0), health=850
+    )
+    bodies = stage.fight.troops.bodies
+    start = bodies[102].position
+    while bodies[102].position == start:
+        stage.play(0.05)
+    begun = stage.now
+    for moment in sorted({time for track in recorded.values() for time, _, _ in track}):
+        stage.play(begun + moment - stage.now)
+        for number, track in recorded.items():
+            for time, x, z in track:
+                if time == moment:
+                    at_x, _, at_z = bodies[number].position
+                    # At most a metre beside the track, and a second late.
+                    assert dist((at_x, at_z), (x, z)) < 1.0

@@ -12,8 +12,9 @@ from archives import write_archive
 from conftest import GAME_DIR
 from hd2server.gamefiles.armour import Armour, read_armour, read_thresholds
 from hd2server.gamefiles.dta import ISD0_KEYS
-from hd2server.gamefiles.game_map import GameFiles, MapModels, Vector
+from hd2server.gamefiles.game_map import GameFiles, MapModels
 from hd2server.gamefiles.map_objects import load_objects
+from hd2server.gamefiles.scene import Vector
 
 
 def _plate(name: str, properties: str, position: Vector) -> bytes:

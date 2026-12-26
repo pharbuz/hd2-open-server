@@ -8,12 +8,14 @@ from math import acos, asin, atan2, cos, sin, sqrt
 from struct import Struct, unpack_from
 
 from hd2server.bits import BitWriter
-from hd2server.gamefiles.game_map import Place, chunks, damage_reported, rotate, text
+from hd2server.gamefiles.game_map import damage_reported
 from hd2server.gamefiles.map_bombs import MapBomb, Part
 from hd2server.gamefiles.map_objects import Actor, ActorType, MapObjects
 from hd2server.gamefiles.obstacles import Obstacle
+from hd2server.gamefiles.scene import Place, chunks, rotate, text
 from hd2server.gamefiles.script_language import Call, Code
 from hd2server.gamefiles.stands import Stand
+from hd2server.gamefiles.ways import Ways
 from hd2server.session import messages
 from hd2server.session.loadout import IN_BACKPACK
 from hd2server.session.map_soldiers import Carried, MapSoldier, Stationed
@@ -129,6 +131,7 @@ class SpawnPoints:
     stands: Mapping[str, Stand] = field(default_factory=dict)  # What a program can name,
     entities: Mapping[str, int] = field(default_factory=dict)  # and which of that are things.
     speeches: Mapping[int, float] = field(default_factory=dict)  # Seconds of the spoken lines.
+    ways: Ways = field(default_factory=Ways)  # Where the soldiers walk.
 
     @property
     def objectives(self) -> frozenset[int]:
@@ -193,6 +196,7 @@ def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
         objects.stands,
         entities,
         objects.speeches,
+        objects.ways,
     )
 
 

@@ -14,7 +14,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from math import asin, atan2, cos, hypot, inf, isfinite, pi, radians, sin
 
-from hd2server.gamefiles.game_map import Model, Node, Place, Vector
+from hd2server.gamefiles.scene import Model, Node, Place, Vector
 
 type Turns = Mapping[int, tuple[float, float]]  # Sideways and upwards in radians, by gun.
 

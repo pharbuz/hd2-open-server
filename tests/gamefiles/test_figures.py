@@ -21,9 +21,10 @@ from hd2server.gamefiles.figures import (
     read_animation,
     read_holds,
 )
-from hd2server.gamefiles.game_map import GameFiles, MapModels, Place, Vector
+from hd2server.gamefiles.game_map import GameFiles, MapModels
 from hd2server.gamefiles.items import read_items
 from hd2server.gamefiles.map_objects import load_objects
+from hd2server.gamefiles.scene import Place, Vector
 from hd2server.session import combat
 from hd2server.session.snapshot import Shot
 

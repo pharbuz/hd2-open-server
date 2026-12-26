@@ -7,8 +7,8 @@ from math import atan2
 
 import pytest
 
-from hd2server.gamefiles.game_map import Place
 from hd2server.gamefiles.map_objects import Start, ZoneArea
+from hd2server.gamefiles.scene import Place
 from hd2server.server import _status
 from hd2server.session import host as gs
 from hd2server.session import messages, rounds

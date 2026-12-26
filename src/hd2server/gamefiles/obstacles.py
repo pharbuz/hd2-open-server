@@ -14,16 +14,8 @@ from functools import cached_property
 from struct import unpack_from
 from typing import TYPE_CHECKING
 
-from hd2server.gamefiles.game_map import (
-    MATERIAL_SIZE,
-    GameMap,
-    MapModels,
-    Model,
-    Node,
-    SceneObject,
-    Vector,
-    read_costs,
-)
+from hd2server.gamefiles.game_map import MATERIAL_SIZE, GameMap, MapModels, read_costs
+from hd2server.gamefiles.scene import Model, Node, SceneObject, Vector
 
 if TYPE_CHECKING:
     from hd2server.gamefiles.map_objects import Actor

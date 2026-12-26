@@ -10,9 +10,10 @@ from math import dist
 import pytest
 
 from conftest import GAME_DIR
-from hd2server.gamefiles.game_map import GameFiles, MapModels, Model, Vector
+from hd2server.gamefiles.game_map import GameFiles, MapModels
 from hd2server.gamefiles.map_objects import ActorType, MapObjects, load_objects
 from hd2server.gamefiles.obstacles import BARREL
+from hd2server.gamefiles.scene import Model, Vector
 from hd2server.session.explosions import GRENADES, Grenade, Target
 from hd2server.session.solids import Solids
 

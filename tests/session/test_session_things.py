@@ -16,10 +16,11 @@ from hd2server.bits import BitWriter
 from hd2server.gamefiles.armour import Armour, Plate, Shape, Wheel
 from hd2server.gamefiles.bodywork import Bodywork, Branch
 from hd2server.gamefiles.cars import CarModel
-from hd2server.gamefiles.game_map import GameMap, Place, _Triangle
+from hd2server.gamefiles.game_map import GameMap, _Triangle
 from hd2server.gamefiles.items import Item, Kind
 from hd2server.gamefiles.map_bombs import ANIMATION, MapBomb, Part, Wreck
 from hd2server.gamefiles.obstacles import BARREL, Obstacle, Skin
+from hd2server.gamefiles.scene import Place
 from hd2server.gamefiles.turrets import Step
 from hd2server.session import explosions, fight, messages, reports
 from hd2server.session import host as gs

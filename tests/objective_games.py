@@ -8,10 +8,10 @@ from dataclasses import replace
 
 import pytest
 
-from hd2server.gamefiles.game_map import Place
 from hd2server.gamefiles.map_bombs import ANIMATION, MapBomb, Part
 from hd2server.gamefiles.map_objects import Start, ZoneArea
 from hd2server.gamefiles.maplist import Objective
+from hd2server.gamefiles.scene import Place
 from hd2server.gamefiles.script_language import read_code
 from hd2server.session import charges, messages, reports, rounds
 from hd2server.session import host as gs

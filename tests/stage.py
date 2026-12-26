@@ -10,7 +10,7 @@ from itertools import product
 from hd2server.gamefiles.armour import Armour, Charge, Face, Plate, Shape, Wheel
 from hd2server.gamefiles.bodywork import Bodywork, Box, Branch
 from hd2server.gamefiles.cars import CarModel
-from hd2server.gamefiles.game_map import Place, Vector
+from hd2server.gamefiles.scene import Place, Vector
 from hd2server.gamefiles.turrets import Step
 from hd2server.session import reports
 from hd2server.session.fight import Fight

@@ -12,8 +12,9 @@ import pytest
 from conftest import GAME_DIR
 from hd2server.bits import BitWriter
 from hd2server.gamefiles.figures import CROUCHING, Figures, Zone
-from hd2server.gamefiles.game_map import GameFiles, MapModels, Place, Vector
+from hd2server.gamefiles.game_map import GameFiles, MapModels
 from hd2server.gamefiles.map_objects import load_objects
+from hd2server.gamefiles.scene import Place, Vector
 from hd2server.session import explosions, messages, reports
 from hd2server.session.loadout import IN_HANDS
 from hd2server.session.maps import AFRICA1

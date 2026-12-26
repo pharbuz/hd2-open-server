@@ -8,7 +8,8 @@ from struct import unpack_from
 import pytest
 
 from conftest import GAME_DIR
-from hd2server.gamefiles.game_map import GameFiles, GameMap, Vector, _Triangle
+from hd2server.gamefiles.game_map import GameFiles, GameMap, _Triangle
+from hd2server.gamefiles.scene import Vector
 from hd2server.session import explosions
 
 

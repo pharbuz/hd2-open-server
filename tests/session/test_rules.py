@@ -10,7 +10,7 @@ from dataclasses import replace
 
 import pytest
 
-from hd2server.gamefiles.game_map import Vector
+from hd2server.gamefiles.scene import Vector
 from hd2server.session import host as gs
 from hd2server.session import messages, rounds, rules
 from hd2server.session.peer import Peer

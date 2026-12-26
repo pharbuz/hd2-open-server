@@ -14,8 +14,8 @@ from math import asin, atan2, cos, pi, sin
 
 from hd2server.bits import BitWriter
 from hd2server.gamefiles.cars import CarModel
-from hd2server.gamefiles.game_map import Place
 from hd2server.gamefiles.map_objects import ZoneArea
+from hd2server.gamefiles.scene import Place
 from hd2server.session.explosions import Mine
 from hd2server.session.map_soldiers import MapSoldier
 from hd2server.session.script_calls import (

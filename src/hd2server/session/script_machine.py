@@ -91,6 +91,7 @@ class Script:
     at: int | None = 0  # None: it stands still until something happens.
     is_over: bool = False  # Then it does not even look at what it waits for.
     wait: float = 0  # Passes until the next step.
+    errand: object | None = None  # What it waits for ``FOREVER``, if that has an end.
     back: list[int] = field(default_factory=list)
     values: dict[str, Value] = field(default_factory=dict)
     waited: int = 0  # Milliseconds since the last look.
@@ -106,7 +107,7 @@ class Script:
 
     def begin(self, handler: Handler) -> None:
         """Leave what it is doing for an event."""
-        self.at, self.wait = handler.start, 0
+        self.at, self.wait, self.errand = handler.start, 0, None
 
     def event(self, name: str) -> Handler | None:
         return next((one for one in self.code.handlers if one.name == name), None)
@@ -172,6 +173,12 @@ class Machine:
                 script.is_over = False  # [CONFIRMED: static, 0x43E600]
             script.begin(handler)
 
+    def go_on(self, thing: str, errand: object) -> None:
+        """Let a script go on that still waits for this; an event may have taken it away."""
+        script = self.scripts.get(thing)
+        if script is not None and script.errand is errand:
+            script.wait, script.errand = 0, None
+
     def signal(self, thing: str, number: int) -> None:
         """Send a signal to a script; one that is not wanted now is lost."""
         script = self.scripts.get(thing)
@@ -233,6 +240,7 @@ class Machine:
         match step:
             case Call(name, arguments) if not self._steer(script, name, arguments):
                 values = tuple(self._argument(script, one) for one in arguments)
+                script.errand = None
                 self._game.call(script, name, values)
                 seconds = self._game.seconds(script, name, values)
                 # The pass in which the time is over does the next thing [CONFIRMED: static, 0x435630;
