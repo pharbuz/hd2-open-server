@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from math import atan2, dist, hypot
+from math import atan2, dist, hypot, nan
 from struct import pack
 
 import pytest
@@ -211,6 +211,33 @@ def test_bones_are_where_the_original_had_them(figures: Figures, stance: int, it
 def test_every_helmet_has_a_shape(figures: Figures) -> None:
     assert set(figures.helmets) == combat.HELMETS
     assert all(figures.helmets.values())
+
+
+@_NEEDS_GAME
+@pytest.mark.parametrize("damage", [b"", b"4DS\0\x1d", None, "nan"])
+@pytest.mark.parametrize(
+    "name", ["en01.4ds", "humanzones.4ds", "us_helma.4ds", "!drep1.5ds"], ids=str
+)
+def test_damaged_models_are_refused(
+    monkeypatch: pytest.MonkeyPatch, name: str, damage: bytes | str | None
+) -> None:
+    """The server warns and goes on without the shapes only after a ``ValueError``."""
+    with GameFiles(GAME_DIR) as files:
+        items, read = read_items(files.read("tables\\items.sav")), files.read
+
+        def damaged(wanted: str) -> bytes:
+            data = read(wanted)
+            if not wanted.lower().endswith(name):
+                return data
+            if isinstance(damage, bytes):
+                return damage
+            if damage is None:
+                return data[: len(data) // 2]
+            return data[:200] + pack("<f", nan) * ((len(data) - 200) // 4)
+
+        monkeypatch.setattr(files, "read", damaged)
+        with pytest.raises(ValueError):
+            load_figures(files, items, combat.HELMETS)
 
 
 @_NEEDS_GAME

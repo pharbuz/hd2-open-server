@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from math import inf
+from math import inf, isfinite
 from struct import unpack_from
 from typing import NamedTuple
 
@@ -220,7 +220,12 @@ def _boxes(model: Model) -> dict[str, tuple[Vector, Vector]]:
 
 
 def _zones(places: Mapping[str, Place], boxes: Mapping[str, tuple[Vector, Vector]]) -> list[Zone]:
-    return [Zone(part, places[bone], *boxes[bone]) for part, bone in enumerate(_ORDER)]
+    zones = [Zone(part, places[bone], *boxes[bone]) for part, bone in enumerate(_ORDER)]
+    for zone in zones:
+        numbers = *zone.place.position, *zone.place.rotation, *zone.low, *zone.high
+        if not all(map(isfinite, numbers)):
+            raise ValueError("a bone without a place")
+    return zones
 
 
 def _helmet(files: GameFiles, name: str) -> Triangles:
@@ -230,23 +235,26 @@ def _helmet(files: GameFiles, name: str) -> Triangles:
 
 def load_figures(files: GameFiles, items: Mapping[int, Item], helmets: frozenset[int]) -> Figures:
     """Read soldiers from the game copy; ``helmets`` are the items that stop a shot."""
+    with damage_reported("soldiers"):
 
-    def animation(name: str, frame: int = 0) -> dict[str, Bone]:
-        return read_animation(files.read(f"models\\{name}.5ds"), frame)
+        def animation(name: str, frame: int = 0) -> dict[str, Bone]:
+            return read_animation(files.read(f"models\\{name}.5ds"), frame)
 
-    skeleton = Model(files.read("models\\en01.4ds"))  # All soldiers have the same bones.
-    if missing := set(_ORDER) - {node.name for node in skeleton.nodes}:
-        raise ValueError(f"no bones {sorted(missing)}")
-    boxes = _boxes(Model(files.read("models\\humanzones.4ds"), with_faces=True))
-    rest = {stance: animation(*which) for stance, which in _REST.items()}
-    zones: dict[tuple[int, int | None], Sequence[Zone]] = {
-        (stance, None): _zones(pose(skeleton, [layer]), boxes) for stance, layer in rest.items()
-    }
-    # Only of weapons: how a grenade is held was not observed.
-    holds = {n: it.hold for n, it in items.items() if it.kind == Kind.WEAPON and it.hold}
-    for (stance, number), name in read_holds(files.read("tables\\anim.sav")).items():
-        if number in holds.values():
-            layers = [rest[stance], animation(name)]
-            zones[stance, number] = _zones(pose(skeleton, layers), boxes)
-    meshes = {n: _helmet(files, items[n].model) for n in helmets if n in items}
-    return Figures(zones, holds, meshes)
+        skeleton = Model(files.read("models\\en01.4ds"))  # All soldiers have the same bones.
+        if missing := set(_ORDER) - {node.name for node in skeleton.nodes}:
+            raise ValueError(f"no bones {sorted(missing)}")
+        boxes = _boxes(Model(files.read("models\\humanzones.4ds"), with_faces=True))
+        rest = {stance: animation(*which) for stance, which in _REST.items()}
+        if any(_ROOT not in layer for layer in rest.values()):
+            raise ValueError("an animation without a body")
+        zones: dict[tuple[int, int | None], Sequence[Zone]] = {
+            (stance, None): _zones(pose(skeleton, [layer]), boxes) for stance, layer in rest.items()
+        }
+        # Only of weapons: how a grenade is held was not observed.
+        holds = {n: it.hold for n, it in items.items() if it.kind == Kind.WEAPON and it.hold}
+        for (stance, number), name in read_holds(files.read("tables\\anim.sav")).items():
+            if number in holds.values():
+                layers = [rest[stance], animation(name)]
+                zones[stance, number] = _zones(pose(skeleton, layers), boxes)
+        meshes = {n: _helmet(files, items[n].model) for n in helmets if n in items}
+        return Figures(zones, holds, meshes)

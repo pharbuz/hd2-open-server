@@ -415,11 +415,14 @@ and the power of MP44 and BAR.
   [CONFIRMED: static].
 * *The body* [CONFIRMED: static, experiment, 2026-12-26; `gamefiles/figures.py`, `docs/reverse-engineering.md` §10.3]. Ten boxes and the mesh of the helmet follow the
   stance, the yaw and the weapon in the hands. The first one in a fixed order counts, also when another is nearer: trunk, helmet, head, arms, legs. 126 new shots at
-  chosen parts (standing, crouching, lying, and at the gunners of five guns on two maps, 2026-12-26): of the 89 that hit on the original 88 met the part computed before, one another
-  (8 for 5). Of the 77 that hit on both servers 74 met the same part.
+  chosen parts (standing, crouching, lying, and at the gunners of five guns on two maps, 2026-12-26). 24 are void: their targets were never hit on either server. Of the other 102, 89 hit on the original, 88 of them the
+  part computed before, one another (8 for 5); 4 hit on neither; **9 hit nobody on the original and somebody here**. Of the 77 that hit on both servers 74 met the same part.
+* *The nine*. None went past an edge (2 to 7 cm inside the box). Repeated with a view into the program, it did not look at the body at all for those shots; whenever it did, the part was the computed one. Five are the
+  first shot of the game, which hit when repeated 0.5 s later. Two are shots from 1.7 m, in front of a gunner, with the muzzle beside his gun, at his arm: never in three repetitions each, always as computed once he had let go of the gun.
+  One hit when the game was repeated, one was not repeated. Why is [UNKNOWN]; this server hurts the target.
 * **Not the same here**: a player in motion. The original's body turns 0.4 to 1 s behind the look, changes its stance in 1 to 1.3 s, walks, and flinches by up to 10 cm for
-  a moment after a hit; this server uses the resting body of the state that the client sent last. Without the game's files, and for a gunner at a Flak or a lying machine gun, upright cylinders stand for the body,
-  and the head of who does not stand is trunk.
+  a moment after a hit; this server uses the resting body of the state that the client sent last. Without the game's files, for a gunner at a Flak or a lying machine gun and for everybody in a car, upright cylinders stand for the body,
+  and the head of who does not stand is trunk. A grenade in flight is taken to touch a body where its path meets the first part in the same order, which can be one step later than the nearest one.
 * No damage in the first 4.7 to 5.0 s after a spawn (`spawnprotection 5`).
 * The killer gets one point and one kill, the victim one death. Teams do not matter in deathmatch.
 
@@ -429,7 +432,6 @@ help. The score counts as for a shot. Actions 2, 3, 7 and 9, or bare hands, did 
 the ray [CONFIRMED: static]; the posed model decided at the limit: hits with the victim's middle at 0.6 to 1.0 m,
 once at 1.25 m, once a miss at 1.05 m. This server hits up to 1.2 m. The same twelve blows against both servers, before it knew the body of the files: nine equal
 results; this one also hit at 1.05 m and at the ankle (0.3 m), and named another leg once; not repeated since. That things in the way stop a knife is this server's policy.
-that kills at once (kind 11 in the program) could not be triggered [UNKNOWN].
 
 **Falls** [CONFIRMED: static and experiment, `original-falls-scores-2026-12-22.log`; Africa1 and Czech2, 2026-12-24]. The client works out
 `(height - 3 m) * 240`, at most 1000, and reports it with part 17: `u10` damage, `u4` kind 0, `u4` part of the body, `u10` own

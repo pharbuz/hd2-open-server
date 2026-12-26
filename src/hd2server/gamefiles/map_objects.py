@@ -261,7 +261,8 @@ def _postures(
 ) -> Iterator[tuple[str, tuple[int, float]]]:
     """Say how the gunners sit: the stance, and that they face the gun, also when it turns.
 
-    [CONFIRMED: experiment] For the two stances below, at three kinds of guns.
+    [CONFIRMED: experiment] At MG 42 and Type 97; that other guns with the same digit are alike is a
+    [HYPOTHESIS].
     """
     for name, seats in _gunners(models, actors, places):
         gun = places[name]

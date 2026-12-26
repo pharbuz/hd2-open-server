@@ -503,8 +503,8 @@ capture: local only
 ```text
 work:    gamefiles/figures.py reads the boxes of the body, the helmets and the animations; session/combat.py uses them for bullets, grenades and knives
 found:   ten boxes on the bones, first in a fixed order; how the arms are held depends on the class of the weapon; gunners by the first digit of SEAT<nn>
-checked: 317 recorded shots at players at rest: 313 the same part. 126 new shots on each server (Arctic3, Africa1, Burma1; 11 players and gunners): 88 of 89 hits of the original as computed, 74 of 77 the same on both
-not:     bodies in motion, gunners of a Flak or a lying gun, a real client; knives not repeated
+checked: 317 recorded shots at players at rest: 313 the same part. 126 new shots on each server (Arctic3, Africa1, Burma1; 11 players and gunners): 88 of 89 hits of the original as computed, 74 of 77 the same on both; 9 hit here and not there, cause unknown (transport document, "The nine")
+not:     bodies in motion, people in cars, gunners of a Flak or a lying gun, a real client; knives not repeated
 capture: local only
 ```
 

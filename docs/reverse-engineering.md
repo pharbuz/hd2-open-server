@@ -327,7 +327,7 @@ Read by `gamefiles/figures.py`. What it means for a hit: `docs/reference/session
   within the 2 cm that a resting soldier sways.
 * *Gunners* have a pose of their own seat: the first digit of `SEAT<nn>` in the settings of the model of the gun. 3 (MG 42 and Type 97 on low mounts) is the crouching one, 2 (MG 42 on a high mount or a motorcycle) the standing one,
   1 to 11 mm, on the motorcycle up to 17 mm; the arms of an empty hand. The body faces the gun from the seat and does not move when the gunner looks elsewhere (up to 0.5 radians tried). 1 (Flak) and 6 (a lying MG 42, on one
-  map) were not observed.
+  map) were not observed. That the other guns with a 3 (`la_pak40`, `la_kan17mmw`, `w_1919crouch`) or a 2 (`w_97stand`, `la_m_bunkr01`) are alike is concluded from the digit [HYPOTHESIS].
 
 ## 11. Command-line interface [CONFIRMED: shipped Readme.htm, section 6]
 
