@@ -57,6 +57,7 @@ class Occupation:
     """The zones of one map; without any the style is another one and nothing happens here."""
 
     keeps_scores = False  # Whether the scores go on in the next round.
+    pause = 9.3  # Seconds after a round [CONFIRMED: experiment]. Three times 9.28 to 9.30.
 
     def __init__(self, peers: Mapping[int, Peer], broadcast: Callable[[bytes], None]) -> None:
         self._peers = peers

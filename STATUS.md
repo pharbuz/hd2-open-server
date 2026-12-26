@@ -542,7 +542,7 @@ capture: local only
 
 ## Next actions
 
-1. B46, then the cooperative style: B38 to B43 (`docs/reference/cooperative.md`), with B47 on the way; B30, B29; B45 last.
+1. The cooperative style: B38 to B43 (`docs/reference/cooperative.md`), with B47 on the way; B30, B29; B45 last.
 2. B4 — needs the human's yes: the original server answers GameSpy only with `domain internet`, which announces it to the public master.
 - For the human: `win_play/ServerList.bin` (2606 bytes, a list of community servers, used by no code) is in the public repository since b01c3d8. Removing it leaves it in
   the history; rewriting that needs the human's yes. Holds up nothing.

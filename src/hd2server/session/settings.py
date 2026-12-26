@@ -42,9 +42,19 @@ class Style(IntEnum):
     @property
     def map_type(self) -> str:
         """The name of its maps in ``mpmaplist.txt``."""
-        return {Style.OCCUPATION: "teamplay", Style.OBJECTIVES: "hd2multiplayer"}.get(
-            self, "deathmatch"
-        )
+        return _MAP_TYPES[self]
+
+    @property
+    def needs_its_maps(self) -> bool:
+        """Whether a map is no use without what the files say, not even while nobody plays."""
+        return self is Style.OBJECTIVES
+
+
+_MAP_TYPES = {
+    Style.DEATHMATCH: "deathmatch",
+    Style.OCCUPATION: "teamplay",
+    Style.OBJECTIVES: "hd2multiplayer",
+}
 
 
 @dataclass(frozen=True, slots=True)
