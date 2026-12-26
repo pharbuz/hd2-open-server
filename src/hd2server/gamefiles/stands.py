@@ -27,7 +27,7 @@ from hd2server.gamefiles.game_map import (
 )
 
 _KIND, _CORNERS = 0x4011, 0x4050  # Of a place: what it is, and the corners of a box.
-_BOX = 6
+_SOUND, _BOX = 4, 6
 _INNER = re.compile(r'"([^".]+\.[^"]+)"')  # A thing on the map and a node of its model.
 _TABLE, _LENGTHS = "tables\\ingamesounds.def", 1050
 # [CONFIRMED: static, 0x45D0C0] Milliseconds; and the seconds of a line that has no length.
@@ -39,6 +39,7 @@ class Stand:
     name: str  # As it is written on the map; clients are told so.
     position: Vector
     box: tuple[Vector, Vector] | None = None  # The lowest and highest corner in map coordinates.
+    is_sound: bool = False
 
     def holds(self, position: Vector) -> bool:
         """Tell whether something is inside the box; not on its sides."""
@@ -87,8 +88,9 @@ def _sounds(models: MapModels) -> bytes:
 
 def _stand(models: MapModels, name: str, fields: dict[int, bytes]) -> Stand:
     x, y, z = floats(fields, POSITION, (0.0, 0.0, 0.0))
-    if int.from_bytes(fields.get(_KIND, b""), "little") != _BOX or _CORNERS not in fields:
-        return Stand(name, (x, y, z))
+    kind = int.from_bytes(fields.get(_KIND, b""), "little")
+    if kind != _BOX or _CORNERS not in fields:
+        return Stand(name, (x, y, z), is_sound=kind == _SOUND)
     sx, sy, sz = floats(fields, SCALE, (1.0, 1.0, 1.0))
     a, b, c, d, e, f = floats(fields, _CORNERS, (0.0,) * 6)
     place = Place((x, y, z), models.turned[name.lower()], (sx, sy, sz))

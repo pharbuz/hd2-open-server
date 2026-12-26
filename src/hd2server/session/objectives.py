@@ -15,8 +15,7 @@ from hd2server.gamefiles.maplist import VIP, Objective
 from hd2server.session import messages
 from hd2server.session.loadout import ONLY_WATCHES, Loadout
 from hd2server.session.maps import quantize_angle
-from hd2server.session.messages import ALLIES, AXIS, Score, Spawn
-from hd2server.session.mission import DONE, FAILED, OPEN
+from hd2server.session.messages import ALLIES, AXIS, DONE, FAILED, OPEN, Score, Spawn
 from hd2server.session.occupation import CHECK_INTERVAL, FIRST_TAKING, Occupation, ZoneState
 from hd2server.session.peer import Peer
 from hd2server.session.snapshot import Geometry

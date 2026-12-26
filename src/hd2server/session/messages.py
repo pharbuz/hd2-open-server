@@ -257,6 +257,9 @@ def wave() -> bytes:
     return _finish(_message(_WAVE))
 
 
+OPEN, DONE, FAILED = 0, 1, 2  # What is said of an objective.
+
+
 def objective(number: int, status: int) -> bytes:
     """Build the message about an objective: 0 to be done, 1 done, 2 failed."""
     writer = _message(_OBJECTIVE)

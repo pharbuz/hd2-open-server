@@ -24,6 +24,7 @@ class Function(IntEnum):
     FRM_MORPH_SPEECH_DELAYED = 115
     FRM_SET_LIGHT_MAP = 126
     FRM_CREATE_PARTICLE = 127
+    FRM_SET_GROUP_LIGHT_MAP = 131
     WEATHER_SET_ON = 184
     WEATHER_SET_COUNT = 185
     WEATHER_SET_SPEED = 186
@@ -120,8 +121,17 @@ def speech(name: str, line: int, how: tuple[int, int], *, is_awaited: bool) -> b
 
 def light_map(name: str, number: int) -> bytes:
     """Build the message with the other light of a thing, such as a lamp that is off."""
+    return _light(Function.FRM_SET_LIGHT_MAP, name, number)
+
+
+def group_light_map(group: str, number: int) -> bytes:
+    """Build the message with the light around a door that is open or closed now."""
+    return _light(Function.FRM_SET_GROUP_LIGHT_MAP, group, number)
+
+
+def _light(function: Function, name: str, number: int) -> bytes:
     writer = BitWriter()
-    write_call(writer, Function.FRM_SET_LIGHT_MAP)
+    write_call(writer, function)
     write_name(writer, name)
     writer.add(number % (1 << 8), 8)
     return _finish(writer)

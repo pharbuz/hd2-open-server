@@ -9,8 +9,17 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 
 from hd2server.session.loadout import Loadout
-from hd2server.session.messages import ALLIES, AXIS, CoopLives, SideScores, Spawn, objective
-from hd2server.session.mission import DONE, FAILED, OPEN
+from hd2server.session.messages import (
+    ALLIES,
+    AXIS,
+    DONE,
+    FAILED,
+    OPEN,
+    CoopLives,
+    SideScores,
+    Spawn,
+    objective,
+)
 from hd2server.session.objectives import Objectives
 from hd2server.session.occupation import CHECK_INTERVAL, Occupation
 from hd2server.session.peer import Peer

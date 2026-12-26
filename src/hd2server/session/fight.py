@@ -647,7 +647,7 @@ class Fight:
                 entity = FIRST_ENTITY + target.bomb.index
                 if target.is_announced:
                     self.destroy(entity)
-                self.charges.thing_destroyed(entity, by)
+                self.charges.thing_destroyed(entity)
                 if target.bomb.power:
                     loop.call_later(target.delay, self._blow_up, target, self.restarts)
 

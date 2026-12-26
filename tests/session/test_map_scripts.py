@@ -12,14 +12,15 @@ from conftest import GAME_DIR
 from hd2server.gamefiles.game_map import GameFiles, MapModels, Place
 from hd2server.gamefiles.map_objects import ZoneArea, load_objects
 from hd2server.gamefiles.maplist import Objective
-from hd2server.gamefiles.script_language import read_code
+from hd2server.gamefiles.script_language import Value, read_code
 from hd2server.gamefiles.stands import Stand
 from hd2server.session import charges, doors, messages, reports, script_calls, world
 from hd2server.session.cooperative import Cooperative
+from hd2server.session.map_scripts import MapScripts
 from hd2server.session.map_soldiers import MapSoldier, Stationed
 from hd2server.session.maps import AFRICA1, playable
-from hd2server.session.messages import ALLIES
-from hd2server.session.mission import DONE, OPEN
+from hd2server.session.messages import ALLIES, DONE, OPEN
+from hd2server.session.script_machine import Script
 from hd2server.session.world import World
 from stage import CAR, Stage, run_action
 
@@ -47,8 +48,8 @@ def _stage(**scripts: str) -> Stage:
     soldier = MapSoldier(_GUARD, messages.AXIS, 0xFF, 400)
     things = (
         soldier,
-        world.Door(_LEFT, other_wing=_RIGHT, is_open=False, locked=False),
-        world.Door(_RIGHT, other_wing=_LEFT, is_open=False, locked=False),
+        world.Door(_LEFT, other_wing=_RIGHT, seconds=1.0),
+        world.Door(_RIGHT, other_wing=_LEFT, seconds=1.0),
         world.Switch(_LEVER, 1, 2),
         world.Deposit(_PLACE_FOR_IT, _RADIO),
         world.Charge(_CHARGE, _HERE, 68, 0.0, 0, 0, world.ChargeState.FREE),
@@ -154,7 +155,7 @@ def test_states_of_things() -> None:
         *(0, 1, 0),  # The empty place, the gun, the closed door.
         *(0, 0),  # A place without a thing, and nothing.
     ]
-    assert _answers("_ACTOR_GetState(l)", lambda s: s.fight.doors.move(_LEFT, opening=True)) == 1
+    assert _answers("_ACTOR_GetState(l)", lambda s: s.fight.doors.move(_LEFT, opening=True)) == 2
     assert _answers("_ACTOR_GetState(l)", lambda s: s.fight.doors.lock(_LEFT, is_locked=True)) == 4
     assert _answers("_ACTOR_GetState(t)", lambda s: s.fight.charges.destroy(_TANK)) == 0
 
@@ -224,28 +225,47 @@ def test_explosion_of_a_script_hurts_whom_it_reaches() -> None:
     assert [stage.peers[n].health for n in (0, 1)] == [0, 585]
 
 
-@pytest.mark.parametrize("is_touched", [False, True])
-def test_a_script_has_the_last_word_about_a_door(
-    monkeypatch: pytest.MonkeyPatch, is_touched: bool
-) -> None:
+def test_a_door_moves_when_the_hand_has(monkeypatch: pytest.MonkeyPatch) -> None:
+    """As recorded on Burma1: a script asks how the door moves and sees 2, or 3 the next time."""
+    monkeypatch.setattr(doors, "_MOVE_TIME", 0.01)
+    script = "OnUse() { SaveGameValue(1, _ACTOR_GetState(d)); }"
+
+    async def use() -> None:
+        stage = _stage(left=f'Block {{ Frame d; FRM_FindFrame(d, "left"); }} {script}')
+        own, saved = stage.fight.doors, stage.fight.scripts._saved
+        stage.play(1)
+        stage.peers[0].health = 0
+        own.use(stage.peers[0], messages.acted(0, 27, _LEFT, 0))
+        assert stage.sent == []
+        stage.peers[0].health = 585
+        for action, moves, rests in ((27, 2, 1), (28, 3, 0)):
+            stage.sent.clear()
+            request = messages.acted(0, action, _LEFT, 0)
+            own.use(stage.peers[0], request)
+            stage.play(0.5)
+            assert stage.sent == [request] and saved.get(1) != moves
+            assert own.state(_LEFT) == 1 - rests
+            await asyncio.sleep(0.05)
+            assert len(stage.sent) == 2 and own.state(_LEFT) == own.state(_RIGHT) == moves
+            stage.play(0.5)
+            assert saved[1] == moves
+            stage.play(1)
+            assert own.state(_LEFT) == rests
+
+    asyncio.run(use())
+
+
+def test_a_door_that_a_script_locks_meanwhile_stays(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The original goes on with the hand too, and then says that the door stays as it is."""
     monkeypatch.setattr(doors, "_MOVE_TIME", 0.01)
 
     async def use() -> None:
         stage = _stage()
         own = stage.fight.doors
-        request = messages.acted(0, 27, _LEFT, 0)
-        stage.peers[0].health = 0
-        own.use(stage.peers[0], request)
-        assert stage.sent == []
-        stage.peers[0].health = 585
-        own.use(stage.peers[0], request)
-        if is_touched:
-            own.move(_LEFT, opening=False)
-            own.lock(_LEFT, is_locked=True)
-        count = len(stage.sent)
+        own.use(stage.peers[0], messages.acted(0, 27, _LEFT, 0))
+        own.lock(_LEFT, is_locked=True)
         await asyncio.sleep(0.05)
-        assert len(stage.sent) == count + (not is_touched)
-        assert own.state(_LEFT) == (4 if is_touched else 1)
+        assert len(stage.sent) == 3 and own.state(_LEFT) == 4
 
     asyncio.run(use())
 
@@ -310,7 +330,7 @@ def test_speech_is_waited_for() -> None:
         gun='frame g; FRM_FindFrame(g, "guard"); FRM_MorphSpeechDelayed(g, 7, 1, 2);'
         "FRM_MorphSpeech(g, 8, 3, 4); SUBTITLES_SetOn(1);"
     )
-    stage.play(1.2)
+    stage.play(1.1)
     first = script_calls.speech("Guard", 7, (1, 2), is_awaited=True)
     assert stage.sent == [first]
     stage.play(0.2)
@@ -351,3 +371,99 @@ def test_brest_is_won_as_recorded() -> None:
         places.set_state(entity, world.ChargeState.LAID)
     stage.play(3)
     assert news[2:] == [(4, OPEN), (1, DONE), (4, DONE)]
+
+
+def _real(directory: str) -> tuple[Stage, Callable[[str], int]]:
+    """Play a real map without soldiers; also what finds an entity by its name."""
+    with GameFiles(GAME_DIR) as files:
+        points = playable(load_objects(MapModels(files, directory)), directory)
+    stage = Stage(players=2)
+    stage.occupation.set_world(points.world, front_line=False)
+    stage.set_points(points)
+    stage.play(2)
+    return stage, lambda name: points.entities[name]
+
+
+@pytest.mark.skipif(not (GAME_DIR / "Missions.dta").exists(), reason="game dir not present")
+def test_radio_of_burma1_plays_while_its_door_is_open() -> None:
+    """Recorded on 2026-12-26: 0.5 s after the door; that all are off is told with the map."""
+    stage, entity = _real("burma1_mp_zone")
+    assert stage.sent == []
+    door = entity("m_b_budv_05")
+    for opening in (True, False):
+        stage.sent.clear()
+        stage.fight.doors.move(door, opening=opening)
+        stage.play(0.7)
+        assert stage.sent[1:] == [script_calls.frame_on("S_dorcon_17", is_on=opening)]
+        stage.play(1)
+
+
+@pytest.mark.skipif(not (GAME_DIR / "Missions.dta").exists(), reason="game dir not present")
+def test_light_of_a_door_on_czech4() -> None:
+    """Recorded on 2026-12-26, 1.27 s after the door moved."""
+    stage, entity = _real("czech4_mp_zone")
+    for opening, recorded in ((True, "6410d9db9b1c0c0c40c004"), (False, "6410d9db9b1c0c0c00c004")):
+        stage.sent.clear()
+        stage.fight.doors.move(entity("door00"), opening=opening)
+        stage.play(1)
+        assert len(stage.sent) == 1
+        stage.play(0.5)
+        assert [body.hex() for body in stage.sent[1:]] == [recorded]
+        stage.play(1)  # Its script remembers what comes next.
+
+
+def test_a_sound_that_is_off_is_not_told_again() -> None:
+    stage = _stage()
+    points = stage.fight.points
+    assert points is not None
+    script = 'frame s; FRM_FindFrame(s, "box"); FRM_SetOn(s, 0); FRM_SetOn(s, 1); FRM_SetOn(s, 0);'
+    world_now = replace(points.world, sounds=("Box",))
+    stage.set_points(replace(points, world=world_now, programs={"gun": read_code(script)}))
+    stage.sent.clear()
+    stage.play(1)
+    assert stage.sent == [script_calls.frame_on("Box", is_on=on) for on in (True, False)]
+
+
+def test_a_script_that_cannot_go_on_stops_alone(monkeypatch: pytest.MonkeyPatch) -> None:
+    call = MapScripts.call
+
+    def fails(self: MapScripts, script: Script, name: str, arguments: tuple[Value, ...]) -> object:
+        if name == "bad":
+            raise LookupError
+        return call(self, script, name, arguments)
+
+    monkeypatch.setattr(MapScripts, "call", fails)
+    stage = _stage(
+        gun="Bad(); SetObjectiveStatus(1, 1);", tank="A(); B(); SetObjectiveStatus(2, 1);"
+    )
+    stage.play(1)
+    assert stage.sent == [messages.objective(2, DONE)]
+
+
+@pytest.mark.skipif(not (GAME_DIR / "Missions.dta").exists(), reason="game dir not present")
+def test_who_joins_is_told_of_the_sounds_so_far() -> None:
+    """As recorded on Africa2 and Burma1: the last new one first; the lights of Normandy are none."""
+    stage, _ = _real("africa2_mp_zone")
+    points = stage.fight.points
+    assert points is not None and points.world.sounds == ()
+    calls = {
+        script_calls.frame_on(one.name, is_on=True): one.name for one in points.stands.values()
+    }
+    told = [calls[body] for body in stage.sent if body in calls]
+    assert len(told) >= 10
+    now = stage.fight.scripts.now(points.world).sounds
+    assert list(now) == list(reversed(dict.fromkeys(told)))
+    stage.fight.clear()
+    assert stage.fight.scripts.now(points.world).sounds == ()
+
+    stage, entity = _real("burma1_mp_zone")
+    points = stage.fight.points
+    assert points is not None
+    stage.fight.doors.move(entity("m_b_budv_05"), opening=True)
+    stage.play(1)
+    assert stage.fight.scripts.now(points.world).sounds == points.world.sounds
+
+    stage, _ = _real("normandy_mp")
+    points = stage.fight.points
+    assert points is not None and len(stage.sent) == 3
+    assert stage.fight.scripts.now(points.world).sounds == ()

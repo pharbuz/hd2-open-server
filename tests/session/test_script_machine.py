@@ -52,10 +52,10 @@ def test_every_step_takes_a_pass() -> None:
         (5, "c"),
         (5, "d"),
         (6, "delay"),
-        (10, "e"),
-        (12, "f"),
-        (14, "g"),
-        (17, "i"),
+        (9, "e"),
+        (11, "f"),
+        (13, "g"),
+        (16, "i"),
     ]
     assert game.done[-1][2] == (1, 2.5, "x")
 
@@ -199,3 +199,41 @@ def test_numbers_and_places_to_return_to_are_limited() -> None:
     assert len(machine.scripts["b"].back) == 100
     with pytest.raises(ValueError, match="too long"):
         read_code("x = 1" + " + 1" * 5000 + ";")
+
+
+def test_a_death_without_a_handler_ends_a_script() -> None:
+    """As recorded on Arctic3: what waits for something does not come any more."""
+    game = Notes()
+    source = "OnUse() { Used(); } OnAlarm() { Alarm(); } Whenever it (_It()) { It(); } Walk();"
+    machine = _machine(game, a=source, b=source + " OnDeath() { Dead(); }")
+    game.run(machine, 4)
+    game.answers["_it"] = 1
+    for thing in "ab":
+        machine.happen(thing, "ondeath")
+    assert [name for _, name in game.run(machine, 20)] == ["dead", "it"]
+    machine.happen("a", "onuse")
+    assert game.run(machine, 20) == []
+    machine.happen("a", "onalarm")
+    assert [name for _, name in game.run(machine, 20)] == ["alarm", "it"]
+
+
+def test_a_block_goes_on_when_its_own_thing_dies() -> None:
+    """As recorded on Arctic3: the objective is told in the block that destroys the transformer."""
+
+    class Fatal(Notes):
+        def call(self, script: Script, name: str, arguments: tuple[Value, ...]) -> Value | None:
+            if name == "destroy":
+                machine.happen("a", "ondeath")
+            return super().call(script, name, arguments)
+
+    game = Fatal()
+    machine = _machine(game, a="Block { Destroy(); Hide(); } After();")
+    assert [name for _, name in game.run(machine, 9)] == ["destroy", "hide"]
+
+
+def test_a_return_to_nowhere_ends_a_script() -> None:
+    game = Notes()
+    machine = _machine(game, a="Whenever it (_It()) { It(); } A(); return; B();")
+    assert [name for _, name in game.run(machine, 4)] == ["a"]
+    game.answers["_it"] = 1
+    assert game.run(machine, 20) == []

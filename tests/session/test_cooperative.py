@@ -18,8 +18,17 @@ from hd2server.session.explosions import GRENADES
 from hd2server.session.loadout import IN_HANDS, parse_loadout
 from hd2server.session.map_soldiers import NO_NUMBER, Carried, MapSoldier, Stationed
 from hd2server.session.maps import AFRICA1, playable
-from hd2server.session.messages import ALLIES, AXIS, CoopLives, Score, SideScores, Spawn
-from hd2server.session.mission import DONE, FAILED, OPEN
+from hd2server.session.messages import (
+    ALLIES,
+    AXIS,
+    DONE,
+    FAILED,
+    OPEN,
+    CoopLives,
+    Score,
+    SideScores,
+    Spawn,
+)
 from hd2server.session.peer import Peer
 from hd2server.session.settings import COOPERATIVE_SETTINGS, Style
 from hd2server.session.troops import MapBody, Troops

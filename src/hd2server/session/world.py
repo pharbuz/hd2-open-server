@@ -59,6 +59,8 @@ class Door:
     locked: bool = False
     is_open: bool = False  # When the map begins.
     other_wing: int | None = None  # Of a double door: its entity.
+    # How long it moves; not known without the game's files.
+    seconds: float = field(default=0.0, compare=False)
 
     def write(self, writer: BitWriter, used: Collection[int]) -> None:
         """Write the state. ``used`` has the doors that are not as when the map began."""

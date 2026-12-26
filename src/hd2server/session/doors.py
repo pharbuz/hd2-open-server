@@ -4,19 +4,20 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections import Counter
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from hd2server.session import reports
 from hd2server.session.peer import Peer
+from hd2server.session.script_machine import PASS
 from hd2server.session.world import Door, World, door_locked
 
 if TYPE_CHECKING:
     from hd2server.session.fight import Fight
 
-_MOVE_TIME = 0.75  # seconds; 0.71 to 0.78 in the four captured uses
-_IS_CLOSED, _IS_OPEN, _IS_LOCKED = 0, 1, 4  # What scripts are told of a door.
+_MOVE_TIME = 0.75  # From the request to the movement in seconds; 0.65 to 0.78 in 28 recorded uses.
+# What scripts are told of a door; the two in the middle while it moves.
+_IS_CLOSED, _IS_OPEN, _OPENS, _CLOSES, _IS_LOCKED = range(5)
 _LOG = logging.getLogger(__name__)
 
 
@@ -24,12 +25,13 @@ class Doors:
     def __init__(self, fight: Fight) -> None:
         self._fight = fight
         self._locks: dict[int, bool] = {}  # Those that a script has changed.
-        self._scripted: Counter[int] = Counter()  # How often scripts have touched each door.
+        self._moving: dict[int, float] = {}  # For how many passes of the scripts still.
         self._world: World | None = None  # With these locks.
 
     def clear(self) -> None:
         """Put the locks back as the map begins."""
         self._locks.clear()
+        self._moving.clear()
         self._world = None if self._fight.points is None else self._fight.points.world
 
     def now(self, world: World) -> World:
@@ -56,10 +58,18 @@ class Doors:
         return door.is_open != (door.entity in self._fight.used)
 
     def state(self, entity: int) -> int | None:
-        """[CONFIRMED: static, 0x628EB0] The original has two more for a door that moves."""
+        """[CONFIRMED: static, 0x628EB0, 0x625AB0; experiment on Burma1]"""
         if (door := self._door(entity)) is None:
             return None
-        return _IS_LOCKED if door.locked else _IS_OPEN if self._is_open(door) else _IS_CLOSED
+        if door.locked:
+            return _IS_LOCKED
+        if entity in self._moving:
+            return _OPENS if self._is_open(door) else _CLOSES
+        return _IS_OPEN if self._is_open(door) else _IS_CLOSED
+
+    def go_through(self) -> None:
+        """Let a pass of the scripts go by."""
+        self._moving = {door: left - 1 for door, left in self._moving.items() if left > 1}
 
     def lock(self, entity: int, *, is_locked: bool) -> None:
         """[CONFIRMED: static, 0x624EA0] Only a closed door can be locked; its other wing too."""
@@ -68,7 +78,6 @@ class Doors:
             return
         if is_locked and self._is_open(door):
             return
-        self._scripted.update(wing.entity for wing in self._world.wings(entity))
         self._locks[entity] = is_locked
         if door.other_wing is not None:
             self._locks[door.other_wing] = is_locked
@@ -79,9 +88,8 @@ class Doors:
         """Open or close a door [CONFIRMED: static, 0x624CC0]; False if it is none."""
         if self._door(entity) is None or self._world is None:
             return False
-        self._scripted.update(wing.entity for wing in self._world.wings(entity))
-        self._turn(self._world, entity, opening=opening)
         self._fight.broadcast(self._world.end_of_use(entity, opening=opening))
+        self._turn(self._world, entity, opening=opening)
         return True
 
     def _turn(self, world: World, entity: int, *, opening: bool) -> None:
@@ -91,6 +99,7 @@ class Doors:
                 self._fight.used.discard(moved.entity)
             else:
                 self._fight.used.add(moved.entity)
+            self._moving[moved.entity] = moved.seconds / PASS
         for wing in world.wings(entity):
             self._fight.scripts.happen(wing.entity, "onuse")
 
@@ -109,14 +118,18 @@ class Doors:
             return
         if not peer.health or not peer.message_allowance.take():
             return
-        self._turn(world, door, opening=opening)
         _LOG.info("door used", extra={"slot": peer.number, "door": door, "opening": opening})
-        end = world.end_of_use(door, opening=opening)
         self._fight.broadcast(body)
-        since = self._fight.restarts, self._scripted[door]
-        asyncio.get_running_loop().call_later(_MOVE_TIME, self._finish, door, end, since)
+        asyncio.get_running_loop().call_later(
+            _MOVE_TIME, self._finish, door, opening, self._fight.restarts
+        )
 
-    def _finish(self, door: int, body: bytes, since: tuple[int, int]) -> None:
-        # A restart puts the doors back; what a script has done to this one meanwhile is told.
-        if since == (self._fight.restarts, self._scripted[door]):
-            self._fight.broadcast(body)
+    def _finish(self, door: int, opening: bool, restarts: int) -> None:
+        """Move the door when the player's hand has [CONFIRMED: experiment]."""
+        world = self._world
+        if world is None or restarts != self._fight.restarts:  # A restart puts the doors back.
+            return
+        if self._door(door) is None:  # A barrier.
+            self._fight.broadcast(world.end_of_use(door, opening=opening))
+        else:
+            self.move(door, opening=opening)

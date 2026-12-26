@@ -88,8 +88,7 @@ In this order [CONFIRMED: experiment, all eight maps; meaning of the parts: stat
    (kind 35: `u16` number, `u1` cut): nodes with `phobj`, `break` and `plotdir`; 114 on Arctic1, 59 on Czech3.
 6. `u1` 0 per player in the game, then the things of the table above in the order of their numbers, with objectives `u4` for each (`objectives.md`), `u5` 19.
 
-Weather and sounds are set by scripts, of which this server runs only what objectives need (`objectives.md`); `session/maps.py` holds the values of
-Burma1. Normandy has a weather script too, but no weather when it was recorded.
+Weather and sounds are set by scripts (`cooperative.md`, "What the scripts ask and do"). What they say before the first player comes, `session/maps.py` holds as values for Burma1: its weather and its sounds. Normandy has a weather script too, but no weather when it was recorded.
 
 **Doors.** Action 27 opens and action 28 closes a door; the menu of the Polish client offers both ("Otwórz", "Zamknij"). When the hand has moved
 (0.65 to 0.78 s) an entity message names the door with `u3` 0 open or 1 closed. A locked door and the barrier get 2 (stays as it is) for 27 and 1 for 28.
@@ -115,13 +114,14 @@ Burma1, Normandy and Africa5 (four cars).
 
 `MISSIONS\<map>_mp\mpscripts.dta` names the scripts of a multiplayer map: `u16` 0, `u32` size, then pairs of chunks, each
 `u16` 1, `u32` size with this header and a string with NUL: the object, the script. The scripts are plain
-text, `SCRIPTS\<MAP>\*.scr`. The server runs only what objectives need (`objectives.md`); what they do in deathmatch:
+text, `SCRIPTS\<MAP>\*.scr`. The server runs them all (`cooperative.md`, "How they run"); what they do in deathmatch:
 
 | Map | Scripts |
 |---|---|
 | Africa1 | five fuel tanks and a plane that explode when they are destroyed (`MakeExplosion`: power 2000 within 10 m, 150 within 15 m) |
 | Africa5, Arctic1 | fuel tanks |
 | Burma1 | rain, whose values are the ones in `session/maps.py`; 17 sounds that follow doors |
+| Burgundy3 (Sabre Squadron) | `dummy_expl` explodes as soon as the map runs and destroys `animation76`: destroyed in the first roster of the original, and here |
 | Normandy | barrels (1500 within 5 m), lighthouse, switch, weather that is defined but not switched on |
 | Africa3, Arctic2, Czech3 | none |
 

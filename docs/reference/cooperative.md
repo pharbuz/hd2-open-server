@@ -78,7 +78,7 @@ Where it comes from:
 Kind 23, `d_navplace` on Brest, has 2 bits: 1 when the radio is there ("What players can do").
 
 This server writes the same roster for all 735 soldiers but for those faces and animations, and for Burgundy3 the same as recorded up to the states of the objectives. What else differs: the places of cars that have settled, boxes that are filled
-again, and the sounds that scripts have set for who joins later.
+again.
 
 ## Rules
 
@@ -100,7 +100,7 @@ again, and the sounds that scripts have set for who joins later.
 ## Scripts [CONFIRMED: game files]
 
 The language is that of `mpscripts.dta` (`docs/reference/objectives.md`), but whole programs: variables, `goto`, `Label`, `Block`, `if`/`else`, `Whenever` with ranges and signals, `OnAlarm`,
-`OnAlarmDone`, `OnDeath`, `OnSignal`. The reader of today (`gamefiles/scripts.py`) knows a few fixed kinds of blocks; that is not enough here. Calls in the text of all missions, comments left out:
+`OnAlarmDone`, `OnDeath`, `OnSignal`. Calls in the text of all missions, comments left out:
 
 | What | Brest | Libya1 | Libya2 | Libya3 | Sicily1 | Sicily2 | Burgundy1 | Burgundy2 | Burgundy3 |
 |---|---|---|---|---|---|---|---|---|---|
@@ -115,14 +115,14 @@ but **how it sees, hears, aims and picks its way is in the program, not in the f
 
 ### How they run [CONFIRMED: static; experiment, 2026-12-26]
 
-`gamefiles/script_language.py` reads all 1123 scripts of the nine missions, `session/script_machine.py` runs them. The addresses are those of `HD2DS.exe`.
+`gamefiles/script_language.py` reads all 1123 scripts of the nine missions and those of the other maps, `session/script_machine.py` runs them. The addresses are those of `HD2DS.exe`.
 
 * One pass every 0.1 s, in the order of the file. A script stands at one place and goes on until something takes time (0x435630, 0x435E50).
 * `Whenever`: looked at from the last to the first when 500 ms have been summed up: in passes 7, 12, 17... The first that holds begins, is switched off and ends this look; the others wait for the next one, half a second later. `SetWheneverTime` gives
   one another period; that it is 500 without that is a [HYPOTHESIS] that fits all recordings.
 * `SendSignal` (0x435410) is lost when the receiver refuses signals or this number, and when `OnDeath` or `OnAlarm` is about to begin. `OnSignal(n)` begins at once; otherwise the signal is kept (n below 32)
   until `_SignalReceived(n)` asks, which uses it up (0x43F320). `DisableSignals` also forgets those that are kept.
-* `OnDeath` begins again in a script that has ended (0x43E540).
+* `OnDeath` begins again in a script that has ended (0x43E540); when a script is over for good, and how long everything takes: `objectives.md`, "When scripts run".
 * `_PlayerInRange(metres)` is the distance from the thing of the script to a living player. That thing is often a frame without a model in `scene2.bin`: `af1_18` wakes by the signal of `af1_18_a1`, 30 m around it.
 * On the original the scripts of the soldiers begin 2 s after the others, at the start and when the map begins again. This server lets all begin at once.
 
@@ -148,15 +148,18 @@ Libya3 65 until the recording ends, Sicily1 85, Sicily2 69); waking on Libya1 as
 | `_MP_AllTeamMembersAreInRange(side, m)` | 1 if one of the side lives and none who lives is farther than m; 0 at once while somebody dead can still come again |
 | `_MP_IsTeamMemberInRange(side, m)` | 1 if one is nearer than m; the same exception |
 | `_MP_IsItemInTeamInventory(side, item, who)` | 1 if somebody living has it, the highest slot first; `who` is that player from then on |
-| `_ACTOR_GetState(thing)` | soldier 1 living, also when hidden, 0 dead; car 1, wreck 0; door 0 closed, 1 open, 2 and 3 while it moves (not told apart here), 4 locked; charge 0 free, 1 laid, 2 exploded, 3 hidden; gun 1, destroyed 2; thing with an animation 1, destroyed 0; photograph 0 or 1; place for the radio 0 or 1; switch its position; anything else 0 |
+| `_ACTOR_GetState(thing)` | soldier 1 living, also when hidden, 0 dead; car 1, wreck 0; door 0 closed, 1 open, 2 while it opens, 3 while it closes, 4 locked; charge 0 free, 1 laid, 2 exploded, 3 hidden; gun 1, destroyed 2; thing with an animation 1, destroyed 0; photograph 0 or 1; place for the radio 0 or 1; switch its position; anything else 0 |
 
 * `SetObjectiveStatus(n, status)` is told to everybody each time. `MP_EnableSpawnZone(zone, side)` gives a start zone away.
 * `SetActorState`: a door opens (not 0) or closes; a locked one only rattles. A charge and a gun get the state, a thing with an animation is destroyed by any value but 666 [UNKNOWN what that does], a switch turns without a word to the clients.
 * `Door_Lock(door, on)` locks only a closed door, its other wing with it. New parts of the door's message: 3 unlocked, 4 locked.
-* `HUMAN_Kill(thing)`, `HUMAN_KillAllInBox(box)`: who is there dies (whether also somebody hidden is [UNKNOWN], here not); the first also destroys a thing with an animation. `MakeExplosion(place, power, radius)`, both in thousandths, hurts but is not told to the clients.
+* `HUMAN_Kill(thing)`, `HUMAN_KillAllInBox(box)`: who is there dies; whether the box also reaches somebody hidden is [UNKNOWN], here not. The first also destroys a thing with an animation. `MakeExplosion(place, power, radius)`, both in thousandths, hurts but is not told to the clients.
 * `Car_SetFuel(car, n)`: n tenths of a litre, at most a full tank. All scripts of the missions say 0.
 * `FRM_MorphSpeechDelayed` lets its script wait for the line, whose milliseconds are in `tables\ingamesounds.def`, chunk 1050 (0x45D0C0); 2 s if it has none or less than 100.
-* `OnUse` begins when a door, each of its wings, or a switch is used, by a player or by a script (0x43E590), unless `OnDeath` or `OnAlarm` is about to begin.
+* `OnUse` begins when a door, each of its wings, or a switch is used, by a player or by a script (0x43E590), unless `OnDeath` or `OnAlarm` is about to begin. With a door that is the moment of its message, 0.75 s after the player's
+  action (0x624CC0), also when it is locked. The script then sees 2 or 3 for as long as the door moves: its angle (`f32` at 8, radians) divided by its speed (`f32` at 12), mostly 0.7 to 1.8 s (0x625AB0). Recorded on
+  Burma1: the radio comes 0.42 to 0.57 s after the message of the door and goes with the next one, each of 15 times; on Czech4 the light after `Delay(1050)`, 1.27 s. The program can also close a door by itself after 15 s
+  (0x625AB0); for which doors was not read [UNKNOWN], this server does not.
 
 ### Calls that the clients get
 
@@ -167,11 +170,17 @@ Message 4, then the number of the call in 9 bits (`session/script_calls.py`):
 | 95 | `FRM_SetOn` | name with the capitals of the file, `u1` [CONFIRMED: experiment] |
 | 108, 115 | `FRM_MorphSpeech`, `FRM_MorphSpeechDelayed` | name, `u32` line, two `u8` [CONFIRMED: static] |
 | 126 | `FRM_SetLightMap` | name, `u8` [CONFIRMED: static] |
+| 131 | `FRM_SetGroupLightMap` | name of the group, `u8` [CONFIRMED: experiment, Czech4] |
 | 127 | `FRM_CreateParticle` | `u8` which one, name [CONFIRMED: static] |
 | 184 to 195 | the weather | `objectives.md` |
 | 188 | `THUNDERSTORM_MP` | `u16` milliseconds [CONFIRMED: experiment] |
 | 250 | `SUBTITLES_SetOn` | `u1` [CONFIRMED: experiment] |
 | 251 | `SUBTITLES_SetText` | `u32` number of a text [CONFIRMED: experiment] |
+
+`FRM_RotateY`, `PlaySound` and `printf` are not told to the clients. The original sent one 131 for a group on Czech4 (`whbuild815`, 0) 1.6 s after its start, before anybody did anything: why is [UNKNOWN], this server does not.
+
+**Sounds and who joins later** [CONFIRMED: experiment, Africa2, Burma1]. The roster names every sound (kind 4 in `sounds.bin`) that a script has set so far with `FRM_SetOn`, on or off, the last new one first,
+and says of all that they are off: also of a radio that plays. Other things are not in it (the lights of Normandy). A sound that the roster or the beginning of the map has told to be off is not told again here.
 
 ### What players can do
 

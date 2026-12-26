@@ -47,8 +47,7 @@ def _read_map(
                 models = MapModels(files, game_map.directory)
                 try:
                     points = playable(load_objects(models), game_map.directory)
-                    # Those of a cooperative mission come from its whole scripts.
-                    missing = set() if points.posts else _numbers(game_map) - points.objectives
+                    missing = _numbers(game_map) - points.objectives
                     if missing:
                         points = None
                         raise ValueError(f"objectives not supported: {sorted(missing)}")

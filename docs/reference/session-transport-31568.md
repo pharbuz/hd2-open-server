@@ -269,7 +269,7 @@ behind the player's first state. The server picks a random free start position o
   silent for about a second while it loads.
 * **Normandy** also gets script calls: the door record is followed by the speed of the weather, later come `FRM_SetOn` 0 for the
   three lights of the lighthouse with the size of the weather, then its count and colours, one call per 0.1 s. The
-  weather is never switched on. This server does not send them; a client that joins later does not get them from the original either.
+  weather is never switched on. This server sends the three lights, not the weather; a client that joins later does not get them from the original either.
 * **Clients still loading** (record 0 received, no 9 yet) get nothing when the map changes. One that then reports the
   number of things of the old map never gets a roster; one that reports that of the new map does, with marker `40`
   [CONFIRMED: experiment, scripted clients]. That a real client reports the old map is a [HYPOTHESIS] (not tried); this server drops one that reports anything; what
