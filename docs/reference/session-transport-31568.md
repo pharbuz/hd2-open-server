@@ -416,9 +416,9 @@ and the power of MP44 and BAR.
 * *The body* [CONFIRMED: static, experiment, 2026-12-26; `gamefiles/figures.py`, `docs/reverse-engineering.md` §10.3]. Ten boxes and the mesh of the helmet follow the
   stance, the yaw and the weapon in the hands. The first one in a fixed order counts, also when another is nearer: trunk, helmet, head, arms, legs. 126 new shots at
   chosen parts (standing, crouching, lying, and at the gunners of five guns on two maps, 2026-12-26). 24 are void: their targets were never hit on either server. Of the other 102, 89 hit on the original, 88 of them the
-  part computed before, one another (8 for 5); 4 hit on neither; **9 hit nobody on the original and somebody here**. Of the 77 that hit on both servers 74 met the same part.
-* *The nine*. None went past an edge (2 to 7 cm inside the box). Repeated with a view into the program, it did not look at the body at all for those shots; whenever it did, the part was the computed one. Five are the
-  first shot of the game, which hit when repeated 0.5 s later. Two are shots from 1.7 m, in front of a gunner, with the muzzle beside his gun, at his arm: never in three repetitions each, always as computed once he had let go of the gun.
+  part computed before, one another (8 for 5); 4 hit on neither; **9 hit nobody on the original and somebody here**. Of the 77 that hit on both servers 74 met the same part; the other 12 of the 89 were fired by two players who were refused a side here and had no life.
+* *The nine*. None went past an edge (2 to 7 cm inside the box). Repeated with a view into the program, it did not look at the body at all for those shots. Five are the
+  first shot of their game; two of these were repeated later in a game and hit. Two are shots from 1.7 m, in front of a gunner, with the muzzle beside his gun, at his arm: never in three repetitions each; once he had let go of the gun three of four met the arm as computed, the fourth the trunk 0.6 s after a hit.
   One hit when the game was repeated, one was not repeated. Why is [UNKNOWN]; this server hurts the target.
 * **Not the same here**: a player in motion. The original's body turns 0.4 to 1 s behind the look, changes its stance in 1 to 1.3 s, walks, and flinches by up to 10 cm for
   a moment after a hit; this server uses the resting body of the state that the client sent last. Without the game's files, for a gunner at a Flak or a lying machine gun and for everybody in a car, upright cylinders stand for the body,
