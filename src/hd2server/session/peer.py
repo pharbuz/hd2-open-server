@@ -6,9 +6,10 @@ from collections import deque
 from dataclasses import dataclass, field
 from time import monotonic
 
-from hd2server.session import combat, explosions, messages, reports, soldiers
+from hd2server.session import messages, reports, soldiers
+from hd2server.session.bodies import Body
 from hd2server.session.datagram import Probe, Record, unwrap
-from hd2server.session.loadout import FIXED_PLACES, IN_HANDS, ON_HEAD, ON_SHOULDER, Loadout
+from hd2server.session.loadout import Loadout
 from hd2server.session.snapshot import PlayerState, Vector
 from hd2server.udp import Address
 
@@ -52,10 +53,9 @@ class Allowance:
 
 
 @dataclass(slots=True)
-class Peer:
-    """One player, from the DirectPlay connection until it ends."""
+class Peer(Body):
+    """One player, from the DirectPlay connection until it ends; the number is the player slot."""
 
-    number: int  # Connection number and player slot.
     dpnid: int
     name: bytes
     ip: str
@@ -82,22 +82,9 @@ class Peer:
     team: int | None = None
     last_uniform: int = reports.AUTO_TEAM  # The side of the newest life, kept without one.
     spawn: messages.Spawn | None = None
-    loadout: Loadout | None = None
-    first_object: int = 0
-    items: dict[int, int] = field(default_factory=dict)  # Item number of each object.
-    worn: dict[int, int] = field(default_factory=dict)  # Objects in the fixed places.
-    seat: tuple[int, int] | None = None  # The car, and the place in it.
-    quick_throws: int = 0  # Grenades from the bags; which ones is not known.
     flying: int = 0  # Thrown grenades that did not go off yet.
-    laying: int | None = None  # The mine that the player is laying.
-    yaw: float = 0.0  # Radians.
-    pitch: float = 0.0
-    position: Vector = (0.0, 0.0, 0.0)
-    stance: int = 0
-    health: int = 0  # A dead player has none.
     has_soldier: bool = False  # Alive or dead, from the first life of the round on.
     awaits_round: bool = False  # Has no life in this warm-up because the round began again.
-    protected_until: float = 0.0
     team_kills: int = 0  # In this round.
     score: messages.Score = field(default_factory=messages.Score)
     next_update_seq: int = 0
@@ -168,45 +155,6 @@ class Peer:
             self.seat,
         )
 
-    def bagged_grenades(self) -> list[int]:
-        """Return the grenades outside the hands, the ones thrown with the quick key too."""
-        return [
-            number
-            for number, item in self.items.items()
-            if item in explosions.GRENADES and number != self.held
-        ]
-
-    @property
-    def held(self) -> int | None:
-        """The object in the hands."""
-        return self.worn.get(IN_HANDS)
-
-    @property
-    def shouldered(self) -> int | None:
-        return self.worn.get(ON_SHOULDER)
-
-    @property
-    def helmet(self) -> int | None:
-        """Return the item number of the helmet, if one is worn."""
-        item = self.items.get(self.worn.get(ON_HEAD, -1))
-        return item if item in combat.HELMETS else None
-
-    @property
-    def has_helmet(self) -> bool:
-        return self.helmet is not None
-
-    @property
-    def held_item(self) -> int | None:
-        """Return the item number of what is in the hands."""
-        return None if self.held is None else self.items[self.held]
-
-    def use_up(self, number: int) -> None:
-        """Take a thrown grenade, a laid mine or something dropped out of the equipment."""
-        del self.items[number]
-        self.worn = {place: own for place, own in self.worn.items() if own != number}
-        if number == self.laying:
-            self.laying = None
-
     def begin_life(
         self, spawn: messages.Spawn, place: Vector, loadout: Loadout, first_object: int
     ) -> None:
@@ -232,34 +180,6 @@ class Peer:
             or state.yaw not in (None, self.yaw)
             or state.pitch not in (None, self.pitch)
         )
-
-    def follow(self, state: PlayerState) -> None:
-        """Remember where the client says that its player is."""
-        if state.position is not None:
-            self.position = state.position
-        elif state.step is not None:
-            x, y, z = (a + b for a, b in zip(self.position, state.step, strict=True))
-            self.position = (x, y, z)
-        if state.stance is not None:
-            self.stance = state.stance
-        if state.yaw is not None:
-            self.yaw = state.yaw
-        if state.pitch is not None:
-            self.pitch = state.pitch
-
-    def move_item(self, move: reports.Handling) -> None:
-        """Remember what is in the fixed places after a move."""
-        for place in FIXED_PLACES:
-            there = move.after(place, self.worn.get(place))
-            if there is None or (place != move.end and there == move.item):
-                self.worn.pop(place, None)
-            else:
-                self.worn[place] = there
-        if self.held != self.laying:
-            self.laying = None
-
-    def lose_health(self, lost: int) -> None:
-        self.health = max(0, self.health - lost)
 
     def acknowledge(self, ack: int) -> None:
         """Forget the records that the client has; an impossible number changes nothing."""

@@ -127,8 +127,7 @@ class MapRotation:
         self._read: dict[int, tuple[SpawnPoints | None, GameMap | None]] = {}
         self._next: asyncio.Future[int] | None = None
         self._closed = False
-        if style is Style.OBJECTIVES:
-            # Without the objectives a map is no use here, not even while nobody plays.
+        if style.needs_its_maps:
             self._index = self._next_playable(-1)
             if self._index < 0:
                 raise ValueError("no map whose objectives this server supports")
@@ -215,7 +214,7 @@ class MapRotation:
         A map that is not read yet is read here, and the server answers nobody for that time.
         """
         if len(self._entries) > 1:
-            if self.style is Style.OBJECTIVES:
+            if self.style.needs_its_maps:
                 self._index = self._next_playable(self._index)
             else:
                 self._index = (self._index + 1) % len(self._entries)

@@ -39,6 +39,7 @@ from hd2server.session.mission import (
     effects_of,
 )
 from hd2server.session.objectives import Objectives
+from hd2server.session.occupation import Occupation
 from hd2server.session.peer import Peer
 from hd2server.session.script_runs import ScriptRuns
 from hd2server.session.settings import Style
@@ -506,7 +507,7 @@ async def _playing(
 ) -> AsyncIterator[tuple[gs.GameSessionHost, ScriptedClient, ScriptedClient]]:
     monkeypatch.setattr(charges, "_WORK_TIMES", {reports.LAY_CHARGE: 0.1, reports.DEFUSE: 0.1})
     monkeypatch.setattr("hd2server.session.objectives.CHECK_INTERVAL", 0.05)
-    monkeypatch.setattr(rounds, "_OCCUPATION_BREAK", 0.2)
+    monkeypatch.setattr(Occupation, "pause", 0.2)
     monkeypatch.setattr(rounds, "_RESTART_WARM_UP", 0.2)
     async with hosting(style=Style.OBJECTIVES) as host:
         objectives = (_objective(), _objective())

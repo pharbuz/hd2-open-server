@@ -22,7 +22,6 @@ _WARM_UP = 10.1  # seconds
 # From the end of a round to the restart, and from there to the start of the next round. The
 # original server took 5.0 to 5.1 s (7.9 s in one recording) and 10.2 s.
 _BREAK = 5.1  # seconds
-_OCCUPATION_BREAK = 9.3  # [CONFIRMED: experiment] Three times 9.28 to 9.30.
 _RESTART_WARM_UP = 10.2  # seconds
 _LOG = logging.getLogger(__name__)
 
@@ -190,7 +189,7 @@ class Rounds:
         self.over += 1
         winner, pause = messages.AXIS, _BREAK
         if self._occupation.is_on:
-            winner, pause = self._occupation.end_round(), _OCCUPATION_BREAK
+            winner, pause = self._occupation.end_round(), self._occupation.pause
         self.phase, self._phase_ends_at = Phase.OVER, now + pause
         self._broadcast(self.clock(now))
         self._broadcast(messages.round_over(winner))

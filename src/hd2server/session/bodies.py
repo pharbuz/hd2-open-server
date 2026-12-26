@@ -1,0 +1,98 @@
+"""A body on the map: its health, what it carries and where it is.
+
+What shots, explosions and things on the ground need to know. Who controls it is not a matter for this module.
+"""
+
+from __future__ import annotations
+
+from dataclasses import KW_ONLY, dataclass, field
+
+from hd2server.session import combat, explosions, reports
+from hd2server.session.loadout import FIXED_PLACES, IN_HANDS, ON_HEAD, ON_SHOULDER, Loadout
+from hd2server.session.snapshot import PlayerState, Vector
+
+
+@dataclass(slots=True)
+class Body:
+    number: int  # In the messages about who is hurt, drops something and so on.
+    _: KW_ONLY
+    loadout: Loadout | None = None
+    first_object: int = 0
+    items: dict[int, int] = field(default_factory=dict)  # Item number of each object.
+    worn: dict[int, int] = field(default_factory=dict)  # Objects in the fixed places.
+    seat: tuple[int, int] | None = None  # The car, and the place in it.
+    quick_throws: int = 0  # Grenades from the bags; which ones is not known.
+    laying: int | None = None  # The mine that is being laid.
+    yaw: float = 0.0  # Radians.
+    pitch: float = 0.0
+    position: Vector = (0.0, 0.0, 0.0)
+    stance: int = 0
+    health: int = 0  # The dead have none.
+    protected_until: float = 0.0
+
+    def bagged_grenades(self) -> list[int]:
+        """Return the grenades outside the hands, the ones thrown with the quick key too."""
+        return [
+            number
+            for number, item in self.items.items()
+            if item in explosions.GRENADES and number != self.held
+        ]
+
+    @property
+    def held(self) -> int | None:
+        """The object in the hands."""
+        return self.worn.get(IN_HANDS)
+
+    @property
+    def shouldered(self) -> int | None:
+        return self.worn.get(ON_SHOULDER)
+
+    @property
+    def helmet(self) -> int | None:
+        """Return the item number of the helmet, if one is worn."""
+        item = self.items.get(self.worn.get(ON_HEAD, -1))
+        return item if item in combat.HELMETS else None
+
+    @property
+    def has_helmet(self) -> bool:
+        return self.helmet is not None
+
+    @property
+    def held_item(self) -> int | None:
+        """Return the item number of what is in the hands."""
+        return None if self.held is None else self.items[self.held]
+
+    def use_up(self, number: int) -> None:
+        """Take a thrown grenade, a laid mine or something dropped out of the equipment."""
+        del self.items[number]
+        self.worn = {place: own for place, own in self.worn.items() if own != number}
+        if number == self.laying:
+            self.laying = None
+
+    def follow(self, state: PlayerState) -> None:
+        """Remember where the client says that its player is."""
+        if state.position is not None:
+            self.position = state.position
+        elif state.step is not None:
+            x, y, z = (a + b for a, b in zip(self.position, state.step, strict=True))
+            self.position = (x, y, z)
+        if state.stance is not None:
+            self.stance = state.stance
+        if state.yaw is not None:
+            self.yaw = state.yaw
+        if state.pitch is not None:
+            self.pitch = state.pitch
+
+    def move_item(self, move: reports.Handling) -> None:
+        """Remember what is in the fixed places after a move."""
+        for place in FIXED_PLACES:
+            there = move.after(place, self.worn.get(place))
+            if there is None or (place != move.end and there == move.item):
+                self.worn.pop(place, None)
+            else:
+                self.worn[place] = there
+        if self.held != self.laying:
+            self.laying = None
+
+    def lose_health(self, lost: int) -> None:
+        self.health = max(0, self.health - lost)

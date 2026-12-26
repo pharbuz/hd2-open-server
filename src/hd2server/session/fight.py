@@ -15,6 +15,7 @@ from time import monotonic
 from hd2server.gamefiles.figures import Figures
 from hd2server.gamefiles.game_map import GameMap
 from hd2server.session import combat, explosions, messages, reports
+from hd2server.session.bodies import Body
 from hd2server.session.charges import Charges
 from hd2server.session.maps import AFRICA1, SpawnPoints
 from hd2server.session.occupation import FOR_FRIEND, Occupation
@@ -303,7 +304,7 @@ class Fight:
             and (hit := self._trace(shot, other)) is not None
         ]
 
-    def _trace(self, shot: Shot, victim: Peer) -> combat.Hit | None:
+    def _trace(self, shot: Shot, victim: Body) -> combat.Hit | None:
         """Return where a shot hits a player, whose legs this server does not see walking."""
         if victim.seat is None:
             pose = combat.Pose(
@@ -450,11 +451,11 @@ class Fight:
         )
         self.count_death(shooter, shooter)
 
-    def _lost_things(self, victim: Peer) -> tuple[messages.Dropped, ...]:
+    def _lost_things(self, victim: Body) -> tuple[messages.Dropped, ...]:
         return () if victim.health else self.things.drop_at_death(victim)
 
     def _lost_helmet(
-        self, victim: Peer, hit: combat.Hit, direction: Vector
+        self, victim: Body, hit: combat.Hit, direction: Vector
     ) -> messages.Dropped | None:
         """[CONFIRMED: experiment] Every hit on the head tears the helmet off."""
         if hit.part != combat.HEAD:
