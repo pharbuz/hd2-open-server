@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from math import dist, pi
+from math import cos, dist, pi, radians, sin
 
 import pytest
 
@@ -59,6 +59,29 @@ def _stage(script: str) -> Stage:
 
 def _place(stage: Stage) -> tuple[float, ...]:
     return tuple(round(one, 1) for one in stage.fight.troops.bodies[95].position)
+
+
+@pytest.mark.parametrize(("bend", "is_told"), [(40, False), (-40, False), (50, True), (-50, True)])
+def test_only_a_bend_over_45_degrees_turns_the_body(bend: int, is_told: bool) -> None:
+    ahead = (5.0 + 5 * cos(radians(bend)), 0.0, 5 * sin(radians(bend)))
+    points = _points('HUMAN_Move("far"); Delay(1000);')
+    stage = Stage(players=0)
+    stage.set_points(
+        replace(points, ways=replace(_WAYS, points=(*_WAYS.points[:2], ahead, _WAYS.points[3])))
+    )
+    body = stage.fight.troops.bodies[95]
+    for _ in range(100):
+        stage.play(0.1)
+        if body.position[0] > 5.5:
+            break
+    assert body.walk is not None
+    assert body.yaw == pytest.approx(radians(bend) if is_told else 0.0)
+    motion = body.motion(points.geometry)
+    assert motion is not None
+    # The velocity follows the way in either case.
+    assert motion.velocity[2] / motion.velocity[0] == pytest.approx(
+        sin(radians(bend)) / cos(radians(bend))
+    )
 
 
 def test_walk_goes_from_point_to_point() -> None:

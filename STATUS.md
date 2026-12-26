@@ -35,8 +35,9 @@ is unchanged (`docs/workflows/hermes.md`).
 ## Done (cumulative)
 
 - Soldiers of the missions walk, first part of B40 (2026-12-26, `docs/reference/cooperative.md`, "Ways" and "Walking"): the ways come from `check2.bin`; the search for one is read from the program, speeds, turns and states are measured. Of 89 recorded walks a third is more than 0.3 m off, one 4.2 m. The four guards on the
-  walls of Libya1 walk as recorded, at most 0.6 m beside the track. Checked with recordings of all nine missions and with scripts of our own on a copy of the original (LAN). **Not seen:** a real client.
-- Animations and faces of those soldiers, the rest of B40 (2026-12-26): as recorded on Brest, Burgundy2, Libya3 and Sicily2. **Not seen:** a real client.
+  walls of Libya1 walk as recorded, at most 0.6 m beside the track. Checked with recordings of all nine missions and with scripts of our own on a copy of the original (LAN). A real Sabre Squadron client saw them walk on Burgundy2 and Libya1 (2026-12-26).
+- Animations and faces of those soldiers, the rest of B40 (2026-12-26): as recorded on Brest, Burgundy2, Libya3 and Sicily2. A real client showed `%kouka` and `%nuda` and different faces on Burgundy2.
+- What that check found (2026-12-26): soldiers turned their bodies at every small bend, the original only over 45 degrees. Ardennes1 with the script engine of all maps was played four rounds with a real client: charge, objective, restart of the map. **Open:** on the first start map, a minute into the round, that client showed no list of objectives; the messages are of the same kinds as the original's, which was not looked at with a real client.
 - One engine for the scripts of all maps, B39 part 2 (2026-12-26): the old reader of a few fixed kinds of blocks is gone (`session/mission.py`, `session/script_runs.py`). New for players: the radios in the
   houses of Burma1 play while their door is open, the light of doors on Czech4 changes, Africa2 has its sounds (Czech2 and Czech5 with zones have some too, not compared with a recording), who joins later gets the list of them as from the original. The same events on all 24 maps with
   scripts give the same messages as before but for two corrections (`docs/reference/objectives.md`, "When scripts run"). Checked with recordings of the original (`w1` to `w3`, `c1`, local only) and scripted players. **Not seen:** a real client.
@@ -528,7 +529,7 @@ capture: local only
 
 ## In progress
 
-B40, last step — a real Sabre Squadron client sees the guards of Libya1 walk, and one map with objectives and scripts (the engine of pull request 44 was not seen with one either).
+Nothing.
 
 ## Blockers
 
