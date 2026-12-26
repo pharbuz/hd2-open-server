@@ -30,8 +30,8 @@ Somebody is **noticeable** when he is near enough and in front, both reckoned on
   * lying 50 m, crouching 70 m, standing or in a vehicle 100 m; in motion times 1.05, 1.2, 1.3, 1.6 or 1.8, by the kind of motion (bits 0x1000, 0x8000, 0x2000, 0x4000, none of them) and then at least 2, 4, 5, 10 or 15 m;
     a player who moves lying gets 1.6 (measured below), when the others come is [UNKNOWN];
   * at least 300 m lying, 380 m crouching and 450 m standing within 8 s after his last shot (7 s for people of a list that is [UNKNOWN]). **Not for players on a dedicated server** (measured below);
-  * times the **light** on him (`+0xDA4` of his model): 1 at first, then computed from the lights of the scene at his place (0x7F9310, 0x6DFD30: 0.3 red + 0.6 green + 0.1 blue of each, twice, less with the distance, none behind something). It is set up with him and again
-    when the flag `+0xDB4` is set. What sets the flag, whether the value is limited, and whether all this runs on a dedicated server is [UNKNOWN]; on Burgundy3 it was about 1 (0.98 to 1.03, measured below). A dark place may well shorten the sight;
+  * times the **light** on him (`+0xDA4` of his model), 0 to 1, so it can only shorten the sight. **Not on a dedicated server** (measured below). In the program it is computed from the lights of the scene at his place when he is set up (0x7F9310, 0x6DFD30): of each light
+    2 * power * (0.3 red + 0.6 green + 0.1 blue); kinds 1 and 2 fall off with the distance and are blocked by what stands between, kind 3 has only a direction and is blocked by something within 100 m, kind 4 always counts, the others do not;
   * lying also times a number of the ground under him, crouching times the mean of that number and 1: the function hands back 1 (0x4A1D10). The dead: 50 m times the light.
   * The program also takes the range of the camera of the scene into account (0x4831B0). That of the game's own camera is chunk 0x3011 of `scene2.bin` (60 m on Brest, 120 m on Burgundy3), but it does not count on a dedicated
     server (measured below); a new camera has 1000 m (`LS3DF.dll`), more than anybody can see.
@@ -67,6 +67,8 @@ shows in his state. A scripted player was put before him for 2.2 to 6 s, then be
 
 * **What is thin:** 1.6 is measured for lying at 0.5 m/s only (1.57 to 1.65); the runs crouching, standing and lying at other speeds fit it, but their upper places were tried once or may be hidden. He did not see a crouching player at 60.1 m, nor one in motion
   at 83.3 m, though he saw one further away on other lines: something hid him there [HYPOTHESIS].
+* **Light:** Brest is the darkest mission. By its lights (chunks 0x4040 of `scene2.bin`) the open ground where the player appeared, and the places at 57 and 72 to 82 m, have 0.35: one of kind 4 and no lamp in range. With the rule of the program he would be seen up to 35 m, or 56 m
+  in motion. He was seen standing at 57, 72, 74.5, 76, 77, 79 and 82 m, and walking at 57, 61 and 72 m. So the light is left out on a dedicated server; why was not looked for.
 * **Late cases:** the player at -63 degrees and the one in crouching motion at 103.2 m were gone for 0.17 s and 0.12 s when he crouched, 2.4 and 2.7 s after they came. They count neither as seen nor as not seen.
 * **Angle:** 103 to 109 degrees in all, not even on both sides. That is what the rule of the triangle gives when the head is turned by about 6 degrees to the left: 50 - 6 on the right, 50 + 2 * 6 on the left. The turn itself was not measured
   [HYPOTHESIS]; it may come from the way he holds his weapon.
@@ -249,7 +251,7 @@ So a comrade learns of an alarm in three ways: he sees or hears the player himse
 
 * Goal 6 (mounted weapons), what kind 3 does, the events 0x20000004 and 0x10000003, what else sets the point `+0x190` besides the start, how a place is judged covered (0x54B1F0, 0x54CF80, 0x551FE0), which class a weapon has.
 * How long he hesitates before the first shot: no rule for a wait was found, only turning, taking the weapon up and the place he goes to.
-* The light on somebody (see "Sight"): to be measured on a dark map, or in light and shade of one map, before code depends on it. When a player who stops is lost.
+* When a player who stops is lost.
 * When somebody who moves gets another factor than 1.6, and where the head of a soldier points while he stands.
 * Whether a hidden soldier can be hit, and what killing a comrade costs: not looked for in this search.
 
