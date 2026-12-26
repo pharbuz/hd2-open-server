@@ -34,8 +34,8 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
-- B41, the search in the program (2026-12-26, `docs/reference/soldiers.md`): how soldiers see and hear, their aim, bursts and pauses, what the difficulty changes, and the numbers for it in `actors.bin`. The same in both programs. Static only:
-  nothing was recorded and nothing is implemented. Then part (c): `EndScript` in `OnAlarm` hands a soldier over to the game's own fight, which chooses target, place and posture, searches and gives him back with `OnAlarmDone`.
+- B41, the search in the program (2026-12-26, `docs/reference/soldiers.md`): how soldiers see and hear, their aim, bursts and pauses, what the difficulty changes, and the numbers for it in `actors.bin`. The same in both programs. Nothing is
+  implemented. Sight was then recorded on the original (LAN) with a scripted player: 100, 70 and 50 m, 1.6 times that lying in motion (the other postures fit), the soldier's own sight, the angle and how often he looks; neither the range of the map in `scene2.bin` nor a player's shot counts there. Open: the light on a player, which the program multiplies in. The rest is static only. Part (c): `EndScript` in `OnAlarm` hands a soldier over to the game's own fight, which chooses target, place and posture, searches and gives him back with `OnAlarmDone`.
 - Soldiers of the missions walk, first part of B40 (2026-12-26, `docs/reference/cooperative.md`, "Ways" and "Walking"): the ways come from `check2.bin`; the search for one is read from the program, speeds, turns and states are measured. Corners are cut by the radius that each point has in the file. Of 89 recorded walks 82 stay within 0.3 m, one is 3.5 m off. The four guards on the
   walls of Libya1 walk as recorded, at most 0.6 m beside the track. Checked with recordings of all nine missions and with scripts of our own on a copy of the original (LAN). A real Sabre Squadron client saw them walk on Burgundy2 and Libya1 (2026-12-26).
 - Players take things from the dead, exchange them and leave some there, B51 (2026-12-26): the same messages as the original on Burgundy3 with two scripted players, but for what the original lets anybody take from the living (local policy). Not seen with a real client.
@@ -568,7 +568,7 @@ capture: local only
 
 ## Next actions
 
-1. The cooperative style: B41 (`PLAN.md`; the rules: `docs/reference/soldiers.md`): recordings of sight on the original, then parts (a), (b) and (d), then B42 and B43, with step 5 of B47 before the first code of B41; B30, B29; B45 last.
+1. The cooperative style: B41 (`PLAN.md`; the rules: `docs/reference/soldiers.md`): sight is recorded but for the light on a player, so that first, then part (a), then (b) and (d), then B42 and B43, with step 5 of B47 before the first code of B41; B30, B29; B45 last.
 2. For the human, B3 and B49: start this server with its default `--master` and join it with a real client from the internet list; UDP ports 31567 to 31570 have to be reachable from outside.
 - For the human: `win_play/ServerList.bin` (2606 bytes, a list of community servers, used by no code) is in the public repository since b01c3d8. Removing it leaves it in
   the history; rewriting that needs the human's yes. Holds up nothing.

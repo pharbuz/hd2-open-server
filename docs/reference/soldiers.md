@@ -1,8 +1,8 @@
 # How the soldiers of a cooperative mission notice and shoot (B41, specification; nothing of it is implemented)
 
 Found on 2026-12-26 in `HD2DS.exe` by reading the program; `HD2DS_SabreSquadron.exe`, which runs the cooperative missions, has the
-functions of sight, noises, hearing, aim, fire and difficulty at the same addresses, the same but for addresses in them, and all 255 numbers that they load are the same. No rule here was compared with a recording yet: **[CONFIRMED: static]** says that the program holds it, not that a mission shows it. Before code depends on a rule, one of the
-checks below has to be made on the original.
+functions of sight, noises, hearing, aim, fire and difficulty at the same addresses, the same but for addresses in them, and all 255 numbers that they load are the same. Only sight was recorded so far ("Sight on the original"). **[CONFIRMED: static]** says that the program holds a rule, not that a mission shows it. Before code depends on
+one, a check from the end of this page has to be made on the original.
 
 ## What a soldier brings along
 
@@ -26,18 +26,56 @@ Scripts replace numbers 9 and 11 with `SETSIGHTRANGE` (call 0xD3) and `SETHEARRA
 
 Somebody is **noticeable** when he is near enough and in front, both reckoned on the ground plan but the distance, which is that in space:
 
-* **Distance** from head to head at most the smallest of three: the sight of the soldier, the end of sight of the map (a virtual call, which file gives it is [UNKNOWN]), and how far the other one can be seen:
-  * lying 50 m, crouching 70 m, standing or in a vehicle 100 m; in motion times 1.05, 1.2, 1.3, 1.6 or 1.8, by the kind of motion (bits 0x1000, 0x8000, 0x2000, 0x4000, none of them; which is which is [UNKNOWN]) and then at least 2, 4, 5, 10 or 15 m;
-  * at least 300 m lying, 380 m crouching and 450 m standing within 8 s after his last shot (7 s for people of a list that is [UNKNOWN]);
-  * times a number of his model (`+0xDA4`, [UNKNOWN]); lying also times a number of the ground under him, crouching times the mean of that number and 1. The dead: 50 m times the number of the model.
+* **Distance** from head to head at most the smaller of two: the sight of the soldier, and how far the other one can be seen:
+  * lying 50 m, crouching 70 m, standing or in a vehicle 100 m; in motion times 1.05, 1.2, 1.3, 1.6 or 1.8, by the kind of motion (bits 0x1000, 0x8000, 0x2000, 0x4000, none of them) and then at least 2, 4, 5, 10 or 15 m;
+    a player who moves lying gets 1.6 (measured below), when the others come is [UNKNOWN];
+  * at least 300 m lying, 380 m crouching and 450 m standing within 8 s after his last shot (7 s for people of a list that is [UNKNOWN]). **Not for players on a dedicated server** (measured below);
+  * times the **light** on him (`+0xDA4` of his model): 1 at first, then computed from the lights of the scene at his place (0x7F9310, 0x6DFD30: 0.3 red + 0.6 green + 0.1 blue of each, twice, less with the distance, none behind something). It is set up with him and again
+    when the flag `+0xDB4` is set. What sets the flag, whether the value is limited, and whether all this runs on a dedicated server is [UNKNOWN]; on Burgundy3 it was about 1 (0.98 to 1.03, measured below). A dark place may well shorten the sight;
+  * lying also times a number of the ground under him, crouching times the mean of that number and 1: the function hands back 1 (0x4A1D10). The dead: 50 m times the light.
+  * The program also takes the range of the camera of the scene into account (0x4831B0). That of the game's own camera is chunk 0x3011 of `scene2.bin` (60 m on Brest, 120 m on Burgundy3), but it does not count on a dedicated
+    server (measured below); a new camera has 1000 m (`LS3DF.dll`), more than anybody can see.
 * **Direction:** inside a triangle with the soldier's head at the tip, 50 degrees to both sides of where the head looks, as deep as the distance above. While the head is turned away from the direction at `+0x10` of the
   mind (that of the body [HYPOTHESIS], what writes it was not looked for), the triangle opens by that angle on the side **away** from this direction, but no side gets past 1.4 rad (80 degrees): body at 0, head at +30, seen from -20 to +110.
   Height does not count.
 * A mind of kind 3 (`+0x48`; comrades and prisoners, parties 4 and 5, after `EndScript`, 0x598E30) has 60 degrees, 1.3 times the distance, and no sight of its own.
 * **Free line:** then a ray goes from the head to one point of the other one's body after the other, one at a time, in turn. Each point is remembered as seen or not. Somebody is **seen** from the first free point on, and **lost** when no
-  point is free any more or he is not noticeable. How often a pair is looked at is [UNKNOWN]. A soldier whom a script has hidden or suspended (bit 0x40000000) neither sees nor hears (0x5B27C0); bit 0x800 blinds as well.
+  point is free any more or he is not noticeable. A soldier whom a script has hidden or suspended (bit 0x40000000) neither sees nor hears (0x5B27C0); bit 0x800 blinds as well.
+
+**How often** (0x48ACA0): all pairs of one who sees and one who is seen come up in turn, each time in both directions, beginning 4 s after the start of the map. The program aims at as many pairs a second as there are pairs; for the time measured see below.
 
 Being seen raises the event 0x30000001 in the mind of the soldier, being lost 0x10000002 (0x576680, 0x576770), and only the first one can wake `OnAlarm` of his script (bit 0x20, 0x599AF0).
+
+### Sight on the original [CONFIRMED: experiment]
+
+Recorded on 2026-12-26 with the original Sabre Squadron server: Burgundy3 (soldier `bur03_26`) and Brest (`z4_venkur`), all other soldiers suspended by scripts of our own. The soldier stood still with alarm type 32 only and crouched for a moment in `OnAlarm`, which
+shows in his state. A scripted player was put before him for 2.2 to 6 s, then behind him.
+
+| What | Seen at | Not seen at | Rule |
+|---|---|---|---|
+| standing still, sight 200 | 44.6 to 97.7 m | 103.2 m | 100 m |
+| crouching | 66.3 m | 71.2, 76.4 m | 70 m |
+| lying | 44.6 m | 50.2, 55.8, 60.1 m | 50 m |
+| lying, 0.5 m/s | 55.8 to 78.7 m | 82.3, 89.0, 93.0 m | 50 * 1.6 = 80 m |
+| lying, 1 m/s; 2 m/s | 55.8 to 76.4 m; no nearer place tried | 83.3 m; 82.3, 89.0, 93.0 m | the same |
+| crouching, 0.5 or 1 m/s | 76.4 to 101.1 m | 83.3 m; 113.5 m, once | 70 * 1.6 = 112 m fits |
+| standing, 1 to 5.5 m/s | 103.2 m | not tried further | more than 100 m |
+| his own sight from `actors.bin`, 60 | 55.8 m | 60.1 m | 60 m |
+| `HUMAN_SETSIGHTRANGE(30)` | 29 m | 31 m | 30 m |
+| angle, at 14 m | -60 to +43 degrees | -64, +45 degrees | see below |
+| Brest, where chunk 0x3011 says 60 | 61 to 82 m, on a narrow free line | often from 77 m on, always from 85 m | the chunk does not count; the limit there is [UNKNOWN] |
+
+* **What is thin:** 1.6 is measured for lying at 0.5 m/s only (1.57 to 1.65); the runs crouching, standing and lying at other speeds fit it, but their upper places were tried once or may be hidden. He did not see a crouching player at 60.1 m, nor one in motion
+  at 83.3 m, though he saw one further away on other lines: something hid him there [HYPOTHESIS].
+* **Late cases:** the player at -63 degrees and the one in crouching motion at 103.2 m were gone for 0.17 s and 0.12 s when he crouched, 2.4 and 2.7 s after they came. They count neither as seen nor as not seen.
+* **Angle:** 103 to 109 degrees in all, not even on both sides. That is what the rule of the triangle gives when the head is turned by about 6 degrees to the left: 50 - 6 on the right, 50 + 2 * 6 on the left. The turn itself was not measured
+  [HYPOTHESIS]; it may come from the way he holds his weapon.
+* **Shots:** a player who shot six times at 101 and 103.2 m, and crouching at 71.2 m, was not seen, while a second player got the shots; at all three places players were seen in other runs. One weapon was tried. In the program the time of the last shot goes back to 0
+  (0x5B3FD0) only from the function that fires a weapon on the machine itself (0x4AC320); that a player's shot does not pass through it is concluded from the runs.
+* **Time:** from the first state at the new place to the crouching it took mostly 0.3 to 1.5 s on Burgundy3 (but see the late cases) and up to 2.1 s on Brest. On Burgundy3 the moments repeat every 1.9 s, with two looks in it. How the program comes to 1.9 s and not 1 s is
+  [HYPOTHESIS]: some rows of the list cost twice.
+* **When a player is lost** is [UNKNOWN]: after he had stopped at 103.2 m the soldier was alarmed again up to 3.2 s later. The message that stopped him gave no speed, so the server may have kept the old one.
+* **Still seen:** `HUMAN_SetAlarm(False)` while the player stood there raised the next alarm within 0.4 s, as the program says.
 
 ## Hearing [CONFIRMED: static, 0x45A8A0, 0x5B2A20]
 
@@ -160,7 +198,7 @@ By these numbers class 2 is a pistol, 3 a submachine gun, 4 a rifle, 6 a weapon 
 **Attack** (0x542210), over and over:
 
 * he looks for a covered point of the network, by other rules when too near, in range or too far (0x54C250, 0x54CF40, 0x54CF10; how they judge was not read), goes there, and shoots for 3 s;
-* he stays and shoots for 3 s if there is no such point and he is in range or too near, and sometimes without looking for one (0x54D790: for the first 2 s of seeing somebody, or for 7 s on a good point);
+* he stays and shoots for 3 s if there is no such point and he is in range or too near, and sometimes without looking for one: then without the 3 s, as long as 0x54D790 holds (the first 2 s of seeing somebody, or up to 7 s on a good point);
 * too far and no point: he goes straight for the target. **Beyond the far limit** he only looks again every 2 s. **Within it** he looks again every second for a covered point ahead, and after 4 to 7 s on the way (drawn anew each time) stops to
   shoot for 1 s. Nearer than the "too near" of the defence plus 10 m he stops and shoots for 3 s.
 
@@ -187,7 +225,7 @@ is free for that; otherwise standing.
 ## How an alarm is passed on [CONFIRMED: static, 0x5BDD30, 0x5BE280]
 
 Soldiers of one group (`+0x40` of the mind) share **one memory of events**. An event has a kind, the one who told it, the one it is about, a place and a life: 30 s for somebody lost, 20 s for noises (0x3000000B, C, D, F), 10 s for hits, shots past him and what he brings along when
-the fight begins (0x53EDF0, 0x53E0E0). A new event replaces the old one of the same teller, or without a teller the one about the same person; the longer life stays, and the higher kind only at the beginning of a fight.
+the fight begins (0x53EDF0, 0x53E0E0), 50 s for 0x10000016 (0x576CD0, when it comes is [UNKNOWN]). A new event replaces the old one of the same teller, or without a teller the one about the same person; the longer life stays, and the higher kind only at the beginning of a fight.
 A soldier takes the event with the largest `(life in s / distance in m) * first digit of the kind`: somebody lost weighs 30, a noise 60, a hit 40. No message is needed: who has a script reacts to his own alarm bits, who fights already looks into
 the memory.
 
@@ -211,7 +249,8 @@ So a comrade learns of an alarm in three ways: he sees or hears the player himse
 
 * Goal 6 (mounted weapons), what kind 3 does, the events 0x20000004 and 0x10000003, what else sets the point `+0x190` besides the start, how a place is judged covered (0x54B1F0, 0x54CF80, 0x551FE0), which class a weapon has.
 * How long he hesitates before the first shot: no rule for a wait was found, only turning, taking the weapon up and the place he goes to.
-* How often a pair is looked at (0x571850 hands back 500 for a blind soldier and 99 otherwise, maybe the milliseconds until the next look), the end of sight of a map, the numbers of the ground and of the model, the kinds of motion.
+* The light on somebody (see "Sight"): to be measured on a dark map, or in light and shade of one map, before code depends on it. When a player who stops is lost.
+* When somebody who moves gets another factor than 1.6, and where the head of a soldier points while he stands.
 * Whether a hidden soldier can be hit, and what killing a comrade costs: not looked for in this search.
 
 ## How to check it on the original
@@ -220,11 +259,7 @@ One soldier on a copy of a mission, with a script of our own (`HUMAN_SETMODE_Sta
 
 | Rule | Run | What must come out |
 |---|---|---|
-| Distance | the player stands, crouches and lies at 45, 55, 65, 75, 95 and 105 m in front, sight set to 200 | alarm up to 50, 70 and 100 m, unless the map or the ground says less |
-| Sight of the soldier | the same with sight 30, the player at 25 and 35 m | alarm at 25 only |
-| Direction | at 20 m, 40, 45, 55 and 60 degrees beside the line of sight | alarm below 50 |
 | Turned head | the same with the head of the soldier 30 degrees off his body | more is seen on the side the head is turned to |
-| Shots | a player at 150 m shoots, and one who does not | alarm for the first one |
 | Hearing | the player behind the soldier shoots; hearing set to 20, distance 15 and 25 m | alarm at 15 only |
 | Bursts and pauses | the messages of 200 shots of one soldier, by time | bursts of at most 0.4 s, 0.3 to 0.7 s between them (more for the messages' own steps) |
 | Scatter and difficulty | the direction of 200 shots at a player at 100 m, `coopdifficulty` 1 and 3 | sideways only (compare only shots in one direction), at most twice as far with 1 as with 3; the health lost per hit 0.2 to 1 |
