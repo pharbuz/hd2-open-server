@@ -338,11 +338,23 @@ its own slot, the original server returns the same fields to everybody, the send
 
 | Part | Fields |
 |---|---|
-| 7 move | `u16` object, `u3` from, `u3` to, `u4` which item of the place, 0, flag + `u10` other entity (never sent) |
+| 7 move | `u16` object, `u3` from, `u3` to, `u4` which item of the place, 0, flag + `u10` other entity ("Things of the dead" below) |
 | 8 exchange | `u16` object that leaves the hands, `u16` object that comes, `u3` 3, `u3` 1, flag + `u10` |
 
 Examples: `0d80c30290013c01` takes object 44 out of the bags; `0d00c402d002b0c013` exchanges it for 45. Objects are
 those of the spawn record. What is in the hands decides what a shot or a blow does. 
+
+**Things of the dead** [CONFIRMED: experiment, two scripted players on Burgundy3 (Sabre Squadron, cooperative), three runs, 2026-12-26; static, 0x536040 for players, 0x57B500 for soldiers of the map,
+0x5AF720, 0x5AF8B0, 0x812E30]. The same two parts, with the other entity:
+
+* A move speaks for the one who **gets** the thing and names whose it was: `u3` from is the place of the other, `u3` to that of the taker. The answer goes to everybody and names the place that the
+  server chose for 7. The key of the soldier `bur03_21`, taken like that, opened its door. The client can also speak for the dead one and name itself: then it leaves something there.
+* In an exchange the first object and place are those of the one who speaks, the second those of the other. Uniforms, hats, and the gun in the hands for the one on the shoulder were exchanged. Who
+  joins later is told of both with their new things.
+* Nothing is answered if the thing is not in that place, if the place is taken or not for such things, or if the taker cannot carry it: the limits are those for things from the ground ("Dropped things"). A
+  uniform goes only to the place of a uniform.
+* The original asks neither for the distance nor whether the other one is dead: a player took a magazine from a living soldier, and the things of another living player. **Here the other one must be dead**
+  (local policy). A uniform moved onto the taker's own replaced it on the original; here only the exchange does that. What a real client sends was not seen; the dead were killed by a script.
 
 Places: 0 head, 1 bags, 2 shoulder, 3 hands, 4 uniform, 5 back, 6 backpack, 7 anywhere [CONFIRMED: static].
 The original passed on 3 to 2, 2 to 3, 1 to 3 and 3 to 1, and 3 to 7 as 3 to **2** (a Bren gun). It

@@ -17,7 +17,7 @@ from hd2server.gamefiles.script_language import Value
 from hd2server.session import messages
 from hd2server.session.bodies import Body
 from hd2server.session.loadout import FIXED_PLACES
-from hd2server.session.map_soldiers import NO_NUMBER, MapSoldier, Stationed
+from hd2server.session.map_soldiers import NO_NUMBER, Carried, MapSoldier, Stationed
 from hd2server.session.maps import SpawnPoints
 from hd2server.session.messages import Animation
 from hd2server.session.peer import Peer
@@ -197,7 +197,10 @@ class Troops:
                 thing = replace(  # noqa: PLW2901
                     thing,
                     health=body.health,
-                    items=tuple(item for item in thing.items if item.object in body.items),
+                    items=tuple(
+                        Carried(body.place_of(number) or 0, number, item)
+                        for number, item in body.items.items()
+                    ),
                     is_hidden=body.is_hidden,
                     was_woken=body.was_woken,
                     face=body.face,

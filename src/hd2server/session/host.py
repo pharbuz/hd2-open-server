@@ -499,6 +499,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
         elsewhere = {thing.object for thing in self._fight.things.lying.values()}
         for peer in self._peers.values():
             elsewhere |= peer.items.keys()
+        for soldier in self._fight.troops.bodies.values():
+            elsewhere |= soldier.items.keys()
         used += [(number, number + 1) for number in elsewhere]
         for first in (
             self.rounds.next_object,
@@ -617,7 +619,10 @@ class GameSessionHost(asyncio.DatagramProtocol):
                 self._spawn(peer, again)
             return
         told = reports.parse_reports(body, peer.number)
-        if not told:
+        if not told and (put := reports.put_into(body, peer.number)) is not None:
+            if peer.health and peer.event_allowance.take():
+                self._fight.hand_over(peer, put[1], put[0])
+        elif not told:
             self._fight.doors.use(peer, body)
         for report in told:
             of_car = isinstance(report, reports.LostCar | reports.FuelLeft)
@@ -651,6 +656,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
             wish = report.action, report.target, report.seat
             if not self._fight.charges.act(peer, *wish):
                 self._vehicles.act(peer, report)
+        elif report.owner is not None:
+            self._fight.hand_over(peer, report)
         elif report.item in peer.items and (report.other is None or report.other in peer.items):
             self._move_item(peer, report)
 

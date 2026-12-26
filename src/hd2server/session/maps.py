@@ -390,7 +390,7 @@ AFRICA1 = SpawnPoints(
     ),
     World(
         things=(
-            Door(32, locked=True),
+            Door(32, locked=True, key=240),
             *(Door(entity) for entity in range(33, 41)),
             Gun(41, _MG42_MAGAZINE, tuple(range(7))),
             *(Animation(entity) for entity in (43, 45, 46, 48, 50, 54)),

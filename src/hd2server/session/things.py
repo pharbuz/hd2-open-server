@@ -17,7 +17,14 @@ from hd2server.gamefiles.items import Item, Kind
 from hd2server.gamefiles.stands import Stand
 from hd2server.session import combat, explosions, messages, reports
 from hd2server.session.bodies import Body
-from hd2server.session.loadout import IN_BAGS, IN_HANDS, ON_BACK, ON_HEAD, ON_SHOULDER
+from hd2server.session.loadout import (
+    IN_BAGS,
+    IN_HANDS,
+    IN_UNIFORM,
+    ON_BACK,
+    ON_HEAD,
+    ON_SHOULDER,
+)
 from hd2server.session.peer import Peer
 from hd2server.session.snapshot import Vector, single
 from hd2server.session.world import Lying, lying_angles
@@ -31,6 +38,12 @@ _LEAST_SPEED, _MORE_SPEED, _FULL_FORCE = 1.0, 4.0, 15  # Metres per second.
 _HOLSTERS_VOLUME = 12
 _HOLSTERS_SIZE = 1  # The largest that fits.
 _HELD_KINDS = frozenset({Kind.KNIFE, Kind.MINE, Kind.GRENADE, Kind.WEAPON})
+_KINDS: Mapping[int, frozenset[Kind]] = {
+    ON_HEAD: frozenset({Kind.HEAD_GEAR}),
+    IN_HANDS: _HELD_KINDS,
+    IN_UNIFORM: frozenset({Kind.UNIFORM}),
+    ON_BACK: frozenset({Kind.BACK}),
+}
 _FINE_HALF_TURN = 127.5
 _HALF_TURN = 254  # A yaw of almost 180 degrees.
 _LEVEL = 127  # A pitch of about zero; it is not sent.
@@ -177,36 +190,90 @@ class Things:
 
     def give(self, body: Body, item: int, number: int) -> int | None:
         """Put an object into the equipment and return its place, or None if it does not fit."""
-        place = None if body.seat is not None else self._place(body, item)
+        can_take = body.seat is None and body.loadout is not None
+        place = self._place(body, item) if can_take else None
         if place is not None:
             body.items[number] = item
             if place != IN_BAGS:
                 body.worn[place] = number
         return place
 
+    def hand_over(self, taker: Body, owner: Body, move: reports.Handling) -> None:
+        """Let somebody take a thing from another, or exchange one, if there is room for it.
+
+        [CONFIRMED: static, 0x5AF720, 0x5AF8B0, 0x812E30; experiment on Burgundy3]
+        """
+        is_exchange = move.other is not None
+        wanted = move.item if move.other is None else move.other
+        start = move.end if is_exchange else move.start
+        if owner.place_of(wanted) != start:
+            return
+        item = owner.items[wanted]
+        if not is_exchange:
+            place: int | None = move.end
+            if start == IN_UNIFORM and place != IN_UNIFORM:
+                return
+            if place == messages.ANYWHERE:
+                place = self._place(taker, item)
+            elif not self._takes(taker, item, move.end):
+                place = None
+            if place is None:
+                return
+            _carry(owner, taker, wanted, place)
+            self.broadcast(messages.handled(taker.number, replace(move, end=place)))
+            return
+        given = move.item
+        if taker.place_of(given) != move.start:
+            return
+        if self._takes(taker, item, move.start, given) and self._takes(
+            owner, taker.items[given], move.end, wanted
+        ):
+            _carry(owner, taker, wanted, move.start)
+            _carry(taker, owner, given, move.end)
+            self.broadcast(messages.handled(taker.number, move))
+
     def _place(self, body: Body, number: int) -> int | None:
         """Return the place of the equipment for an item, or None if there is none."""
         item = self.table.get(number)
-        if item is None or body.loadout is None:
-            return None
-        carried = [self.table.get(own) for own in body.items.values()]
-        weight = sum(own.weight for own in carried if own is not None)
-        if weight + item.weight > body.loadout.person.strength:
+        if item is None:
             return None
         if item.kind == Kind.BACK:
-            return None if ON_BACK in body.worn else ON_BACK
-        if item.kind == Kind.HEAD_GEAR and ON_HEAD not in body.worn:
-            return ON_HEAD
-        if item.kind in _HELD_KINDS and body.held is None:
-            return IN_HANDS
-        if item.kind == Kind.WEAPON and number not in combat.PISTOLS and body.shouldered is None:
-            return ON_SHOULDER
-        worn = set(body.worn.values())
-        bags = [self.table.get(own) for n, own in body.items.items() if n not in worn]
-        volume = sum(own.volume for own in bags if own is not None) + item.volume
-        # The program would also try a backpack; its limits are not known.
-        fits = item.size <= _HOLSTERS_SIZE and volume <= _HOLSTERS_VOLUME
-        return IN_BAGS if fits else None
+            places = [ON_BACK]
+        elif item.kind == Kind.HEAD_GEAR:
+            places = [ON_HEAD, IN_BAGS]
+        else:
+            places = [IN_HANDS, ON_SHOULDER, IN_BAGS]
+        return next((place for place in places if self._takes(body, number, place)), None)
+
+    def _takes(self, body: Body, number: int, place: int, leaving: int | None = None) -> bool:
+        """Tell whether an item fits into a place; ``leaving`` is the object that makes room."""
+        item = self.table.get(number)
+        if item is None:
+            return False
+        stays = [(n, self.table.get(own)) for n, own in body.items.items() if n != leaving]
+        if body.loadout is not None:  # Nobody asks how much a soldier of the map can carry.
+            weight = sum(own.weight for _, own in stays if own is not None)
+            if weight + item.weight > body.loadout.person.strength:
+                return False
+        if place == IN_BAGS:
+            worn = set(body.worn.values())
+            volume = sum(own.volume for n, own in stays if own is not None and n not in worn)
+            # The program would also try a backpack; its limits are not known.
+            return item.size <= _HOLSTERS_SIZE and volume + item.volume <= _HOLSTERS_VOLUME
+        if body.worn.get(place) != leaving:
+            return False
+        if place == ON_SHOULDER:
+            return item.kind == Kind.WEAPON and number not in combat.PISTOLS
+        return item.kind in _KINDS.get(place, ())
+
+
+def _carry(giver: Body, taker: Body, number: int, place: int) -> None:
+    """Put an object of one person into a place of another."""
+    if (old := giver.place_of(number)) is not None and giver.worn.get(old) == number:
+        del giver.worn[old]
+    taker.items[number] = giver.items.pop(number)
+    if place != IN_BAGS:
+        taker.worn[place] = number
 
 
 def _angle(radians: float) -> int:

@@ -8,7 +8,7 @@ from __future__ import annotations
 from dataclasses import KW_ONLY, dataclass, field
 
 from hd2server.session import combat, explosions, reports
-from hd2server.session.loadout import FIXED_PLACES, IN_HANDS, ON_HEAD, ON_SHOULDER, Loadout
+from hd2server.session.loadout import FIXED_PLACES, IN_BAGS, IN_HANDS, ON_HEAD, ON_SHOULDER, Loadout
 from hd2server.session.snapshot import PlayerState, Vector
 
 
@@ -82,6 +82,12 @@ class Body:
             self.yaw = state.yaw
         if state.pitch is not None:
             self.pitch = state.pitch
+
+    def place_of(self, number: int) -> int | None:
+        """Return where in the equipment an object is, or None if it is not there."""
+        if number not in self.items:
+            return None
+        return next((place for place, there in self.worn.items() if there == number), IN_BAGS)
 
     def move_item(self, move: reports.Handling) -> None:
         """Remember what is in the fixed places after a move."""

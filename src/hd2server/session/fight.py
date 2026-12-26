@@ -306,6 +306,24 @@ class Fight:
         """Return the players and the soldiers of the map whom one can see."""
         return [*self.peers.values(), *self.troops.awake()]
 
+    def hand_over(self, peer: Peer, move: reports.Handling, taker: int | None = None) -> None:
+        """Let a player take from the dead, or put something into the equipment of the dead.
+
+        Local policy: the other one must be dead. The original asks neither that nor how far
+        away they are [CONFIRMED: experiment], so everybody could be robbed.
+        """
+        number = move.owner if taker is None else taker
+        other = next((one for one in self._everybody_at_all() if one.number == number), None)
+        if other is None or other is peer or other.health or peer.seat is not None:
+            return
+        if taker is None:
+            self.things.hand_over(peer, other, move)
+        else:
+            self.things.hand_over(other, peer, move)
+
+    def _everybody_at_all(self) -> list[Peer | MapBody]:
+        return [*self.peers.values(), *self.troops.bodies.values()]
+
     def _traced(self, shot: Shot, shooter: Peer) -> list[tuple[combat.Hit, Peer | MapBody]]:
         """Return everybody in the line of a shot, but not who sits behind the plates of a car."""
         return [
