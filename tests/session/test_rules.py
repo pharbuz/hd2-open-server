@@ -10,7 +10,7 @@ from dataclasses import replace
 
 import pytest
 
-from hd2server.gamefiles.game_map import Vector
+from hd2server.gamefiles.scene import Vector
 from hd2server.session import host as gs
 from hd2server.session import messages, rounds, rules
 from hd2server.session.peer import Peer
@@ -157,7 +157,7 @@ def test_sides_need_not_be_even() -> None:
     host = gs.GameSessionHost(style=Style.OCCUPATION)
     for value in (1, 0):
         host.set_rules(replace(OCCUPATION_SETTINGS, auto_team_balance=value))
-        assert host._occupation.evens_teams is bool(value)
+        assert host._sides.are_evened is bool(value)
 
 
 def test_limits_count_in_the_round_that_runs(monkeypatch: pytest.MonkeyPatch) -> None:

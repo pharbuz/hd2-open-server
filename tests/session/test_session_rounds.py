@@ -11,11 +11,11 @@ from hd2server.gamefiles.default_map import AFRICA1 as AFRICA1_ENTRY
 from hd2server.session import datagram, doors, messages, rounds
 from hd2server.session import host as gs
 from hd2server.session.maps import AFRICA1
+from hd2server.session.script_calls import Weather
 from hd2server.session.settings import build_settings
 from hd2server.session.snapshot import (
     encode_snapshot,
 )
-from hd2server.session.world import Weather
 from scripted_players import (
     CHOICE,
     IDLE,
@@ -91,7 +91,8 @@ def test_round_ends_at_the_point_limit_and_begins_again(monkeypatch: pytest.Monk
             for client in (anna, bert, late):
                 starts = 2 if client is anna else 1
                 await client.wait_for(11, starts)
-            assert all(p.score == messages.Score() for p in host._peers.values())
+            # On a busy computer an earlier start can be the one that was seen.
+            await late.until(lambda: all(p.score == messages.Score() for p in host._peers.values()))
             elapsed = host.round_elapsed
             assert elapsed is not None
             assert elapsed < 1

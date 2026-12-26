@@ -18,6 +18,7 @@ from hd2server.directplay.host import BASE_GAME, SABRE_SQUADRON, DP8Host
 from hd2server.gamefiles.default_map import AFRICA1 as DEFAULT_MAP
 from hd2server.gamefiles.game_map import GameFiles
 from hd2server.gamefiles.maplist import MAP_LIST, Map, parse_map_list
+from hd2server.gamespy.admission import ADMISSION_PORT_OFFSET, Admission
 from hd2server.gamespy.master import (
     HEARTBEAT_INTERVAL,
     MASTER_ADDRESS,
@@ -32,6 +33,7 @@ from hd2server.session.settings import Style
 _MAX_ROUND_LIMIT = 1440
 _MAX_POINT_LIMIT = 1000  # The score field holds up to 1023 here.
 _MAX_ROUND_COUNT = 1000
+_MAX_LIVES = 99  # As in the original
 _MIN_PASSWORD, _MAX_PASSWORD = 6, 32  # Local policy; the client can send 127.
 _LOG = logging.getLogger("hd2server.server")  # Not __name__: this runs as __main__.
 
@@ -55,6 +57,13 @@ def _points(value: str) -> int:
     if not 0 <= points <= _MAX_POINT_LIMIT:
         raise argparse.ArgumentTypeError(f"must be 0-{_MAX_POINT_LIMIT} points")
     return points
+
+
+def _lives(value: str) -> int:
+    lives = int(value)
+    if not -1 <= lives <= _MAX_LIVES:
+        raise argparse.ArgumentTypeError(f"must be between -1 and {_MAX_LIVES}")
+    return lives
 
 
 def _rounds(value: str) -> int:
@@ -167,7 +176,20 @@ def _parse_args(argv: Sequence[str] | None = None) -> tuple[argparse.Namespace, 
         choices=[style.name.lower() for style in Style],
         default=Style.DEATHMATCH.name.lower(),
         help="What the players fight for (default deathmatch); the others need --map-list and "
-        "--game-dir",
+        "--game-dir, cooperative also --sabre-squadron. In a cooperative game the enemies only "
+        "walk around so far and do not shoot",
+    )
+    parser.add_argument(
+        "--coop-lives",
+        type=_lives,
+        help="Lives that all players of a cooperative game have together, besides the first one of "
+        "each (default 30); -1 means no limit",
+    )
+    parser.add_argument(
+        "--coop-difficulty",
+        type=int,
+        choices=range(1, 5),
+        help="Difficulty of a cooperative game (default 3)",
     )
     parser.add_argument(
         "--round-limit",
@@ -239,6 +261,8 @@ def _parse_args(argv: Sequence[str] | None = None) -> tuple[argparse.Namespace, 
     style = Style[args.style.upper()]
     if style is not Style.DEATHMATCH and None in (map_list, args.game_dir):
         parser.error(f"--style {args.style} needs --map-list and --game-dir")
+    if style is Style.COOPERATIVE and not args.sabre_squadron:
+        parser.error(f"--style {args.style} needs --sabre-squadron")
     try:
         maps = (
             _load_maps(map_list, args.maps, style.map_type, sabre=args.sabre_squadron)
@@ -255,6 +279,8 @@ def _parse_args(argv: Sequence[str] | None = None) -> tuple[argparse.Namespace, 
             args.max_inactivity,
             style,
             sabre=args.sabre_squadron,
+            coop_lives=args.coop_lives,
+            coop_difficulty=args.coop_difficulty,
         )
     except ValueError as error:
         parser.error(str(error))
@@ -300,6 +326,7 @@ async def _run(
 ) -> None:
     rotation = rotation or MapRotation()
     master: GameSpyMaster | None = None
+    admission: Admission | None = None
     stop = asyncio.Event()
     _stop_on_signals(stop)
     try:
@@ -351,7 +378,10 @@ async def _run(
         master = GameSpyMaster(
             ip, info, master_address=master_address, heartbeat_interval=heartbeat_interval
         )
-        await master.start()
+        if master_address is not None:  # The original has this port only then, too.
+            admission = Admission(ip, port + ADMISSION_PORT_OFFSET)
+            await admission.start()
+        await master.start()  # Last, because it announces the server.
         _LOG.info(
             "listening",
             extra={
@@ -369,6 +399,8 @@ async def _run(
             if master is not None:
                 master.close()
         finally:
+            if admission is not None:
+                admission.close()
             rotation.close()
             host.close()
             session.close()
@@ -397,7 +429,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     except OSError as error:
         _LOG.error(
             "cannot start",
-            extra={"host": args.host, "port": args.port, "error": str(error)},
+            extra={
+                "host": args.host,
+                "ports": f"{args.port} to {args.port + QUERY_PORT_OFFSET}",
+                "error": str(error),
+            },
         )
         return 1
     return 0

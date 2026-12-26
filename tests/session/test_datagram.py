@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
+import socket
+
 import pytest
 
 import replay_records as replay
@@ -12,6 +15,8 @@ from scripted_players import (
     FRAME_55,
     FRAME_201,
     SETTINGS,
+    ScriptedClient,
+    hosting,
     rejoin,
 )
 
@@ -160,3 +165,25 @@ def test_captured_datagrams_match() -> None:
     assert (
         datagram.encode_datagram(0, (datagram.Record(0, 4, 1, replay.SMALL_UPDATE),)) == _FRAME_215
     )
+
+
+@pytest.mark.parametrize(
+    ("size", "lost"), [(503, 0), (503, 1), (700, 0), (1200, 0), (1200, 1), (1200, 2)]
+)
+def test_scripted_client_begins_again_after_a_lost_piece(size: int, lost: int) -> None:
+    """As it happened once: only then the repetition of the first record can help."""
+
+    async def exchange() -> bytes:
+        async with hosting() as host:
+            client = ScriptedClient(host)
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
+                sender.bind(("127.0.0.1", 0))
+                client.sock.connect(sender.getsockname())
+                first, second = (datagram.split_datagram(whole, number) for number in (0, 1))
+                for piece in (*first[:lost], *first[lost + 1 :], *second):
+                    sender.sendto(piece, client.sock.getsockname())
+                async with asyncio.timeout(3):
+                    return await client.packet()
+
+    whole = bytes(3) + (bytes(range(100)) * 12)[:size]
+    assert datagram.decode(asyncio.run(exchange()))[3:] == whole[3:]

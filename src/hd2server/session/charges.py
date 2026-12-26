@@ -1,6 +1,6 @@
-"""What players do for the objectives of a map, and what its scripts do then.
+"""What players do for the objectives of a map, and the states that its scripts ask for and set.
 
-Players lay charges, take pictures and bring things; the scripts also wait for destroyed things.
+Players lay charges, take pictures and bring things.
 
 The rules are those of the original server; docs/reference/objectives.md has them with their
 evidence.
@@ -10,40 +10,26 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import replace
-from math import dist
 from typing import TYPE_CHECKING
 
 from hd2server.session import messages, world
 from hd2server.session.explosions import Explosive
-from hd2server.session.mission import (
-    Carrying,
-    Destroy,
-    DestroyGun,
-    Effect,
-    GiveZone,
-    Mission,
-    Nearing,
-    SaveValue,
-    SetCharge,
-    SetObjective,
-    SetOff,
-    Signal,
-    Unless,
-    Wait,
-)
 from hd2server.session.peer import Peer
 from hd2server.session.reports import DEFUSE, LAY_CHARGE, USE
 from hd2server.session.world import (
     DELIVERED,
     DELIVERY_WAITS,
+    FIRST_ENTITY,
     PHOTO_WAITS,
     PHOTOGRAPHED,
     Blast,
     Charge,
     ChargeState,
     Delivery,
+    Deposit,
     Gun,
     Photo,
+    Switch,
     World,
 )
 
@@ -52,8 +38,11 @@ if TYPE_CHECKING:
 
 # From the request to the end of the work [CONFIRMED: experiment, both within 0.1 s].
 _WORK_TIMES = {LAY_CHARGE: 3.0, DEFUSE: 4.0, USE: 2.0}  # Seconds; the last one a picture.
-_WHOLE, _GONE = 1, 0  # What a script is told about a car, or a thing with an animation.
+_GOES_OFF, _GUN_READY, _GUN_DESTROYED = 1, 1, 2  # What scripts say of an explosion and a gun.
+_ONLY_BURNS = 666  # A thing with an animation; what follows is not known here.
 _CAMERA = 229  # [CONFIRMED: static, 0x58CBF0; experiment]
+
+_Other = Blast | Gun | Deposit | Switch  # What has a state and is no place for a charge.
 
 
 class Charges:
@@ -64,12 +53,9 @@ class Charges:
         self._charges: dict[int, Charge] = {}  # By entity.
         self._places: dict[int, Delivery | Photo] = {}
         self._states: dict[int, int] = {}  # Of these places.
-        self._others: dict[int, Blast | Gun] = {}  # What a script can change once.
-        self._mission = Mission()
-        self._carried: set[Carrying] = set()  # What was so at the last look.
-        self._near: set[Nearing] = set()
-        self._ended: set[str] = set()  # The scripts that do nothing more.
-        self._values: dict[int, int] = {}  # What the scripts have saved.
+        self._others: dict[int, _Other] = {}
+        self._animations: frozenset[int] = frozenset()
+        self._breakable: frozenset[int] = frozenset()  # Also barrels.
         self._destroyed: set[int] = set()
         self._working: dict[int, object] = {}  # What each player, by number, is doing now.
 
@@ -85,12 +71,10 @@ class Charges:
             entity: DELIVERY_WAITS if isinstance(place, Delivery) else PHOTO_WAITS
             for entity, place in self._places.items()
         }
-        self._others = {thing.entity: thing for thing in things if isinstance(thing, Blast | Gun)}
-        self._carried.clear()
-        self._near.clear()
-        self._ended.clear()
-        self._mission = Mission() if points is None else points.mission
-        self._values = dict(self._mission.values)
+        self._others = {thing.entity: thing for thing in things if isinstance(thing, _Other)}
+        self._animations = frozenset(t.entity for t in things if isinstance(t, world.Animation))
+        bombs = () if points is None else points.bombs
+        self._breakable = self._animations | {bomb.index + FIRST_ENTITY for bomb in bombs}
         self._destroyed.clear()
         self._working.clear()
 
@@ -108,6 +92,12 @@ class Charges:
     def act(self, peer: Peer, action: int, entity: int, parameter: int = 0) -> bool:
         """Do something for an objective; False if that thing is not there for it."""
         place = self._places.get(entity)
+        if action == USE and isinstance(switch := self._others.get(entity), Switch):
+            if peer.health:
+                self._others[entity] = switch.turned()
+                self._fight.broadcast(messages.acted(peer.number, action, entity, parameter))
+                self._fight.scripts.happen(entity, "onuse")
+            return True
         if place is None or action != USE:
             return self.work(peer, action, entity)
         if isinstance(place, Photo):
@@ -116,10 +106,21 @@ class Charges:
         elif self._can_deliver(peer, place):
             # Like the original, also when it is there already, and from any distance.
             self._fight.broadcast(messages.delivered(entity, peer.number, action, parameter))
-            self._set_state(entity, DELIVERED, peer)
+            self._states[entity] = DELIVERED
         else:
             self._fight.broadcast(messages.acted(peer.number, action, entity, parameter))
         return True
+
+    def put_down(self, peer: Peer, entity: int) -> None:
+        """[CONFIRMED: static, 0x638010; experiment] Without the thing nobody sees anything."""
+        place = self._others.get(entity)
+        if not isinstance(place, Deposit) or place.is_filled or not peer.health:
+            return
+        number = next((n for n, item in peer.items.items() if item == place.item), None)
+        if number is not None:
+            peer.use_up(number)
+            self._others[entity] = replace(place, is_filled=True)
+            self._fight.broadcast(messages.put_down(entity, peer.number, number))
 
     def _can_deliver(self, peer: Peer, place: Delivery) -> bool:
         has_item = place.item is None or place.item in peer.items.values()
@@ -158,23 +159,24 @@ class Charges:
         if not peer.health or peer.spawn is not life:
             return
         if action == USE:
-            self._set_state(entity, PHOTOGRAPHED, peer)
+            self._states[entity] = PHOTOGRAPHED
             return
         charge = self._charges[entity]
         if action == DEFUSE:
             if charge.state is ChargeState.LAID:
                 self._fight.broadcast(world.charge_taken_away(entity))
-                self._change(charge, ChargeState.FREE, peer)
+                self._change(charge, ChargeState.FREE)
         elif charge.state is ChargeState.FREE:
             fitting = [number for number, item in peer.items.items() if item == charge.item]
             if fitting:
                 number = fitting[-1]  # As recorded, twice.
                 peer.use_up(number)
                 self._fight.broadcast(world.charge_laid(entity, peer.number, number))
-                self._change(charge, ChargeState.LAID, peer)
-                asyncio.get_running_loop().call_later(
-                    charge.fuse, self._explode, self._charges[entity], peer
-                )
+                self._change(charge, ChargeState.LAID)
+                if charge.fuse:  # Otherwise it stays there [CONFIRMED: experiment].
+                    asyncio.get_running_loop().call_later(
+                        charge.fuse, self._explode, self._charges[entity], peer
+                    )
 
     def _explode(self, laid: Charge, by: Peer) -> None:
         # A new object for every charge that is laid: this one can be gone.
@@ -183,102 +185,60 @@ class Charges:
         self._fight.broadcast(world.charge_explodes(laid.entity))
         # What it hurts counts for who laid it; the scripts come later [CONFIRMED: experiment].
         self._fight.explode(laid.position, Explosive(laid.power, laid.radius), by)
-        self._change(laid, ChargeState.EXPLODED, by)
+        self._change(laid, ChargeState.EXPLODED)
 
     # --- Scripts -----------------------------------------------------------
 
-    def thing_destroyed(self, entity: int, by: Peer | None) -> None:
-        """Do what the script of a thing says about its end."""
+    def thing_destroyed(self, entity: int) -> None:
+        """Let the scripts know the end of a thing."""
         if entity not in self._destroyed:
             self._destroyed.add(entity)
-            self._run(self._mission.deaths.get(entity, ()), by)
-            self._watch(entity, _WHOLE, _GONE, by)
+            self._fight.scripts.happen(entity, "ondeath")
 
-    def look(self) -> None:
-        """Do what the scripts say about who has something now, and where, and about the cars."""
-        for near in self._mission.nearing:
-            car = self._fight.car(near.car)
-            if car is None or dist(car.position, near.place) >= near.distance:
-                self._near.discard(near)
-            elif near not in self._near:
-                self._near.add(near)
-                self._follow(near.script, near.effects, None, is_last=near.is_last)
-        for wanted in self._mission.carrying:
-            carrier = next((p for p in self._fight.peers.values() if self._is_so(wanted, p)), None)
-            if carrier is None:
-                self._carried.discard(wanted)
-            elif wanted not in self._carried:
-                self._carried.add(wanted)
-                self._run(wanted.effects, carrier)
-
-    def _is_so(self, wanted: Carrying, peer: Peer) -> bool:
-        return (
-            peer.team == wanted.side
-            and peer.health > 0
-            and wanted.item in peer.items.values()
-            and (wanted.place is None or dist(peer.position, wanted.place) < wanted.distance)
-            and (wanted.value is None or bool(self._values.get(wanted.value)))
-        )
-
-    def _set_state(self, entity: int, state: int, by: Peer | None) -> None:
-        before, self._states[entity] = self._states[entity], state
-        self._watch(entity, before, state, by)
-
-    def _change(self, charge: Charge, state: ChargeState, by: Peer | None) -> None:
+    def _change(self, charge: Charge, state: ChargeState) -> None:
         self._charges[charge.entity] = replace(charge, state=state)
-        self._watch(charge.entity, charge.state, state, by)
 
-    def _watch(self, entity: int, before: int, after: int, by: Peer | None) -> None:
-        for watch in self._mission.watches:
-            if watch.entity == entity and watch.begins(before, after):
-                self._follow(watch.script, watch.effects, by, is_last=watch.is_last)
+    def state(self, entity: int) -> int | None:
+        """Return what a script is told about a thing; ``None`` if that is not known here."""
+        if (charge := self._charges.get(entity)) is not None:
+            return charge.state
+        if entity in self._states:
+            return self._states[entity]
+        match self._others.get(entity):
+            case Blast(is_on=is_on):
+                return int(is_on)
+            case Gun(is_destroyed=is_destroyed):
+                return _GUN_DESTROYED if is_destroyed else _GUN_READY
+            case Deposit(is_filled=is_filled):
+                return int(is_filled)
+            case Switch(state=state):
+                return state
+        return int(entity not in self._destroyed) if entity in self._breakable else None
 
-    def _follow(
-        self, script: str, effects: tuple[Effect, ...], by: Peer | None, *, is_last: bool
-    ) -> None:
-        if script not in self._ended:
-            if is_last:
-                self._ended.add(script)
-            self._run(effects, by)
+    def set_state(self, entity: int, state: int) -> None:
+        """Follow a script that gives a thing a state."""
+        if (charge := self._charges.get(entity)) is not None:
+            if charge.state != state and state in tuple(ChargeState):
+                self._fight.broadcast(world.charge_state(entity, ChargeState(state)))
+                self._change(charge, ChargeState(state))
+        elif isinstance(other := self._others.get(entity), Gun):
+            if state == _GUN_DESTROYED and not other.is_destroyed:
+                self._others[entity] = replace(other, is_destroyed=True)
+                self._fight.broadcast(world.gun_destroyed(entity))
+        elif isinstance(other, Switch):  # No client is told [CONFIRMED: static, 0x63DAC0].
+            self._others[entity] = other.at(state)
+            self._fight.scripts.happen(entity, "onuse")
+        elif isinstance(other, Blast | Deposit):
+            if isinstance(other, Blast) and state == _GOES_OFF:
+                self._set_off(entity)
+        elif state != _ONLY_BURNS:
+            self.destroy(entity)
 
-    def _run(self, effects: tuple[Effect, ...], by: Peer | None) -> None:
-        for number, effect in enumerate(effects, 1):
-            if isinstance(effect, Unless):
-                if self._values.get(effect.value):
-                    continue
-                effect = effect.effect
-            match effect:
-                case SetCharge(entity, state):
-                    charge = self._charges[entity]
-                    if charge.state is not state:
-                        self._fight.broadcast(world.charge_state(entity, state))
-                        self._change(charge, state, by)
-                case SetObjective(number, status):
-                    self._fight.occupation.set_objective(number, status)
-                case Destroy(entity):
-                    self._fight.destroy(entity)
-                    self.thing_destroyed(entity, by)
-                case SaveValue(number, value):
-                    self._values[number] = value
-                case SetOff(entity):
-                    self._set_off(entity)
-                case DestroyGun(entity):
-                    if isinstance(gun := self._others[entity], Gun) and not gun.is_destroyed:
-                        self._others[entity] = replace(gun, is_destroyed=True)
-                        self._fight.broadcast(world.gun_destroyed(entity))
-                case GiveZone(entity, side):
-                    self._fight.occupation.give(entity, side)
-                case Wait(seconds):
-                    asyncio.get_running_loop().call_later(
-                        seconds, self._go_on, effects[number:], by, self._fight.restarts
-                    )
-                    return
-                case Signal():
-                    self._answer(effect, by)
-
-    def _go_on(self, effects: tuple[Effect, ...], by: Peer | None, restarts: int) -> None:
-        if restarts == self._fight.restarts:
-            self._run(effects, by)
+    def destroy(self, entity: int) -> None:
+        """Destroy a thing that has an animation for that."""
+        if entity in self._animations and entity not in self._destroyed:
+            self._fight.destroy(entity)
+            self.thing_destroyed(entity)
 
     def _set_off(self, entity: int) -> None:
         blast = self._others[entity]
@@ -287,12 +247,3 @@ class Charges:
             self._fight.broadcast(world.blast_goes_off(entity))
             # [CONFIRMED: experiment] It hurts people; nobody gains or loses a point.
             self._fight.explode(blast.position, Explosive(blast.power, blast.radius), None)
-
-    def _answer(self, signal: Signal, by: Peer | None) -> None:
-        answer = self._mission.answers.get(signal)
-        if (
-            answer is not None
-            and not any(self._values.get(number) for number in answer.values)
-            and self._destroyed.issuperset(answer.things)
-        ):
-            self._run(answer.effects, by)

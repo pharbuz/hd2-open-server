@@ -1,0 +1,295 @@
+"""The soldiers of a map while a round runs: who is hidden, who lives, what their scripts do.
+
+Their scripts (``map_scripts``) send them along the ways of the map (``walking``); they do not think
+yet. Evidence: docs/reference/cooperative.md.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from dataclasses import KW_ONLY, dataclass, replace
+from math import atan2, cos, sin
+from struct import pack, unpack
+
+from hd2server.gamefiles.figures import CROUCHING, LYING, STANDING
+from hd2server.gamefiles.scene import Vector
+from hd2server.gamefiles.script_language import Value
+from hd2server.session import messages
+from hd2server.session.bodies import Body
+from hd2server.session.loadout import FIXED_PLACES, IN_BACKPACK
+from hd2server.session.map_soldiers import NO_NUMBER, Carried, MapSoldier, Stationed
+from hd2server.session.maps import SpawnPoints
+from hd2server.session.messages import Animation
+from hd2server.session.peer import Peer
+from hd2server.session.snapshot import (
+    Geometry,
+    Motion,
+    encode_snapshots,
+    lying_at,
+    soldier_state,
+    step_between,
+)
+from hd2server.session.walking import Gait, Walk, angle_between, speed
+from hd2server.session.world import World
+
+# The part of the health that is left for ``coopdifficulty`` 1 and 2; 3 and 4 leave all of it.
+_HEALTH = {1: 0.7, 2: 0.85}
+# [CONFIRMED: experiment] About how many degrees between the way and the direction that was told last
+# are left as they are: up to here only the velocity tells of a bend, and even the whole place
+# repeats the old direction.
+_STRAIGHT_ON = 45.0
+_PLACE_INTERVAL = 20  # States between two with the place; local policy, about once a second.
+_STANCES = {
+    "human_setmode_stand": STANDING,
+    "human_setmode_crouch": CROUCHING,
+    "human_setmode_lie": LYING,
+}
+
+_LONGEST_TEXT = 63  # Local policy; the missions have at most 16 characters.
+_GAITS = {
+    "human_setmode_silence": Gait.SILENT,
+    "human_setmode_walk": Gait.WALK,
+    "human_setmode_guard": Gait.GUARD,
+    "human_setmode_run": Gait.RUN,
+}
+_LONGEST_WAY = 1.0  # Seconds of walking at once when the server stood still; local policy.
+
+
+def _single(number: float) -> float:
+    (rounded,) = unpack("<f", pack("<f", number))
+    return float(rounded)
+
+
+@dataclass(slots=True, eq=False)
+class MapBody(Body):
+    """A soldier of the map; the number is that of the thing."""
+
+    _: KW_ONLY
+    post: Stationed
+    is_hidden: bool = False
+    was_woken: bool = False
+    mode: Gait = Gait.WALK  # What its script says [CONFIRMED: static, 0x5B3530; experiment],
+    gait: Gait = Gait.RUN  # and what the clients are told: that comes with the first walk.
+    walk: Walk | None = None
+    face: str = ""  # Only who joins later is told.
+    animation: tuple[str, int] = ("", 0)  # One that goes on.
+    told: Vector | None = None  # Where the clients see it; ``None``: tell them the whole place.
+
+    def motion(self, geometry: Geometry) -> Motion | None:
+        """Return what the next state tells of its way, and remember that it was told."""
+        going = self.walk is not None and self.walk.waits <= 0
+        rate = speed(self.gait, self.stance) if going else 0.0
+        way = self.walk.heading(self.position, self.yaw) if self.walk is not None else self.yaw
+        velocity = (cos(way) * rate, 0.0, sin(way) * rate)
+        if self.told is not None:
+            if not going:
+                return None
+            if (step := step_between(self.told, self.position)) is not None:
+                self.told = step[1]
+                return Motion(velocity, step[0])
+        self.told = geometry.position(*geometry.nearest(self.position))
+        return Motion(velocity, place=(geometry, self.position, self.yaw))
+
+    @property
+    def side(self) -> int:
+        return self.post.soldier.side
+
+    @classmethod
+    def at(cls, post: Stationed, difficulty: int) -> MapBody:
+        soldier = post.soldier
+        health = soldier.health
+        # A 32-bit factor, as in the original. The two with a number in a recording kept all.
+        if difficulty in _HEALTH and soldier.soldier == NO_NUMBER:
+            health = int(health * _single(_HEALTH[difficulty]))
+        return cls(
+            soldier.entity,
+            post=post,
+            items={thing.object: thing.item for thing in soldier.items},
+            worn={t.place: t.object for t in soldier.items if t.place in FIXED_PLACES},
+            packed=frozenset(t.object for t in soldier.items if t.place == IN_BACKPACK),
+            position=post.position,
+            yaw=post.yaw,
+            health=health,
+            face=soldier.face,
+        )
+
+
+def _check_text(text: str) -> None:
+    """Stop the script that has it, and not the game when the text is sent."""
+    if "\0" in text or len(text) > _LONGEST_TEXT:
+        raise ValueError("a text of a script that no message can hold")
+
+
+class Troops:
+    """All soldiers of the map."""
+
+    def __init__(self, peers: Mapping[int, Peer], broadcast: Callable[[bytes], None]) -> None:
+        self._peers = peers  # The host's own, by connection number.
+        self._broadcast = broadcast
+        self._points: SpawnPoints | None = None
+        self.bodies: dict[int, MapBody] = {}  # By entity.
+        self._by_name: dict[str, MapBody] = {}
+        self._news: dict[int, bool] = {}  # Who was hidden or shown in this pass.
+        self._played: list[tuple[int, Animation]] = []  # In this pass.
+        self._states = 0
+        self._walked_at: float | None = None
+        self.difficulty = 3
+
+    def set_difficulty(self, number: int) -> None:
+        """Take ``coopdifficulty``, 1 to 4; it counts from the next beginning of the map on."""
+        self.difficulty = number
+
+    def set_points(self, points: SpawnPoints | None) -> None:
+        self._points = points
+        self.clear()
+
+    def clear(self) -> None:
+        """Put everybody back for a new round."""
+        points = self._points
+        posts = () if points is None else points.posts
+        self.bodies = {post.soldier.entity: MapBody.at(post, self.difficulty) for post in posts}
+        self._by_name = {body.post.name: body for body in self.bodies.values()}
+        self._news.clear()
+        self._played.clear()
+        self._walked_at = None
+
+    def equipment(self) -> bytes | None:
+        """Give everybody the things of the files again, for clients who begin the map again."""
+        soldiers = [body.post.soldier for body in self.bodies.values()]
+        return messages.new_equipment(soldiers) if soldiers else None
+
+    def awake(self) -> list[MapBody]:
+        """Return who can be seen and hit."""
+        return [body for body in self.bodies.values() if body.health and not body.is_hidden]
+
+    def tell(self) -> None:
+        """Tell everybody who was hidden or shown in this pass of the scripts, and who plays what."""
+        if self._news:
+            self._broadcast(messages.hidden(self._news))
+            self._news.clear()
+        if self._played:
+            played, self._played = self._played, []
+            self._broadcast(messages.animations(played))
+
+    def states(self) -> bytes | None:
+        """Return the states of everybody who can be seen."""
+        awake = self.awake()
+        if not awake or self._points is None:
+            return None
+        self._states += 1
+        geometry = self._points.geometry
+        if self._states % _PLACE_INTERVAL == 1:
+            for body in awake:
+                body.told = None
+        return encode_snapshots(
+            (body.number, *soldier_state(body.stance, body.gait, body.motion(geometry)))
+            for body in awake
+        )
+
+    def now(self, world: World) -> World:
+        """Return the world for somebody who joins, with the soldiers as they are."""
+        if not self.bodies or self._points is None:
+            return world
+        geometry = self._points.geometry
+        things = []
+        for thing in world.things:
+            if isinstance(thing, MapSoldier):
+                body = self.bodies[thing.entity]
+                thing = replace(  # noqa: PLW2901
+                    thing,
+                    health=body.health,
+                    items=tuple(
+                        Carried(body.place_of(number) or 0, number, item)
+                        for number, item in body.items.items()
+                    ),
+                    is_hidden=body.is_hidden,
+                    was_woken=body.was_woken,
+                    face=body.face,
+                    animation=body.animation,
+                    body=None if body.health else lying_at(geometry, body.position),
+                )
+            things.append(thing)
+        return replace(world, things=tuple(things))
+
+    # --- Looks -------------------------------------------------------------
+
+    def play(self, name: str, animation: Animation) -> None:
+        """[CONFIRMED: static, 0x59B190] Only one that goes on is kept for who joins later."""
+        _check_text(animation.name)
+        if (body := self._by_name.get(name)) is not None and body.health:
+            kept = bool(animation.name) and animation.goes_on
+            body.animation = (animation.name, animation.times[1]) if kept else ("", 0)
+            self._played.append((body.number, animation))
+
+    def set_face(self, name: str, texture: str) -> None:
+        """No client is told at once [CONFIRMED: experiment, nine missions]."""
+        _check_text(texture)
+        if (body := self._by_name.get(name)) is not None:
+            body.face = texture
+
+    # --- Walking -----------------------------------------------------------
+
+    def walk(self, now: float) -> list[tuple[str, Walk]]:
+        """Let everybody go on their way; return who has come to its end, and which way it was."""
+        seconds = 0.0 if self._walked_at is None else min(now - self._walked_at, _LONGEST_WAY)
+        self._walked_at = now
+        arrived = []
+        for body in self.awake():
+            if (walk := body.walk) is None:
+                continue
+            body.position = walk.go(body.position, speed(body.gait, body.stance), seconds)
+            if not walk.route:
+                body.walk = body.told = None
+                arrived.append((body.post.name, walk))
+            else:
+                heading = walk.heading(body.position, body.yaw)
+                if angle_between(heading, body.yaw) > _STRAIGHT_ON:
+                    body.yaw, body.told = heading, None
+        return arrived
+
+    def send(self, name: str, end: int) -> Walk | None:
+        """Send a soldier to a point; ``None`` if it is there or no way leads there."""
+        body, points = self._by_name.get(name), self._points
+        if body is None or points is None or not body.health:
+            return None
+        body.walk = None
+        ways = points.ways
+        start = ways.nearest(body.position)
+        way = () if start is None else ways.between(start, end)
+        if len(way) > 1:
+            # From where it stands straight to the second point, so that nobody goes back.
+            route = [(ways.points[point], ways.radii[point]) for point in way[1:]]
+            body.gait = body.mode
+            body.walk = Walk.begin(body.position, body.yaw, route, body.gait, body.stance)
+            body.yaw, body.told = body.walk.heading(body.position, body.yaw), None
+        return body.walk
+
+    def turn(self, name: str, there: Vector | None) -> None:
+        """Let a soldier who stands look at a place."""
+        body = self._by_name.get(name)
+        if body is not None and there is not None and body.walk is None and body.health:
+            x, z = there[0] - body.position[0], there[2] - body.position[2]
+            body.yaw, body.told = atan2(z, x), None
+
+    # -----------------------------------------------------------------------
+
+    def do(self, name: str, call: str, first: Value) -> None:
+        """Do what the script of a soldier says about it."""
+        if call == "human_suspend":
+            self._hide(name, bool(first))
+        elif (body := self._by_name.get(name)) is None:
+            return
+        elif call in _STANCES:
+            body.stance = _STANCES[call]
+        elif call in _GAITS:
+            body.mode = _GAITS[call]
+        elif call == "human_stop":
+            body.walk = body.told = None
+
+    def _hide(self, name: str, is_hidden: bool) -> None:
+        body = self._by_name.get(name)
+        if body is None or not body.health or body.is_hidden == is_hidden:
+            return
+        body.is_hidden, body.told = is_hidden, None
+        body.was_woken |= not is_hidden
+        self._news[body.number] = is_hidden

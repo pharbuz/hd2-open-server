@@ -1,6 +1,6 @@
 # STATUS.md — current state
 
-Updated: 2026-12-25
+Updated: 2026-12-26
 
 ## Operating model
 
@@ -29,11 +29,35 @@ is unchanged (`docs/workflows/hermes.md`).
 | WF-8  | coordinator       | DONE   | Pull requests that agents open and merge (user request, 2026-12-23): lifecycle §9, ADR 0004, `tools/merge_pr.py`, skill `hd2-pull-request`; three tests that kept the CI red. The first pull request (pharbuz/hd2-open-server#1) was merged with the script on 2026-12-23. The first release into `main` followed the same day (pharbuz/hd2-open-server#3). The human took the denials of push and `rm -rf` out of `.claude/settings.json`. |
 | B7    | coordinator | DONE | ISD1 reader; all blocks of the four archives' sampled files decode to their exact size. Compressed audio is reported as unsupported. |
 | B9    | coordinator | DONE | JSON logs, SIGINT/SIGTERM shutdown, option validation, `--master none`; tested through a real subprocess. |
-| B4–B6 | coordinator | B4 PARTIAL, B5 and B6 DONE | Of B4 the comparison with an answer of the original is missing (Next actions); the cooperative style, once in B5, is B33. |
+| B4–B6 | coordinator | B4 PARTIAL, B5 and B6 DONE | Of B4 an answer of the original with players in it was not recorded, because it declines scripted clients there; the cooperative style, once in B5, is B38 to B43. |
 | B3    | coordinator | PARTIAL | Address re-confirmed from the community page; the challenge test is the human's to run. |
 
 ## Done (cumulative)
 
+- Soldiers of the missions walk, first part of B40 (2026-12-26, `docs/reference/cooperative.md`, "Ways" and "Walking"): the ways come from `check2.bin`; the search for one is read from the program, speeds, turns and states are measured. Corners are cut by the radius that each point has in the file. Of 89 recorded walks 82 stay within 0.3 m, one is 3.5 m off. The four guards on the
+  walls of Libya1 walk as recorded, at most 0.6 m beside the track. Checked with recordings of all nine missions and with scripts of our own on a copy of the original (LAN). A real Sabre Squadron client saw them walk on Burgundy2 and Libya1 (2026-12-26).
+- Players take things from the dead, exchange them and leave some there, B51 (2026-12-26): the same messages as the original on Burgundy3 with two scripted players, but for what the original lets anybody take from the living (local policy). Not seen with a real client.
+- Doors are locked and unlocked by who has the key, B50 (2026-12-26): the same messages as the original on Brest in two runs with a scripted player, with and without the key. Not seen with a real client.
+- Health and abilities of the soldiers come from `HumanStore.def`, B48 (2026-12-26): right for the eight of Sabre Squadron too, which had 800 and 80 for everything. The same scripted choices on the original Sabre Squadron server and on this one.
+- The radio of Africa5 with zones, the rest of B39 (2026-12-26): its script puts it at one of four places, message and roster as in two recordings of the original (`docs/reference/occupation.md`). Not seen with a real client.
+- Animations and faces of those soldiers, the rest of B40 (2026-12-26): as recorded on Brest, Burgundy2, Libya3 and Sicily2. A real client showed `%kouka` and `%nuda` and different faces on Burgundy2.
+- What that check found (2026-12-26): soldiers turned their bodies at every small bend, the original only over 45 degrees. Ardennes1 with the script engine of all maps was played four rounds with a real client: charge, objective, restart of the map. **Open:** on the first start map, a minute into the round, that client showed no list of objectives; the messages are of the same kinds as the original's, which was not looked at with a real client.
+- One engine for the scripts of all maps, B39 part 2 (2026-12-26): the old reader of a few fixed kinds of blocks is gone (`session/mission.py`, `session/script_runs.py`). New for players: the radios in the
+  houses of Burma1 play while their door is open, the light of doors on Czech4 changes, Africa2 has its sounds (Czech2 and Czech5 with zones have some too, not compared with a recording), who joins later gets the list of them as from the original. The same events on all 24 maps with
+  scripts give the same messages as before but for two corrections (`docs/reference/objectives.md`, "When scripts run"). Checked with recordings of the original (`w1` to `w3`, `c1`, local only) and scripted players. A real client played Ardennes1 with it (2026-12-26). **Not seen** with one: Burma1, Czech4, Africa2.
+- Cooperative games, B39 part 1 (2026-12-26, `docs/reference/cooperative.md`, "What the scripts ask and do"): scripts set objectives, open start zones, move and lock doors, let things explode, show subtitles
+  and let people speak; players use switches and put the radio of Brest down. Three scripted players won Brest on the original and on this server with the same messages in the same order (local recordings
+  `k7`). In every style switches now turn, and a charge without a fuse (Arctic1, laid again) stays instead of exploding at once. The scripts of all nine missions ran with 8 players and random events, 7.5 minutes of game time each, without an error of theirs. A real client was later on Libya1 and Burgundy2 only; Brest with its radio and switches was not seen with one.
+- B4 (2026-12-26): heartbeats have the same bytes as the original's, with `gamemode`, players and teams, and a sign of life every 20 s; the original ran with `-domain internet` as a copy whose master was 127.0.0.1. The human was not asked
+  about this run beforehand: the general yes of 2026-12-24 is for starting the original server, and until then it was used with `-domain local` only.
+- B49, the code (2026-12-26): the exchange on UDP base + 2 before a client of the internet list connects; CD keys are not checked. Not seen with a real client.
+- Cooperative games, B38 parts 2 and 3 (2026-12-26, `docs/reference/cooperative.md`): `--style cooperative`. The scripts of a mission run (`gamefiles/script_language.py`, `session/script_machine.py`) and
+  decide who is hidden and who wakes, as in 14 recordings of the original; soldiers of the map are in the states and can be shot, for a point and a kill; common lives, the end of the round and the
+  new beginning follow the program, the clock and the equipment message byte for byte. A real Sabre Squadron client played on this server (Libya1, 2026-12-26, Windows, 5 min 40 s on the map): it shot a soldier for 1 kill, used up 5 lives, lost the round and began the next one.
+  **Not yet:** the soldiers do not shoot (B41).
+- Cooperative games, B38 part 1 (2026-12-26, `docs/reference/cooperative.md`, "The roster"): the nine missions of Sabre Squadron load with their 735 soldiers, who are in the roster
+  as on the original (recorded with scripted clients on all nine; Burgundy3 to the last bit but the objectives), and the decoder reads the roster, the clock and what is said about soldiers. The size of
+  Burgundy1 and Burgundy2 was measured. Fixed on the way: on Czech2 with objectives the players' object numbers began at 0 instead of 12.
 - WF: the role `continuation-judge` and stage 10 of the lifecycle (2026-12-24, ADR 0005): after each task a fresh agent says whether the work goes
   on and with what; going on is normal while something can be done without the human.
 - B8 (2026-12-24, Windows): the Sabre Squadron client joined this server and played for 126 s on Africa1 (walk, one shot, chat); no change of the server was needed. **Not seen:** maps and
@@ -413,7 +437,7 @@ capture: local only
 ```
 
 - B5, Africa1 and Arctic3 of the objectives style (2026-12-25): signals between scripts, values that they save, things that a script destroys. Two scripted games on the original and here gave the same objectives,
-  winners and points (`docs/reference/objectives.md`, "Signals"; grenades at a tank differ, B31). Not seen by a real client.
+  winners and points (`docs/reference/objectives.md`, "Signals"; grenades at a tank differed until B31). Not seen by a real client.
 - Deaths while a round is over count until the map begins again, as recorded on the original in deathmatch and objectives (assumed for occupation); here they did not.
 - A restart lists the wires that can be cut again, as recorded on Arctic3; here the list was empty.
 - B5, the last three maps of the objectives style (2026-12-25): a photograph (Czech3), documents that are brought to a radio set (Burma2), documents that are carried (Burma1). Four scripted games on the original and here gave
@@ -442,9 +466,37 @@ capture: local only
 ```
 
 
+- Sides evened out, B35 (2026-12-25): with `autoteambalance` the last players of a side that is too large change it when the map begins or begins again, the shares of the map (60/40 on Africa1, Africa4 and
+  Czech2) count, also for a refused side, and the automatic choice counts like the original (`docs/reference/sides.md`, `session/sides.py`). Six recordings with up to six scripted
+  players; the same plans end the same here. A real client was moved three times; equipment screen, start and countdown as on the original, the view behind the countdown not (`sides.md`).
+- Wrecks of tanks count for explosions, B37 (2026-12-26): once the pieces lie still, their boxes from the wreck's model widen the reach, so that players on its edge die, and stop grenades
+  (`docs/reference/session-transport-31568.md`, "Wrecks"; `gamefiles/map_bombs.py`, `session/explosions.py`). Model and time come from the game files. Only parts within the radius count now, for whole things too.
+  Compared with lists read from the running original on Arctic3 and Africa1. Two scripted games of Arctic3 played in full on both: the same tanks go, and who throws at a wreck dies; one thrower without a wreck
+  near lost 345 there and nothing here. In two other recordings the second player at a wreck was hurt 2.9 s late or not at all there: an explosion works through a list (B45). Not seen with a real client: no message is new.
+- Barrels, mounted guns, supply boxes, ladders and places of charges stand in the way, B36 (2026-12-25): shots and grenades went through them before (`docs/reference/session-transport-31568.md`, "Things in the
+  way"; `gamefiles/obstacles.py`). Bullets destroy barrels, whose explosion now counts for nobody. Materials from the program, recorded on Normandy, Africa1 and Africa5; 49 of the same shots and the games of B31
+  played again here. The same loss wherever both servers hit the victim. Shots between the shins hit here and not there, also without a box; behind low guns the part differs (both B44).
+  Of the ten shots of one recording at boxes (`o-m5`) only three were played here.
+  With a real client: a player behind a Flak 38 loses 120 less (trunk 299 for 419, leg 98 for 138). A barrel that the server blows up kills the player beside it but stays whole on the screen, on the original too.
+
+```
+INTEROP B36 2026-12-25 and 26 windows/native, HD2.exe 1.12.0, Normandy deathmatch, one real client and two active scripted players; operated by the game-operator
+on this server at 61ff904 (--master none): shot through a Flak 38 PASS; two barrels, 3 hits each of an Enfield Mk. 4: player at 4.4 m dead, barrel whole on the screen
+on the original HD2DS.exe (-domain local): two barrels, one by the real client: player dead ("explosion of the map", by nobody), barrel whole on the screen: the same, PASS
+not tried: MG 42, manned guns, ladders, boxes and charges with a real client; a grenade at a barrel on the original; sound
+capture: local only
+```
+
+- Tanks, planes and guns of the map stand in the way, B31 (2026-12-25): bullets and grenades went through them before. Bullets hurt them, their material takes a part of every
+  hit, and their own explosion counts for nobody (`docs/reference/session-transport-31568.md`, "Things that explode"; `session/solids.py`). Numbers read from the running original on
+  Arctic1, Arctic3 and Africa1; seven scripted games here destroy the same things after the same number of shots and grenades; who is hurt differs once tanks nearby are gone (B37). A real client saw a fuel tank explode, not a tank or gun of the map; no message is new.
+- When scripts run, B34 (2026-12-25): one thing every 0.1 s and in the order of the original, instead of all at once (`docs/reference/objectives.md`, "When scripts run"). Read from
+  the program and checked against recordings of six maps. The same scripted games on Ardennes1, Alps3, Africa1, Arctic3 and Czech1 end the same on both servers; objective 2 of Ardennes1 now fails like there,
+  and so does objective 3 of Alps3 when the tank is lost after it came to the end.
+  Not seen with a real client; no message is new.
 - The rules by the administrator, B17 (2026-12-25): `svcmd pointlimit 7` and 14 other rules (`docs/reference/message-fields.md`, "Commands for the rules"), limits of the values and message 18 as
   on the original. Every command recorded there on Africa2 and Czech3 (LAN mode). The same scripted plans here gave the same supported rules, damage among friends (0, 10 and 100 percent; 30 and 50 only
-  recorded there, unit test here), warm-up of 4 s, intervals of the waves, and end of the round by `roundlimit 1`, `pointlimit 1` and `-3`. Not the same: `pointlimit -3` for only 0.7 s ended the round here and not there (it looks less often); the first wave and the first round come earlier here, because the first
+  recorded there, unit test here), warm-up of 4 s, intervals of the waves, and end of the round by `roundlimit 1`, `pointlimit 1` and `-3`. Not the same: `pointlimit -3` for only 0.7 s ended the round here and not there (it probably looks less often); the first wave and the first round come earlier here, because the first
   player waits for no warm-up; and a scripted player whose side was refused can play there, here not.
   INTEROP B17-rules 2026-12-25 windows/native, HD2.exe on this server at 5c6d4c5, Africa1 deathmatch, `--master none --round-limit 20 --admin-password ...`, joined through the LAN list; operated by the
   game-operator: `pointlimit` (scoreboard), `allowcrosshair`, `3rdpersonview`, `roundlimit` 1 (round over at once), `warmup` 20 with `restart`, `fallingdmg` 0 and 1 (6 m; for this one the start position was replaced) all took effect. PASS.
@@ -453,6 +505,13 @@ capture: local only
   Scripted games on `HD2DS_SabreSquadron.exe` in LAN mode and here; what still differs is written there.
 
 ```text
+INTEROP B35/B28/B31 2026-12-25 windows/native, HD2.exe 1.12.0 on this server at d2a669e and on the original HD2DS (LAN mode), Africa1 objectives, three scripted players; operated by the game-operator
+reached: a player moved to the other side, new equipment, start on the new side; without a choice a green, broken equipment screen, the same on the original (`docs/reference/sides.md`)
+reached: six restarts in five trials, some (not counted) while the client was choosing equipment: the client always went on from "ROZGRZEWKA 00:00" (B28)
+seen: a fuel tank of the map shot by a scripted player burns, explodes and leaves a wreck (B31)
+seen: sent away for inactivity 300 s after the last start; choosing a side or equipment does not count, as documented for the original
+seen: the view behind the countdown after a move is another one than on the original, and the list of players shows ping 0 (original 4-5) [cause UNKNOWN]
+not tried: a tank destroyed by the real client's own shots (about 14 fired, hits not known); leaving the equipment screen during a restart without a move
 INTEROP B32-sabre 2026-12-25 windows/native, HD2_SabreSquadron.exe 1.12.0 on this server at 4cfa3c1, --sabre-squadron, --master none, one real client, joined through the LAN list; operated by the game-operator
 reached: Libya1 and Poland deathmatch, Alps3 occupation, Alps3 and Ardennes1 objectives: spawned and walked on each, fired on all but Alps3 objectives
 reached: real charges: the barricade of Alps3 (objective 1) and the middle gun of Ardennes1 (explosion, wreck of the gun, objective 2; there the start position was moved next to the charge)
@@ -461,6 +520,15 @@ seen: HD2.exe shows the server grey in its list and cannot join, so its refusal 
 seen: the player was sent away for inactivity after about 5 minutes in the equipment screen, without a message on the screen
 seen: "part of the map was not found" in the log (Alps3 occupation 41 triangles, Poland 25, Ardennes1 3), no gap noticed
 not tried: Burgundy3, Ardennes2 and Normandy4 with the real client (scripted only); the tank of Alps3 and its gun, taking a zone; reloading the G43 was tried once and not seen
+capture: local only
+```
+
+### B44 — the body for shots (2026-12-26) DONE
+```text
+work:    gamefiles/figures.py reads the boxes of the body, the helmets and the animations; session/combat.py uses them for bullets, grenades and knives
+found:   ten boxes on the bones, first in a fixed order; how the arms are held depends on the class of the weapon; gunners by the first digit of SEAT<nn>
+checked: 317 recorded shots at players at rest: 313 the same part. 126 new shots on each server (Arctic3, Africa1, Burma1; 11 players and gunners): 88 of 89 hits of the original as computed, 74 of 77 the same on both; 9 hit here and not there, cause unknown (transport document, "The nine")
+not:     bodies in motion, people in cars, gunners of a Flak or a lying gun, a real client; knives not repeated
 capture: local only
 ```
 
@@ -498,15 +566,17 @@ capture: local only
 
 ## Next actions
 
-1. B34, B31, B35, B30, B29; cooperative (B33) is far larger.
-2. B28 — more restarts while a real client is on the equipment screen.
-3. B4 — needs the human's yes: the original server answers GameSpy only with `domain internet`, which announces it to the public master.
+1. The cooperative style: B41, first only the search in the program, then B42 and B43 (`docs/reference/cooperative.md`), with step 5 of B47 before the first code of B41; B30, B29; B45 last.
+2. For the human, B3 and B49: start this server with its default `--master` and join it with a real client from the internet list; UDP ports 31567 to 31570 have to be reachable from outside.
+- For the human: `win_play/ServerList.bin` (2606 bytes, a list of community servers, used by no code) is in the public repository since b01c3d8. Removing it leaves it in
+  the history; rewriting that needs the human's yes. Holds up nothing.
 
 ## Known limitations (honest scope)
 
+- In one of the recorded lives the original gave two magazines for the Bren the object number 65535 and skipped their own (56 and 57). The cause is not known; this server always numbers them.
 - Bullets go through walls without `--game-dir`, and always through doors that players open or close: only
-  the static shape of the map is known. The body is approximated by cylinders; a crouching or lying player's
-  head counts as trunk. Rate of fire and ammunition are not checked. A client tells itself how hard it fell.
+  the static shape of the map is known. The body for shots is the one of the game's files at rest: walking, turning slowly and
+  flinching are not followed; without the files it is made of cylinders. Rate of fire and ammunition are not checked. A client tells itself how hard it fell.
   Items that a player moves to the back or the head are not shown to others (nor by the original).
 - Laid explosives (items 67 and 68) work only at the places for charges of the maps with objectives, as on the original.
 - Objectives: Africa3, Africa4 and Arctic1 were not played with a real client, Africa1 and Arctic3 only entered; who leaves the game with the documents of Burma1 takes them along, as on the original.
@@ -515,7 +585,7 @@ capture: local only
   without `--game-dir` there is no ground, so grenades do no damage on contact and those with a fuse go off far below.
 - A client that is still loading when the map changes is dropped once it reports the old map (the original leaves it waiting).
 - When the last player leaves within seconds after a map change, reading the next map can stop all answers for 1-3 s.
-- The script calls of Normandy (lighthouse, weather that stays off) are not sent.
+- The weather of Normandy, which stays off, is not sent.
 - Without `--game-dir` Africa1 has room for 16 players and the other maps cannot be played.
 - Of the maps besides Africa1 only some were tried with a real client, among them Burma1, Africa5, Czech4 and Czech1 (objectives).
 - After a map change a client that still loads the next map can get the states of its cars; the effect is not known.
@@ -529,10 +599,10 @@ capture: local only
 - The ping on the scoreboard is measured with the game's probes, not by DirectPlay as on the original. More than two real clients at once were not tested.
 - A map that is refused (or any other than Africa1 without `--game-dir`) can be chosen with `--map`; clients then get the
   world state of Africa1 and cannot start.
-- Of the scripts of the maps only those of the objectives run (all at once, B34); weather and sounds are those of the beginning.
+- When a script changes the weather during a round, nobody is told: the weather is the one of the beginning.
 - Who destroys a car with a friend in it dies too: recorded with scripted clients, not seen with a real one.
-- Differences with an entry of their own in `PLAN.md`: parts that explosions exchange (B29), voices of the wounded (B30), grenades at a tank of Arctic3 (B31), sides that are not evened out when the map begins again (B35).
-- Requests to lock or unlock a door are ignored; HD2.exe did not offer them on Czech4 (`docs/reference/map-objects.md`, "Locks").
+- Differences with an entry of their own in `PLAN.md`: parts that explosions exchange (B29), voices of the wounded (B30), who is hurt late at a wreck (B45).
+- Locking and unlocking doors was not seen with a real client; HD2.exe did not offer it on Czech4. Picking a lock is only told to the others (`docs/reference/map-objects.md`, "Locks").
 - Public listing, GameSpy answers with players against a recording, ISD1 audio,
   most of the equipment that Sabre Squadron adds, other maps/styles: not verified.
 - The repeat timing (0.25 s, doubling to 2 s) is local policy; the original server's is not measured.

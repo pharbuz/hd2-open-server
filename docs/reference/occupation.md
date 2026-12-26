@@ -65,9 +65,8 @@ Here a player whose protection after the start still lasts survives that, as wit
 
 ## Start of a player (0x6DEAB0)
 
-* **Choosing the side.** The numbers of players, the new one included, can differ by at most 1.5: 2 to 1 is allowed, 2 to 0 is not. Only the difference counts
-  (0x78A6F0): at 4 to 0 the choice of the smaller side is refused too, and only the automatic choice helps. The answer to a refused
-  choice is message 14 with the side of before (2 none). Automatic: the Allies if the Axis have as many or more players.
+* **Choosing the side.** When a side is refused, what the automatic choice gives and who is moved: `sides.md`. The answer to a refused choice is message 14 with the
+  side of before (2 none).
 * A player can choose again at any time, dead or alive ("Ustawienia gracza" in the menu of the Polish client). The answer comes at once by the same rule; the other side counts
   from the next life with new equipment on [CONFIRMED: experiment]. A real client was seen to do so, 2026-12-24.
 * The original takes the side from the equipment, also when the player was given the other one [CONFIRMED: experiment]: who changes sides and has not accepted new
@@ -106,10 +105,21 @@ Code: `session/supplies.py`, `session/maps.py`. Recorded on Burma1 with two scri
 * **Clock** (type 8): `u10` and `u10` points of the Axis and of the Allies for zones, `u8` and `u8` rounds they have won.
 * **Round over** (type 13): the winner. A clock stands before it.
 
+## The radio of Africa5
+
+[CONFIRMED: experiment, two runs of the original with two scripted clients, 2026-12-26; static, 0x5CA0B0 and 0x5CA3D0] With the map a
+script begins that draws one of four places and calls `ITEM_Teleport(d_radio, teleport1 to 4)`. `d_radio` is the model of item 243 in
+the table of items, not the name of a thing on the map. The radio lies at the place then, turned like it.
+
+* **Message** about the item on the map (type 12): `u2` 0, `u10` its number, `u3` 3, the name of the place with a zero at the end. It came 0.3 and 0.4 s after the roster, which still has the old place.
+* **Who joins later** gets the new place and direction in the roster, and no message; the 120 bits of the entry are the same as those of this server.
+* Only this map uses the call in multiplayer: Burma2 with objectives has a script with it too (`burma2_mp_mrtvoly.scr`), but its `mpscripts.dta` gives it to nothing. If somebody has the radio in the bags the call does nothing here, and a new round puts it back and draws again [HYPOTHESIS, both; not recorded].
+
 ## What this server does not do yet
 
 * A box swings on its parachute: on the original it landed 0.43 m beside its place, both times. Who joins later sees it at its place here; the others see it where their own program let it land.
   A roof or a hill in the way would stop it earlier; this server counts the time to its place.
 * Who changes sides and goes on sending the old equipment stays on the old side, while the balance counts that player on the new one. A client that is modified to do so for
   ever could let one player more join the old side; accepted, because the original does the same.
-* Whether a start position is taken is decided by the distance of the players; the original looks with a ray.
+* Whether a start position is taken is decided by the distance of the other players; the original looks with a ray. The player who starts stands in nobody's way, neither here nor there
+  [CONFIRMED: experiment, Arctic3, 2026-12-25].

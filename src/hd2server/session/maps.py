@@ -2,17 +2,25 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-from dataclasses import dataclass
-from math import acos, asin, atan2, cos, sin, sqrt
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass, field
+from math import acos, atan2, cos, sin, sqrt
 from struct import Struct, unpack_from
 
 from hd2server.bits import BitWriter
-from hd2server.gamefiles.game_map import Place, chunks, damage_reported, rotate, text
+from hd2server.gamefiles.game_map import damage_reported
 from hd2server.gamefiles.map_bombs import MapBomb, Part
 from hd2server.gamefiles.map_objects import Actor, ActorType, MapObjects
-from hd2server.session.messages import Spawn
-from hd2server.session.mission import Mission, read_mission
+from hd2server.gamefiles.obstacles import Obstacle
+from hd2server.gamefiles.scene import Place, chunks, rotate, text
+from hd2server.gamefiles.script_language import Call, Code
+from hd2server.gamefiles.stands import Stand
+from hd2server.gamefiles.ways import Ways
+from hd2server.session import messages
+from hd2server.session.loadout import IN_BACKPACK
+from hd2server.session.map_soldiers import Carried, MapSoldier, Stationed
+from hd2server.session.messages import ALLIES, AXIS, Spawn
+from hd2server.session.script_calls import Weather
 from hd2server.session.snapshot import Geometry
 from hd2server.session.world import (
     FIRST_ENTITY,
@@ -23,6 +31,7 @@ from hd2server.session.world import (
     Charge,
     ChargeState,
     Delivery,
+    Deposit,
     Door,
     Gun,
     Lying,
@@ -30,13 +39,12 @@ from hd2server.session.world import (
     SupplyBox,
     Switch,
     Thing,
-    Weather,
     World,
     Zone,
-    fine_angle,
+    lying_angles,
+    quantize_angle,
 )
 
-_ANGLE_STEP = 6.29 / 255  # Radians, of an angle in 8 bits.
 # Kinds of things about which the roster says nothing.
 _WITHOUT_STATE = frozenset(
     {
@@ -49,7 +57,8 @@ _WITHOUT_STATE = frozenset(
     }
 )
 _DOOR_CHUNKS, _DOOR_WING = 39, 0x67  # Where they begin; the one with the other wing's name.
-_DOOR_STATE, _DOOR_LOCKED = 4, 32  # Places in the data of a door,
+_DOOR_STATE, _DOOR_KEY, _DOOR_LOCKED = 4, 28, 32  # Places in the data of a door,
+_DOOR_ANGLE = 8  # Radians, then radians a second [CONFIRMED: static, 0x625AB0].
 _OPEN_STATES = (1, 2)  # and the states that mean open.
 _SWITCH_STATE = 0  # The field of a switch that holds its state.
 # Fields of a place for a charge [CONFIRMED: static, 0x635800]; the fuse is in milliseconds.
@@ -57,18 +66,26 @@ _CHARGE_ITEM, _CHARGE_FUSE, _CHARGE_EFFECT, _CHARGE_LAID = 101, 102, 103, 104
 # Fields of a place where something is brought [CONFIRMED: static, 0x633370, 0x633BD0]: a sound,
 # an item or -1; the side, or 2 for both.
 _DELIVERY_ITEM, _DELIVERY_SIDE, _BOTH_SIDES = 100, 101, 2
+_DEPOSIT_ITEM = 100  # A text, then the item [CONFIRMED: experiment].
 # The data of a box: whether it has lists of items, flags, unknown, supplies, seconds until the next
 # box, and what the Axis and the Allies find there, -1 for nothing.
 _BOX, _BOX_LIST = Struct("<x5I10i10i"), 10
 # The data of an explosion: unknown, radius, power [CONFIRMED: experiment]; then what it looks like.
 _BLAST = Struct("<13x2f")
+# The data of a soldier: its party, 1, its health, eleven numbers and which one it is among those whom
+# players can choose, -1 for none.
+_SOLDIER = Struct("<x3I11II")
+# [CONFIRMED: experiment] The sides of the parties in the rosters of the nine missions: the enemies,
+# people who take no part, comrades and prisoners. The last two are as the table of soldiers says.
+_SIDES = {2: AXIS, 3: AXIS, 4: ALLIES, 5: AXIS}
+_FROM_THE_TABLE = frozenset({4, 5})
 _BLAST_HEIGHT = 1.0  # Metres above its place [CONFIRMED: static, 0x639820].
 _BOX_FLAGS = 0b110111  # [CONFIRMED: experiment] The original does not tell the fourth.
 
 
 @dataclass(frozen=True, slots=True)
 class _Scripted:
-    """What the scripts of a map set up. This server does not run them."""
+    """What the scripts of a map have set up before anybody comes."""
 
     weather: Weather | None = None
     sounds: tuple[str, ...] = ()
@@ -108,13 +125,25 @@ class SpawnPoints:
     # Known only with the game's files: fuel tanks and the like, and the boxes around the doors.
     bombs: tuple[MapBomb, ...] = ()
     doors: tuple[Part, ...] = ()
-    mission: Mission = Mission()
+    obstacles: tuple[Obstacle, ...] = ()
+    posts: tuple[Stationed, ...] = ()  # The soldiers of the map.
+    programs: Mapping[str, Code] = field(default_factory=dict)  # Its scripts.
+    stands: Mapping[str, Stand] = field(default_factory=dict)  # What a program can name,
+    entities: Mapping[str, int] = field(default_factory=dict)  # and which of that are things.
+    speeches: Mapping[int, float] = field(default_factory=dict)  # Seconds of the spoken lines.
+    ways: Ways = field(default_factory=Ways)  # Where the soldiers walk.
 
     @property
     def objectives(self) -> frozenset[int]:
-        """The objectives of the map that this server can tell are reached."""
+        """The objectives that something on the map can fulfil: a script, or taking a zone."""
         areas = (zone.area.objective for zone in self.world.zones)
-        return self.mission.objectives | {number for number in areas if number is not None}
+        reached = set()
+        for code in self.programs.values():
+            for call in code.calls():
+                match call:
+                    case Call("setobjectivestatus", (int() as number, messages.DONE)):
+                        reached.add(number)
+        return frozenset(reached | {number for number in areas if number is not None})
 
 
 def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
@@ -147,6 +176,7 @@ def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
             scripted.weather,
             scripted.sounds,
             tuple(_lying(objects)),
+            object_count=len(objects.items),
         )
         # Numbers that do not fit the messages show here, not when somebody joins.
         world.write(BitWriter(), ())
@@ -154,23 +184,41 @@ def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
         entities = {
             actor.name.lower(): entity for entity, actor in enumerate(objects.actors, FIRST_ENTITY)
         }
-        mission = read_mission(objects.scripts, entities, world.things, objects.goals)
-    return SpawnPoints(geometry, spawns, world, objects.bombs, objects.doors, mission)
+    return SpawnPoints(
+        geometry,
+        spawns,
+        world,
+        objects.bombs,
+        objects.doors,
+        objects.obstacles,
+        tuple(_posts(objects, world)),
+        objects.programs,
+        objects.stands,
+        entities,
+        objects.speeches,
+        objects.ways,
+    )
+
+
+def _posts(objects: MapObjects, world: World) -> Iterator[Stationed]:
+    """Yield the soldiers with their places [CONFIRMED: experiment, 359 on four maps]."""
+    places = {name.lower(): thing.place for name, thing in objects.places.items()}
+    for thing in world.things:
+        if isinstance(thing, MapSoldier):
+            name = objects.actors[thing.entity - FIRST_ENTITY].name.lower()
+            if name not in places:
+                raise ValueError(f"the soldier {name} has no place")
+            x, _, z = rotate(places[name].rotation, (0.0, 0.0, 1.0))
+            (party,) = unpack_from("<I", objects.actors[thing.entity - FIRST_ENTITY].data, 1)
+            yield Stationed(name, thing, places[name].position, atan2(z, x), party)
 
 
 def _lying(objects: MapObjects) -> Iterator[Lying]:
-    """[CONFIRMED: experiment] The six on four maps of the original server's rosters.
-
-    [HYPOTHESIS] How small a tilt is not sent: a step of the angle, as in the records of hits.
-    One of 1.1 degrees is not, one of 65.7 is.
-    """
+    """[CONFIRMED: experiment] The six on four maps of the original server's rosters."""
     on_the_map = [item for item in objects.items if item.place is not None]
     for number, item in enumerate(on_the_map, objects.wires):
         assert item.place is not None
-        x, y, z = rotate(item.place.rotation, (0.0, 0.0, 1.0))
-        yaw = fine_angle(atan2(z, x))
-        tilt = asin(max(-1.0, min(1.0, y)))
-        pitch = quantize_angle(tilt) if abs(tilt) >= _ANGLE_STEP else None
+        yaw, pitch = lying_angles(rotate(item.place.rotation, (0.0, 0.0, 1.0)))
         yield Lying(number, item.item, item.number, item.place.position, yaw, pitch)
 
 
@@ -192,22 +240,33 @@ def _things(objects: MapObjects, geometry: Geometry) -> Iterator[Thing]:
     for entity, actor in enumerate(objects.actors, FIRST_ENTITY):
         if actor.kind == ActorType.DOOR:
             (state,) = unpack_from("<I", actor.data, _DOOR_STATE)
+            (key,) = unpack_from("<i", actor.data, _DOOR_KEY)
             wing = doors.get(_other_wing(actor.data))
+            angle, speed = unpack_from("<2f", actor.data, _DOOR_ANGLE)
             yield Door(
                 entity,
                 bool(actor.data[_DOOR_LOCKED]),
                 state in _OPEN_STATES,
                 None if wing == entity else wing,
+                key,
+                angle / speed if speed > 0 else 0.0,
             )
         elif actor.kind == ActorType.SWITCH:
-            yield Switch(entity, unpack_from("<I", actor.fields()[_SWITCH_STATE])[0])
+            (state,) = unpack_from("<I", actor.fields()[_SWITCH_STATE])
+            yield Switch(entity, state, objects.switches.get(actor.name, 0))
+        elif actor.kind == ActorType.SOLDIER:
+            yield _soldier(entity, actor, objects)
+        elif actor.kind == ActorType.DEPOSIT:
+            (item,) = unpack_from("<I", actor.fields()[_DEPOSIT_ITEM], 4)
+            yield Deposit(entity, item)
         elif actor.kind == ActorType.CAR:
             yield _car(entity, actor, objects)
         elif actor.kind == ActorType.GUN:
             own = [item for item in objects.items if item.owner == actor.name]
             numbers = tuple(item.number for item in own)
             seats = objects.gunners.get(actor.name, ())
-            yield Gun(entity, own[0].item if own else 0, numbers, seats)
+            posture = objects.postures.get(actor.name)
+            yield Gun(entity, own[0].item if own else 0, numbers, seats, posture=posture)
         elif actor.kind == ActorType.ANIMATION:
             yield Animation(entity)
         elif actor.kind == ActorType.BLAST:
@@ -229,6 +288,26 @@ def _things(objects: MapObjects, geometry: Geometry) -> Iterator[Thing]:
             raise ValueError(f"the state of {actor.name} (kind {actor.kind}) is not known")
 
 
+def _soldier(entity: int, actor: Actor, objects: MapObjects) -> MapSoldier:
+    party, _, health, *_, number = _SOLDIER.unpack_from(actor.data)
+    if party not in _SIDES:
+        raise ValueError(f"the side of the soldier {actor.name} ({party}) is not known")
+    face = ""
+    if party in _FROM_THE_TABLE:
+        person = objects.people[number]
+        health, face = person.health, person.face
+    if not health:  # The roster would have to tell where the body lies.
+        raise ValueError(f"the soldier {actor.name} is dead when the map begins")
+    own = tuple(
+        Carried(item.kept, item.number, item.item)
+        for item in objects.items
+        if item.owner == actor.name
+    )
+    if any(thing.place > IN_BACKPACK for thing in own):
+        raise ValueError(f"the place of something that {actor.name} has is not known")
+    return MapSoldier(entity, _SIDES[party], number & 0xFF, health, own, face)
+
+
 def _supply_box(entity: int, actor: Actor, objects: MapObjects, geometry: Geometry) -> SupplyBox:
     has_items, flags, _, supplies, seconds, *items = _BOX.unpack_from(actor.data)
     place = objects.places[actor.name].place.position
@@ -240,7 +319,7 @@ def _supply_box(entity: int, actor: Actor, objects: MapObjects, geometry: Geomet
 
 def _blast(entity: int, actor: Actor, objects: MapObjects) -> Blast:
     radius, power = _BLAST.unpack_from(actor.data)
-    x, y, z = objects.goals[actor.name.lower()]
+    x, y, z = objects.stands[actor.name.lower()].position
     return Blast(entity, (x, y + _BLAST_HEIGHT, z), power, radius)
 
 
@@ -285,10 +364,6 @@ def _axis_and_angle(place: Place) -> tuple[tuple[float, float, float], float]:
     return (-x / length, -y / length, -z / length), 2 * acos(max(-1.0, min(1.0, w)))
 
 
-def quantize_angle(radians: float) -> int:
-    return int((radians + 3.145) / _ANGLE_STEP)
-
-
 _MG42_MAGAZINE = 216
 
 # Africa1 is playable without the game's files. [CONFIRMED: experiment] The start positions are
@@ -315,7 +390,7 @@ AFRICA1 = SpawnPoints(
     ),
     World(
         things=(
-            Door(32, locked=True),
+            Door(32, locked=True, key=240),
             *(Door(entity) for entity in range(33, 41)),
             Gun(41, _MG42_MAGAZINE, tuple(range(7))),
             *(Animation(entity) for entity in (43, 45, 46, 48, 50, 54)),
@@ -326,5 +401,6 @@ AFRICA1 = SpawnPoints(
         ),
         first_start=42,
         groups=53,
+        object_count=37,
     ),
 )

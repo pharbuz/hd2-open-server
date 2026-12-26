@@ -25,8 +25,7 @@ class _Rule:
 
 
 # What this server or the clients act on. The original has more, which would change nothing here:
-# allowrespawn, floodprotect, allowvehicles, autorestart, coopdifficulty,
-# cooplives, spawnonstart, teamlives and maxfreq.
+# allowrespawn, floodprotect, allowvehicles, autorestart, spawnonstart and maxfreq.
 _RULES: Mapping[bytes, _Rule] = {
     b"maxclients": _Rule("max_clients", high=32),
     b"pointlimit": _Rule("point_limit"),
@@ -40,6 +39,9 @@ _RULES: Mapping[bytes, _Rule] = {
     b"spawnprotection": _Rule("spawn_protection", high=15),
     b"inversedamage": _Rule("inverse_damage"),
     b"fallingdmg": _Rule("falling_damage"),  # this one
+    b"coopdifficulty": _Rule("coop_difficulty", 1, 4),  # Other styles do not look at it.
+    b"cooplives": _Rule("coop_lives", high=99),
+    b"teamlives": _Rule("team_lives"),
     b"allowcrosshair": _Rule("allow_crosshair"),  # and this one.
     b"maxping": _Rule("max_ping", is_told=False),
     b"maxinactivity": _Rule("max_inactivity", is_told=False),

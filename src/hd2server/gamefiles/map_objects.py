@@ -10,28 +10,34 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
+import re
+from collections.abc import Iterator
+from contextlib import suppress
 from dataclasses import dataclass, field
 from enum import IntEnum
-from itertools import product
+from itertools import count, product
 from math import atan2
 from struct import Struct, unpack, unpack_from
 
 from hd2server.gamefiles.armour import read_armour
 from hd2server.gamefiles.cars import CarModel, read_car, read_seats
-from hd2server.gamefiles.game_map import (
+from hd2server.gamefiles.figures import CROUCHING, STANDING
+from hd2server.gamefiles.game_map import MapModels, damage_reported
+from hd2server.gamefiles.human_store import PATH as PEOPLE
+from hd2server.gamefiles.human_store import Person, read_people
+from hd2server.gamefiles.map_bombs import MapBomb, Part, load_bombs, load_doors
+from hd2server.gamefiles.obstacles import Obstacle, Shapes, load_obstacles
+from hd2server.gamefiles.scene import (
     CHUNK_HEADER,
     NAME,
     POSITION,
     SCALE,
-    MapModels,
     Model,
     Node,
     Place,
     SceneObject,
     Vector,
     chunks,
-    damage_reported,
     floats,
     parent_of,
     read_scene,
@@ -40,8 +46,10 @@ from hd2server.gamefiles.game_map import (
     stored_quaternion,
     text,
 )
-from hd2server.gamefiles.map_bombs import MapBomb, Part, load_bombs, load_doors
-from hd2server.gamefiles.scripts import Script, load_sources, parse_script
+from hd2server.gamefiles.script_language import Code, read_code
+from hd2server.gamefiles.scripts import load_sources
+from hd2server.gamefiles.stands import Stand, load_speech_lengths, load_stands
+from hd2server.gamefiles.ways import Ways, read_ways
 
 _ACTORS, _ACTOR, _ACTOR_TYPE, _ACTOR_NAME, _ACTOR_DATA = 0xAE20, 0xAE21, 0xAE22, 0xAE23, 0xAE24
 _SKY = "backdrop"  # Start of the name of the sector that holds the sky.
@@ -55,9 +63,16 @@ _MEASURED: dict[str, tuple[tuple[float | None, ...], tuple[float | None, ...]]] 
     "missions\\arctic2_mp": ((None, None, 14.978), (None, None, None)),
     "missions\\czech1_obj": ((None, -49.105167, None), (None, None, None)),
     "missions\\czech5_mp_zone": ((None, -0.00346, -357.777), (290.94855, None, None)),
+    # Read from the running server, as were the other seven missions, which are as in the files.
+    "missions\\co_burgundy1": ((None, -158.30293, None), (None, None, None)),
+    "missions\\co_burgundy2": ((None, None, None), (None, 34.52779, None)),
 }
 _AHEAD: Vector = (0.0, 0.0, 1.0)  # Where a thing that is not turned looks.
-_ITEM = Struct("<IBIII")  # [UNKNOWN], [UNKNOWN], item number, object number, whether it lies.
+# How a gunner sits is the first digit in the settings of the seat, such as SEAT38. Others were not observed.
+_SEAT_POSTURE = re.compile(r"SEAT(\d)")
+_POSTURES = {"2": STANDING, "3": CROUCHING}
+# [UNKNOWN], where its owner has it, 3 bytes [UNKNOWN], item number, object number, whether it lies.
+_ITEM = Struct("<BB3xIII")
 _LYING = Struct("<8f")  # Position, 1.0 and the rotation, w last.
 _ITEM_END = 8  # Bytes, always zero.
 _ZONE = Struct("<4I")  # 0x8001, place in the front line, shape and first owner.
@@ -71,6 +86,7 @@ _START_PLACES = "spawn"  # A zone's start positions belong to the object with th
 class ActorType(IntEnum):
     """The kinds of things on the maps, by the game's own numbers."""
 
+    SOLDIER = 3
     CAR = 4
     BARREL = 5
     DOOR = 6
@@ -82,6 +98,7 @@ class ActorType(IntEnum):
     PHOTO = 15  # Something to take a picture of.
     GUN = 21
     CHARGE = 22  # A place for a charge.
+    DEPOSIT = 23  # Only on Brest of the cooperative missions, where the radio belongs.
     ANIMATION = 25
     BARRIER = 28
     BIRDS = 29
@@ -108,6 +125,9 @@ class MapItem:
     item: int
     number: int  # Its object number in the messages.
     place: Place | None = None  # Where it lies.
+    # The place on the owner: 0 head, 1 holsters, 2 shoulder, 3 hands, 4 uniform, 5 back,
+    # 6 backpack.
+    kept: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,10 +169,15 @@ class MapObjects:
     cars: dict[str, CarModel] = field(default_factory=dict)  # By the name of the thing.
     # The seats behind the mounted guns, by the name of the gun, in map coordinates.
     gunners: dict[str, tuple[tuple[int, Vector], ...]] = field(default_factory=dict)
+    postures: dict[str, tuple[int, float]] = field(default_factory=dict)  # Of those who sit there.
     zones: tuple[ZoneArea, ...] = ()
-    scripts: tuple[Script, ...] = ()
-    # Where the things are to which something has to be brought, by name.
-    goals: dict[str, Vector] = field(default_factory=dict)
+    obstacles: tuple[Obstacle, ...] = ()  # What else stops shots and grenades.
+    people: tuple[Person, ...] = ()  # Whom players can choose; only on maps with soldiers.
+    programs: dict[str, Code] = field(default_factory=dict)  # The scripts by their things,
+    stands: dict[str, Stand] = field(default_factory=dict)  # where things are, and how many
+    speeches: dict[int, float] = field(default_factory=dict)  # seconds the spoken lines take.
+    switches: dict[str, int] = field(default_factory=dict)  # How many positions each one has.
+    ways: Ways = field(default_factory=Ways)  # Where soldiers walk; only on maps that have some.
 
 
 def load_objects(models: MapModels) -> MapObjects:
@@ -164,7 +189,12 @@ def load_objects(models: MapModels) -> MapObjects:
         starts = tuple(_starts(models, placed, actors))
         places = models.objects | read_scene(placed, models.turned, models.stretched)
         sources = load_sources(models)
-        scripts = {thing: parse_script(thing, source) for thing, source in sources.items()}
+        programs = {thing: read_code(source) for thing, source in sources.items()}
+        shapes = Shapes(models)
+        bombs = tuple(load_bombs(models, shapes, actors, places, sources, programs))
+        others = frozenset(bomb.index for bomb in bombs)
+        # An explosion of the map is not a thing with a model.
+        has_places = bool(programs) or any(actor.kind == ActorType.BLAST for actor in actors)
         return MapObjects(
             low,
             high,
@@ -173,13 +203,19 @@ def load_objects(models: MapModels) -> MapObjects:
             starts,
             places,
             *_physics(models, places),
-            tuple(load_bombs(models, actors, places, sources, scripts)),
+            bombs,
             tuple(load_doors(models, actors, places)),
             dict(_cars(models, actors, places)),
             dict(_gunners(models, actors, places)),
+            dict(_postures(models, actors, places)),
             tuple(_zones(models, placed, actors)),
-            tuple(scripts.values()),
-            dict(_goals(models, placed, scripts.values(), actors)),
+            tuple(load_obstacles(shapes, actors, places, others)),
+            _people(models, actors),
+            programs,
+            load_stands(models, placed, sources.values()) if has_places else {},
+            load_speech_lengths(models) if programs else {},
+            dict(_switches(models, actors, places)),
+            _ways(models, actors),
         )
 
 
@@ -206,6 +242,19 @@ def _actor(data: bytes, start: int, end: int) -> Iterator[Actor]:
             yield from _actor(data, a, b)
 
 
+def _people(models: MapModels, actors: tuple[Actor, ...]) -> tuple[Person, ...]:
+    if any(actor.kind == ActorType.SOLDIER for actor in actors):
+        return read_people(models.files.read(PEOPLE))
+    return ()
+
+
+def _ways(models: MapModels, actors: tuple[Actor, ...]) -> Ways:
+    if any(actor.kind == ActorType.SOLDIER for actor in actors):
+        with suppress(FileNotFoundError):  # Nobody walks there.
+            return read_ways(models.files.read(f"{models.folder}\\check2.bin"))
+    return Ways()
+
+
 def _physics(models: MapModels, places: dict[str, SceneObject]) -> tuple[int, bool, int]:
     """Count what the properties of the nodes tell: groups, whether objects can fall, wires."""
     groups = 0
@@ -218,6 +267,17 @@ def _physics(models: MapModels, places: dict[str, SceneObject]) -> tuple[int, bo
     falling = [properties for properties in texts if "phobj" in properties]
     wires = sum("break" in properties and "plotdir" in properties for properties in falling)
     return groups, bool(falling), wires
+
+
+def _switches(
+    models: MapModels, actors: tuple[Actor, ...], places: dict[str, SceneObject]
+) -> Iterator[tuple[str, int]]:
+    """[CONFIRMED: static, 0x63D8B7] The positions are the nodes 1, 2 and so on of the model."""
+    for actor in actors:
+        if actor.kind == ActorType.SWITCH and actor.name in places:
+            model = models.model(places[actor.name].model.removesuffix(".i3d"))
+            names = set() if model is None else {node.name for node in model.nodes}
+            yield actor.name, next(n for n in count() if str(n + 1) not in names)
 
 
 def _cars(
@@ -241,6 +301,24 @@ def _gunners(
             if model is not None:
                 seats = read_seats(model.nodes)
                 yield actor.name, tuple((n, gun.place.apply(place)) for n, place in seats)
+
+
+def _postures(
+    models: MapModels, actors: tuple[Actor, ...], places: dict[str, SceneObject]
+) -> Iterator[tuple[str, tuple[int, float]]]:
+    """Say how the gunners sit: the stance, and that they face the gun, also when it turns.
+
+    [CONFIRMED: experiment] At MG 42 and Type 97; that other guns with the same digit are alike is a
+    [HYPOTHESIS].
+    """
+    for name, seats in _gunners(models, actors, places):
+        gun = places[name]
+        model = models.model(gun.model.removesuffix(".i3d"))
+        settings = "" if model is None else " ".join(node.properties for node in model.nodes)
+        found = _SEAT_POSTURE.search(settings)
+        if found and seats and (stance := _POSTURES.get(found[1])) is not None:
+            (x, _, z), (gun_x, _, gun_z) = seats[0][1], gun.place.position
+            yield name, (stance, atan2(gun_z - z, gun_x - x))
 
 
 def _number(raw: bytes) -> int:
@@ -300,22 +378,6 @@ def _zones(models: MapModels, placed: bytes, actors: tuple[Actor, ...]) -> Itera
         )
 
 
-def _goals(
-    models: MapModels, placed: bytes, scripts: Iterable[Script], actors: Iterable[Actor]
-) -> Iterator[tuple[str, Vector]]:
-    wanted = {
-        script.thing
-        for script in scripts
-        if script.approaches or any(carried.within is not None for carried in script.carried)
-    }
-    wanted |= {actor.name.lower() for actor in actors if actor.kind == ActorType.BLAST}
-    if wanted:
-        for fields in (*scene_records(models.scenery), *scene_records(placed)):
-            if (name := text(fields.get(NAME, b"")).lower()) in wanted:
-                x, y, z = floats(fields, POSITION, (0.0, 0.0, 0.0))
-                yield name, (x, y, z)
-
-
 def _items(models: MapModels) -> tuple[MapItem, ...]:
     try:
         data = models.files.read(f"{models.folder}\\items.dat")
@@ -336,7 +398,7 @@ def read_items(data: bytes) -> tuple[MapItem, ...]:
         (size,) = unpack_from("<I", data, at)
         owner = data[at + 4 : at + 4 + size]
         at += 4 + size
-        _, _, item, _, lies = _ITEM.unpack_from(data, at)
+        _, kept, item, _, lies = _ITEM.unpack_from(data, at)
         at += _ITEM.size
         place = None
         if lies:
@@ -345,7 +407,7 @@ def read_items(data: bytes) -> tuple[MapItem, ...]:
             a, b, c, w = rotation
             place = Place((x, y, z), stored_quaternion(w, a, b, c), (scale, scale, scale))
         at += _ITEM_END
-        found.append(MapItem(text(owner), item, len(found), place))
+        found.append(MapItem(text(owner), item, len(found), place, kept))
     return tuple(found)
 
 

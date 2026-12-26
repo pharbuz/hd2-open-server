@@ -20,7 +20,9 @@ from hd2server.gamefiles.cars import CarModel
 from hd2server.gamefiles.game_map import GameFiles, MapModels
 from hd2server.gamefiles.map_objects import ActorType, load_objects
 from hd2server.session import datagram as codec
+from hd2server.session.map_soldiers import MapSoldier
 from hd2server.session.maps import AFRICA1, SpawnPoints, playable
+from hd2server.session.settings import Style
 from hd2server.session.snapshot import Geometry
 from hd2server.session.world import (
     DELIVERED,
@@ -32,11 +34,13 @@ from hd2server.session.world import (
     Charge,
     ChargeState,
     Delivery,
+    Deposit,
     Door,
     Gun,
     Photo,
     SupplyBox,
     Switch,
+    Thing,
     World,
     Zone,
     ZoneNews,
@@ -61,7 +65,6 @@ _CAR_PARTS = {
 }
 _BLOCK = 256  # Bits after the equipment that the server only copies.
 _SESSION_PORT = 31568
-_COOPERATIVE = 3  # Style of a game.
 _GAME_TYPES = {0: "deathmatch", 1: "occupation", 2: "objectives", 3: "cooperative"}
 _TEAMS = {0: "axis", 1: "allies", 2: "automatic"}
 _OWNERS = {0: "axis", 1: "allies", 2: "nobody"}
@@ -106,6 +109,7 @@ class Session:
     map_name: str = ""
     points: SpawnPoints | None = AFRICA1  # None: the map is not known.
     style: int = 0
+    has_team_lives: bool = True  # The players of a cooperative game share their lives.
     objectives: int = 0  # Of the map.
     mines: set[int] = field(default_factory=set)  # Their numbers among the things on the map.
     birds: frozenset[int] = _AFRICA1_BIRDS  # Entities whose message has no fields.
@@ -229,21 +233,27 @@ def _entries(f: _Fields, name: str) -> None:
         f.note("object", "{}:item{}x{}".format(*entry))
 
 
-def _soldier(f: _Fields) -> None:
+def _things(f: _Fields) -> None:
+    for place in _FIXED:
+        number, item, count = (f.reader.take(width) for width in (16, 16, 8))
+        f.note(place, "none" if item == _NO_ITEM else f"{number}:item{item}x{count}")
+    _entries(f, "holsters")
+    _entries(f, "backpack")
+
+
+def _soldier(f: _Fields) -> int:
+    """Read what a soldier is and has; return the health."""
     f.text("soldier_name")
     f.number("side", 1, _TEAMS)
     f.number("soldier", 8, {0xFF: "none"})
     f.number("zone", 10, {0x3FF: "none"})
     f.flag("zone_flag")
     f.flag("vip")
-    f.number("health", 10)
-    for place in _FIXED:
-        number, item, count = (f.reader.take(width) for width in (16, 16, 8))
-        f.note(place, "none" if item == _NO_ITEM else f"{number}:item{item}x{count}")
-    _entries(f, "holsters")
-    _entries(f, "backpack")
+    health = f.number("health", 10)
+    _things(f)
     f.reader.take(_BLOCK)
     f.note("copied_block", f"{_BLOCK}bits")
+    return health
 
 
 def _abilities(f: _Fields) -> None:
@@ -327,9 +337,7 @@ def _world(f: _Fields, soldiers: int) -> None:
         raise NotUnderstoodError("versions_end")
     _temporary(f)
     for _ in range(soldiers):
-        if f.flag("in_vehicle"):
-            f.number("vehicle", 10)
-            f.number("seat", 5)
+        _seat(f)
     for thing in world.things:
         if isinstance(thing, Delivery | Photo):
             continue  # The roster does not tell their state.
@@ -350,12 +358,33 @@ def _world(f: _Fields, soldiers: int) -> None:
             f.number("owner", 2, _OWNERS)
         elif isinstance(thing, Charge):
             f.number("charge", 2, _CHARGES)
-        elif isinstance(thing, Barrier):
+        elif isinstance(thing, Barrier | Deposit):
             f.number("state", 2)
         elif isinstance(thing, SupplyBox):
             _box(f)
+        elif isinstance(thing, MapSoldier):
+            _map_soldier(f)
         else:
             _car(f, thing.model)
+
+
+def _seat(f: _Fields) -> None:
+    if f.flag("in_vehicle"):
+        f.number("vehicle", 10)
+        f.number("seat", 5)
+
+
+def _map_soldier(f: _Fields) -> None:
+    _seat(f)
+    if not _soldier(f):
+        f.position("lies_at")
+    f.flag("hidden")
+    if f.flag("own_face"):
+        f.text("face")
+    if f.flag("animated"):
+        f.text("animation")
+        f.signed("animation_time", 16)
+    f.number("posture", 3)
 
 
 def _box(f: _Fields) -> None:
@@ -396,7 +425,9 @@ def _rules(f: _Fields) -> None:
     f.number("flags", 8)
     f.session.style = f.number("style", 8, _GAME_TYPES)
     for name in _SETTINGS:
-        f.signed(name, 16)
+        value = f.signed(name, 16)
+        if name == "teamlives":
+            f.session.has_team_lives = value != 0
 
 
 def _clock(f: _Fields) -> None:
@@ -404,8 +435,12 @@ def _clock(f: _Fields) -> None:
         _score(f)
     f.number("round_ms", 32)
     f.number("map_ms", 32)
-    if f.session.style == _COOPERATIVE:
-        raise NotUnderstoodError("lives of a cooperative game")
+    if f.session.style == Style.COOPERATIVE:
+        if f.session.has_team_lives:
+            f.signed("lives_used", 16)
+        else:
+            for slot in range(6):
+                f.number(f"lives_used_{slot}", 7)
     for team in ("total", "second_total"):
         f.note("score", team)
         _score(f)
@@ -590,8 +625,9 @@ def _placed(f: _Fields) -> None:
 
 
 def _new_equipment(f: _Fields) -> None:
-    f.number("object", 16)
-    _soldier(f)
+    """Of a soldier of the map, when the map begins again; whether players get it is not known."""
+    f.number("soldier", 16)
+    _things(f)
 
 
 def _animation(f: _Fields) -> None:
@@ -681,7 +717,8 @@ _CHARGES = {state.value: state.name.lower() for state in ChargeState}
 
 def _entity(f: _Fields) -> None:
     entity = f.number("entity", 10)
-    if entity < _SLOTS:
+    thing = next((thing for thing in f.world.things if thing.entity == entity), None)
+    if entity < _SLOTS or isinstance(thing, MapSoldier):
         while (part := f.reader.take(5)) != _PARTS_END:
             if part not in _SOLDIER_PARTS:
                 raise NotUnderstoodError(f"part {part}")
@@ -689,7 +726,6 @@ def _entity(f: _Fields) -> None:
             f.notes.append(f"[{name}]")
             read(f)
         return
-    thing = next((thing for thing in f.world.things if thing.entity == entity), None)
     if entity == f.world.first_start:
         f.constant("appears", 2, 0)
         f.number("slot", 8)
@@ -724,6 +760,9 @@ def _entity(f: _Fields) -> None:
             f.number("state", 2, _CHARGES)
     elif isinstance(thing, Delivery):
         f.number("state", 2, {DELIVERED: "delivered"})
+    elif isinstance(thing, Deposit):
+        f.number("slot", 10)
+        f.signed("object", 16)
     elif isinstance(thing, Car):
         _car_part(f)
     elif isinstance(thing, Blast):
@@ -752,12 +791,14 @@ def _thing(f: _Fields) -> None:
         number = f.number("number", 10)
         # The class of the thing reads what changed.
         width = 2 if number in f.session.mines else 3
-        change = f.number("change", width, {0: "gone", 1: "lies"})
+        change = f.number("change", width, {0: "gone", 1: "lies", 3: "moved"})
         if width == 2 and change:
             raise NotUnderstoodError(f"mine {change}")
         if change == 1:
             f.position("position")
             f.turned("direction")
+        elif change == 3:
+            f.text("place")
         elif change:
             raise NotUnderstoodError("change")
 
@@ -771,6 +812,23 @@ def _sound(f: _Fields) -> None:
     f.flag("on")
 
 
+def _speech(f: _Fields) -> None:
+    f.text("speaker")
+    f.number("line", 32)
+    f.number("a", 8)
+    f.number("b", 8)
+
+
+def _light_map(f: _Fields) -> None:
+    f.text("thing")
+    f.number("number", 8)
+
+
+def _particle(f: _Fields) -> None:
+    f.number("number", 8)
+    f.text("thing")
+
+
 def _reals(*names: str) -> Callable[[_Fields], None]:
     def read(f: _Fields) -> None:
         for name in names:
@@ -781,15 +839,23 @@ def _reals(*names: str) -> Callable[[_Fields], None]:
 
 _CALLS: dict[int, _Layout] = {
     95: ("FRM_SetOn", _sound),
+    108: ("FRM_MorphSpeech", _speech),
+    115: ("FRM_MorphSpeechDelayed", _speech),
+    126: ("FRM_SetLightMap", _light_map),
+    127: ("FRM_CreateParticle", _particle),
+    131: ("FRM_SetGroupLightMap", _light_map),
     184: ("WEATHER_SetOn", _numbers(("on", 1, None))),
     185: ("WEATHER_SetCount", _numbers(("count", 32, None))),
     186: ("WEATHER_SetSpeed", _reals("speed")),
+    188: ("THUNDERSTORM_MP", _numbers(("ms", 16, None))),
     189: ("WEATHER_SetSize", _reals("size_1", "size_2")),
     190: ("WEATHER_SetColorIn", _colour),
     191: ("WEATHER_SetColorOut", _colour),
     193: ("WEATHER_SetMode", _numbers(("snow", 1, None))),
     194: ("WEATHER_SetSpace", _reals("space_1", "space_2")),
     195: ("WEATHER_SetDir", _reals("x", "y", "z")),
+    250: ("SUBTITLES_SetOn", _numbers(("on", 1, None))),
+    251: ("SUBTITLES_SetText", _numbers(("text", 32, None))),
 }
 
 
@@ -844,14 +910,14 @@ def _states(f: _Fields) -> None:
     f.constant("from_client", 1, int(f.from_client))
     while (number := f.reader.take(9)) != _NO_OBJECT:
         f.note("object", number)
-        if number >= _SLOTS:
-            _thing_state(f, number)
-        else:
+        thing = next((thing for thing in f.world.things if thing.entity == number), None)
+        if number < _SLOTS or isinstance(thing, MapSoldier):
             _state(f)
+        else:
+            _thing_state(f, number, thing)
 
 
-def _thing_state(f: _Fields, entity: int) -> None:
-    thing = next((thing for thing in f.world.things if thing.entity == entity), None)
+def _thing_state(f: _Fields, entity: int, thing: Thing | None) -> None:
     if isinstance(thing, Car):
         speed = thing.model.top_speed
         _motion(f, _car_step(speed), (8, 7, 8), about_axis=True)

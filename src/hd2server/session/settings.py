@@ -38,13 +38,25 @@ class Style(IntEnum):
     DEATHMATCH = 0
     OCCUPATION = 1
     OBJECTIVES = 2
+    COOPERATIVE = 3
 
     @property
     def map_type(self) -> str:
         """The name of its maps in ``mpmaplist.txt``."""
-        return {Style.OCCUPATION: "teamplay", Style.OBJECTIVES: "hd2multiplayer"}.get(
-            self, "deathmatch"
-        )
+        return _MAP_TYPES[self]
+
+    @property
+    def needs_its_maps(self) -> bool:
+        """Whether a map is no use without what the files say, not even while nobody plays."""
+        return self in (Style.OBJECTIVES, Style.COOPERATIVE)
+
+
+_MAP_TYPES = {
+    Style.DEATHMATCH: "deathmatch",
+    Style.OCCUPATION: "teamplay",
+    Style.OBJECTIVES: "hd2multiplayer",
+    Style.COOPERATIVE: "cooperative",
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,10 +106,13 @@ OBJECTIVES_SETTINGS = SessionSettings(
     friendly_fire=1,
     auto_team_balance=1,
 )
+# [CONFIRMED: experiment] The same for the missions; with -1 as ``cooplives`` there is no limit.
+COOPERATIVE_SETTINGS = SessionSettings(max_clients=6, point_limit=0, friendly_fire=1, coop_lives=30)
 USUAL_SETTINGS = {
     Style.DEATHMATCH: SessionSettings(),
     Style.OCCUPATION: OCCUPATION_SETTINGS,
     Style.OBJECTIVES: OBJECTIVES_SETTINGS,
+    Style.COOPERATIVE: COOPERATIVE_SETTINGS,
 }
 
 

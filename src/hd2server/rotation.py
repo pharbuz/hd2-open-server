@@ -4,19 +4,24 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 from random import randrange
 
 from hd2server.gamefiles.default_map import AFRICA1 as DEFAULT_MAP
+from hd2server.gamefiles.figures import Figures, load_figures
 from hd2server.gamefiles.game_map import GameFiles, GameMap, MapModels, load_map
+from hd2server.gamefiles.human_store import PATH as PEOPLE
+from hd2server.gamefiles.human_store import read_people
 from hd2server.gamefiles.items import ITEM_TABLE, Item, read_items
 from hd2server.gamefiles.map_objects import load_objects
 from hd2server.gamefiles.maplist import VIP, Map
+from hd2server.session.combat import HELMETS
 from hd2server.session.host import GameSessionHost
 from hd2server.session.maps import AFRICA1, SpawnPoints, playable
 from hd2server.session.settings import USUAL_SETTINGS, Style, build_settings
+from hd2server.session.soldiers import MEASURED, Soldier, from_people
 
 _LOG = logging.getLogger(__name__)
 
@@ -45,7 +50,9 @@ def _read_map(
                 models = MapModels(files, game_map.directory)
                 try:
                     points = playable(load_objects(models), game_map.directory)
-                    if missing := _numbers(game_map) - points.objectives:
+                    # A mission also has some that it only hides: status 4 of the first on Burgundy3.
+                    missing = set() if points.posts else _numbers(game_map) - points.objectives
+                    if missing:
                         points = None
                         raise ValueError(f"objectives not supported: {sorted(missing)}")
                 except (OSError, ValueError) as error:
@@ -69,6 +76,30 @@ def _read_items(game_dir: Path | None, *, sabre: bool = False) -> dict[int, Item
     return {}
 
 
+def _read_people(game_dir: Path | None, *, sabre: bool = False) -> tuple[Soldier, ...]:
+    """Return what the soldiers can do; without the files those of the game without Sabre Squadron."""
+    if game_dir is not None:
+        try:
+            with GameFiles(game_dir, sabre=sabre) as files:
+                return from_people(read_people(files.read(PEOPLE)))
+        except (OSError, ValueError) as error:
+            _LOG.warning("abilities of the soldiers not read", extra={"error": str(error)})
+    return MEASURED
+
+
+def _read_figures(
+    game_dir: Path | None, items: Mapping[int, Item], *, sabre: bool = False
+) -> Figures | None:
+    """Return the shapes of soldiers; without the files cylinders stand for them."""
+    if game_dir is not None:
+        try:
+            with GameFiles(game_dir, sabre=sabre) as files:
+                return load_figures(files, items, HELMETS)
+        except (OSError, ValueError) as error:
+            _LOG.warning("soldiers not read: hits are less exact", extra={"error": str(error)})
+    return None
+
+
 class MapRotation:
     """The configured maps. The next one comes after some rounds or when the server is empty."""
 
@@ -84,8 +115,10 @@ class MapRotation:
         style: Style = Style.DEATHMATCH,
         *,
         sabre: bool = False,
+        coop_lives: int | None = None,
+        coop_difficulty: int | None = None,
     ) -> None:
-        """Without limits of the rounds those of the original server for the style count.
+        """Without limits or other rules those of the original server for the style count.
 
         ``sabre``: the maps may be those of Sabre Squadron, and its items count.
         """
@@ -97,7 +130,11 @@ class MapRotation:
             round_count=round_count,
             max_ping=max_ping,
             max_inactivity=max_inactivity,
+            coop_lives=usual.coop_lives if coop_lives is None else coop_lives,
+            coop_difficulty=usual.coop_difficulty if coop_difficulty is None else coop_difficulty,
         )
+        if style is Style.COOPERATIVE:
+            _LOG.warning("the soldiers of the map do not notice anybody and do not shoot yet")
         seed = randrange(1 << 32)
         self.style = style
         self._settings = settings
@@ -112,11 +149,10 @@ class MapRotation:
         self._read: dict[int, tuple[SpawnPoints | None, GameMap | None]] = {}
         self._next: asyncio.Future[int] | None = None
         self._closed = False
-        if style is Style.OBJECTIVES:
-            # Without the objectives a map is no use here, not even while nobody plays.
+        if style.needs_its_maps:
             self._index = self._next_playable(-1)
             if self._index < 0:
-                raise ValueError("no map whose objectives this server supports")
+                raise ValueError("no map that this server can play in this style")
 
     @property
     def map_name(self) -> str:
@@ -166,7 +202,10 @@ class MapRotation:
         points, walls = self._files(self._index)
         if self._items is None:
             self._items = _read_items(self._game_dir, sabre=self.sabre)
-            session.set_items(self._items)
+            session.set_people(_read_people(self._game_dir, sabre=self.sabre))
+            session.set_items(
+                self._items, _read_figures(self._game_dir, self._items, sabre=self.sabre)
+            )
         if session.rules is None:  # Later the administrator may have changed them.
             session.set_rules(self._settings)
         session.set_map(
@@ -174,6 +213,7 @@ class MapRotation:
             points,
             walls,
             front_line=game_map.front_line,
+            balanced=game_map.balanced,
             objectives=game_map.objectives,
         )
         if points is not None:
@@ -197,7 +237,7 @@ class MapRotation:
         A map that is not read yet is read here, and the server answers nobody for that time.
         """
         if len(self._entries) > 1:
-            if self.style is Style.OBJECTIVES:
+            if self.style.needs_its_maps:
                 self._index = self._next_playable(self._index)
             else:
                 self._index = (self._index + 1) % len(self._entries)

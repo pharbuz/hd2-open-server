@@ -114,6 +114,21 @@ A repeated connect-info request gets the same reply again, with the same sequenc
 
 **Not yet implemented**: selective retransmission from SACK masks, the retry timer, CONNECTED_SIGNED/signing, coalesced payloads.
 
+## 2c. Before joining from the internet list [CONFIRMED: static, HD2DS.exe; steps 1 and 2 also by experiment, 2026-12-26]
+
+With `domain internet` the original lets only those in whom it knows from an exchange on UDP base + 2 (0x78B750, 0x78B3E0, 0x78B570, 0x77E020). Each datagram is a text whose bytes are XOR 0xA0,
+followed by a `u32`, the sum over the wire bytes before it of `(c << 16) | c` with `c` the byte as a signed number: `c * 0x10001` below 0x80, else just `c`.
+
+1. The client sends `c:NAME`. The server notes address, port and name, at most 100 of them, each for 15 s.
+2. The server sends `c:CHALLENGE` with a NUL (8 small letters in the recording, for example `c39accd8c2cdc9cdcdd3a066fdffff` = `c:lxbmimms`), again every 200 ms until it is answered.
+3. The client sends `r:RESPONSE:NAME`. The original has the response, made with the CD key, checked by GameSpy's server for keys.
+4. The server repeats every 200 ms one letter without NUL: `m` when it agrees, `u` when the reason that came back begins with "C", `e` for all other reasons.
+
+Then the client opens its DirectPlay connection. If its address and name are not among those who got `m`, it is declined with reason 5, and with 6 after a `u`.
+This server does the same when it has a master, but it cannot check CD keys: every response gets `m` (`gamespy/admission.py`). Differences, all local policy: 8 ports of one address wait at once; the challenge comes
+5 times at that pace, then once a second; who never responds is ignored for 15 s more, as a forged greeting could otherwise let two such servers talk to each other for ever. `m` is repeated for 15 s, while
+the original stops when the player has joined. No real client has joined it from the internet list yet [UNKNOWN whether that works]; from the LAN list they do.
+
 ## 3. Server discovery (GameSpy)
 
 - Master server host template `%s.master.gamespy.com`, backups `%s.ms%d.gamespy.com`.
@@ -129,11 +144,14 @@ A repeated connect-info request gets the same reply again, with the same sequenc
 - Challenge/response handshake confirmed by the string
   "No challenge value was received from the master server."
 
+[CONFIRMED: experiment, 2026-12-26] Behind `gamename` a heartbeat has the same bytes as the answer to a query, players and teams included. One is sent at the start and every 60 s; 20 s and 40 s
+after the first came a sign of life, `08 | instance_id[4]`.
+
 The server sends QR2 heartbeats from `base + 3` to the community master on UDP 27900:
 `03 | instance_id[4] | NUL-separated key/value pairs | NUL | player/team sections`.
 The server key list covers `localipN`, `localport`, `natneg`, optional `statechanged`
 (`3` on startup, `2` on shutdown), `gamename=hd2`, and the server metadata. The
-shutdown heartbeat omits metadata and player/team sections.
+shutdown heartbeat (SDK; not recorded) omits metadata and player/team sections.
 
 The master sends `FE FD 01 | instance_id[4] | ASCII challenge | NUL`. The server
 replies `01 | instance_id[4] | encoded answer | NUL`. The answer is the challenge
@@ -181,12 +199,12 @@ byte-equality test against the captured response).
 NUL, then per section `u16` big-endian number of entries, the field names, a NUL, and the values entry after entry, each as text with a NUL.
 A player: name, points, deaths, ping in milliseconds, side (0 Axis, 1 Allies by the uniform, 2 before the player has appeared). Deathmatch has one team, "axis",
 the other styles "axis" and "allied", with the points for zones. An answer has at most 2048 bytes. The original server opens this port only with
-`domain internet`, which announces it to the master; so no answer with players was recorded.
+`domain internet`. Empty answers were recorded there for deathmatch, objectives and cooperative (2026-12-26, a copy whose address of the master was changed to 127.0.0.1, so nothing
+left the computer). None with players: in that mode the original declines scripted clients with reason 5 (section 2c), because they have not shown a CD key.
 
 In this server: `numplayers` and the list hold the players who loaded the map, while the original counts everybody connected. The ping is that of the
 clock (one way), which is the original's field too. The side is that of the newest uniform, also between two lives or rounds; the original takes over a newly
-chosen side when a round ends [CONFIRMED: static, 0x6DA600]. Answers are limited to 5 a second per address and 50 in all (local policy). The heartbeat to the
-master has no players or teams; what the original puts there was not looked at.
+chosen side when a round ends [CONFIRMED: static, 0x6DA600]. Answers are limited to 5 a second per address and 50 in all (local policy).
 
 Game name: the response has no `gamename` field; the query port is base port + 3
 (server binds base+1..base+3).

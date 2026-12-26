@@ -65,7 +65,7 @@ modules:
 | 5 | debug lines | rows of `u32` 1 and 7 `f32`, `u32` 0 ends | no |
 | 6 | next map | *map* | yes |
 | 7 | round restart | *things* | yes |
-| 8 | clock | per player `u6` slot, *score*; `u6` 33; `u32` round ms, `u32` map ms; two team *scores*, Axis first; for occupation `u10`, `u10` points and `u8`, `u8` rounds won; in cooperative games lives stand before the team scores (the decoder does not read them) | yes |
+| 8 | clock | per player `u6` slot, *score*; `u6` 33; `u32` round ms, `u32` map ms; two team *scores*, Axis first; for occupation `u10`, `u10` points and `u8`, `u8` rounds won; in cooperative games 16 signed bits, the lives used, stand before the team scores (`cooperative.md`) | yes |
 | 9 | player joined | name | yes |
 | 10 | objective (`objectives.md`) | `u5` objective, `u4` status | yes |
 | 11 | round started | none | yes |
@@ -128,7 +128,7 @@ The new rules stay for the next maps. In the message a number is cut to 16 bits,
 
 | Rule | Allowed | What the change does |
 |---|---|---|
-| `maxclients` | up to 32 | who comes when so many play is refused |
+| `maxclients` | up to 32, in a cooperative game up to 6 | who comes when so many play is refused |
 | `pointlimit` | any | counts at once: the round ends if somebody has that much already, so with a negative number (-3: within a second). 0: no limit. The objectives do not look at it |
 | `roundlimit` | 1-99 | counts at once, in the round that runs |
 | `roundcount` | any | the map ends with the round that reaches it; with 0 and less [static] with the present one |
@@ -136,13 +136,14 @@ The new rules stay for the next maps. In the message a number is cut to 16 bits,
 | `respawntime` | 3-5940 | also the wait that has begun: waves 6.07 s apart with 5, the next one 10.1 s later after a change to 9 |
 | `spawnprotection` | up to 15 | counts from the start of each life, also of those that run |
 | `friendlyfire` | any | 0: bullets do nothing to friends or to who shot. Friends in a car that is destroyed die all the same [static] |
-| `autoteambalance` | any | 0: no side is refused. The original also evens the sides out when the map begins again [static, 0x78A850]; not here yet (B35) |
+| `autoteambalance` | any | 0: no side is refused and nobody is moved when the map begins (again): `sides.md` |
 | `inversedamage` | any | percent of the damage to a friend that comes back: of 550 with 0, 10, 30, 50, 100: 0, 54, 164, 275, all. A hundredth in single precision, therefore 54 and 164 |
+| `coopdifficulty` | 1-4 in a cooperative game | counts from the next beginning of the map on |
+| `cooplives`, `teamlives` | up to 99; any | `cooperative.md`, "Rules" [CONFIRMED: static, 0x7A23E0] |
 | `3rdpersonview`, `allowcrosshair`, `fallingdmg` | any | only the clients follow them; the server took a fall that a client reported also with `fallingdmg 0` |
 | `maxping`, `maxinactivity` | any | without 18 |
 
-Not here, because nothing would follow them: `allowrespawn`, `floodprotect`, `allowvehicles`, `coopdifficulty` (1-4 in cooperative), `cooplives` (up to 99), `spawnonstart`, `teamlives` and
-`maxfreq`. The original takes `autorestart` only before the game. `friendlyfire 0` was recorded with bullets; that knives and explosions follow the same rule is [CONFIRMED: static, 0x5AE520]. Differences here:
+Not here, because nothing would follow them: `allowrespawn`, `floodprotect`, `allowvehicles`, `spawnonstart` and `maxfreq`. The original takes `autorestart` only before the game. `friendlyfire 0` was recorded with bullets; that knives and explosions follow the same rule is [CONFIRMED: static, 0x5AE520]. Differences here:
 
 * The operator's `--round-count 0` means no end, and `roundcount 0` changes nothing as long as that is so.
 * Who was loading the map when a rule changed gets 18 after the roster. The original tells such a player nothing, not even later, until the next change.
@@ -203,7 +204,7 @@ Entities 0-31 are the players. The parts of a soldier follow, each with a `u5` n
 | 17 | the client reports a damage | `u10` damage, `u4` cause, `u4` part of the body, `u10` by | yes |
 | 18 | animation | name, `s16`, `s16`, `u1` | no |
 | 19 | voice | `u8` line, `u1` heard everywhere | yes |
-| 20 | new equipment | `u16`, *soldier* | no |
+| 20 | new equipment | of a soldier of the map: `cooperative.md`, "Messages" | yes |
 | 21 | [UNKNOWN] | `u16` | no |
 | 22, 23 | hidden; [UNKNOWN], a posture | `u1` | no |
 
@@ -218,7 +219,7 @@ Other entities:
 | Class | Fields |
 |---|---|
 | start position | `u2` 0, `u8` slot, `u8` number of the soldier, position, direction, `u8` 0 number of the chosen place, name, `u32` DPNID, *soldier*, *abilities* |
-| door, barrier | `u3` 0 open, 1 closed, 2 stays as it is, 6 finished |
+| door, barrier | `u3` 0 open, 1 closed, 2 stays as it is, 3 unlocked, 4 locked, 6 finished |
 | machine gun | `u2` 0 magazines: `u16` object, `u8` item, `ffff` ends |
 | car | `u4` 7 magazines |
 | place for something (kind 7) | `u2` state, 2: it was brought (`objectives.md`) |
@@ -228,7 +229,7 @@ Other entities:
 ## Script calls (type 4)
 
 95 `FRM_SetOn` name, `u1`; 184 `WEATHER_SetOn` `u1`; 185 `SetCount` `u32`; 186 `SetSpeed` `f32`; 189 `SetSize` 2 `f32`; 190 `SetColorIn`
-and 191 `SetColorOut` 4 `u8`; 193 `SetMode` `u1`; 194 `SetSpace` 2 `f32`; 195 `SetDir` 3 `f32`. Only 95 and 184-191 were recorded.
+and 191 `SetColorOut` 4 `u8`; 193 `SetMode` `u1`; 194 `SetSpace` 2 `f32`; 195 `SetDir` 3 `f32`. The other calls: `cooperative.md`, "Calls that the clients get".
 
 ## States of cars and mounted guns (state channel, object 32 and up)
 

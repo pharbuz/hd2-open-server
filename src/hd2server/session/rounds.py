@@ -11,7 +11,9 @@ from hd2server.session import messages
 from hd2server.session.fight import Fight
 from hd2server.session.occupation import Occupation
 from hd2server.session.peer import Peer
+from hd2server.session.reports import AUTO_TEAM
 from hd2server.session.settings import MapSettings, SessionSettings
+from hd2server.session.sides import Sides
 from hd2server.session.vehicles import Vehicles
 from hd2server.session.world import Ground, World
 
@@ -20,7 +22,6 @@ _WARM_UP = 10.1  # seconds
 # From the end of a round to the restart, and from there to the start of the next round. The
 # original server took 5.0 to 5.1 s (7.9 s in one recording) and 10.2 s.
 _BREAK = 5.1  # seconds
-_OCCUPATION_BREAK = 9.3  # [CONFIRMED: experiment] Three times 9.28 to 9.30.
 _RESTART_WARM_UP = 10.2  # seconds
 _LOG = logging.getLogger(__name__)
 
@@ -41,12 +42,14 @@ class Rounds:
         fight: Fight,
         vehicles: Vehicles,
         occupation: Occupation,
+        sides: Sides,
     ) -> None:
         self._peers = peers  # The host's own, by connection number.
         self._broadcast = broadcast
         self._fight = fight
         self._vehicles = vehicles
         self._occupation = occupation
+        self._sides = sides
         self.phase = Phase.PLAYING
         self.started_at: float | None = None  # None: nobody plays.
         self._phase_ends_at = 0.0  # Unless playing.
@@ -68,6 +71,8 @@ class Rounds:
         """Let other limits count from now on, also in a round that runs."""
         # Minutes, and points of one player or, on a map with zones, of a side; 0: nothing.
         self.minutes, self.points = rules.round_limit, rules.point_limit
+        if not self._occupation.has_time_limit:
+            self.minutes = 0
         if self._round_count is None:
             self.count = rules.round_count
         elif self._round_count != rules.round_count:
@@ -186,7 +191,7 @@ class Rounds:
         self.over += 1
         winner, pause = messages.AXIS, _BREAK
         if self._occupation.is_on:
-            winner, pause = self._occupation.end_round(), _OCCUPATION_BREAK
+            winner, pause = self._occupation.end_round(), self._occupation.pause
         self.phase, self._phase_ends_at = Phase.OVER, now + pause
         self._broadcast(self.clock(now))
         self._broadcast(messages.round_over(winner))
@@ -198,6 +203,7 @@ class Rounds:
         if world is not None:
             self._broadcast_if(world.open_doors())
         self._broadcast(messages.round_restart(self._first_ground))
+        self._occupation.begin_again()
         self._occupation.clear()
         self._occupation.begin_round(now)
         for peer in self._peers.values():
@@ -210,12 +216,15 @@ class Rounds:
         self._vehicles.clear()
         self._send_teams()
         self._occupation.announce()
+        self._broadcast_if(self._fight.troops.equipment())
         if world is not None:
             self._broadcast_if(world.weather_state())
 
     def _send_teams(self) -> None:
-        teams = [(p.number, p.team) for p in self._peers.values() if p.team is not None]
-        self._broadcast(messages.teams(teams))
+        """Tell everybody all sides, evened out if the rules say so; a player may have none."""
+        self._sides.even_out()
+        teams = [(p.number, AUTO_TEAM if p.team is None else p.team) for p in self._peers.values()]
+        self._broadcast(messages.teams(sorted(teams)))
 
     def _move_players(self, now: float, map_settings: MapSettings) -> None:
         """Let the clients load the map just selected; they choose team and equipment again."""

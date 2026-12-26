@@ -12,6 +12,7 @@ Evidence: docs/reference/session-transport-31568.md, "Player states".
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from math import asin, atan2, floor, isfinite, log2, pi
 from struct import pack, unpack
@@ -27,7 +28,11 @@ _RELATIVE_POSITION = (7, 7, 7)
 # 0.3 m; fitted to 141 stretches between absolute positions of real clients.
 _STEP_RANGE = 0.3
 _STEP = 2 * _STEP_RANGE / 127
+_LONGEST_STEP, _NO_STEP = 126, 63
 _VELOCITY = (8, 8, 8)
+# [CONFIRMED: experiment] Metres a second at the end of the scale; 0.63 to 3.87 m/s of recorded
+# soldiers fit 7.31 to 7.40.
+_TOP_VELOCITY, _HALF_VELOCITY = 7.35, 127.5
 _ABSOLUTE_DIRECTION = (10, 10, 10)
 _RELATIVE_DIRECTION = (5, 5, 5)
 _HALF_TURN = 511.5  # Of an absolute direction.
@@ -479,11 +484,80 @@ def appeared(place: tuple[int, int | None, int], geometry: Geometry) -> tuple[in
     return writer.value, writer.width
 
 
+class Motion(NamedTuple):
+    """What a state tells of a soldier's way: a step, or the whole place with the yaw in radians."""
+
+    velocity: Vector = (0.0, 0.0, 0.0)  # Metres a second; the original sends no height.
+    step: tuple[int, int | None, int] | None = None
+    place: tuple[Geometry, Vector, float] | None = None
+
+
+def step_between(old: Vector, new: Vector) -> tuple[tuple[int, int | None, int], Vector] | None:
+    """Return a step and the place where the clients then see it; ``None`` if it is too long."""
+    a, b, c = (
+        int((after - before + _STEP_RANGE) / _STEP) for before, after in zip(old, new, strict=True)
+    )
+    if not all(0 <= value <= _LONGEST_STEP for value in (a, b, c)):
+        return None
+    step = (a, None if b == _NO_STEP else b, c)
+    x, y, z = (before + _step(value) for before, value in zip(old, step, strict=True))
+    return step, (x, y, z)
+
+
+def _velocity(metres_a_second: float) -> int:
+    return max(0, min(255, int((metres_a_second / _TOP_VELOCITY + 1) * _HALF_VELOCITY)))
+
+
+def soldier_state(stance: int, gait: int = 3, motion: Motion | None = None) -> tuple[int, int]:
+    """Return the state of a soldier of the map, and its width.
+
+    The gait stays in it when somebody stands; before the first walk it is that of running.
+    """
+    writer = BitWriter()
+    writer.add(1, 1)
+    if motion is None:
+        writer.add(0, 3)  # Neither a position nor a velocity nor a direction.
+    else:
+        writer.add(1, 1)
+        writer.add(int(motion.place is None), 1)
+        if motion.place is not None:
+            geometry, position, _ = motion.place
+            geometry.write(writer, *geometry.nearest(position))
+        elif motion.step is not None:
+            _write_vector(writer, motion.step, _RELATIVE_POSITION)
+        writer.add(1, 1)
+        x, _, z = motion.velocity
+        _write_vector(writer, (_velocity(x), None, _velocity(z)), _VELOCITY)
+        writer.add(int(motion.place is not None), 1)
+        if motion.place is not None:
+            writer.add(0, 1)
+            angle = int((motion.place[2] / pi + 1) * _HALF_TURN)
+            _write_vector(writer, (angle, None, _NO_DIRECTION[2]), _ABSOLUTE_DIRECTION)
+    writer.add(_APPEARED_MODE, 2)
+    writer.add(0, 1)  # No events.
+    writer.add(1, 1)
+    writer.add(gait << _STANCE_BITS | stance, _ITEM_BITS)
+    return writer.value, writer.width
+
+
+def lying_at(geometry: Geometry, position: Vector) -> tuple[int, int]:
+    """Return a position alone, and its width."""
+    writer = BitWriter()
+    geometry.write(writer, *geometry.nearest(position))
+    return writer.value, writer.width
+
+
 def encode_snapshot(slot: int, bits: int, width: int) -> bytes:
     """Build a server snapshot with the state of one player."""
+    return encode_snapshots([(slot, bits, width)])
+
+
+def encode_snapshots(states: Iterable[tuple[int, int, int]]) -> bytes:
+    """Build a server snapshot with the states of several, each with its number and width."""
     writer = BitWriter()
     writer.add(0, 1)
-    writer.add(slot, _OBJECT_BITS)
-    writer.add(bits, width)
+    for number, bits, width in states:
+        writer.add(number, _OBJECT_BITS)
+        writer.add(bits, width)
     writer.add(_END_OF_OBJECTS, _OBJECT_BITS)
     return writer.to_bytes()

@@ -27,7 +27,9 @@ FALL = 0  # A kind of hit.
 USE = 3  # What it does depends on the target; a car is entered.
 GET_IN, CHANGE_SEAT, GET_OUT = USE, 4, 5  # Numbers of actions. The second one moves nobody.
 LAY_CHARGE = CHANGE_SEAT  # The same number, at a place for a charge.
-LAY_MINE, _OPEN_DOOR, _CLOSE_DOOR, DEFUSE = 17, 27, 28, 38
+LOCK_DOOR, UNLOCK_DOOR, PICK_LOCK, OPEN_DOOR, CLOSE_DOOR = 0, 1, 14, 27, 28
+_DOOR_ACTIONS = frozenset({LOCK_DOOR, UNLOCK_DOOR, PICK_LOCK, OPEN_DOOR, CLOSE_DOOR})
+LAY_MINE, PUT_DOWN, DEFUSE = 17, 34, 38
 _DOOR_REQUEST_SIZE = 8  # See session-transport-31568.md, "Player action requests".
 
 
@@ -85,7 +87,7 @@ class Handling:
     start: int
     end: int
     index: int  # Which item of the place; 0 in all recordings.
-    owner: int | None  # Of the place at the end, if that is not the player; never recorded.
+    owner: int | None  # From whom it is taken, if it is not the player's own.
 
     @property
     def is_known(self) -> bool:
@@ -143,6 +145,13 @@ class Defusing:
 
 
 @dataclass(frozen=True, slots=True)
+class PuttingDown:
+    """The client's wish to put a thing where it belongs."""
+
+    target: int  # The entity of the place.
+
+
+@dataclass(frozen=True, slots=True)
 class LostCar:
     """A car touched ground that destroys it."""
 
@@ -168,6 +177,7 @@ class TakingSupplies:
 type Report = (
     Riding
     | Defusing
+    | PuttingDown
     | Fall
     | Handling
     | LayingMine
@@ -179,19 +189,37 @@ type Report = (
 )
 
 
-def used_door(body: bytes, slot: int) -> tuple[int, bool] | None:
-    """Return the door that the player in this slot asks to move, and whether to open it."""
+def put_into(body: bytes, slot: int) -> tuple[int, Handling] | None:
+    """Return into whose equipment the player in this slot puts something, and what."""
+    reader = BitReader(body)
+    try:
+        if reader.take(5) != ENTITY_MESSAGE:
+            return None
+        entity = reader.take(10)
+        part = reader.take(5)
+        if entity == slot or part not in (ITEM_MOVED, ITEMS_SWAPPED):
+            return None
+        move = _read_part(reader, part, slot)
+        if reader.take(5) != END_OF_PARTS or reader.take(5) != END_OF_MESSAGES:
+            return None
+    except EOFError:
+        return None
+    return (entity, move) if isinstance(move, Handling) and move.owner == slot else None
+
+
+def used_door(body: bytes, slot: int) -> tuple[int, int] | None:
+    """Return the door for which the player in this slot asks something, and the action."""
     if len(body) != _DOOR_REQUEST_SIZE:
         return None
     value = int.from_bytes(body, "little")
     kind, action = (value & 0x1F, value >> 5 & 0x3FF, value >> 15 & 0x1F), value >> 20 & 0x3F
-    if kind != (ENTITY_MESSAGE, slot, ACTION_PART) or action not in (_OPEN_DOOR, _CLOSE_DOOR):
+    if kind != (ENTITY_MESSAGE, slot, ACTION_PART) or action not in _DOOR_ACTIONS:
         return None
     # The parameter was 0 in every recorded request; after it come the ends of list and message.
     if value >> 42 != END_OF_PARTS << 8 | END_OF_MESSAGES << 13:
         return None
     door = value >> 26 & 0xFFFF
-    return (door, action == _OPEN_DOOR) if FIRST_ENTITY <= door < 1 << 10 else None
+    return (door, action) if FIRST_ENTITY <= door < 1 << 10 else None
 
 
 def parse_reports(body: bytes, slot: int) -> tuple[Report, ...]:
@@ -262,6 +290,8 @@ def _read_part(reader: BitReader, part: int, slot: int) -> Report | None:
             return Riding(action, target, parameter)
         if (action, parameter) == (DEFUSE, 0):
             return Defusing(target)
+        if (action, parameter) == (PUT_DOWN, 0):
+            return PuttingDown(target)
         if (action, target, parameter) == (LAY_MINE, 0, 0):
             return LayingMine()
     return None

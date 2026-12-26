@@ -99,12 +99,22 @@ class ScriptedClient:
 
     async def packet(self) -> bytes:
         """Return the next whole datagram."""
-        parts = [await asyncio.get_running_loop().sock_recv(self.sock, 2048)]
-        while len(parts[0]) != 11 and datagram.decode(parts[0])[3] & 0x80:
-            if datagram.decode(parts[-1])[7] & 0x80:
-                return rejoin(tuple(parts))
-            parts.append(await asyncio.get_running_loop().sock_recv(self.sock, 2048))
-        return parts[0]
+        parts: list[bytes] = []
+        number = None
+        while True:
+            part = await asyncio.get_running_loop().sock_recv(self.sock, 2048)
+            decoded = datagram.decode(part)
+            if not decoded[3] & 0x80:
+                return part
+            own = int.from_bytes(decoded[4:8], "little")
+            index = decoded[3] & 0x7F
+            if index != len(parts) or index and own & 0x7FFFFFFF != number:
+                parts = []  # Another piece was lost: only a whole datagram helps.
+            if index == len(parts):
+                parts.append(part)
+                number = own & 0x7FFFFFFF
+                if own >> 31:
+                    return rejoin(tuple(parts))
 
     async def read(self) -> None:
         """Read one datagram and acknowledge what it brings."""

@@ -19,7 +19,7 @@ def _hit(
     height: float, side: float = 0.0, distance: float = 2.5, stance: int = 0
 ) -> combat.Hit | None:
     shot = Shot((0.0, 0.0, 1.0), (10.0 + side, 5.0 + height, 20.0 - distance))
-    return combat.trace(shot, (10.0, 5.0, 20.0), stance)
+    return combat.trace(shot, combat.Pose((10.0, 5.0, 20.0), stance))
 
 
 @pytest.mark.parametrize(
@@ -40,7 +40,7 @@ def _hit(
 )
 def test_parts_of_a_standing_player(height: float, side: float, part: int | None) -> None:
     hit = _hit(height, side)
-    assert (hit and hit.part.number) == part
+    assert (hit and hit.part) == part
 
 
 @pytest.mark.parametrize(
@@ -49,7 +49,7 @@ def test_parts_of_a_standing_player(height: float, side: float, part: int | None
 )
 def test_lower_stances(stance: int, height: float, part: int | None) -> None:
     hit = _hit(height, stance=stance)
-    assert (hit and hit.part.number) == part
+    assert (hit and hit.part) == part
 
 
 def test_place_and_distance_of_a_hit() -> None:
@@ -61,12 +61,12 @@ def test_place_and_distance_of_a_hit() -> None:
 
 def test_shots_from_above_behind_and_beside() -> None:
     down = Shot((0.0, -1.0, 0.0), (0.05, 5.0, 0.0))
-    hit = combat.trace(down, (0.0, 0.0, 0.0), 0)
+    hit = combat.trace(down, combat.Pose((0.0, 0.0, 0.0)))
     assert hit is not None
-    assert hit.part.number == combat.HEAD
-    assert combat.trace(down, (3.0, 0.0, 0.0), 0) is None
+    assert hit.part == combat.HEAD
+    assert combat.trace(down, combat.Pose((3.0, 0.0, 0.0))) is None
     away = Shot((0.0, 0.0, -1.0), (0.0, 1.2, -1.0))
-    assert combat.trace(away, (0.0, 0.0, 0.0), 0) is None
+    assert combat.trace(away, combat.Pose((0.0, 0.0, 0.0))) is None
 
 
 @pytest.mark.parametrize(
@@ -103,8 +103,14 @@ def test_plausible_shots(
 
 
 def test_health_of_soldiers() -> None:
-    assert [soldiers.health(number) for number in (0, 1, 64, 65, 122)] == [515, 585, 450, 800, 800]
-    assert soldiers.health(127) == 800
+    assert [soldiers.soldier(number).health for number in (0, 1, 64, 65, 122)] == [
+        515,
+        585,
+        450,
+        800,
+        800,
+    ]
+    assert soldiers.soldier(127).health == 800
 
 
 @pytest.mark.skipif(not (GAME_DIR / "Patch.dta").exists(), reason="game dir not present")
@@ -144,7 +150,7 @@ def test_numbers_are_those_of_the_games_item_table() -> None:
 
 def _record(number: int) -> int:
     writer = BitWriter()
-    soldiers.write(writer, number)
+    soldiers.write(writer, soldiers.soldier(number))
     assert writer.width == 87
     assert writer.value >> 66 == 50 | 80 << 7  # The same for everybody.
     return writer.value & (1 << 66) - 1
@@ -168,7 +174,5 @@ def test_soldiers_have_named_abilities() -> None:
     assert sha256(answers).hexdigest().startswith("8052a167fe3750af")
 
 
-def test_factors_are_the_same_for_parts_and_their_numbers() -> None:
-    for part in (*combat._STANDING, *combat._CROUCHING, *combat._LYING):
-        assert combat.PART_FACTORS[part.number] == part.factor
+def test_every_part_has_a_factor() -> None:
     assert set(combat.PART_FACTORS) == {*range(10), combat.HEAD}

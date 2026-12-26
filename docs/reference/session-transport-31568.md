@@ -269,7 +269,7 @@ behind the player's first state. The server picks a random free start position o
   silent for about a second while it loads.
 * **Normandy** also gets script calls: the door record is followed by the speed of the weather, later come `FRM_SetOn` 0 for the
   three lights of the lighthouse with the size of the weather, then its count and colours, one call per 0.1 s. The
-  weather is never switched on. This server does not send them; a client that joins later does not get them from the original either.
+  weather is never switched on. This server sends the three lights, not the weather; a client that joins later does not get them from the original either.
 * **Clients still loading** (record 0 received, no 9 yet) get nothing when the map changes. One that then reports the
   number of things of the old map never gets a roster; one that reports that of the new map does, with marker `40`
   [CONFIRMED: experiment, scripted clients]. That a real client reports the old map is a [HYPOTHESIS] (not tried); this server drops one that reports anything; what
@@ -338,11 +338,25 @@ its own slot, the original server returns the same fields to everybody, the send
 
 | Part | Fields |
 |---|---|
-| 7 move | `u16` object, `u3` from, `u3` to, `u4` which item of the place, 0, flag + `u10` other entity (never sent) |
+| 7 move | `u16` object, `u3` from, `u3` to, `u4` which item of the place, 0, flag + `u10` other entity ("Things of the dead" below) |
 | 8 exchange | `u16` object that leaves the hands, `u16` object that comes, `u3` 3, `u3` 1, flag + `u10` |
 
 Examples: `0d80c30290013c01` takes object 44 out of the bags; `0d00c402d002b0c013` exchanges it for 45. Objects are
 those of the spawn record. What is in the hands decides what a shot or a blow does. 
+
+**Things of the dead** [CONFIRMED: experiment, two scripted players on Burgundy3 (Sabre Squadron, cooperative), three runs, 2026-12-26; static, 0x536040 for players, 0x57B500 for soldiers of the map,
+0x5AF720, 0x5AF8B0, 0x812E30]. The same two parts, with the other entity:
+
+* A move speaks for the one who **gets** the thing and names whose it was: `u3` from is the place of the other, `u3` to that of the taker. The answer goes to everybody and names the place that the
+  server chose for 7. The key of the soldier `bur03_21`, taken like that, opened its door. The client can also speak for the dead one and name itself: then it leaves something there.
+* In an exchange the first object and place are those of the one who speaks, the second those of the other. Uniforms, hats, and the gun in the hands for the one on the shoulder were exchanged. Who
+  joins later is told of both with their new things.
+* Nothing is answered if the thing is not in that place, if the place is taken or not for such things, or if the taker cannot carry it: the limits are those for things from the ground ("Dropped things"). A
+  uniform goes only to the place of a uniform. That both things of an exchange must fit is taken over from the moves: only three exchanges that worked were recorded.
+* A player in the uniform of the other side stays on the chosen side here; what the original makes of it is [UNKNOWN].
+* Players have no backpack here, so large things out of the backpack of a soldier (127 on Libya2 has three of item 205) cannot be taken.
+* The original asks neither for the distance nor whether the other one is dead: a player took a magazine from a living soldier, and the things of another living player. **Here the other one must be dead**
+  (local policy). A uniform moved onto the taker's own replaced it on the original; here only the exchange does that. What a real client sends was not seen; the dead were killed by a script.
 
 Places: 0 head, 1 bags, 2 shoulder, 3 hands, 4 uniform, 5 back, 6 backpack, 7 anywhere [CONFIRMED: static].
 The original passed on 3 to 2, 2 to 3, 1 to 3 and 3 to 1, and 3 to 7 as 3 to **2** (a Bren gun). It
@@ -402,20 +416,27 @@ were read from the memory of the running original server and are those of the ga
 (`docs/reverse-engineering.md` §10.2); walls take some of the power (`map-geometry.md`); shots confirm those of Bren and MP40 in full
 and the power of MP44 and BAR.
 
-| Part | Number | Factor | Height, standing |
-|---|---|---|---|
-| trunk | 0 | 1 | 1.0-1.5 m |
-| neck | 1 | 5 | 1.5-1.63 m |
-| arms | 2-5 | 0.2 | 1.0-1.5 m, beside the trunk |
-| legs | 6-9 | 0.33 | 0-1.0 m |
-| head | 11 | 5 | 1.63-1.85 m |
+| Part | Number | Factor |
+|---|---|---|
+| trunk | 0 | 1 |
+| head without a helmet, or what the helmet leaves free | 1 | 5 |
+| arms, two pieces each | 2-5 | 0.2 |
+| legs, two pieces each | 6-9 | 0.33 |
+| helmet | 11 | 5 |
 
 * A helmet stopped 31 of 46 shots at the head: damage 0.2 x power - 30 instead of 5 x power, and it is
-  lost. The neck is not protected. The chance is 0.7
+  lost. Part 1 is not protected. The chance is 0.7
   [CONFIRMED: static].
-* A crouching player is about 1.0 m high with the head 0.3 m in front of the axis; a lying one about
-  0.3 m. This server uses upright cylinders and counts a crouching or lying player's
-  head as trunk. The original uses the posed model.
+* *The body* [CONFIRMED: static, experiment, 2026-12-26; `gamefiles/figures.py`, `docs/reverse-engineering.md` §10.3]. Ten boxes and the mesh of the helmet follow the
+  stance, the yaw and the weapon in the hands. The first one in a fixed order counts, also when another is nearer: trunk, helmet, head, arms, legs. 126 new shots at
+  chosen parts (standing, crouching, lying, and at the gunners of five guns on two maps, 2026-12-26). 24 are void: their targets were never hit on either server. Of the other 102, 89 hit on the original, 88 of them the
+  part computed before, one another (8 for 5); 4 hit on neither; **9 hit nobody on the original and somebody here**. Of the 77 that hit on both servers 74 met the same part; the other 12 of the 89 were fired by two players whom both servers refused a side; the original gave them a life all the same, this server did not.
+* *The nine*. None went past an edge (2 to 7 cm inside the box). Repeated with a view into the program, it did not look at the body at all for those shots. Five are the
+  first shot of their game; two of these were repeated later in a game and hit. Two are shots from 1.7 m, in front of a gunner, with the muzzle beside his gun, at his arm: never in three repetitions each; once he had let go of the gun three of four met the arm as computed, the fourth the trunk 0.6 s after a hit.
+  One hit when the game was repeated, one was not repeated. Why is [UNKNOWN]; this server hurts the target.
+* **Not the same here**: a player in motion. The original's body turns 0.4 to 1 s behind the look, changes its stance in 1 to 1.3 s, walks, and flinches by up to 10 cm for
+  a moment after a hit; this server uses the resting body of the state that the client sent last. Without the game's files, for a gunner at a Flak or a lying machine gun and for everybody in a car, upright cylinders stand for the body,
+  and the head of who does not stand is trunk. A grenade in flight is taken to touch a body where its path meets the first part in the same order, which can be one step later than the nearest one.
 * No damage in the first 4.7 to 5.0 s after a spawn (`spawnprotection 5`).
 * The killer gets one point and one kill, the victim one death. Teams do not matter in deathmatch.
 
@@ -423,9 +444,8 @@ and the power of MP44 and BAR.
 500 times the factor of the part, as `4d8050c500008059074f` (slot 2, 85 left, by 0). A helmet falls off but does not
 help. The score counts as for a shot. Actions 2, 3, 7 and 9, or bare hands, did nothing. The program looks 1.2 m along
 the ray [CONFIRMED: static]; the posed model decided at the limit: hits with the victim's middle at 0.6 to 1.0 m,
-once at 1.25 m, once a miss at 1.05 m. This server hits up to 1.2 m. The same twelve blows against both servers: nine equal
-results; this one also hit at 1.05 m and at the ankle (0.3 m), and named another leg once. That things in the way stop a knife is this server's policy.
-that kills at once (kind 11 in the program) could not be triggered [UNKNOWN].
+once at 1.25 m, once a miss at 1.05 m. This server hits up to 1.2 m. The same twelve blows against both servers, before it knew the body of the files: nine equal
+results; this one also hit at 1.05 m and at the ankle (0.3 m), and named another leg once; not repeated since. That things in the way stop a knife is this server's policy.
 
 **Falls** [CONFIRMED: static and experiment, `original-falls-scores-2026-12-22.log`; Africa1 and Czech2, 2026-12-24]. The client works out
 `(height - 3 m) * 240`, at most 1000, and reports it with part 17: `u10` damage, `u4` kind 0, `u4` part of the body, `u10` own
@@ -450,7 +470,7 @@ explosion. Clients work it out from the throw; the server sends only the damage:
   log and five were rounding of the floor.
 * The box turns with the player and is not symmetric: without a gun -0.36 to 0.34 m aside and -0.27 to 0.34 m ahead,
   with a Bren gun -2.5 to 1.9 m and -1.8 to 2.5 m. `session/explosions.py` has it for every gun. It moves with the
-  animation by up to 0.2 m.
+  animation by up to 0.2 m, for somebody who has just thrown a grenade by up to 0.5 m ahead (`d2` 3.85 and 5.41 for the same throw, here 7.0): such a thrower lost 345 there and nothing here.
 * The record is that of a hit with kind 2, part 0, no place, by the thrower, and the sound 117 or 115:
   `mine_gone` below shows one. Every player killed gives the thrower a point and a kill. The own death takes one
   point and adds a death; points below zero are sent modulo 2048.
@@ -469,12 +489,65 @@ Fuel tanks, a plane and barrels, all read from the map files by `map_bombs.py`:
 | plane (kind 25) | Africa1 | 3000 | 150, 15 | 0.3 s |
 | barrel (kind 5) | Normandy 29 | 1000 | 1500, 5 | 0.17 to 0.25 s, here 0.2 s |
 
-* Only explosions hurt them, shots do not. Each explosion does so once, by the nearest part with a free line; all their parts
-  raise `R`, for a tank into the thousands. The damage adds up. A tank is gone when it is *more* than the health
+* Every thing of kind 25 is one of them, whatever its script does: also tanks without an explosion (Arctic1 and Arctic3 with
+  objectives) and the seven guns of Normandy (health 10000).
+* Each explosion hurts them once, by the nearest part with a free line; all their parts whose middle is within the radius, height not counted,
+  raise `R`, for a tank into the thousands (a tank of Africa1 with eight parts: one on the list from one side, seven from the other). The damage adds up. A tank is gone when it is *more* than the health
   (`0x5c8120`). Computed distances agree within 0.4 % (tanks, plane) and 6.5 % (barrels).
-* The own explosion counts for the player who caused it, and sets off the next things.
+* *Armour* [CONFIRMED: static `0x726960`, `0x467a20`; read from the running server on Arctic3 and Africa1, 2026-12-25]. The material of the part
+  (`matid<n>` in the model, else 11) takes `u32` 0x28 of its row in `hdmaterials.def` from every explosion and bullet; only the rest hurts. For the steel
+  of a tank (13) it is 300: a grenade of 1499.8 takes 1199.8 of the 1200 of a tank on Arctic3, so it needs two.
+* *Bullets* hurt them too: 550 of a Bren less 300 are 250, the fifth destroyed a tank with 1200, the seventh one with 1500 and the plane of Africa1 with objectives (1500 there, 3000 in deathmatch). A bullet stops there
+  if it has less than the cost of the material (0x2C, 600 for 13), else it loses that and flies on. It must meet the visible
+  shape; one past the edge, but through the box of the part, hit a player behind. Once the thing is gone nothing stops, not even the wreck of the plane.
+* *Grenades* go off at the box (`BODYCOLB<nn>`), two of them where the bullet flew past. They do not shelter from an explosion: a player
+  behind a tank died of a grenade in front of it. That shells stop at the visible shape like bullets is a [HYPOTHESIS].
+* What a script destroys is gone in the same way.
+* The own explosion of a tank or plane is one of the map (kind 4, slot -1) [CONFIRMED: experiment]: the plane of Africa1 and a tank of Arctic1, shot by a player; the
+  tank killed somebody and nobody got a point in the three scores after it. So is that of a barrel: on Normandy it killed the one who had shot it, by slot -1. Both set off the next things.
+* *Wrecks* [CONFIRMED: experiment, lists read from the running original on Arctic3 and Africa1 with objectives, 2026-12-26]. Field 0 of a thing of kind 25 names a second model
+  (`#dm_nadrz01.i3d`). From the end of the thing nothing is there; when the animation of that model (`.5ds`, number of frames at byte 20, 25 each second) is over, its `BODYCOLB<nn>` lie where the
+  model has them. In all six recorded runs they were missing before and there after: 130 frames (5.2 s) there at 5.15, 160 (6.4 s) missing at 6.20 and there at 6.36, 201 (8.04 s) missing at 7.49 and there at 8.19
+  (counted from the record `0d06`, which comes up to 0.1 s late). They are flat (scale down to 0.09), and the distance is in their own units, so they raise `R` to hundreds and thousands: who is anywhere on the list then
+  loses nearly everything once it is his turn (below). They stop grenades (one throw, 0.25 m farther on than here) and no bullets (three shots of 550 through its boxes). Not tried: wrecks of other things than tanks, and shells.
+* *One after the other* [CONFIRMED: static, 0x727640; experiment]. An explosion hurts the things on its list in order, each when a front has reached its square: 40 at once, then 20 more in every 0.1 s. Of 126
+  hits read from the original 122 came at the computed time within 0.13 s, four up to 0.02 s after that. The list is sorted by the squares, except that a new thing is never compared with the last one (0x72717c): it goes
+  behind it if it is smaller than none of the others. So a player can stand behind a piece of a wreck and waits for its square. Seen three times on Arctic3 (squares of pieces 615, 1299 and 1299, the player's own 11, 4 and 4): one was hurt
+  2.9 s late as computed, the other two not before the recording ended. In the other explosions beside wrecks the players were hurt at once.
+  Six other things were never hurt although their turn had come more than 11 s before the recording ended; the program skips what a wall shelters, whether that was it was not looked at.
+* **Not the same here** (backlog B45): this server hurts everybody at once. Who gets behind a piece depends on the order in which the engine finds the things, which is [UNKNOWN].
+* *Numbers* [CONFIRMED: static, 0x5c5500; experiment]. The program looks for `BODYCOLB00`, `01` and so on until one is missing: `#dm_nadrz03` has a 07 but no 06, and 07 was never on a list.
+* Not done here: a bullet with less power than the armour can fly off at an angle [static].
+* Barrels: a bullet hurts them as well. Two of 550 destroyed one with 1000 (twice): the material (none named, so 11) keeps 50 of each [static: the same
+  code as for tanks], and a barrel is gone when *nothing* is left (`0x630d50`), not only below it. One with health 0 (Africa1 with objectives) is never destroyed.
 * A tank or the plane is announced to all by `u5` 13, `u10` thing, `u1` 0: `0d0613` is thing 48. In the roster its bit is 1
-  for players who join later. A barrel is **not** announced: every client works it out, only the damage of the victims is sent.
+  for players who join later. A barrel is **not** announced, only the damage of the victims is sent, and
+  the real client does not show it [CONFIRMED: experiment, HD2.exe 1.12.0 on both servers, Normandy]: the player beside it falls, the barrel stays whole on the screen, no explosion
+  (pictures every 0.22 s; barrels 233 and 234 on the original, 2026-12-26; 233 and 240 here, 2026-12-25). For both servers it is gone all the same: a bullet then passes with all of its 550.
+
+**Things in the way** [CONFIRMED: experiment, original HD2DS in LAN mode, scripted players with a Bren (550, health 585), 2026-12-25; `gamefiles/obstacles.py`, `session/solids.py`].
+`tree.klz` does not have these things either. A bullet pays once for a thing, however many parts it meets:
+
+| Kind | A bullet loses | Seen | A grenade without a fuse |
+|---|---|---|---|
+| 5 barrel | material of the part, 120 | 1 shot, then destroyed; afterwards nothing (1 shot) | goes off, 2 throws |
+| 8 ladder | material that the model names: 120 (11), 0 (74 and 75) | 3 models, 8 shots | goes off, 1 throw |
+| 9 supply box | 90, whatever its parts name | 15 shots at 6 boxes, 9 of them at the trunk; another one lost nothing [UNKNOWN] why | goes off, 4 throws |
+| 21 mounted gun | 120, whatever its parts name (12 costs 300) | 3 models, 21 shots | goes off, 7 throws |
+| 22 place of a charge | 120 | 4 shots | flies through, 2 throws |
+
+* *Materials* [static]. Slot 54 of each class' table tells the material of a part: 11 for guns (`0x5cb860`) and most others, 25 (thin wood) for boxes (`0x61d630`), the part's own for barrels
+  (`0x6313f0`), the part's or else the whole thing's for charges (`0x635df0`), else 11. A ladder reads it once from its model, else 25 (`0x60afb4`).
+* *What only the gunner sees* stops nothing: the nodes `FPV...` and `VIEW<nn>` with what hangs on it (5 shots). The sight of the Flak 38 hangs on the gun and counts.
+* *Shins*: five more shots at boxes hurt nobody on the original. They aim between the shins. Four of them without a box hurt nobody there either (8 shots, 2026-12-26), while 0.1 m to the side they hit a leg (4 shots) and
+  0.85 m higher the trunk (4 shots): the legs have a gap.
+* *A gun with a gunner* takes nothing from a shot that hits him: full 550 through the gun, four shots at four guns. Nor does it take anything from his own shots. What somebody else behind a manned gun
+  loses is [UNKNOWN]; here 120.
+* *Grenades* go off at the box around the whole thing, turned with it (0.01 to 0.07 m from the computed place for four throws in the first 0.2 s, at guns). Later ones go off up to 0.45 m farther
+  on than here, two at the side of an MG 42 0.6 and 0.8 m: there the original's grenade seems to turn aside first [HYPOTHESIS].
+* Not done here: the parts of a gun stay where they are in the file and do not turn with the gunner. That can only matter to somebody else behind a manned gun. What a gun that is shot at loses, whether a laid charge, an exploded one, an emptied box or a gun that a script destroyed (Ardennes1, Alps3 of Sabre Squadron) is different, and whether these things shelter from an explosion, [UNKNOWN]; here nothing
+  of that changes what they stop, and they give no shelter.
+* The body of a gunner is that of the pose of the seat: a shot at the knees behind a low MG 42 hits the trunk ("The body" above).
 
 **Laid explosives 66 to 68** [CONFIRMED: experiment, `original-explosives-*-2026-12-23.log`]. The action that lays a mine does
 nothing with them; places for them exist only in the missions. Twice the original server even stopped answering
@@ -483,10 +556,11 @@ afterwards. This server ignores them.
 **Grenades** [CONFIRMED: experiment, `original-grenades-*-2026-12-22.log`, `original-grenade-ways-2026-12-22a.txt` and
 `b`]. Speed `max(5, 18 * strength / 15)` m/s from the place and in the direction of the state with action 6 or 4,
 gravity 9.8, steps of 0.1 s. Items 60 and 63 go off 0.2 m above what they touch; for the first 0.2 s they pass their thrower.
-61 and 62 go off after 3.5 and 4.0 s where they lie. They do not jump: the landing leaves about 0.7 of the
+At a wall or a tank they do not come that far: the last sixtieth of a second before counts, 0.2 m higher (two throws at walls of Africa1, three at tanks, read from the
+running server, within 0.03 m). 61 and 62 go off after 3.5 and 4.0 s where they lie. They do not jump: the landing leaves about 0.7 of the
 speed along the ground, less when steep, and then they lose 3.2 m/s each second. The original has some chance in this. Of 18
-recorded throws this server ends within 0.8 m for 11, within 4 m for 17; one that turned aside is 10 m off. What a wall does was
-not measured: here the grenade slides along it. Which grenade the "quick" key takes from the bags is
+recorded throws this server ends within 0.8 m for 11, within 4 m for 17; one that turned aside is 10 m off. What a wall does
+to 61 and 62 was not measured: here they slide along it. Which grenade the "quick" key takes from the bags is
 not certain (once the last one in the order of objects); this server only counts them.
 
 **Mines** [CONFIRMED: static and experiment, `original-mines-2026-12-22.log` and `b`; shown and set off by a real client].
@@ -624,7 +698,10 @@ object numbers (up to 1941 seen), and the first 99 bits of the spawn record's en
 **The end of both spawn records** starts with 7 zero bits, `u10` health and eleven `u7`
 abilities (the last three always 50, 80, 0; then `u5` 19) that depend only on the soldier: stamina, strength (kg), reactions, shooting, morale, stealth,
 first aid, lock picking. The client shows the same numbers for soldiers 0, 1 and 13 (WYT, SIŁ, STR, SKR,
-LCZ, WŁM) [CONFIRMED: experiment]. `session/soldiers.py` holds them for soldiers 0-64; 65-122 share one value.
+LCZ, WŁM) [CONFIRMED: experiment]. They are the nine floats from byte 4 of chunk 0x26AD
+in `tables\HumanStore.def`: health, strength, stamina, then the others in the order above [CONFIRMED: experiment, all 65 soldiers]. Sabre Squadron adds soldiers 65 to 72 and leaves
+these numbers of the others as they are; its server answered with the file's numbers for 0, 35, 61 and 64 to 72 (2026-12-26). A number that is not in the file gets 800, 80, 80, 80, 80, 80, 50, 30, 20
+on both. The server reads the file; `session/soldiers.py` holds the 65 for a server without the game's files.
 
 ## Equipment (2026-12-22)
 

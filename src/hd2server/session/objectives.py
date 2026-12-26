@@ -14,13 +14,11 @@ from hd2server.gamefiles.map_objects import Start
 from hd2server.gamefiles.maplist import VIP, Objective
 from hd2server.session import messages
 from hd2server.session.loadout import ONLY_WATCHES, Loadout
-from hd2server.session.maps import quantize_angle
-from hd2server.session.messages import ALLIES, AXIS, Score, Spawn
-from hd2server.session.mission import DONE, FAILED, OPEN
+from hd2server.session.messages import ALLIES, AXIS, DONE, FAILED, OPEN, Score, Spawn
 from hd2server.session.occupation import CHECK_INTERVAL, FIRST_TAKING, Occupation, ZoneState
 from hd2server.session.peer import Peer
 from hd2server.session.snapshot import Geometry
-from hd2server.session.world import World, ZoneNews, zones_changed
+from hd2server.session.world import World, ZoneNews, quantize_angle, zones_changed
 
 _FOR_SURVIVING = 2  # When the side of the objectives wins and a side has nobody left.
 _LATE = 30.0  # Seconds of a round after which who joins has to wait for the next.

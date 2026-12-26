@@ -60,6 +60,11 @@ class Vehicles:
         """Return the map with the cars where they are, for a player who joins."""
         return replace(world, things=tuple(self._cars.get(t.entity, t) for t in world.things))
 
+    def posture(self, entity: int) -> tuple[int, float] | None:
+        """Return the stance and the yaw of who sits at a mounted gun, if they are known."""
+        gun = self._guns.get(entity)
+        return None if gun is None else gun.posture
+
     @property
     def cars(self) -> Collection[Car]:
         return self._cars.values()
@@ -148,9 +153,14 @@ class Vehicles:
             or self._drivers.get((car.entity, peer.number)) is not peer
         ):
             return
-        litres = min(left.litres, car.fuel)
-        self._cars[car.entity] = replace(car, used_fuel=car.model.fuel - litres)
-        self._broadcast(car_fuel(car.entity, litres))
+        self.set_fuel(car.entity, min(left.litres, car.fuel))
+
+    def set_fuel(self, entity: int, litres: float) -> None:
+        """Say what is left in the tank, at most a full one [CONFIRMED: static, 0x4E3BA0]."""
+        if (car := self._cars.get(entity)) is not None and not car.is_wrecked:
+            litres = min(litres, car.model.fuel)
+            self._cars[entity] = replace(car, used_fuel=car.model.fuel - litres)
+            self._broadcast(car_fuel(entity, litres))
 
     def _seats_of(self) -> dict[int, dict[int, Vector]]:
         """Return the places of the seats, for a car in its own coordinates."""

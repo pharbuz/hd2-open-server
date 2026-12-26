@@ -14,6 +14,7 @@ from struct import pack
 
 import pytest
 from test_game_map import _ONE, _chunk, _mesh, _model, _node, _scene_object
+from test_human_store import person
 
 from archives import write_archive
 from conftest import GAME_DIR
@@ -35,10 +36,11 @@ from hd2server.gamefiles.map_objects import (
 from hd2server.gamefiles.maplist import parse_map_list
 from hd2server.rotation import _read_map
 from hd2server.session import messages
-from hd2server.session.maps import AFRICA1, playable, quantize_angle
+from hd2server.session.map_soldiers import Carried, MapSoldier
+from hd2server.session.maps import AFRICA1, playable
 from hd2server.session.settings import build_settings
 from hd2server.session.snapshot import Geometry, appeared, encode_snapshot
-from hd2server.session.world import Animation, Car, Door, Ground, Gun, Switch, World
+from hd2server.session.world import Animation, Car, Door, Ground, Gun, Switch, World, quantize_angle
 from replay_records import RECORD_SIX_UPDATE, WORLD_RESET
 
 _TURNED = (0.0, sqrt(0.5), 0.0, sqrt(0.5))  # x, y, z, w: a quarter turn.
@@ -76,9 +78,9 @@ def _car_data(fuel: float = 450, body: float = 30) -> bytes:
     return pack("<2I", 3, len(body)) + body
 
 
-def _door(state: int, locked: int, wing: str = "") -> bytes:
+def _door(state: int, locked: int, wing: str = "", key: int = -1) -> bytes:
     chunks = _chunk(0x66, b"\1") + (_chunk(0x67, wing.encode() + b"\0") if wing else b"")
-    return pack("<2I24xB6x", 0, state, locked) + chunks
+    return pack("<2I20xiB6x", 0, state, key, locked) + chunks
 
 
 def _frame(
@@ -87,10 +89,14 @@ def _frame(
     return _scene_object(name, (x, y, z), _ONE, parent, model=model)
 
 
-def _items(*items: tuple[str, int, int]) -> bytes:
+def _items(*items: tuple[str, int, int] | tuple[str, int, int, int]) -> bytes:
+    """Pack the owner, the item, a number that nothing uses and the place on the owner."""
     return pack("<I", 16) + b"".join(
-        pack("<I", len(owner) + 1) + owner.encode() + b"\0" + pack("<IBII12x", 1, 0, item, number)
-        for owner, item, number in items
+        pack("<I", len(owner) + 1)
+        + owner.encode()
+        + b"\0"
+        + pack("<BB3xII12x", 1, place[0] if place else 0, item, number)
+        for owner, item, number, *place in items
     )
 
 
@@ -120,7 +126,7 @@ def _write_game(
         + _chunk(
             0xAE20,
             _actor(_DOOR, "door1", _door(1, 0, "Door2"))
-            + _actor(_DOOR, "door2", _door(3, 1, "door2")),
+            + _actor(_DOOR, "door2", _door(3, 1, "door2", key=240)),
         ),
         "MISSIONS\\SMALL_MP\\actors.bin": bytes(6)
         + _chunk(
@@ -177,7 +183,7 @@ def test_small_map(tmp_path: Path) -> None:
     assert points.world == World(
         (
             Door(32, is_open=True, other_wing=33),
-            Door(33, locked=True),
+            Door(33, locked=True, key=240),
             Gun(34, 216, (0, 1)),
             Animation(39),
             Switch(40, 1),
@@ -187,9 +193,9 @@ def test_small_map(tmp_path: Path) -> None:
         groups=2,
         can_fall=True,
         wires=1,
+        object_count=3,
     )
     assert points.world.usable == {32, 33}
-    assert points.world.object_count == 3
 
 
 def test_car_definition(tmp_path: Path) -> None:
@@ -257,6 +263,55 @@ def test_a_zone_without_size_is_refused(tmp_path: Path) -> None:
     _write_game(tmp_path, _zone("zone1", 0, 0, 1), frames=flat)
     with GameFiles(tmp_path) as files, pytest.raises(ValueError, match="no size"):
         load_objects(MapModels(files, "small_mp"))
+
+
+def _soldier(name: str, party: int, health: int, number: int = 0xFFFFFFFF) -> bytes:
+    return _actor(3, name, pack("<B15I7x", 15, party, 1, health, *(50,) * 11, number))
+
+
+def test_soldiers_of_the_map(tmp_path: Path) -> None:
+    things = (_soldier("guard", 2, 413), _soldier("doctor", 3, 500, 58), _soldier("pow", 5, 800, 1))
+    items = _items(("GUN", 216, 0), ("Guard", 93, 0), ("Guard", 18, 0, 3), ("Guard", 97, 0, 6))
+    frames = b"".join(_frame(name, x, 1, 2) for x, name in enumerate(("Guard", "doctor", "pow")))
+    _write_game(tmp_path, *things, items=items, frames=frames)
+    table = bytes(6) + person(500, "x_f_001.bmp") + person(560, "x_f_066.bmp")
+    others = {"TABLES\\HumanStore.def": table}
+    write_archive(tmp_path / "Others.dta", others, *ISD0_KEYS["others.dta"])
+    with GameFiles(tmp_path) as files:
+        points = playable(load_objects(MapModels(files, "small_mp")))
+    world = points.world
+    assert [(post.name, post.position) for post in points.posts] == [
+        ("guard", (0.0, 1.0, 2.0)),
+        ("doctor", (1.0, 1.0, 2.0)),
+        ("pow", (2.0, 1.0, 2.0)),
+    ]
+    assert [post.soldier for post in points.posts] == list(world.things[-3:])
+    assert world.things[-3:] == (
+        MapSoldier(42, 0, 0xFF, 413, (Carried(0, 1, 93), Carried(3, 2, 18), Carried(6, 3, 97))),
+        MapSoldier(43, 0, 58, 500),
+        MapSoldier(44, 0, 1, 560, (), "e_f066.bmp"),
+    )
+    assert world.object_count == 4  # The first number for the players.
+
+
+def test_soldiers_that_are_not_understood_are_refused(tmp_path: Path) -> None:
+    table = {"TABLES\\HumanStore.def": bytes(6) + person(500, "x_f_001.bmp")}
+    for name, thing, problem in (
+        ("party", _soldier("guard", 6, 413), "side of the soldier guard"),
+        ("number", _soldier("guard", 4, 413, 1), "invalid map files"),
+        ("short", _actor(3, "guard", bytes(60)), "invalid map files"),
+        ("dead", _soldier("guard", 2, 0), "guard is dead"),
+        ("place", _soldier("guard", 2, 413), "place of something that guard has"),
+        ("nowhere", _soldier("guard", 2, 413), "guard has no place"),
+    ):
+        folder = tmp_path / name
+        folder.mkdir()
+        _write_game(folder, thing, items=_items(("guard", 93, 0, 7 if name == "place" else 0)))
+        write_archive(folder / "Others.dta", table, *ISD0_KEYS["others.dta"])
+        with GameFiles(folder) as files:
+            objects = load_objects(MapModels(files, "small_mp"))
+        with pytest.raises(ValueError, match=problem):
+            playable(objects)
 
 
 def test_unknown_things_and_damage_are_refused(tmp_path: Path) -> None:
@@ -358,9 +413,10 @@ def test_state_after_a_start_matches_recording() -> None:
 
 
 def test_used_doors_stand_open_for_new_players() -> None:
-    # The original server on 2026-12-22, after doors 34 to 37 and the locked door 32 were used.
+    # The original server on 2026-12-22, after doors 34 to 37 and the locked door 32 were used;
+    # the latter did not move.
     writer = BitWriter()
-    AFRICA1.world.write(writer, (None,), {32, 34, 35, 36, 37})
+    AFRICA1.world.write(writer, (None,), {34, 35, 36, 37})
     doors = [
         (writer.value >> bit & 1, writer.value >> bit + 1 & 7) for bit in range(56, 56 + 36, 4)
     ]
@@ -542,6 +598,46 @@ def test_state_of_real_maps_matches_recorded_rosters(
     world.write(writer, (), (), ground)
     assert writer.width == bits
     assert sha256(writer.to_bytes()).hexdigest()[:16] == digest
+
+
+@pytest.mark.skipif(
+    not (GAME_DIR / "SabreSquadron.dta").exists(), reason="Sabre Squadron not present"
+)
+@pytest.mark.parametrize(
+    ("directory", "soldiers", "bits", "digest"),
+    [
+        # Every soldier is as in the roster of the original but for the faces and animations that
+        # scripts give; what else differs is in docs/reference/cooperative.md.
+        ("co_brest", 112, 78457, "3106aad5e3f94450"),
+        ("co_libye1", 81, 61360, "47871396ecefafae"),
+        ("co_libye2", 94, 76984, "c0451d210e7cfeac"),
+        ("co_libye3", 116, 94152, "dc99542f056b70db"),
+        ("co_sicily1", 85, 74736, "1a06360cd6b5b819"),
+        ("co_sicily2", 71, 61667, "eec66bb95295a346"),
+        ("co_burgundy1", 62, 48622, "f48b76f34986bdbc"),
+        ("co_burgundy2", 68, 46725, "d9b540c73436017e"),
+        ("co_burgundy3", 46, 35465, "2a7a60e1afbb3d9d"),
+    ],
+)
+def test_cooperative_missions(directory: str, soldiers: int, bits: int, digest: str) -> None:
+    with GameFiles(GAME_DIR, sabre=True) as files:
+        points = playable(load_objects(MapModels(files, directory)), directory)
+    writer = BitWriter()
+    world = points.world
+    ground = Ground(world.own_things, world.lying, points.geometry, wires=world.wires)
+    world.write(writer, (), (), ground)
+    assert sum(isinstance(thing, MapSoldier) for thing in world.things) == soldiers
+    assert (writer.width, sha256(writer.to_bytes()).hexdigest()[:16]) == (bits, digest)
+    # Only a part of a model with a script of its own is not found.
+    assert set(points.programs) - set(points.stands) <= {"la_zavora_.zavora"}
+
+
+@pytest.mark.skipif(not (GAME_DIR / "Missions.dta").exists(), reason="game dir not present")
+def test_items_of_a_missing_gun_have_numbers_too() -> None:
+    with GameFiles(GAME_DIR) as files:
+        points = playable(load_objects(MapModels(files, "czech2_obj")), "czech2_obj")
+    # Recorded from the original server on 2026-12-26: the first player's objects are 12 to 24.
+    assert points.world.object_count == 12
 
 
 @pytest.mark.skipif(not (GAME_DIR / "Missions.dta").exists(), reason="game dir not present")

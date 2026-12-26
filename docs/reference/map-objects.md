@@ -25,7 +25,7 @@ the map; the original server ignores a client with another number.
 | 6 | door | `u32` at 4: 0 or 3 closed, 1 or 2 open; `u8` at 32: locked | `u1` locked, `u3` 1 closed, 0 open |
 | 9 | box with supplies | — | see "Roster" in `occupation.md`, "Boxes with supplies" |
 | 10 | start | sub-chunks 1: kind (1 multiplayer), 2: team (0 any, 1, 2) | — |
-| 13 | switch | sub-chunk 0: state | `u8` state |
+| 13 | switch (`cooperative.md`, "What players can do") | sub-chunk 0: state | `u8` state |
 | 21 | gun | `items.dat` | `u2` 1, per magazine `u16` object and `u8` item, `ffff` |
 | 25 | animation | — | `u1` runs |
 | 28 | barrier ("Pike" in the program) | — | `u2` 1 closed |
@@ -45,7 +45,7 @@ the map; the original server ignores a client with another number.
   bumper 40). Seats and guns: nodes `SEATnn` and `BARRELnn_mm`, on mounted guns too. The server
   reads all this from the game copy (`gamefiles/cars.py`).
 * The name "locked" is a [HYPOTHESIS]. A map with a kind of thing that is not in this table is refused: nobody can start there.
-* `items.dat`: `u32` 16, then per item `u32` length and name of the owner, `u32`, `u8` [UNKNOWN], `u32` item,
+* `items.dat`: `u32` 16, then per item `u32` length and name of the owner, `u8` [UNKNOWN], `u8` the place on the owner (`cooperative.md`), 3 bytes [UNKNOWN], `u32` item,
   `u32` object number, `u32` 1 if it lies on the map, 8 bytes. One that lies has 32 bytes more: 3 `f32` position, `f32` scale, 4 `f32` rotation. The players' objects
   begin behind these numbers. The original numbers the items by their order: on `africa2_mp_zone` and `africa5_mp_zone` the numbers in the file are others
   [CONFIRMED: experiment]. What lies on the map is a dropped item (kind 11) of the roster and of session message 20.
@@ -88,8 +88,7 @@ In this order [CONFIRMED: experiment, all eight maps; meaning of the parts: stat
    (kind 35: `u16` number, `u1` cut): nodes with `phobj`, `break` and `plotdir`; 114 on Arctic1, 59 on Czech3.
 6. `u1` 0 per player in the game, then the things of the table above in the order of their numbers, with objectives `u4` for each (`objectives.md`), `u5` 19.
 
-Weather and sounds are set by scripts, which this server does not run; `session/maps.py` holds the values of
-Burma1. Normandy has a weather script too, but no weather when it was recorded.
+Weather and sounds are set by scripts (`cooperative.md`, "What the scripts ask and do"). What they say before the first player comes, `session/maps.py` holds as values for Burma1: its weather and its sounds. Normandy has a weather script too, but no weather when it was recorded.
 
 **Doors.** Action 27 opens and action 28 closes a door; the menu of the Polish client offers both ("Otwórz", "Zamknij"). When the hand has moved
 (0.65 to 0.78 s) an entity message names the door with `u3` 0 open or 1 closed. A locked door and the barrier get 2 (stays as it is) for 27 and 1 for 28.
@@ -99,13 +98,20 @@ of the other one: from byte 39 chunks (`u16` number, `u32` size with this header
 [CONFIRMED: experiment, five pairs of Czech4; the files of Arctic2, Czech5 and Africa5 have such pairs too]. Each wing obeys its own lock
 [CONFIRMED: static, 0x624CC0]; with both locked the message names both with 2 [CONFIRMED: experiment].
 
-**Locks.** Action 0 locks a closed door and 1 unlocks a door, both wings at once; `u3` 4 or 3 comes in the same datagram before the action [CONFIRMED: experiment, Czech4],
-5 for the wrong key [CONFIRMED: static, 0x624EA0, 0x624E20]. The door names its key: `i32` at 28, an item, -1 none. Action 14 picks a lock, for a time that depends on the player's ability,
-if `u8` at 33 allows it; the end is 3 [CONFIRMED: static, 0x624F30]. The files of the 30 maps in `mpmaplist.txt` (deathmatch, occupation, objectives) have 790 doors: none
-can be picked, and only box143 of Africa1 (both versions) names a key, item 240. That item is not among the things of any of these maps, not in the data of any object of the two
-Africa1 maps, supply boxes included, and not among the allowed items of the list [CONFIRMED: static]. For all other doors only the menu of the client stands in the way,
-since the original obeys actions 0 and 1 without a key: -1 fits -1. HD2.exe had the entries grey at the doors of Czech4 that were tried; other maps were not looked at.
-So this server leaves the actions out. Cooperative maps and those of Sabre Squadron: [UNKNOWN].
+**Locks.** Action 0 locks a door that stands closed and 1 unlocks a locked one, both wings at once. The door names its key: `i32` at 28, an item, -1 none. If the player has that item in any
+place (0x5B5A00), or the door names none, `u3` 4 (locked) or 3 (unlocked) stands before the action in the same record, else 5, the wrong key. A door that is open or moves, or that is
+already so, gets the action alone [CONFIRMED: experiment, Czech4, and Brest with and without the key, 2026-12-26; static, 0x58D110, 0x624EA0, 0x624E20]. This server does the same [`session/doors.py`].
+
+* **Which doors have a key** [CONFIRMED: game files]: `mesh24` (item 240) and `mesh271` (241) of Brest, `f_bunk_door_28` (241) of Burgundy1, `f_door_wood08` (240) of Burgundy3, and box143 of Africa1
+  (240), whose key is nowhere on the maps that have it. All are locked when the map begins.
+* **Where the keys are**: the soldier `bu1_31` of Burgundy1 (241) and `bur03_21` of Burgundy3 (240) have one, on Brest the box `bednakey` gives 240 to the Allies. The key of `mesh271` was not found on
+  Brest [UNKNOWN whether a script gives it]. A player takes the key from the dead soldier
+  (`session-transport-31568.md`, "Things of the dead").
+* The other doors of the maps in `mpmaplist.txt` name no key, so the server obeys whoever asks. HD2.exe had the entries of the menu grey at the doors of Czech4 that were tried.
+* From the program only, not recorded: that both wings of a double door get the lock of the one that was named. That a new round puts the locks back here without a message is the same as with doors that
+  stood open; what the clients do with locks then was not looked at [UNKNOWN].
+* Action 14 picks a lock, for a time that depends on the player's ability, if `u8` at 33 allows it; the end is 3 [CONFIRMED: static, 0x624F30]. No door of these maps or of the three missions above can
+  be picked. On Brest the original only repeated the action, and so does this server.
 
 **After a round** guns and cars are filled: per gun `u5` 13, `u10` number, `u2` 0, its magazines, per car
 `u5` 13, `u10` number, `u4` 7, its magazines, at the end `u5` 19 [CONFIRMED: experiment]; rebuilt exactly for Africa1,
@@ -115,13 +121,14 @@ Burma1, Normandy and Africa5 (four cars).
 
 `MISSIONS\<map>_mp\mpscripts.dta` names the scripts of a multiplayer map: `u16` 0, `u32` size, then pairs of chunks, each
 `u16` 1, `u32` size with this header and a string with NUL: the object, the script. The scripts are plain
-text, `SCRIPTS\<MAP>\*.scr`. The server does not run them; what they do in deathmatch:
+text, `SCRIPTS\<MAP>\*.scr`. The server runs them all (`cooperative.md`, "How they run"); what they do in deathmatch:
 
 | Map | Scripts |
 |---|---|
 | Africa1 | five fuel tanks and a plane that explode when they are destroyed (`MakeExplosion`: power 2000 within 10 m, 150 within 15 m) |
 | Africa5, Arctic1 | fuel tanks |
 | Burma1 | rain, whose values are the ones in `session/maps.py`; 17 sounds that follow doors |
+| Burgundy3 (Sabre Squadron) | `dummy_expl` explodes as soon as the map runs and destroys `animation76`: destroyed in the first roster of the original, and here |
 | Normandy | barrels (1500 within 5 m), lighthouse, switch, weather that is defined but not switched on |
 | Africa3, Arctic2, Czech3 | none |
 
