@@ -6,7 +6,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from time import monotonic
 
-from hd2server.session import messages, reports, soldiers
+from hd2server.session import messages, reports
 from hd2server.session.bodies import Body
 from hd2server.session.datagram import Probe, Record, unwrap
 from hd2server.session.loadout import Loadout
@@ -142,7 +142,7 @@ class Peer(Body):
         # The original server does not show the players of the last round as dead.
         # Who only looks on has full health too, and the flag [CONFIRMED: experiment].
         looks_well = self.awaits_round or self.loadout.only_watches
-        health = soldiers.health(self.loadout.soldier) if looks_well else self.health
+        health = self.loadout.person.health if looks_well else self.health
         thrown = self.bagged_grenades()[-self.quick_throws or len(self.items) :]
         return messages.Soldier(
             self.number,
@@ -166,7 +166,7 @@ class Peer(Body):
         self.items = loadout.objects(first_object)
         self.worn = loadout.worn(first_object)
         self.quick_throws, self.laying, self.seat = 0, None, None
-        self.health = 0 if loadout.only_watches else soldiers.health(loadout.soldier)
+        self.health = 0 if loadout.only_watches else loadout.person.health
         self.has_soldier, self.awaits_round = True, False
 
     def is_moved_by(self, state: PlayerState) -> bool:

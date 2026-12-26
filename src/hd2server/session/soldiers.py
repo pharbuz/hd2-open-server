@@ -6,13 +6,18 @@ bits are the health: a shot in the leg left each soldier with exactly that numbe
 abilities follow. Six have the names under which the client shows the same numbers (soldiers 0, 1
 and 13). The program names two more, reactions and morale; morale is the one that grows with
 experience like the skills [CONFIRMED: static].
+
+The numbers are those of ``tables\\HumanStore.def``, which the server reads from the game copy. The table
+here is for a server without the game's files.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Sequence
 from typing import NamedTuple
 
 from hd2server.bits import BitWriter
+from hd2server.gamefiles.human_store import Person
 
 _HEALTH_BITS, _ABILITY_BITS = 10, 7
 
@@ -34,8 +39,8 @@ class Soldier(NamedTuple):
 # Three more numbers, which the program sets to the same for every soldier. [UNKNOWN]
 _COMMON_ABILITIES = (50, 80, 0)
 
-# By the soldier's number in the equipment choice.
-_SOLDIERS = (
+# By the soldier's number in the equipment choice; without Sabre Squadron.
+MEASURED = (
     Soldier(515, 75, 21, 97, 75, 80, 37, 15, 70),
     Soldier(585, 45, 25, 85, 71, 65, 79, 35, 17),
     Soldier(545, 68, 25, 93, 79, 60, 54, 10, 11),
@@ -102,21 +107,21 @@ _SOLDIERS = (
     Soldier(600, 65, 40, 70, 85, 80, 40, 70, 20),
     Soldier(450, 43, 28, 75, 47, 63, 26, 96, 7),
 )
-_OTHER = Soldier(800, 80, 80, 80, 80, 80, 50, 30, 20)  # The answer for every number from 65 to 122.
+# The answer for a number that is not in the table: 65 to 122, and 73, 74 and 122 with Sabre Squadron.
+OTHER = Soldier(800, 80, 80, 80, 80, 80, 50, 30, 20)
 
 
-def soldier(number: int) -> Soldier:
-    return _SOLDIERS[number] if number < len(_SOLDIERS) else _OTHER
+def soldier(number: int, table: Sequence[Soldier] = MEASURED) -> Soldier:
+    return table[number] if number < len(table) else OTHER
 
 
-def write(writer: BitWriter, number: int) -> None:
+def from_people(people: Iterable[Person]) -> tuple[Soldier, ...]:
+    return tuple(Soldier(person.health, *person.abilities) for person in people)
+
+
+def write(writer: BitWriter, who: Soldier) -> None:
     """Write the soldier's health and abilities as in the spawn records."""
-    health, *abilities = soldier(number)
+    health, *abilities = who
     writer.add(health, _HEALTH_BITS)
     for ability in (*abilities, *_COMMON_ABILITIES):
         writer.add(ability, _ABILITY_BITS)
-
-
-def health(number: int) -> int:
-    """Return the soldier's full health."""
-    return soldier(number).health

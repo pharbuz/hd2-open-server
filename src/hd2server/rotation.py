@@ -12,6 +12,8 @@ from random import randrange
 from hd2server.gamefiles.default_map import AFRICA1 as DEFAULT_MAP
 from hd2server.gamefiles.figures import Figures, load_figures
 from hd2server.gamefiles.game_map import GameFiles, GameMap, MapModels, load_map
+from hd2server.gamefiles.human_store import PATH as PEOPLE
+from hd2server.gamefiles.human_store import read_people
 from hd2server.gamefiles.items import ITEM_TABLE, Item, read_items
 from hd2server.gamefiles.map_objects import load_objects
 from hd2server.gamefiles.maplist import VIP, Map
@@ -19,6 +21,7 @@ from hd2server.session.combat import HELMETS
 from hd2server.session.host import GameSessionHost
 from hd2server.session.maps import AFRICA1, SpawnPoints, playable
 from hd2server.session.settings import USUAL_SETTINGS, Style, build_settings
+from hd2server.session.soldiers import MEASURED, Soldier, from_people
 
 _LOG = logging.getLogger(__name__)
 
@@ -71,6 +74,17 @@ def _read_items(game_dir: Path | None, *, sabre: bool = False) -> dict[int, Item
         except (OSError, ValueError) as error:
             _LOG.warning("items not read: nothing can be taken up", extra={"error": str(error)})
     return {}
+
+
+def _read_people(game_dir: Path | None, *, sabre: bool = False) -> tuple[Soldier, ...]:
+    """Return what the soldiers can do; without the files those of the game without Sabre Squadron."""
+    if game_dir is not None:
+        try:
+            with GameFiles(game_dir, sabre=sabre) as files:
+                return from_people(read_people(files.read(PEOPLE)))
+        except (OSError, ValueError) as error:
+            _LOG.warning("abilities of the soldiers not read", extra={"error": str(error)})
+    return MEASURED
 
 
 def _read_figures(
@@ -188,6 +202,7 @@ class MapRotation:
         points, walls = self._files(self._index)
         if self._items is None:
             self._items = _read_items(self._game_dir, sabre=self.sabre)
+            session.set_people(_read_people(self._game_dir, sabre=self.sabre))
             session.set_items(
                 self._items, _read_figures(self._game_dir, self._items, sabre=self.sabre)
             )

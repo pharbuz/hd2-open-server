@@ -443,7 +443,7 @@ def _add_spawn(writer: BitWriter, spawn: Spawn, geometry: Geometry) -> None:
 
 def _add_soldier(writer: BitWriter, loadout: Loadout, first_object: int) -> None:
     writer.add(*loadout.encode(first_object))
-    soldiers.write(writer, loadout.soldier)
+    soldiers.write(writer, loadout.person)
 
 
 def _hit(

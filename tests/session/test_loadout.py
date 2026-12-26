@@ -6,7 +6,8 @@ from dataclasses import replace
 
 import pytest
 
-from hd2server.bits import BitReader
+from hd2server.bits import BitReader, BitWriter
+from hd2server.session import soldiers
 from hd2server.session.loadout import (
     IN_HANDS,
     IN_UNIFORM,
@@ -16,6 +17,8 @@ from hd2server.session.loadout import (
 )
 from hd2server.session.maps import AFRICA1
 from hd2server.session.messages import spawned
+from hd2server.session.soldiers import MEASURED, Soldier
+from scripted_players import ScriptedClient, hosting, run_exchange
 
 NONE = 0xFFFF
 _CHOICE = bytes.fromhex(
@@ -125,3 +128,27 @@ def test_roster_shows_what_is_in_the_hands_now() -> None:
     slots, pieces = _present(choice, 0, worn | {IN_HANDS: 41})  # The dead have dropped it.
     assert slots[4] == empty
     assert 41 not in pieces
+
+
+def test_what_the_soldier_can_do_comes_from_the_table() -> None:
+    who = Soldier(850, 65, 60, 92, 59, 60, 35, 15, 35)
+    chosen = parse_loadout(_CHOICE)
+    known = parse_loadout(_CHOICE, people=(who,) * 73)
+    assert chosen is not None and known is not None
+    assert chosen.person == MEASURED[chosen.soldier]
+    assert known == replace(chosen, person=who)
+
+    async def exchange() -> None:
+        async with hosting() as host:
+            host.set_people((who,) * 73)
+            client = ScriptedClient(host)
+            await client.join()
+            peer = host._peers[client.number]
+            assert peer.health == 850
+            writer = BitWriter()
+            soldiers.write(writer, who)
+            end = int.from_bytes(writer.to_bytes(), "little")
+            spawn = int.from_bytes(client.spawns()[0], "little")
+            assert any(spawn >> at & (1 << 87) - 1 == end for at in range(8 * 200))
+
+    run_exchange(exchange)
