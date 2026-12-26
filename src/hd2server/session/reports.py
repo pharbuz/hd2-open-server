@@ -27,7 +27,9 @@ FALL = 0  # A kind of hit.
 USE = 3  # What it does depends on the target; a car is entered.
 GET_IN, CHANGE_SEAT, GET_OUT = USE, 4, 5  # Numbers of actions. The second one moves nobody.
 LAY_CHARGE = CHANGE_SEAT  # The same number, at a place for a charge.
-LAY_MINE, _OPEN_DOOR, _CLOSE_DOOR, PUT_DOWN, DEFUSE = 17, 27, 28, 34, 38
+LOCK_DOOR, UNLOCK_DOOR, PICK_LOCK, OPEN_DOOR, CLOSE_DOOR = 0, 1, 14, 27, 28
+_DOOR_ACTIONS = frozenset({LOCK_DOOR, UNLOCK_DOOR, PICK_LOCK, OPEN_DOOR, CLOSE_DOOR})
+LAY_MINE, PUT_DOWN, DEFUSE = 17, 34, 38
 _DOOR_REQUEST_SIZE = 8  # See session-transport-31568.md, "Player action requests".
 
 
@@ -187,19 +189,19 @@ type Report = (
 )
 
 
-def used_door(body: bytes, slot: int) -> tuple[int, bool] | None:
-    """Return the door that the player in this slot asks to move, and whether to open it."""
+def used_door(body: bytes, slot: int) -> tuple[int, int] | None:
+    """Return the door for which the player in this slot asks something, and the action."""
     if len(body) != _DOOR_REQUEST_SIZE:
         return None
     value = int.from_bytes(body, "little")
     kind, action = (value & 0x1F, value >> 5 & 0x3FF, value >> 15 & 0x1F), value >> 20 & 0x3F
-    if kind != (ENTITY_MESSAGE, slot, ACTION_PART) or action not in (_OPEN_DOOR, _CLOSE_DOOR):
+    if kind != (ENTITY_MESSAGE, slot, ACTION_PART) or action not in _DOOR_ACTIONS:
         return None
     # The parameter was 0 in every recorded request; after it come the ends of list and message.
     if value >> 42 != END_OF_PARTS << 8 | END_OF_MESSAGES << 13:
         return None
     door = value >> 26 & 0xFFFF
-    return (door, action == _OPEN_DOOR) if FIRST_ENTITY <= door < 1 << 10 else None
+    return (door, action) if FIRST_ENTITY <= door < 1 << 10 else None
 
 
 def parse_reports(body: bytes, slot: int) -> tuple[Report, ...]:

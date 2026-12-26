@@ -78,12 +78,11 @@ class MapScripts:
 
     def advance(self, now: float) -> None:
         """Make the passes that are due."""
-        if self._machine is None:
-            return
         if self._next is None or now - self._next > _TOO_LATE:
             self._next = now
-        for thing, walk in self._fight.troops.walk(now):
-            self._machine.go_on(thing, walk)
+        if self._machine is not None:
+            for thing, walk in self._fight.troops.walk(now):
+                self._machine.go_on(thing, walk)
         while self._next <= now:
             self._next += PASS
             self.go_through()
@@ -92,7 +91,8 @@ class MapScripts:
         """Make one pass."""
         if self._machine is not None:
             self._machine.go_through()
-            self._fight.doors.go_through()
+        self._fight.doors.go_through()
+        if self._machine is not None:
             self._fight.troops.tell()
 
     def happen(self, entity: int, event: str) -> None:
