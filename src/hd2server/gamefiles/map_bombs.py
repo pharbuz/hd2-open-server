@@ -52,6 +52,7 @@ class Part:
     high: Vector
     in_metres: bool  # Otherwise the distance is in the units of the node, as in the program.
     armour: float = 0.0  # What its material takes from every explosion.
+    owner: str = ""  # The door that it is around, in lower case.
 
     @property
     def middle(self) -> Vector:
@@ -199,12 +200,14 @@ def load_doors(
     names = {actor.name.lower() for actor in actors if actor.kind == _DOOR}
     for node in models.scene.nodes:
         if node.vertices and node.name.lower() in names:
-            yield _around(node, tuple(models.scene.places(node)), in_metres=False)
+            part = _around(node, tuple(models.scene.places(node)), in_metres=False)
+            yield replace(part, owner=node.name.lower())
     for name, thing in objects.items():
         if name.lower() in names and (model := models.model(thing.model.removesuffix(".i3d"))):
             for node in model.nodes:
                 if node.vertices:
-                    yield _around(node, (*model.places(node), thing.place), in_metres=False)
+                    part = _around(node, (*model.places(node), thing.place), in_metres=False)
+                    yield replace(part, owner=name.lower())
 
 
 def _around(node: Node, places: tuple[Place, ...], *, in_metres: bool) -> Part:

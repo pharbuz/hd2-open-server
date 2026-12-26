@@ -2,7 +2,7 @@
 
 ``script_machine`` knows the language and when each step comes; here are the calls. One that is not
 known here does nothing, and a condition that needs its answer does not hold: that is how it is with
-everything that soldiers think. Evidence: docs/reference/cooperative.md, "What the
+everything about a fight. Evidence: docs/reference/cooperative.md, "What the
 scripts ask and do".
 """
 
@@ -89,6 +89,7 @@ class MapScripts:
 
     def go_through(self) -> None:
         """Make one pass."""
+        self._fight.senses.go_through()
         if self._machine is not None:
             self._machine.go_through()
         self._fight.doors.go_through()
@@ -133,6 +134,9 @@ class MapScripts:
                 return self._random.randrange(most) if most > 0 else 0
             case "_actor_getstate", (str() as thing,):
                 return self._state(thing)
+            case "_getalarmtype", ():
+                body = self._fight.troops.named(script.thing)
+                return None if body is None else body.alarm
             case "_frameinrange", (str() as thing,):
                 return self._distance(script.thing, thing)
             case "_playerinrange", (int() | float() as metres,):
@@ -179,6 +183,8 @@ class MapScripts:
             case "door_lock", (str() as thing, locked):
                 if (entity := self._entity(thing)) is not None:
                     fight.doors.lock(entity, is_locked=bool(locked))
+            case ("setalarmtype" | "human_setalarm" | "human_setsightrange"), _:
+                self._set_sense(script.thing, name, arguments)
             case "human_kill", (str() as thing, *_):
                 self._kill(thing)
             case "human_killallinbox", (str() as thing, *_):
@@ -214,6 +220,18 @@ class MapScripts:
                 if not self._tell(name, arguments):
                     first = arguments[0] if arguments else 0
                     fight.troops.do(script.thing, name, first)
+
+    def _set_sense(self, thing: str, name: str, arguments: tuple[Value, ...]) -> None:
+        """Do what a script says about what its soldier notices."""
+        if (body := self._fight.troops.named(thing)) is None:
+            return
+        match name, arguments:
+            case "setalarmtype", (int() as kinds, is_on, *_):
+                self._fight.senses.heed(body, kinds, is_on=bool(is_on))
+            case "human_setalarm", (False | 0, *_):
+                self._fight.senses.end_alarm(body)
+            case "human_setsightrange", (int() | float() as metres, *_):
+                body.sight = metres
 
     def _walk(self, script: Script, name: str, arguments: tuple[Value, ...]) -> None:
         """[CONFIRMED: static, 0x443B50] Send a soldier to a point of the ways, and let the script wait.

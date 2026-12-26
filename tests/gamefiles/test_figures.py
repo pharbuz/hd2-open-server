@@ -209,6 +209,14 @@ def test_bones_are_where_the_original_had_them(figures: Figures, stance: int, it
 
 
 @_NEEDS_GAME
+@pytest.mark.parametrize(("stance", "height"), [(STANDING, 1.65), (CROUCHING, 1.06), (LYING, 0.31)])
+def test_points_that_others_look_at(figures: Figures, stance: int, height: float) -> None:
+    points = figures.seen_at(stance)
+    assert len(points) == 5 and points[1][1] == pytest.approx(height, abs=0.01)
+    assert figures.seen_at(stance, 29)[1] == points[1] and figures.seen_at(stance, 29) != points
+
+
+@_NEEDS_GAME
 def test_every_helmet_has_a_shape(figures: Figures) -> None:
     assert set(figures.helmets) == combat.HELMETS
     assert all(figures.helmets.values())

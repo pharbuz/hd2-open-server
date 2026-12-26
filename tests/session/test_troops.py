@@ -51,7 +51,7 @@ def _stage(points: SpawnPoints) -> Stage:
 
 def test_soldier_is_hidden_until_somebody_comes_near() -> None:
     points = _points(
-        "Whenever near (_PlayerInRange(50)) { HUMAN_Suspend(false); } HUMAN_Suspend(1);"
+        "Whenever near (_PlayerInRange(50)) { HUMAN_Suspend(false); EndScript(); } HUMAN_Suspend(1);"
     )
     stage = _stage(points)
     troops, peers, sent = stage.fight.troops, stage.peers, stage.sent

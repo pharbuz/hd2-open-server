@@ -98,6 +98,11 @@ of the other one: from byte 39 chunks (`u16` number, `u32` size with this header
 [CONFIRMED: experiment, five pairs of Czech4; the files of Arctic2, Czech5 and Africa5 have such pairs too]. Each wing obeys its own lock
 [CONFIRMED: static, 0x624CC0]; with both locked the message names both with 2 [CONFIRMED: experiment].
 
+**Doors that close by themselves** [CONFIRMED: static, 0x624CC0, 0x625AB0; experiment, 2026-12-26]. Chunk 0x68 of a door's data, one byte, says whether it does (0x627B70). If so it closes 15 s after it was opened, whoever opened it,
+a player or a script: 15.06 to 15.12 s between the two messages in five recordings on Burgundy1, Burgundy2 and Burgundy3, one of them counted from a second opening; a pair on Burgundy2 with 0 was still open after 37 s. The message is the same as for a player's use, and the script of the door gets its `OnUse`.
+Nearly all houses have such doors (161 of 167 on Normandy). A door that is open when the map begins is told to open once more then, which is the message at the start of Czech4 (0x626AE0), and stays open: its time is set to nothing afterwards. After a restart of the round the program does not do that (0x628740), so
+it may close such a door 15 s later [HYPOTHESIS, not recorded; this server leaves it open].
+
 **Locks.** Action 0 locks a door that stands closed and 1 unlocks a locked one, both wings at once. The door names its key: `i32` at 28, an item, -1 none. If the player has that item in any
 place (0x5B5A00), or the door names none, `u3` 4 (locked) or 3 (unlocked) stands before the action in the same record, else 5, the wrong key. A door that is open or moves, or that is
 already so, gets the action alone [CONFIRMED: experiment, Czech4, and Brest with and without the key, 2026-12-26; static, 0x58D110, 0x624EA0, 0x624E20]. This server does the same [`session/doors.py`].

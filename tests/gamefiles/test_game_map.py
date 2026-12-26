@@ -135,7 +135,7 @@ def _write_game(directory: Path, scene_end: bytes = b"") -> None:
     )
     corners = (0, 1, 2), (0, 2, 3)
     faces = [_face(0, 1, (1, 0, 0, -10), three) for three in corners]
-    faces += [_face(1, 2, (1, 0, 0, -20), three, flags=4) for three in corners]
+    faces += [_face(1, 2, (1, 0, 0, -20), three, flags=0x14) for three in corners]
     # The hut stands turned by the sector alone: its wall runs along x.
     faces += [_face(2, 1, (0, 0, 1, -30), three) for three in corners]
     faces.append(_face(3, 1, (0, 0, 1, 0), corners[0]))
@@ -144,7 +144,7 @@ def _write_game(directory: Path, scene_end: bytes = b"") -> None:
     box = pack("<4BI24x4f4f16f16f", 0x80, 0, 0, 3, 0, 0, 0, 0, 0, 1, 2, 2, 0, *moved, *back)
     high = (*_IDENTITY[:12], 0.0, 50.0, 0.0, 1.0)
     low = (*_IDENTITY[:12], 0.0, -50.0, 0.0, 1.0)
-    second = pack("<4BI3f3f16f16f", 0x83, 0, 0, 2, 0, 0, 0, 0, 1, 1, 1, *high, *low)
+    second = pack("<4BI3f3f16f16f", 0x83, 0, 0x10, 2, 0, 0, 0, 0, 1, 1, 1, *high, *low)
     files = {
         "MISSIONS\\SMALL_MP\\tree.klz": _collision(
             ["wall", "canvas", "Hut1.wall", "nobody"], faces, box, second.ljust(160, b"\0")
@@ -196,6 +196,23 @@ def test_way_of_a_shot(
     small: GameMap, origin: Vector, direction: Vector, length: float, lost: float
 ) -> None:
     assert small.power_lost(origin, direction, length) == lost
+
+
+@pytest.mark.parametrize(
+    ("origin", "direction", "length", "is_clear"),
+    [
+        ((0, 1, 0.5), (1, 0, 0), 9.9, True),
+        ((0, 1, 0.5), (1, 0, 0), 10.1, False),
+        ((15, 1, 0.5), (1, 0, 0), 10, True),  # Through the canvas, which has the flag for it.
+        ((15, 1, 0.5), (1, 0, 0), 26, False),  # The box behind it has not,
+        ((0.5, 60, 0.5), (0, -1, 0), 20, True),  # the other one has.
+        ((15, 1, 0.5), (-1, 0, 0), 14, True),  # Out of the wall.
+    ],
+)
+def test_what_a_look_goes_through(
+    small: GameMap, origin: Vector, direction: Vector, length: float, is_clear: bool
+) -> None:
+    assert small.is_clear(origin, direction, length) == is_clear
 
 
 def test_wall_of_an_object_with_its_own_model(small: GameMap) -> None:

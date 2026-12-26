@@ -23,6 +23,7 @@ from hd2server.session.maps import AFRICA1, SpawnPoints
 from hd2server.session.mines import Mines
 from hd2server.session.occupation import FOR_FRIEND, Occupation
 from hd2server.session.peer import Peer
+from hd2server.session.senses import Senses
 from hd2server.session.settings import SessionSettings
 from hd2server.session.snapshot import Geometry, Shot, Throw, Vector
 from hd2server.session.solids import Solids
@@ -79,6 +80,7 @@ class Fight:
         self.charges = Charges(self)
         self.troops = Troops(peers, broadcast)
         self.doors = Doors(self)
+        self.senses = Senses(self)
         self.scripts = MapScripts(self)
 
     @property
@@ -123,6 +125,7 @@ class Fight:
         self.charges.clear()
         self.troops.clear()
         self.doors.clear()
+        self.senses.clear()
         self.scripts.clear()
 
     def forget(self, peer: Peer) -> None:

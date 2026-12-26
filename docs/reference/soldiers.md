@@ -1,4 +1,4 @@
-# How the soldiers of a cooperative mission notice and shoot (B41, specification; nothing of it is implemented)
+# How the soldiers of a cooperative mission notice and shoot (B41; so far this server has sight and the alarm that it raises, `session/senses.py`)
 
 Found on 2026-12-26 in `HD2DS.exe` by reading the program; `HD2DS_SabreSquadron.exe`, which runs the cooperative missions, has the
 functions of sight, noises, hearing, aim, fire and difficulty at the same addresses, the same but for addresses in them, and all 255 numbers that they load are the same. Only sight was recorded so far ("Sight on the original"). **[CONFIRMED: static]** says that the program holds a rule, not that a mission shows it. Before code depends on
@@ -39,7 +39,9 @@ Somebody is **noticeable** when he is near enough and in front, both reckoned on
   mind (that of the body [HYPOTHESIS], what writes it was not looked for), the triangle opens by that angle on the side **away** from this direction, but no side gets past 1.4 rad (80 degrees): body at 0, head at +30, seen from -20 to +110.
   Height does not count.
 * A mind of kind 3 (`+0x48`; comrades and prisoners, parties 4 and 5, after `EndScript`, 0x598E30) has 60 degrees, 1.3 times the distance, and no sight of its own.
-* **Free line:** then a ray goes from the head to one point of the other one's body after the other, one at a time, in turn. Each point is remembered as seen or not. Somebody is **seen** from the first free point on, and **lost** when no
+* **Who looks at whom** (0x5ACED0): the parties 1 and 4 are enemies of 2 and 5; nobody is an enemy of 3.
+* **Free line:** then a ray goes from the head to one point of the other one's body after the other, one at a time, in turn. The five points are the bones `d` (breast), `z` (head), `i` and `m` (arms), `q` (a leg) of the soldier's model (0x48A580). Each point is remembered as seen or not.
+  The ray passes faces and boxes of `tree.klz` with the flag 0x10 (0x4896C0, 0x7422B0): barbed wire, borders for enemies, some canvas. Which moving things it leaves out (mask 0x2CC108) was read only for the kinds 0x4000 and 0x800, a ladder and a supply box [HYPOTHESIS]: the first does not count, the second does. Somebody is **seen** from the first free point on, and **lost** when no
   point is free any more or he is not noticeable. A soldier whom a script has hidden or suspended (bit 0x40000000) neither sees nor hears (0x5B27C0); bit 0x800 blinds as well.
 
 **How often** (0x48ACA0): all pairs of one who sees and one who is seen come up in turn, each time in both directions, beginning 4 s after the start of the map. The program aims at as many pairs a second as there are pairs; for the time measured see below.
@@ -63,6 +65,7 @@ shows in his state. A scripted player was put before him for 2.2 to 6 s, then be
 | his own sight from `actors.bin`, 60 | 55.8 m | 60.1 m | 60 m |
 | `HUMAN_SETSIGHTRANGE(30)` | 29 m | 31 m | 30 m |
 | angle, at 14 m | -60 to +43 degrees | -64, +45 degrees | see below |
+| a closed door between them (Burgundy2, `ge_bednar_out`, 4.8 and 9.6 m) | open, 2 of 2 and 1 of 1; 1.0 s after it had begun to open | closed, 2 of 2 and 2 of 2 | closed doors hide |
 | Brest, where chunk 0x3011 says 60 | 61 to 82 m, on a narrow free line | often from 77 m on, always from 85 m | the chunk does not count; the limit there is [UNKNOWN] |
 
 * **What is thin:** 1.6 is measured for lying at 0.5 m/s only (1.57 to 1.65); the runs crouching, standing and lying at other speeds fit it, but their upper places were tried once or may be hidden. He did not see a crouching player at 60.1 m, nor one in motion
@@ -78,6 +81,18 @@ shows in his state. A scripted player was put before him for 2.2 to 6 s, then be
   [HYPOTHESIS]: some rows of the list cost twice.
 * **When a player is lost** is [UNKNOWN]: after he had stopped at 103.2 m the soldier was alarmed again up to 3.2 s later. The message that stopped him gave no speed, so the server may have kept the old one.
 * **Still seen:** `HUMAN_SetAlarm(False)` while the player stood there raised the next alarm within 0.4 s, as the program says.
+
+### This server beside the original (2026-12-26)
+
+The same scripts and the same scripted player, Burgundy3, `bur03_26`, sight 200, ten times each:
+
+| Distance | Original | This server | Median time to the alarm |
+|---|---|---|---|
+| 44.6 m | seen 10 of 10 | 10 of 10 | 0.81 and 0.49 s |
+| 97.7 m | 10 of 10 | 10 of 10 | 0.78 and 0.69 s |
+| 103.2 m | 0 of 10 | 0 of 10 | |
+
+The door of Burgundy2 gives the same on both, as long as it is open. Left out here: the leaf of an open door hides nobody; cars and other people hide nobody; the dead are not looked at; each pair has its turn every 0.95 s, however many there are.
 
 ## Hearing [CONFIRMED: static, 0x45A8A0, 0x5B2A20]
 

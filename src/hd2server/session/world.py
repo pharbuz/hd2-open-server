@@ -65,6 +65,7 @@ class Door:
     key: int = NO_KEY  # The item that locks and unlocks it.
     # How long it moves; not known without the game's files.
     seconds: float = field(default=0.0, compare=False)
+    closes: bool = field(default=False, compare=False)  # By itself, some time after it opened.
 
     def write(self, writer: BitWriter, used: Collection[int]) -> None:
         """Write the state. ``used`` has the doors that are not as when the map began."""

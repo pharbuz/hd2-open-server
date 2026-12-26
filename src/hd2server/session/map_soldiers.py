@@ -97,3 +97,4 @@ class Stationed:
     position: Vector
     yaw: float  # Radians.
     party: int = 2  # 2: an enemy.
+    sight: float = 0.0  # Metres.

@@ -36,6 +36,7 @@ class Body:
     pitch: float = 0.0
     position: Vector = (0.0, 0.0, 0.0)
     stance: int = 0
+    is_moving: bool = False
     health: int = 0  # The dead have none.
     protected_until: float = 0.0
 
@@ -90,6 +91,7 @@ class Body:
         elif state.step is not None:
             x, y, z = (a + b for a, b in zip(self.position, state.step, strict=True))
             self.position = (x, y, z)
+        self.is_moving = state.is_moving
         if state.stance is not None:
             self.stance = state.stance
         if state.yaw is not None:
