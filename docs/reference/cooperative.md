@@ -1,4 +1,4 @@
-# Cooperative games (specification, no code yet)
+# Cooperative games (specification; the code has the maps and the roster)
 
 Only Sabre Squadron has cooperative maps: nine missions of style `cooperative` in the `mpmaplist.txt` of `SabreSquadron.dta`. The players are the Allies, the enemies are soldiers
 of the map whom the server leads. The tasks are B38 to B43 in `PLAN.md`; this file says what is known and what each of them still has to find out.
@@ -23,7 +23,11 @@ Every objective belongs to the Allies and is worth 3; there is no `<BALANCED>`. 
 | Burgundy2, `Co_Burgundy2` | 5 | 146 | 68 | 122 | 11043 |
 | Burgundy3, `Co_Burgundy3` | 7 | 73 | 46 | 67 | 3390 |
 
-Today's server refuses all nine: `playable` does not know the state of kind 3. Burgundy1 and Burgundy2 fail earlier, their `D_ZONE00` has no `HP` number (`load_objects`).
+This server loads all nine since B38, part 1, but does not play them yet: `--style` has no `cooperative`.
+Their sizes are those of the original, read from the running server (`0x9D63B0` in `HD2DS_SabreSquadron.exe`: low x, y, z, a zero, high x, y, z), on all nine, 2026-12-26. Two are not what the
+files give and stand in `map_objects.py` as measured: Burgundy1 reaches down to -158.30293, Burgundy2 up to 34.52779; what reaches so far is [UNKNOWN].
+One plate of the motorcycle `la_bmwr75` (Burgundy1, Burgundy2) has no settings. The program takes -1 for its health and its material [CONFIRMED: static `0x4D14C0`], so its threshold comes from
+outside the table; what a hit there does is [UNKNOWN], and this server leaves the plate out.
 
 ## Messages
 
@@ -33,7 +37,7 @@ All states of the five recordings, and all but one of the messages about soldier
 again, has the part "new equipment" of a soldier, whose fields differ from a player's [UNKNOWN].
 Not read either: calls 250 and 251 of the scripts [UNKNOWN].
 
-* **Roster.** Kind 3 has an entry among the things. It names items and has the 256 empty bits of a player's equipment; no position of a soldier was found in it. The exact fields are [UNKNOWN].
+* **Roster.** See below.
 * **Before the round.** The first states name every soldier; then each gets part 22 (`hidden`) with 1, in groups 0.1 s apart. From then on the states leave it out.
 * **Waking.** Part 22 with 0, and the soldier is in the states again. It is what `HUMAN_Suspend` in the scripts does: `af1_05`, whose script waits for `_PlayerInRange(100)`, woke when the first
   player started. While players stood in the first zone 4 to 6 of 81 soldiers were awake, in the fights up to 23.
@@ -43,13 +47,43 @@ Not read either: calls 250 and 251 of the scripts [UNKNOWN].
 * **Clock (8).** Between the map's time and the two team scores stand 15 signed bits: the lives that were used. 0 until a life is used; -1 after the round began again, before anybody started [reason UNKNOWN].
 * **Amount.** About 20 datagrams a second to each player; 1.3 to 1.8 KB/s before a fight, 1.6 to 3.8 KB/s in one. In the second in which the round began again 16.8 KB, because every soldier is told about.
 
+## The roster [CONFIRMED: experiment, all nine missions, 2026-12-26]
+
+Every soldier has an entry in the order of the things:
+
+| Field | Bits | What |
+|---|---|---|
+| in a car or at a gun | 1 | then 10 its number, 5 the seat, as for a player |
+| the soldier | | the fields of a player's own soldier (`loadout.py`): an empty name, side, number 8 (0xFF: none), zone 0x3FF, two flags 0, the health now 10, five fixed places, holsters, backpack, 256 zeros |
+| where the body lies | | only with health 0: a position |
+| hidden | 1 | as part 22 told last |
+| face | 1 | then its texture as a text, `e_f045` |
+| animation | 1 | then a text and 16 signed bits: `HUMAN_SetAnim("%%nudazed1", 500, 500, 1)` is `%nudazed1` and 500. A soldier whom no script has woken has the bit, an empty text and 0 |
+| [UNKNOWN] | 3 | 0, or 1 for some who were awake |
+
+Where it comes from:
+
+* **Party** (`u32` at byte 1 of the actor's 68 bytes): 2 enemies, 3 people who take no part (`npc1`, `doctor_1`), 4 comrades (`charon_1`), 5 prisoners (`bur03_sas01`). The side in the roster is the Axis for
+  2, 3 and 5, the Allies for 4.
+* **Health** (`u32` at 9). `coopdifficulty` 1 takes `* 0.7`, 2 `* 0.85` (in 32-bit floats, cut to whole numbers), 3 and 4 leave it. This server knows only 3, its default.
+* **Number** (`u32` at 57): which one it is among the soldiers whom players can choose, -1 for none. Parties 4 and 5 have the health and the face of that record of `tables\HumanStore.def`
+  (picture `x_f_012.bmp`, texture `e_f012.bmp`) and not the health of the actor; party 3 has a number and its own health.
+* **Items** are those of `items.dat` with its name as owner. The object numbers count from 0 in the order of the file, and the first player gets the next one, also on Czech2 with
+  objectives, where 12 of them belong to a gun that the map does not have. The second byte of a record is the place on the owner: 0 head, 1 holsters, 2 shoulder, 3 hands, 4 uniform, 5 back, 6 backpack.
+* **Faces and animations** come from scripts (`AF1_face_assigner.scr` gives 14 in turn). On five missions some soldiers have a face at once, on Libya1 only for who joins later.
+
+Kind 23, `d_navplace` on Brest, has 2 bits, 0 there [UNKNOWN what it is].
+
+This server writes the same roster for all 735 soldiers but for those faces and animations, and for Burgundy3 the same as recorded up to the states of the objectives. What else differs: the places of cars that have settled, boxes that are filled
+again, two charges of Burgundy1 that a script hides, the sounds and the states of objectives that scripts set (B39).
+
 ## Rules
 
 * **Lives.** `cooplives` is one supply for the whole side. The first start of a round takes none, each later one takes one, also when the player still lives. With `cooplives 1` the second
   player who asked got no answer, and neither did the first one the next time (one recording). The game's own configuration files have -1; what it means was not tried [HYPOTHESIS: no limit] (B38).
 * **End** (one recording). When no player lives and no life is left, 0.6 s after the last death: every open objective gets status 2, then the clock, then "round over" with the Axis as winner; 5.3 s later the round
   begins again as in other styles. The end by objectives, by `roundlimit`, and the points for objectives were not recorded [UNKNOWN].
-* **`coopdifficulty`** (1 to 4, default 3) reaches the scripts of Libya1 and Burgundy3 as `_SPGetGameDifficulty`. What else it changes is [UNKNOWN].
+* **`coopdifficulty`** (1 to 4, default 3) reaches the scripts of Libya1 and Burgundy3 as `_SPGetGameDifficulty` and changes the health of the soldiers ("The roster"). What else it changes is [UNKNOWN].
 * **Start zones** are opened by scripts, `MP_EnableSpawnZone(zone, 1)`, on all nine maps.
 
 ## Scripts [CONFIRMED: game files]
@@ -70,7 +104,7 @@ but **how it sees, hears, aims and picks its way is in the program, not in the f
 
 ## Files for the soldiers
 
-* `actors.bin`, kind 3: 68 bytes. After one byte 16 numbers and flags; from the fifth on they look like abilities (80, 95, 50, 80, 50, 30, 20, 50, ...) [HYPOTHESIS, order UNKNOWN].
+* `actors.bin`, kind 3: 68 bytes. Byte 0 is 15, then `u32`: party, 1, health, eleven numbers that look like an age and abilities (29, 80, 95, 50, 80, 50, 30, 20, 50, ...) [HYPOTHESIS, order UNKNOWN], and the number ("The roster"); then 7 bytes [UNKNOWN].
 * `check2.bin`: the graph of the ways, 3427 points and 15263 links on Libya1. Mark `0x7ED00109`, length, number of points, links and names, then the points with their position, the
   links, and the names of points (`car10`) [CONFIRMED: game files for mark, counts, position and names; the rest UNKNOWN]. 73 maps have such a file, not only these nine.
 
@@ -78,7 +112,7 @@ but **how it sees, hears, aims and picks its way is in the program, not in the f
 
 | Question | Task | How to find it |
 |---|---|---|
-| Fields of the roster entry and of a soldier's "new equipment"; end by objectives and by `roundlimit`, points for objectives; `cooplives -1`; -1 in the clock after a restart; whether a hidden soldier can be hit | B38 | recordings; static |
+| Fields of a soldier's "new equipment"; the 3 bits at the end of the roster entry; end by objectives and by `roundlimit`, points for objectives; `cooplives -1`; -1 in the clock after a restart; whether a hidden soldier can be hit | B38 | recordings; static |
 | Calls 250 and 251 of the scripts; it is enough to know their bytes for B38, their meaning for B39 | B38, B39 | static; the scripts that ran at that moment |
 | Time of each function, what goes on at once | B39 | recordings of scripts without soldiers in a fight, as for B34 |
 | Fields of `check2.bin`, choice of the way, speeds | B40 | static; recorded tracks of soldiers without players near |

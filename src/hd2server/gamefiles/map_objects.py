@@ -42,6 +42,8 @@ from hd2server.gamefiles.game_map import (
     stored_quaternion,
     text,
 )
+from hd2server.gamefiles.human_store import PATH as PEOPLE
+from hd2server.gamefiles.human_store import Person, read_people
 from hd2server.gamefiles.map_bombs import MapBomb, Part, load_bombs, load_doors
 from hd2server.gamefiles.obstacles import Obstacle, Shapes, load_obstacles
 from hd2server.gamefiles.scripts import Script, load_sources, parse_script
@@ -58,12 +60,16 @@ _MEASURED: dict[str, tuple[tuple[float | None, ...], tuple[float | None, ...]]] 
     "missions\\arctic2_mp": ((None, None, 14.978), (None, None, None)),
     "missions\\czech1_obj": ((None, -49.105167, None), (None, None, None)),
     "missions\\czech5_mp_zone": ((None, -0.00346, -357.777), (290.94855, None, None)),
+    # Read from the running server, as were the other seven missions, which are as in the files.
+    "missions\\co_burgundy1": ((None, -158.30293, None), (None, None, None)),
+    "missions\\co_burgundy2": ((None, None, None), (None, 34.52779, None)),
 }
 _AHEAD: Vector = (0.0, 0.0, 1.0)  # Where a thing that is not turned looks.
 # How a gunner sits is the first digit in the settings of the seat, such as SEAT38. Others were not observed.
 _SEAT_POSTURE = re.compile(r"SEAT(\d)")
 _POSTURES = {"2": STANDING, "3": CROUCHING}
-_ITEM = Struct("<IBIII")  # [UNKNOWN], [UNKNOWN], item number, object number, whether it lies.
+# [UNKNOWN], where its owner has it, 3 bytes [UNKNOWN], item number, object number, whether it lies.
+_ITEM = Struct("<BB3xIII")
 _LYING = Struct("<8f")  # Position, 1.0 and the rotation, w last.
 _ITEM_END = 8  # Bytes, always zero.
 _ZONE = Struct("<4I")  # 0x8001, place in the front line, shape and first owner.
@@ -77,6 +83,7 @@ _START_PLACES = "spawn"  # A zone's start positions belong to the object with th
 class ActorType(IntEnum):
     """The kinds of things on the maps, by the game's own numbers."""
 
+    SOLDIER = 3
     CAR = 4
     BARREL = 5
     DOOR = 6
@@ -88,6 +95,7 @@ class ActorType(IntEnum):
     PHOTO = 15  # Something to take a picture of.
     GUN = 21
     CHARGE = 22  # A place for a charge.
+    NAVIGATION = 23  # [UNKNOWN] Only on Brest of the cooperative missions, d_navplace.
     ANIMATION = 25
     BARRIER = 28
     BIRDS = 29
@@ -114,6 +122,8 @@ class MapItem:
     item: int
     number: int  # Its object number in the messages.
     place: Place | None = None  # Where it lies.
+    # The place on the owner: 0 head, 1 holsters, 2 shoulder, 3 hands, 4 uniform, 6 backpack.
+    kept: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -161,6 +171,7 @@ class MapObjects:
     # Where the things are to which something has to be brought, by name.
     goals: dict[str, Vector] = field(default_factory=dict)
     obstacles: tuple[Obstacle, ...] = ()  # What else stops shots and grenades.
+    people: tuple[Person, ...] = ()  # Whom players can choose; only on maps with soldiers.
 
 
 def load_objects(models: MapModels) -> MapObjects:
@@ -193,6 +204,7 @@ def load_objects(models: MapModels) -> MapObjects:
             tuple(scripts.values()),
             dict(_goals(models, placed, scripts.values(), actors)),
             tuple(load_obstacles(shapes, actors, places, others)),
+            _people(models, actors),
         )
 
 
@@ -217,6 +229,12 @@ def _actor(data: bytes, start: int, end: int) -> Iterator[Actor]:
     for number, a, b in parts:
         if number == _ACTOR:
             yield from _actor(data, a, b)
+
+
+def _people(models: MapModels, actors: tuple[Actor, ...]) -> tuple[Person, ...]:
+    if any(actor.kind == ActorType.SOLDIER for actor in actors):
+        return read_people(models.files.read(PEOPLE))
+    return ()
 
 
 def _physics(models: MapModels, places: dict[str, SceneObject]) -> tuple[int, bool, int]:
@@ -367,7 +385,7 @@ def read_items(data: bytes) -> tuple[MapItem, ...]:
         (size,) = unpack_from("<I", data, at)
         owner = data[at + 4 : at + 4 + size]
         at += 4 + size
-        _, _, item, _, lies = _ITEM.unpack_from(data, at)
+        _, kept, item, _, lies = _ITEM.unpack_from(data, at)
         at += _ITEM.size
         place = None
         if lies:
@@ -376,7 +394,7 @@ def read_items(data: bytes) -> tuple[MapItem, ...]:
             a, b, c, w = rotation
             place = Place((x, y, z), stored_quaternion(w, a, b, c), (scale, scale, scale))
         at += _ITEM_END
-        found.append(MapItem(text(owner), item, len(found), place))
+        found.append(MapItem(text(owner), item, len(found), place, kept))
     return tuple(found)
 
 

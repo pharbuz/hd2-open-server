@@ -34,6 +34,9 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
+- Cooperative games, B38 part 1 (2026-12-26, `docs/reference/cooperative.md`, "The roster"): the nine missions of Sabre Squadron load with their 735 soldiers, who are in the roster
+  as on the original (recorded with scripted clients on all nine; Burgundy3 to the last bit but the objectives), and the decoder reads the roster, the clock and what is said about soldiers. The size of
+  Burgundy1 and Burgundy2 was measured. Fixed on the way: on Czech2 with objectives the players' object numbers began at 0 instead of 12. **Not yet:** no game can be started, `--style` has no `cooperative`.
 - WF: the role `continuation-judge` and stage 10 of the lifecycle (2026-12-24, ADR 0005): after each task a fresh agent says whether the work goes
   on and with what; going on is normal while something can be done without the human.
 - B8 (2026-12-24, Windows): the Sabre Squadron client joined this server and played for 126 s on Africa1 (walk, one shot, chat); no change of the server was needed. **Not seen:** maps and
@@ -510,7 +513,7 @@ capture: local only
 
 ## In progress
 
-Nothing.
+B38 — cooperative without thinking enemies (acceptance in `PLAN.md`), one pull request for each part. Next: part 2, the soldiers in the states, hidden, and shots at them.
 
 ## Blockers
 

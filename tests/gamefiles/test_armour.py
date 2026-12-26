@@ -57,6 +57,7 @@ def test_small_car(tmp_path: Path) -> None:
         _plate("EXPL_D01", "HP100,matid2", (0, 0, 2)),
         _plate("SEAT02", "", (0, 0, 1)),
         _node("SEAT03", (0, 0, 0)),
+        _plate("D_ZONE02", "\r\n", (0, 0, 6)),  # Without settings it protects nothing.
     )
     assert armour is not None
     # The last in the file is the first for the program.

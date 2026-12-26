@@ -38,6 +38,7 @@ class Style(IntEnum):
     DEATHMATCH = 0
     OCCUPATION = 1
     OBJECTIVES = 2
+    COOPERATIVE = 3
 
     @property
     def map_type(self) -> str:
@@ -47,13 +48,14 @@ class Style(IntEnum):
     @property
     def needs_its_maps(self) -> bool:
         """Whether a map is no use without what the files say, not even while nobody plays."""
-        return self is Style.OBJECTIVES
+        return self in (Style.OBJECTIVES, Style.COOPERATIVE)
 
 
 _MAP_TYPES = {
     Style.DEATHMATCH: "deathmatch",
     Style.OCCUPATION: "teamplay",
     Style.OBJECTIVES: "hd2multiplayer",
+    Style.COOPERATIVE: "cooperative",
 }
 
 

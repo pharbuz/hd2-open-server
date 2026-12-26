@@ -485,7 +485,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
         for first in (
             self.rounds.next_object,
             self.rounds.first_object,
-            *(end for _, end in sorted(used)),
+            # What lies there from the start has numbers among those of the map.
+            *(end for _, end in sorted(used) if end > self.rounds.first_object),
         ):
             end = first + count
             if end <= _MAX_OBJECTS and all(end <= a or b <= first for a, b in used):

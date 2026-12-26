@@ -164,7 +164,8 @@ def _parse_args(argv: Sequence[str] | None = None) -> tuple[argparse.Namespace, 
     )
     parser.add_argument(
         "--style",
-        choices=[style.name.lower() for style in Style],
+        # A cooperative game cannot be played yet (docs/reference/cooperative.md).
+        choices=[style.name.lower() for style in Style if style is not Style.COOPERATIVE],
         default=Style.DEATHMATCH.name.lower(),
         help="What the players fight for (default deathmatch); the others need --map-list and "
         "--game-dir",
