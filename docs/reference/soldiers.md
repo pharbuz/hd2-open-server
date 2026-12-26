@@ -28,9 +28,11 @@ Somebody is **noticeable** when he is near enough and in front, both reckoned on
 
 * **Distance** from head to head at most the smaller of two: the sight of the soldier, and how far the other one can be seen:
   * lying 50 m, crouching 70 m, standing or in a vehicle 100 m; in motion times 1.05, 1.2, 1.3, 1.6 or 1.8, by the kind of motion (bits 0x1000, 0x8000, 0x2000, 0x4000, none of them) and then at least 2, 4, 5, 10 or 15 m;
-    a player who moves gets 1.6 (measured below), when the others come is [UNKNOWN];
+    a player who moves lying gets 1.6 (measured below), when the others come is [UNKNOWN];
   * at least 300 m lying, 380 m crouching and 450 m standing within 8 s after his last shot (7 s for people of a list that is [UNKNOWN]). **Not for players on a dedicated server** (measured below);
-  * times a number of his model (`+0xDA4`) and, lying, of the ground under him (crouching the mean of that number and 1). Both are 1: only the constructor writes the first (0x7F3FE9), the function of the second hands back a constant (0x4A1D10). The dead: 50 m.
+  * times the **light** on him (`+0xDA4` of his model): 1 at first, then computed from the lights of the scene at his place (0x7F9310, 0x6DFD30: 0.3 red + 0.6 green + 0.1 blue of each, twice, less with the distance, none behind something). It is set up with him and again
+    when the flag `+0xDB4` is set. What sets the flag, whether the value is limited, and whether all this runs on a dedicated server is [UNKNOWN]; on Burgundy3 it was about 1 (0.98 to 1.03, measured below). A dark place may well shorten the sight;
+  * lying also times a number of the ground under him, crouching times the mean of that number and 1: the function hands back 1 (0x4A1D10). The dead: 50 m times the light.
   * The program also takes the range of the camera of the scene into account (0x4831B0). That of the game's own camera is chunk 0x3011 of `scene2.bin` (60 m on Brest, 120 m on Burgundy3), but it does not count on a dedicated
     server (measured below); a new camera has 1000 m (`LS3DF.dll`), more than anybody can see.
 * **Direction:** inside a triangle with the soldier's head at the tip, 50 degrees to both sides of where the head looks, as deep as the distance above. While the head is turned away from the direction at `+0x10` of the
@@ -56,19 +58,23 @@ shows in his state. A scripted player was put before him for 2.2 to 6 s, then be
 | lying | 44.6 m | 50.2, 55.8, 60.1 m | 50 m |
 | lying, 0.5 m/s | 55.8 to 78.7 m | 82.3, 89.0, 93.0 m | 50 * 1.6 = 80 m |
 | lying, 1 m/s; 2 m/s | 55.8 to 76.4 m; no nearer place tried | 83.3 m; 82.3, 89.0, 93.0 m | the same |
-| crouching, 0.5 or 1 m/s | 76.4 to 101.1 m | 113.5 m | 70 * 1.6 = 112 m |
+| crouching, 0.5 or 1 m/s | 76.4 to 101.1 m | 83.3 m; 113.5 m, once | 70 * 1.6 = 112 m fits |
 | standing, 1 to 5.5 m/s | 103.2 m | not tried further | more than 100 m |
 | his own sight from `actors.bin`, 60 | 55.8 m | 60.1 m | 60 m |
 | `HUMAN_SETSIGHTRANGE(30)` | 29 m | 31 m | 30 m |
-| angle, at 14 m | -60 to +43 degrees | -63, +45 degrees | see below |
-| Brest, where chunk 0x3011 says 60 | 82 m | 85 m (maybe hidden) | the chunk does not count |
+| angle, at 14 m | -60 to +43 degrees | -64, +45 degrees | see below |
+| Brest, where chunk 0x3011 says 60 | 61 to 82 m, on a narrow free line | often from 77 m on, always from 85 m | the chunk does not count; the limit there is [UNKNOWN] |
 
-* **Two places do not fit** by distance alone: crouching still at 60.1 m and crouching in motion at 83.3 m he was not seen, though he was further away on other lines (66.3 m; 89.0 and 95.1 m). Something hid him there [HYPOTHESIS].
-* **Angle:** 105 degrees in all, not even on both sides. That is what the rule of the triangle gives when the head is turned by about 6 degrees to the left: 50 - 6 on the right, 50 + 2 * 6 on the left. The turn itself was not measured
+* **What is thin:** 1.6 is measured for lying at 0.5 m/s only (1.57 to 1.65); the runs crouching, standing and lying at other speeds fit it, but their upper places were tried once or may be hidden. He did not see a crouching player at 60.1 m, nor one in motion
+  at 83.3 m, though he saw one further away on other lines: something hid him there [HYPOTHESIS].
+* **Late cases:** the player at -63 degrees and the one in crouching motion at 103.2 m were gone for 0.17 s and 0.12 s when he crouched, 2.4 and 2.7 s after they came. They count neither as seen nor as not seen.
+* **Angle:** 103 to 109 degrees in all, not even on both sides. That is what the rule of the triangle gives when the head is turned by about 6 degrees to the left: 50 - 6 on the right, 50 + 2 * 6 on the left. The turn itself was not measured
   [HYPOTHESIS]; it may come from the way he holds his weapon.
-* **Shots:** a player who shot six times at 101 and 103.2 m, crouching at 71.2 m and lying at 60.1 m was not seen, while a second player got the shots. Only the shot of somebody whom the server itself lets shoot sets the time back (0x5B3FD0).
-* **Time:** from the first state at the new place to the crouching it took 0.3 to 1.5 s on Burgundy3 and up to 2.1 s on Brest, which has twice as many soldiers. On Burgundy3 the moments repeat every 1.9 s, with two looks in it. How the program comes to 1.9 s and not 1 s is
+* **Shots:** a player who shot six times at 101 and 103.2 m, and crouching at 71.2 m, was not seen, while a second player got the shots; at all three places players were seen in other runs. One weapon was tried. In the program the time of the last shot goes back to 0
+  (0x5B3FD0) only from the function that fires a weapon on the machine itself (0x4AC320); that a player's shot does not pass through it is concluded from the runs.
+* **Time:** from the first state at the new place to the crouching it took mostly 0.3 to 1.5 s on Burgundy3 (but see the late cases) and up to 2.1 s on Brest. On Burgundy3 the moments repeat every 1.9 s, with two looks in it. How the program comes to 1.9 s and not 1 s is
   [HYPOTHESIS]: some rows of the list cost twice.
+* **When a player is lost** is [UNKNOWN]: after he had stopped at 103.2 m the soldier was alarmed again up to 3.2 s later. The message that stopped him gave no speed, so the server may have kept the old one.
 * **Still seen:** `HUMAN_SetAlarm(False)` while the player stood there raised the next alarm within 0.4 s, as the program says.
 
 ## Hearing [CONFIRMED: static, 0x45A8A0, 0x5B2A20]
@@ -243,6 +249,7 @@ So a comrade learns of an alarm in three ways: he sees or hears the player himse
 
 * Goal 6 (mounted weapons), what kind 3 does, the events 0x20000004 and 0x10000003, what else sets the point `+0x190` besides the start, how a place is judged covered (0x54B1F0, 0x54CF80, 0x551FE0), which class a weapon has.
 * How long he hesitates before the first shot: no rule for a wait was found, only turning, taking the weapon up and the place he goes to.
+* The light on somebody (see "Sight"): to be measured on a dark map, or in light and shade of one map, before code depends on it. When a player who stops is lost.
 * When somebody who moves gets another factor than 1.6, and where the head of a soldier points while he stands.
 * Whether a hidden soldier can be hit, and what killing a comrade costs: not looked for in this search.
 
