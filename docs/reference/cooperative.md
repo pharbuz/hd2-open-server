@@ -94,7 +94,7 @@ again.
 * **Objectives** give no points; only the style with objectives does that [CONFIRMED: static, 0x6DC720].
 * At most 6 players [CONFIRMED: static, 0x7A23E0; experiment]. Without options the original sent `maxclients 6`, `pointlimit 0`, `friendlyfire 1`, `cooplives 30`.
 * The zone is chosen as in an occupation: the wanted one, or the only one of the side; otherwise "no start". Nobody comes too late, and there is no VIP [CONFIRMED: static, 0x6DF640].
-* **`coopdifficulty`** (1 to 4, default 3) reaches the scripts of Libya1 and Burgundy3 as `_SPGetGameDifficulty` and changes the health of the soldiers ("The roster"). What else it changes is [UNKNOWN].
+* **`coopdifficulty`** (1 to 4, default 3) reaches the scripts of Libya1 and Burgundy3 as `_SPGetGameDifficulty` and changes the health of the soldiers ("The roster"). It also changes the soldiers' abilities and aim and what a hit takes (`soldiers.md`).
 * **Start zones** are opened by scripts, `MP_EnableSpawnZone(zone, 1)`, on all nine maps.
 
 ## Scripts [CONFIRMED: game files]
@@ -197,7 +197,7 @@ beginning of the map with its objectives open again. What differs: chance (which
 
 ## Files for the soldiers
 
-* `actors.bin`, kind 3: 68 bytes. Byte 0 is 15, then `u32`: party, 1, health, eleven numbers that look like an age and abilities (29, 80, 95, 50, 80, 50, 30, 20, 50, ...) [HYPOTHESIS, order UNKNOWN], and the number ("The roster"); then 7 bytes [UNKNOWN].
+* `actors.bin`, kind 3: 68 bytes. Byte 0 is 15, then `u32`: party, 1, health, eleven numbers: abilities, sight, voices and hearing (`soldiers.md`), and the number ("The roster"); then 7 bytes [UNKNOWN].
 * `check2.bin`: the ways, below.
 
 ### Ways [CONFIRMED: game files, all 73 maps that have `check2.bin`]
@@ -250,6 +250,7 @@ the way that soldiers make for each other and for players (0.5 m beside the trac
 | Question | Task | How to find it |
 |---|---|---|
 | The 3 bits at the end of the roster entry; whether a hidden soldier can be hit; what killing a comrade costs | B41 | recordings; static |
-| Sight, hearing, alarm types, aim, rate of fire, effect of the difficulty | B41 | static first, then recordings with players at set distances |
+| Sight, hearing, aim, rate of fire, effect of the difficulty | B41 | found in the program on 2026-12-26: `soldiers.md`; recordings with players at set distances are missing |
+| Alarm types; what a soldier does between noticing and shooting | B41 | static, then recordings |
 
 If the last row cannot be found, the soldiers must not get a made-up mind (`AGENTS.md`, "Never invent"): then B41 stops, B42 and B43 with it, and the human decides.
