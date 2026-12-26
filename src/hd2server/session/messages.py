@@ -29,6 +29,7 @@ from hd2server.session.reports import (
     ITEM_MOVED,
     ITEMS_SWAPPED,
     LAY_MINE,
+    PUT_DOWN,
     SESSION_MESSAGE,
     SUPPLIES_PART,
     TAKEN_PART,
@@ -599,6 +600,15 @@ def delivered(place: int, slot: int, action: int, parameter: int) -> bytes:
     writer.add(place, 10)
     writer.add(DELIVERED, 2)
     _add_action(writer, slot, action, place, parameter)
+    return _finish(writer)
+
+
+def put_down(place: int, slot: int, number: int) -> bytes:
+    """Build the record of a player who has put the object ``number`` where it belongs."""
+    writer = BitWriter()
+    for value, width in ((ENTITY_MESSAGE, 5), (place, 10), (slot, 10), (number, 16)):
+        writer.add(value, width)
+    _add_action(writer, slot, PUT_DOWN, place, 0)
     return _finish(writer)
 
 

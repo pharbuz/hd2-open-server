@@ -60,14 +60,18 @@ class Cooperative(Objectives):
         """
         if not peer.in_game:
             return True
-        used = self._used if self._is_shared else self._used_by.get(peer.number, 0)
-        if self._supply != _UNLIMITED and used >= self._supply:
+        if not self.can_return(peer):
             return False
         if self._is_shared:
             self._used += 1
         else:
-            self._used_by[peer.number] = used + 1
+            self._used_by[peer.number] = self._used_by.get(peer.number, 0) + 1
         return True
+
+    def can_return(self, peer: Peer) -> bool:
+        """[CONFIRMED: static, 0x78AC00]"""
+        used = self._used if self._is_shared else self._used_by.get(peer.number, 0)
+        return self._supply == _UNLIMITED or used < self._supply
 
     def _is_lost(self) -> bool:
         """Tell whether no player lives and nobody can come again."""
@@ -109,6 +113,9 @@ class Cooperative(Objectives):
         if not self._is_over and 0 < number <= len(self._statuses):
             self._statuses[number - 1] = status
             self._broadcast(objective(number, status))
+
+    def announce(self) -> None:
+        """Leave it to the scripts of the map, which tell of one objective after the other."""
 
     def count_points(self, now: float) -> None:
         self._before = now

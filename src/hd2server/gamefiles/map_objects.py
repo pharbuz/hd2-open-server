@@ -14,7 +14,7 @@ import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from enum import IntEnum
-from itertools import product
+from itertools import count, product
 from math import atan2
 from struct import Struct, unpack, unpack_from
 
@@ -48,6 +48,7 @@ from hd2server.gamefiles.map_bombs import MapBomb, Part, load_bombs, load_doors
 from hd2server.gamefiles.obstacles import Obstacle, Shapes, load_obstacles
 from hd2server.gamefiles.script_language import Code, read_code
 from hd2server.gamefiles.scripts import Script, load_sources, parse_script
+from hd2server.gamefiles.stands import Stand, load_speech_lengths, load_stands
 
 _ACTORS, _ACTOR, _ACTOR_TYPE, _ACTOR_NAME, _ACTOR_DATA = 0xAE20, 0xAE21, 0xAE22, 0xAE23, 0xAE24
 _SKY = "backdrop"  # Start of the name of the sector that holds the sky.
@@ -96,7 +97,7 @@ class ActorType(IntEnum):
     PHOTO = 15  # Something to take a picture of.
     GUN = 21
     CHARGE = 22  # A place for a charge.
-    NAVIGATION = 23  # [UNKNOWN] Only on Brest of the cooperative missions, d_navplace.
+    DEPOSIT = 23  # Only on Brest of the cooperative missions, where the radio belongs.
     ANIMATION = 25
     BARRIER = 28
     BIRDS = 29
@@ -175,7 +176,9 @@ class MapObjects:
     obstacles: tuple[Obstacle, ...] = ()  # What else stops shots and grenades.
     people: tuple[Person, ...] = ()  # Whom players can choose; only on maps with soldiers.
     programs: dict[str, Code] = field(default_factory=dict)  # All scripts, on the same maps,
-    stands: dict[str, Vector] = field(default_factory=dict)  # and where their things are.
+    stands: dict[str, Stand] = field(default_factory=dict)  # where things are, and how many
+    speeches: dict[int, float] = field(default_factory=dict)  # seconds the spoken lines take.
+    switches: dict[str, int] = field(default_factory=dict)  # How many positions each one has.
 
 
 def load_objects(models: MapModels) -> MapObjects:
@@ -211,7 +214,9 @@ def load_objects(models: MapModels) -> MapObjects:
             tuple(load_obstacles(shapes, actors, places, others)),
             _people(models, actors),
             programs,
-            _stands(models, placed) if programs else {},
+            load_stands(models, placed, sources.values()) if programs else {},
+            load_speech_lengths(models) if programs else {},
+            dict(_switches(models, actors, places)),
         )
 
 
@@ -219,23 +224,6 @@ def _programs(models: MapModels, actors: Iterable[Actor]) -> dict[str, Code]:
     if all(actor.kind != ActorType.SOLDIER for actor in actors):
         return {}
     return {thing.lower(): read_code(source) for thing, source in load_sources(models).items()}
-
-
-def _stands(models: MapModels, placed: bytes) -> dict[str, Vector]:
-    """Return where every thing is that a script can be bound to, by name, also without a model."""
-    stands: dict[str, Vector] = {}
-    for data in (placed, models.scenery):
-        for fields in scene_records(data):
-            if POSITION in fields:
-                x, y, z = floats(fields, POSITION, (0.0, 0.0, 0.0))
-                stands.setdefault(text(fields.get(NAME, b"")), (x, y, z))
-    for node in models.scene.nodes:
-        if node.name.lower() not in stands:
-            point = (0.0, 0.0, 0.0)
-            for place in models.scene.places(node):
-                point = place.apply(point)
-            stands[node.name.lower()] = point
-    return stands
 
 
 def read_actors(data: bytes) -> tuple[Actor, ...]:
@@ -279,6 +267,17 @@ def _physics(models: MapModels, places: dict[str, SceneObject]) -> tuple[int, bo
     falling = [properties for properties in texts if "phobj" in properties]
     wires = sum("break" in properties and "plotdir" in properties for properties in falling)
     return groups, bool(falling), wires
+
+
+def _switches(
+    models: MapModels, actors: tuple[Actor, ...], places: dict[str, SceneObject]
+) -> Iterator[tuple[str, int]]:
+    """[CONFIRMED: static, 0x63D8B7] The positions are the nodes 1, 2 and so on of the model."""
+    for actor in actors:
+        if actor.kind == ActorType.SWITCH and actor.name in places:
+            model = models.model(places[actor.name].model.removesuffix(".i3d"))
+            names = set() if model is None else {node.name for node in model.nodes}
+            yield actor.name, next(n for n in count() if str(n + 1) not in names)
 
 
 def _cars(

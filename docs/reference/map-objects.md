@@ -25,7 +25,7 @@ the map; the original server ignores a client with another number.
 | 6 | door | `u32` at 4: 0 or 3 closed, 1 or 2 open; `u8` at 32: locked | `u1` locked, `u3` 1 closed, 0 open |
 | 9 | box with supplies | — | see "Roster" in `occupation.md`, "Boxes with supplies" |
 | 10 | start | sub-chunks 1: kind (1 multiplayer), 2: team (0 any, 1, 2) | — |
-| 13 | switch | sub-chunk 0: state | `u8` state |
+| 13 | switch (`cooperative.md`, "What players can do") | sub-chunk 0: state | `u8` state |
 | 21 | gun | `items.dat` | `u2` 1, per magazine `u16` object and `u8` item, `ffff` |
 | 25 | animation | — | `u1` runs |
 | 28 | barrier ("Pike" in the program) | — | `u2` 1 closed |
@@ -105,7 +105,7 @@ if `u8` at 33 allows it; the end is 3 [CONFIRMED: static, 0x624F30]. The files o
 can be picked, and only box143 of Africa1 (both versions) names a key, item 240. That item is not among the things of any of these maps, not in the data of any object of the two
 Africa1 maps, supply boxes included, and not among the allowed items of the list [CONFIRMED: static]. For all other doors only the menu of the client stands in the way,
 since the original obeys actions 0 and 1 without a key: -1 fits -1. HD2.exe had the entries grey at the doors of Czech4 that were tried; other maps were not looked at.
-So this server leaves the actions out. Cooperative maps and those of Sabre Squadron: [UNKNOWN].
+So this server leaves the actions out. On four doors of the cooperative missions there is a key: `mesh24` (240) and `mesh271` (241) of Brest, `f_bunk_door_28` (241) of Burgundy1, `f_door_wood08` (240) of Burgundy3 [CONFIRMED: game files]; that is task B50.
 
 **After a round** guns and cars are filled: per gun `u5` 13, `u10` number, `u2` 0, its magazines, per car
 `u5` 13, `u10` number, `u4` 7, its magazines, at the end `u5` 19 [CONFIRMED: experiment]; rebuilt exactly for Africa1,

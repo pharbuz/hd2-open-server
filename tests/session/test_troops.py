@@ -11,6 +11,7 @@ from conftest import GAME_DIR
 from hd2server.gamefiles.game_map import GameFiles, MapModels
 from hd2server.gamefiles.map_objects import load_objects
 from hd2server.gamefiles.script_language import read_code
+from hd2server.gamefiles.stands import Stand
 from hd2server.session import messages
 from hd2server.session.loadout import IN_HANDS, ON_HEAD
 from hd2server.session.map_soldiers import Carried, MapSoldier, Stationed
@@ -18,6 +19,7 @@ from hd2server.session.maps import AFRICA1, SpawnPoints, playable
 from hd2server.session.peer import Peer
 from hd2server.session.snapshot import encode_snapshots, standing
 from hd2server.session.troops import Troops
+from stage import Stage
 
 _PLACE = (0.0, 0.0, 0.0)
 _GUARD = MapSoldier(
@@ -31,7 +33,8 @@ def _points(script: str) -> SpawnPoints:
         world=replace(AFRICA1.world, things=(_GUARD,)),
         posts=(Stationed("guard", _GUARD, _PLACE, pi / 2),),
         programs={"guard": read_code(script), "door": read_code("SendSignal(door, 1);")},
-        stands={"guard": _PLACE},
+        stands={"guard": Stand("Guard", _PLACE)},
+        entities={"guard": _GUARD.entity},
     )
 
 
@@ -39,37 +42,36 @@ def _player(x: float) -> Peer:
     return Peer(0, dpnid=1, name=b"Anna", ip="", last_seen=0.0, position=(x, 0.0, 0.0), health=850)
 
 
-def _run(troops: Troops, seconds: float, start: float = 0.0) -> None:
-    for step in range(round(seconds * 20) + 1):
-        troops.advance(start + step / 20)
+def _stage(points: SpawnPoints) -> Stage:
+    stage = Stage(players=0)
+    stage.set_points(points)
+    return stage
 
 
 def test_soldier_is_hidden_until_somebody_comes_near() -> None:
-    sent: list[bytes] = []
-    peers: dict[int, Peer] = {}
     points = _points(
         "Whenever near (_PlayerInRange(50)) { HUMAN_Suspend(false); } HUMAN_Suspend(1);"
     )
-    troops = Troops(peers, sent.append)
-    troops.set_points(points)
+    stage = _stage(points)
+    troops, peers, sent = stage.fight.troops, stage.peers, stage.sent
     assert [body.number for body in troops.awake()] == [95]
     first = troops.states()
     assert first is not None
-    _run(troops, 2)
+    stage.play(2)
     assert sent == [messages.hidden({95: True})]
     assert (troops.awake(), troops.states()) == ([], None)
     (shown,) = troops.now(points.world).things
     assert shown == replace(_GUARD, is_hidden=True)
 
     peers[0] = _player(50.5)
-    _run(troops, 2, 2.1)
+    stage.play(2)
     assert len(sent) == 1
     peers[0].position = (49.5, 0.0, 0.0)
     peers[0].health = 0
-    _run(troops, 2, 4.2)
+    stage.play(2)
     assert len(sent) == 1
     peers[0].health = 1
-    _run(troops, 2, 6.3)
+    stage.play(2)
     assert sent[1:] == [messages.hidden({95: False})]
     (shown,) = troops.now(points.world).things
     assert shown == replace(_GUARD, was_woken=True)
@@ -95,16 +97,15 @@ def test_states_as_recorded() -> None:
 
 
 def test_dead_soldier() -> None:
-    sent: list[bytes] = []
-    troops = Troops({}, sent.append)
     points = _points("OnDeath() { HUMAN_Suspend(true); SaveGameValue(1, 7); }")
-    troops.set_points(points)
-    _run(troops, 1)
+    stage = _stage(points)
+    troops, sent = stage.fight.troops, stage.sent
+    stage.play(1)
     (body,) = troops.awake()
     body.lose_health(500)
     body.use_up(1)
-    troops.died(body)
-    _run(troops, 1, 1.1)
+    stage.fight.scripts.happen(body.number, "ondeath")
+    stage.play(1)
     assert (sent, troops.awake()) == ([], [])
     (shown,) = troops.now(points.world).things
     assert isinstance(shown, MapSoldier)
@@ -116,7 +117,6 @@ def test_map_without_soldiers() -> None:
     troops = Troops({}, lambda body: None)
     for points in (None, AFRICA1):
         troops.set_points(points)
-        _run(troops, 1)
         assert troops.states() is None
         assert troops.now(AFRICA1.world) is AFRICA1.world
 
@@ -142,9 +142,9 @@ def test_who_is_hidden_as_recorded(directory: str) -> None:
     count, passes = _MISSIONS[directory]
     with GameFiles(GAME_DIR, sabre=True) as files:
         points = playable(load_objects(MapModels(files, directory)), directory)
-    troops = Troops({}, lambda body: None)
-    troops.set_points(points)
-    _run(troops, (passes - 1) / 10 + 0.05)
+    stage = _stage(points)
+    stage.play(passes / 10)
+    troops = stage.fight.troops
     assert sum(body.is_hidden for body in troops.bodies.values()) == count
 
 
@@ -153,11 +153,11 @@ def test_who_wakes_when_a_player_comes_as_recorded() -> None:
     """Libya1 with the lowest difficulty, 2026-12-26; one was shot dead in both games."""
     with GameFiles(GAME_DIR, sabre=True) as files:
         points = playable(load_objects(MapModels(files, "co_libye1")), "co_libye1")
-    peers: dict[int, Peer] = {}
-    troops = Troops(peers, lambda body: None)
+    stage = Stage(players=0)
+    troops, peers = stage.fight.troops, stage.peers
     troops.set_difficulty(1)
-    troops.set_points(points)
-    _run(troops, 3)
+    stage.set_points(points)
+    stage.play(3)
     assert not troops.awake()
 
     def awake() -> list[int]:
@@ -165,9 +165,9 @@ def test_who_wakes_when_a_player_comes_as_recorded() -> None:
 
     peers[0] = _player(0.0)
     peers[0].position = (-17.86, 0.13, -73.24)
-    _run(troops, 3, 3.1)
+    stage.play(3)
     assert awake() == [102, 104, 106, 107]
     # The last of these waits for the signal of a frame without a model, 27 metres away.
     peers[0].position = (50.46, 0.0, 33.58)
-    _run(troops, 3, 6.2)
+    stage.play(3)
     assert awake() == [102, 104, 106, 107, 108, 115, 161, 163, 172]

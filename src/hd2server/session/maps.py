@@ -13,11 +13,13 @@ from hd2server.gamefiles.map_bombs import MapBomb, Part
 from hd2server.gamefiles.map_objects import Actor, ActorType, MapObjects
 from hd2server.gamefiles.obstacles import Obstacle
 from hd2server.gamefiles.script_language import Code
+from hd2server.gamefiles.stands import Stand
 from hd2server.session.loadout import IN_BACKPACK
 from hd2server.session.map_soldiers import Carried, MapSoldier, Stationed
 from hd2server.session.messages import ALLIES, AXIS, Spawn
 from hd2server.session.mission import Mission, read_mission
-from hd2server.session.snapshot import Geometry, Vector
+from hd2server.session.script_calls import Weather
+from hd2server.session.snapshot import Geometry
 from hd2server.session.world import (
     FIRST_ENTITY,
     Animation,
@@ -27,15 +29,14 @@ from hd2server.session.world import (
     Charge,
     ChargeState,
     Delivery,
+    Deposit,
     Door,
     Gun,
     Lying,
-    NavigationPlace,
     Photo,
     SupplyBox,
     Switch,
     Thing,
-    Weather,
     World,
     Zone,
     fine_angle,
@@ -62,6 +63,7 @@ _CHARGE_ITEM, _CHARGE_FUSE, _CHARGE_EFFECT, _CHARGE_LAID = 101, 102, 103, 104
 # Fields of a place where something is brought [CONFIRMED: static, 0x633370, 0x633BD0]: a sound,
 # an item or -1; the side, or 2 for both.
 _DELIVERY_ITEM, _DELIVERY_SIDE, _BOTH_SIDES = 100, 101, 2
+_DEPOSIT_ITEM = 100  # A text, then the item [CONFIRMED: experiment].
 # The data of a box: whether it has lists of items, flags, unknown, supplies, seconds until the next
 # box, and what the Axis and the Allies find there, -1 for nothing.
 _BOX, _BOX_LIST = Struct("<x5I10i10i"), 10
@@ -124,7 +126,9 @@ class SpawnPoints:
     obstacles: tuple[Obstacle, ...] = ()
     posts: tuple[Stationed, ...] = ()  # The soldiers of the map.
     programs: Mapping[str, Code] = field(default_factory=dict)  # Of a map with soldiers.
-    stands: Mapping[str, Vector] = field(default_factory=dict)  # The things with a program.
+    stands: Mapping[str, Stand] = field(default_factory=dict)  # What a program can name,
+    entities: Mapping[str, int] = field(default_factory=dict)  # and which of that are things.
+    speeches: Mapping[int, float] = field(default_factory=dict)  # Seconds of the spoken lines.
 
     @property
     def objectives(self) -> frozenset[int]:
@@ -171,7 +175,12 @@ def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
         entities = {
             actor.name.lower(): entity for entity, actor in enumerate(objects.actors, FIRST_ENTITY)
         }
-        mission = read_mission(objects.scripts, entities, world.things, objects.goals)
+        # On a map with soldiers the whole programs run.
+        mission = (
+            Mission()
+            if objects.programs
+            else read_mission(objects.scripts, entities, world.things, objects.goals)
+        )
     return SpawnPoints(
         geometry,
         spawns,
@@ -182,7 +191,9 @@ def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
         objects.obstacles,
         tuple(_posts(objects, world)),
         objects.programs,
-        {name: place for name, place in objects.stands.items() if name in objects.programs},
+        objects.stands,
+        entities,
+        objects.speeches,
     )
 
 
@@ -195,7 +206,8 @@ def _posts(objects: MapObjects, world: World) -> Iterator[Stationed]:
             if name not in places:
                 raise ValueError(f"the soldier {name} has no place")
             x, _, z = rotate(places[name].rotation, (0.0, 0.0, 1.0))
-            yield Stationed(name, thing, places[name].position, atan2(z, x))
+            (party,) = unpack_from("<I", objects.actors[thing.entity - FIRST_ENTITY].data, 1)
+            yield Stationed(name, thing, places[name].position, atan2(z, x), party)
 
 
 def _lying(objects: MapObjects) -> Iterator[Lying]:
@@ -240,11 +252,13 @@ def _things(objects: MapObjects, geometry: Geometry) -> Iterator[Thing]:
                 None if wing == entity else wing,
             )
         elif actor.kind == ActorType.SWITCH:
-            yield Switch(entity, unpack_from("<I", actor.fields()[_SWITCH_STATE])[0])
+            (state,) = unpack_from("<I", actor.fields()[_SWITCH_STATE])
+            yield Switch(entity, state, objects.switches.get(actor.name, 0))
         elif actor.kind == ActorType.SOLDIER:
             yield _soldier(entity, actor, objects)
-        elif actor.kind == ActorType.NAVIGATION:
-            yield NavigationPlace(entity)
+        elif actor.kind == ActorType.DEPOSIT:
+            (item,) = unpack_from("<I", actor.fields()[_DEPOSIT_ITEM], 4)
+            yield Deposit(entity, item)
         elif actor.kind == ActorType.CAR:
             yield _car(entity, actor, objects)
         elif actor.kind == ActorType.GUN:

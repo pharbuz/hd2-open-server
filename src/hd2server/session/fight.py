@@ -17,6 +17,8 @@ from hd2server.gamefiles.game_map import GameMap
 from hd2server.session import combat, explosions, messages, reports
 from hd2server.session.bodies import Body
 from hd2server.session.charges import Charges
+from hd2server.session.doors import Doors
+from hd2server.session.map_scripts import MapScripts
 from hd2server.session.maps import AFRICA1, SpawnPoints
 from hd2server.session.occupation import FOR_FRIEND, Occupation
 from hd2server.session.peer import Peer
@@ -76,6 +78,8 @@ class Fight:
         self.wrecks = Wrecks(self, vehicles)
         self.charges = Charges(self)
         self.troops = Troops(peers, broadcast)
+        self.doors = Doors(self)
+        self.scripts = MapScripts(self)
 
     @property
     def solids(self) -> Solids:
@@ -118,6 +122,8 @@ class Fight:
         self.supplies.clear()
         self.charges.clear()
         self.troops.clear()
+        self.doors.clear()
+        self.scripts.clear()
 
     def forget(self, peer: Peer) -> None:
         """Take away the mines of a player who left.
@@ -736,13 +742,24 @@ class Fight:
         self.broadcast(messages.mine_gone(mine.number))
         self.explode(mine.blast, explosions.MINES[mine.item], owner)
 
+    def kill(self, victim: Peer | MapBody) -> None:
+        """Let somebody die because a script says so [CONFIRMED: static, 0x435E50]."""
+        victim.lose_health(victim.health)
+        self.broadcast(
+            messages.blown_up(victim.number, 0, messages.NOBODY, self._lost_things(victim))
+        )
+        self.count_death(None, victim)
+
+    def set_fuel(self, entity: int, litres: float) -> None:
+        self._vehicles.set_fuel(entity, litres)
+
     def _count_soldier(self, shooter: Peer | None, victim: MapBody) -> None:
         """Count the death of a soldier of the map.
 
         [CONFIRMED: experiment] An enemy is a point and a kill. What a comrade costs is [UNKNOWN], and
         here it is nothing.
         """
-        self.troops.died(victim)
+        self.scripts.happen(victim.number, "ondeath")
         if shooter is None or not self._counts() or victim.side == shooter.side:
             return
         rank = shooter.score.rank

@@ -34,9 +34,9 @@ from hd2server.session.world import (
     Charge,
     ChargeState,
     Delivery,
+    Deposit,
     Door,
     Gun,
-    NavigationPlace,
     Photo,
     SupplyBox,
     Switch,
@@ -358,7 +358,7 @@ def _world(f: _Fields, soldiers: int) -> None:
             f.number("owner", 2, _OWNERS)
         elif isinstance(thing, Charge):
             f.number("charge", 2, _CHARGES)
-        elif isinstance(thing, Barrier | NavigationPlace):
+        elif isinstance(thing, Barrier | Deposit):
             f.number("state", 2)
         elif isinstance(thing, SupplyBox):
             _box(f)
@@ -760,6 +760,9 @@ def _entity(f: _Fields) -> None:
             f.number("state", 2, _CHARGES)
     elif isinstance(thing, Delivery):
         f.number("state", 2, {DELIVERED: "delivered"})
+    elif isinstance(thing, Deposit):
+        f.number("slot", 10)
+        f.signed("object", 16)
     elif isinstance(thing, Car):
         _car_part(f)
     elif isinstance(thing, Blast):
@@ -807,6 +810,23 @@ def _sound(f: _Fields) -> None:
     f.flag("on")
 
 
+def _speech(f: _Fields) -> None:
+    f.text("speaker")
+    f.number("line", 32)
+    f.number("a", 8)
+    f.number("b", 8)
+
+
+def _light_map(f: _Fields) -> None:
+    f.text("thing")
+    f.number("number", 8)
+
+
+def _particle(f: _Fields) -> None:
+    f.number("number", 8)
+    f.text("thing")
+
+
 def _reals(*names: str) -> Callable[[_Fields], None]:
     def read(f: _Fields) -> None:
         for name in names:
@@ -817,15 +837,22 @@ def _reals(*names: str) -> Callable[[_Fields], None]:
 
 _CALLS: dict[int, _Layout] = {
     95: ("FRM_SetOn", _sound),
+    108: ("FRM_MorphSpeech", _speech),
+    115: ("FRM_MorphSpeechDelayed", _speech),
+    126: ("FRM_SetLightMap", _light_map),
+    127: ("FRM_CreateParticle", _particle),
     184: ("WEATHER_SetOn", _numbers(("on", 1, None))),
     185: ("WEATHER_SetCount", _numbers(("count", 32, None))),
     186: ("WEATHER_SetSpeed", _reals("speed")),
+    188: ("THUNDERSTORM_MP", _numbers(("ms", 16, None))),
     189: ("WEATHER_SetSize", _reals("size_1", "size_2")),
     190: ("WEATHER_SetColorIn", _colour),
     191: ("WEATHER_SetColorOut", _colour),
     193: ("WEATHER_SetMode", _numbers(("snow", 1, None))),
     194: ("WEATHER_SetSpace", _reals("space_1", "space_2")),
     195: ("WEATHER_SetDir", _reals("x", "y", "z")),
+    250: ("SUBTITLES_SetOn", _numbers(("on", 1, None))),
+    251: ("SUBTITLES_SetText", _numbers(("text", 32, None))),
 }
 
 

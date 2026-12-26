@@ -96,6 +96,10 @@ class Occupation:
         """Count a new life; False if there is none left, which nobody is told."""
         return True
 
+    def can_return(self, peer: Peer) -> bool:
+        """Tell whether a dead player of a cooperative game has a life left."""
+        return False
+
     def begin_map(self) -> None:
         """Forget the rounds before."""
         self._next_wave = self._wave_interval

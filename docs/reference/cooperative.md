@@ -34,7 +34,7 @@ outside the table; what a hit there does is [UNKNOWN], and this server leaves th
 
 **A soldier of the map is told about like a player.** Its number is that of any thing (32 and its place in the list of `scene2.bin`, then `actors.bin`: `map-objects.md`; the soldiers of Libya1 begin at 95), and after it come the same parts as for a player: hit, voice, item moved
 or dropped, animation, action. In the state records it has the same fields as a player: way, velocity, direction, actions with aim and muzzle, what it holds, stance.
-All states of the five recordings and all messages about soldiers were read that way to the last bit. Not read are calls 250 and 251 of the scripts [UNKNOWN].
+All states of the five recordings and all messages about soldiers were read that way to the last bit. The calls of the scripts between them are told under "Calls that the clients get".
 
 * **Roster.** See below.
 * **Before the round.** The first states name every soldier; then each gets part 22 (`hidden`) with 1, in groups 0.1 s apart. From then on the states leave it out.
@@ -75,10 +75,10 @@ Where it comes from:
   objectives, where 12 of them belong to a gun that the map does not have. The second byte of a record is the place on the owner: 0 head, 1 holsters, 2 shoulder, 3 hands, 4 uniform, 5 back, 6 backpack.
 * **Faces and animations** come from scripts (`AF1_face_assigner.scr` gives 14 in turn). In the first roster soldiers have a face on Brest, Burgundy2, Burgundy3 and Libya3 (on the last two only those of `HumanStore.def`), on Libya1 only for who joins later.
 
-Kind 23, `d_navplace` on Brest, has 2 bits, 0 there [UNKNOWN what it is].
+Kind 23, `d_navplace` on Brest, has 2 bits: 1 when the radio is there ("What players can do").
 
 This server writes the same roster for all 735 soldiers but for those faces and animations, and for Burgundy3 the same as recorded up to the states of the objectives. What else differs: the places of cars that have settled, boxes that are filled
-again, two charges of Burgundy1 that a script hides, the sounds and the states of objectives that scripts set (B39).
+again, and the sounds that scripts have set for who joins later.
 
 ## Rules
 
@@ -118,7 +118,7 @@ but **how it sees, hears, aims and picks its way is in the program, not in the f
 `gamefiles/script_language.py` reads all 1123 scripts of the nine missions, `session/script_machine.py` runs them. The addresses are those of `HD2DS.exe`.
 
 * One pass every 0.1 s, in the order of the file. A script stands at one place and goes on until something takes time (0x435630, 0x435E50).
-* `Whenever`: looked at from the last to the first, so the first in the text wins, when 500 ms have been summed up: in passes 7, 12, 17... It is switched off when it has come. `SetWheneverTime` gives
+* `Whenever`: looked at from the last to the first when 500 ms have been summed up: in passes 7, 12, 17... The first that holds begins, is switched off and ends this look; the others wait for the next one, half a second later. `SetWheneverTime` gives
   one another period; that it is 500 without that is a [HYPOTHESIS] that fits all recordings.
 * `SendSignal` (0x435410) is lost when the receiver refuses signals or this number, and when `OnDeath` or `OnAlarm` is about to begin. `OnSignal(n)` begins at once; otherwise the signal is kept (n below 32)
   until `_SignalReceived(n)` asks, which uses it up (0x43F320). `DisableSignals` also forgets those that are kept.
@@ -130,9 +130,61 @@ but **how it sees, hears, aims and picks its way is in the program, not in the f
 Libya3 65 until the recording ends, Sicily1 85, Sicily2 69); waking on Libya1 as in five recordings with three difficulties, within one pass, as long as no soldier has noticed anything.
 359 of 359 soldiers of Libya3, Brest, Burgundy3 and Sicily1 stand where the map file says, at most 0.09 m beside it, and look the same way.
 
-**What this server leaves out** until B39 to B41: a script stops for good at a call that lets a soldier walk, turn, drive or attack. A question that it cannot answer makes the whole condition not hold.
-So nobody is alarmed, and who wakes only by another's alarm (`af1_27` to `af1_29`) stays hidden. Objectives are not set by scripts yet, so a mission cannot be won. Whether a hidden soldier can be hit is
+**What this server leaves out** until B40 and B41: a script stops for good at a call that lets a soldier walk, turn, drive or attack. A question that it cannot answer makes the whole condition not hold:
+`_GetAlarmType` and `_SPGetGameType` (in no condition). So nobody is alarmed, and who wakes only by another's alarm (`af1_27` to `af1_29`) stays hidden. Also without effect: faces and animations,
+`CheckpointJoin` and `CheckpointSeparate` (ways, B40), `SetActorState` of a box and of the barrier `la_zavora_.zavora` on Burgundy1, and everything that only a single player sees. Whether a hidden soldier can be hit is
 [UNKNOWN]; here it cannot. Knives, grenades and the explosion of a destroyed car hurt soldiers of the map here as they hurt players; that has not been recorded on the original [UNKNOWN].
+
+### What the scripts ask and do [CONFIRMED: static, 0x43F320 the questions, 0x435E50 the calls]
+
+`session/map_scripts.py` answers and does it; `gamefiles/stands.py` knows where everything is: what `scene2.bin`, `actors.bin`, `sounds.bin` and `scene.4ds` have, and nodes inside placed models (`la_Bu1_Expl_00.F_Expl_sect00`).
+
+| Question | Answer |
+|---|---|
+| `_PlayerInRange(m)` | how many living players are nearer than m to the thing of the script |
+| `_EnemyInRange(thing, m)` | 1 if a living soldier of party 2 is nearer than m to the thing |
+| `_FrameInRange(thing)` | the whole metres to it; 1000 if it is somebody dead |
+| `_PlayerInBox(box)` | 1 if a living player is inside the box, which is as wide as the turned box reaches along the axes of the map |
+| `_MP_AllTeamMembersAreInRange(side, m)` | 1 if one of the side lives and none who lives is farther than m; 0 at once while somebody dead can still come again |
+| `_MP_IsTeamMemberInRange(side, m)` | 1 if one is nearer than m; the same exception |
+| `_MP_IsItemInTeamInventory(side, item, who)` | 1 if somebody living has it, the highest slot first; `who` is that player from then on |
+| `_ACTOR_GetState(thing)` | soldier 1 living, also when hidden, 0 dead; car 1, wreck 0; door 0 closed, 1 open, 2 and 3 while it moves (not told apart here), 4 locked; charge 0 free, 1 laid, 2 exploded, 3 hidden; gun 1, destroyed 2; thing with an animation 1, destroyed 0; photograph 0 or 1; place for the radio 0 or 1; switch its position; anything else 0 |
+
+* `SetObjectiveStatus(n, status)` is told to everybody each time. `MP_EnableSpawnZone(zone, side)` gives a start zone away.
+* `SetActorState`: a door opens (not 0) or closes; a locked one only rattles. A charge and a gun get the state, a thing with an animation is destroyed by any value but 666 [UNKNOWN what that does], a switch turns without a word to the clients.
+* `Door_Lock(door, on)` locks only a closed door, its other wing with it. New parts of the door's message: 3 unlocked, 4 locked.
+* `HUMAN_Kill(thing)`, `HUMAN_KillAllInBox(box)`: who is there dies (whether also somebody hidden is [UNKNOWN], here not); the first also destroys a thing with an animation. `MakeExplosion(place, power, radius)`, both in thousandths, hurts but is not told to the clients.
+* `Car_SetFuel(car, n)`: n tenths of a litre, at most a full tank. All scripts of the missions say 0.
+* `FRM_MorphSpeechDelayed` lets its script wait for the line, whose milliseconds are in `tables\ingamesounds.def`, chunk 1050 (0x45D0C0); 2 s if it has none or less than 100.
+* `OnUse` begins when a door, each of its wings, or a switch is used, by a player or by a script (0x43E590), unless `OnDeath` or `OnAlarm` is about to begin.
+
+### Calls that the clients get
+
+Message 4, then the number of the call in 9 bits (`session/script_calls.py`):
+
+| Number | Call | Fields |
+|---|---|---|
+| 95 | `FRM_SetOn` | name with the capitals of the file, `u1` [CONFIRMED: experiment] |
+| 108, 115 | `FRM_MorphSpeech`, `FRM_MorphSpeechDelayed` | name, `u32` line, two `u8` [CONFIRMED: static] |
+| 126 | `FRM_SetLightMap` | name, `u8` [CONFIRMED: static] |
+| 127 | `FRM_CreateParticle` | `u8` which one, name [CONFIRMED: static] |
+| 184 to 195 | the weather | `objectives.md` |
+| 188 | `THUNDERSTORM_MP` | `u16` milliseconds [CONFIRMED: experiment] |
+| 250 | `SUBTITLES_SetOn` | `u1` [CONFIRMED: experiment] |
+| 251 | `SUBTITLES_SetText` | `u32` number of a text [CONFIRMED: experiment] |
+
+### What players can do
+
+* **Putting the radio down**, only on Brest: action 34 with the entity of the place. Who has the item of its field 100 loses it, and everybody is told at once: the entity of the place, `u10` slot, `s16`
+  object, then the action [CONFIRMED: static, 0x638010; experiment]. Without the item, or when it is there already, nothing is sent.
+* **A switch** (kind 13) is used with action 3: the next position, after the last one the first again (0x63D9D0). The positions are the nodes `1`, `2`... of its model. Everybody gets the action. On Sicily2 it is the detonator.
+* **A charge without a fuse** (all on Brest) stays laid [CONFIRMED: experiment].
+
+### A mission from the beginning to the end [CONFIRMED: experiment, 2026-12-26]
+
+Brest, three scripted players who stayed at the start, on the original and with the same plan on this server: the radio (objective 2), six charges (3 and 1), then objective 4, which all near `objectyves` fulfil.
+Both sent the same messages in the same order, with at most 0.8 s between them: "subtitles on", the objective, 0.1 s later the text; after the last one "round over" for the Allies within a second and 5.3 s later the
+beginning of the map with its objectives open again. What differs: chance (which sound, which lightning), and the 2 s by which the scripts of soldiers are late there.
 
 ## Files for the soldiers
 
@@ -144,9 +196,7 @@ So nobody is alarmed, and who wakes only by another's alarm (`af1_27` to `af1_29
 
 | Question | Task | How to find it |
 |---|---|---|
-| The 3 bits at the end of the roster entry; whether a hidden soldier can be hit; what killing a comrade costs; the end by objectives in a recording | B39, B41 | recordings; static |
-| Calls 250 and 251 of the scripts; it is enough to know their bytes for B38, their meaning for B39 | B38, B39 | static; the scripts that ran at that moment |
-| Time of each function, what goes on at once | B39 | recordings of scripts without soldiers in a fight, as for B34 |
+| The 3 bits at the end of the roster entry; whether a hidden soldier can be hit; what killing a comrade costs | B41 | recordings; static |
 | Fields of `check2.bin`, choice of the way, speeds | B40 | static; recorded tracks of soldiers without players near |
 | Sight, hearing, alarm types, aim, rate of fire, effect of the difficulty | B41 | static first, then recordings with players at set distances |
 

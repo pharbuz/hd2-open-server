@@ -39,7 +39,6 @@ from hd2server.session.datagram import (
     question,
     split_datagram,
 )
-from hd2server.session.doors import Doors
 from hd2server.session.fight import Fight
 from hd2server.session.loadout import ON_SHOULDER, Loadout, parse_loadout
 from hd2server.session.maps import AFRICA1, SpawnPoints
@@ -128,7 +127,6 @@ class GameSessionHost(asyncio.DatagramProtocol):
             self._occupation,
             lambda: self.rounds.phase is not Phase.WARM_UP,
         )
-        self._doors = Doors(self._fight)
         self._sides = Sides(self._peers)
         self.rounds = Rounds(
             self._peers, self._broadcast, self._fight, self._vehicles, self._occupation, self._sides
@@ -396,7 +394,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
             self._drop(silent, "player timed out")
         self._fight.charges.runs.advance(now)
         if self.rounds.started_at is not None:
-            self._fight.troops.advance(now)
+            self._fight.scripts.advance(now)
         self.rounds.advance(now)
         self._ask_for_answers(now)
         self.administration.look(now)
@@ -460,7 +458,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         )
         world = self._occupation.now(self._vehicles.now(world))
         world = self._fight.charges.now(self._fight.supplies.now(world, monotonic()))
-        world = self._fight.troops.now(world)
+        world = self._fight.doors.now(self._fight.troops.now(world))
         self._send_reliable(peer, messages.roster(players, world, self._fight.used, ground))
         for other in self._peers.values():
             if other.in_game:
@@ -615,7 +613,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
             return
         told = reports.parse_reports(body, peer.number)
         if not told:
-            self._doors.use(peer, body)
+            self._fight.doors.use(peer, body)
         for report in told:
             of_car = isinstance(report, reports.LostCar | reports.FuelLeft)
             if not peer.health and not of_car:
@@ -642,6 +640,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
             self._vehicles.use_fuel(peer, report)
         elif isinstance(report, reports.Defusing):
             self._fight.charges.work(peer, reports.DEFUSE, report.target)
+        elif isinstance(report, reports.PuttingDown):
+            self._fight.charges.put_down(peer, report.target)
         elif isinstance(report, reports.Riding):
             wish = report.action, report.target, report.seat
             if not self._fight.charges.act(peer, *wish):

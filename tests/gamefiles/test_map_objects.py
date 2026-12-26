@@ -413,9 +413,10 @@ def test_state_after_a_start_matches_recording() -> None:
 
 
 def test_used_doors_stand_open_for_new_players() -> None:
-    # The original server on 2026-12-22, after doors 34 to 37 and the locked door 32 were used.
+    # The original server on 2026-12-22, after doors 34 to 37 and the locked door 32 were used;
+    # the latter did not move.
     writer = BitWriter()
-    AFRICA1.world.write(writer, (None,), {32, 34, 35, 36, 37})
+    AFRICA1.world.write(writer, (None,), {34, 35, 36, 37})
     doors = [
         (writer.value >> bit & 1, writer.value >> bit + 1 & 7) for bit in range(56, 56 + 36, 4)
     ]

@@ -1,0 +1,315 @@
+"""What the scripts of a mission ask about the map and do on it.
+
+``script_machine`` knows the language and when each step comes; here are the calls. One that is not
+known here does nothing, and a condition that needs its answer does not hold: that is how it is with
+everything that soldiers think and how they move. Evidence: docs/reference/cooperative.md, "What the
+scripts ask and do".
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from math import dist
+from random import Random
+from typing import TYPE_CHECKING
+
+from hd2server.gamefiles.script_language import Value
+from hd2server.gamefiles.stands import NO_SPEECH_LENGTH
+from hd2server.session import script_calls
+from hd2server.session.explosions import Explosive
+from hd2server.session.messages import ALLIES, AXIS
+from hd2server.session.peer import Peer
+from hd2server.session.script_machine import FOREVER, PASS, Machine, Script
+from hd2server.session.snapshot import Vector
+from hd2server.session.world import FIRST_ENTITY
+
+if TYPE_CHECKING:
+    from hd2server.session.fight import Fight
+
+_TOO_LATE = 1.0  # Seconds that are not made up for when the server stood still; local policy.
+_THOUSANDTHS = 1000  # Of a second, a metre and a unit of power.
+_NOWHERE = 1000  # Metres to somebody dead [CONFIRMED: static, 0x43F320].
+_PLAYER = "player "  # Before the slot, where a script keeps somebody in a variable.
+_ENEMY = 2  # The party.
+# What takes a soldier time that is not known here, because it does not move yet.
+_UNFINISHED = frozenset(
+    {
+        "human_attack",
+        "human_attackmove",
+        "human_drive",
+        "human_drivenearplayer",
+        "human_move",
+        "human_movefromframe",
+        "human_moverandomradius",
+        "human_movetoframe",
+        "human_turnat",
+        "human_turnatnearestplayer",
+    }
+)
+
+
+class MapScripts:
+    """The scripts of a map with soldiers, and the ``Game`` that they act on."""
+
+    def __init__(self, fight: Fight) -> None:
+        self._fight = fight
+        self._machine: Machine | None = None
+        self._next: float | None = None
+        self._saved: dict[Value, Value] = {}
+        self._random = Random()
+
+    def clear(self) -> None:
+        """Let all scripts begin again."""
+        points = self._fight.points
+        self._machine = Machine(points.programs, self) if points and points.programs else None
+        self._next = None
+        self._saved.clear()
+
+    def advance(self, now: float) -> None:
+        """Make the passes that are due."""
+        if self._machine is None:
+            return
+        if self._next is None or now - self._next > _TOO_LATE:
+            self._next = now
+        while self._next <= now:
+            self._next += PASS
+            self._machine.go_through()
+            self._fight.troops.tell()
+
+    def happen(self, entity: int, event: str) -> None:
+        """Let the script of a thing or a soldier know its end, ``ondeath``, or its use, ``onuse``."""
+        points = self._fight.points
+        if self._machine is None or points is None:
+            return
+        for name, number in points.entities.items():
+            if number == entity:
+                self._machine.happen(name, event)
+
+    # --- The calls ---------------------------------------------------------
+
+    def call(self, script: Script, name: str, arguments: tuple[Value, ...]) -> Value | None:
+        if name.startswith("_"):
+            return self._answer(script, name, arguments)
+        self._do(script, name, arguments)
+        return None
+
+    def seconds(self, script: Script, name: str, arguments: tuple[Value, ...]) -> float:
+        match name, arguments:
+            case "delay", (int() | float() as milliseconds, *_):
+                return milliseconds / _THOUSANDTHS
+            case "frm_morphspeechdelayed", (_, line, *_) if self._fight.points is not None:
+                lengths = self._fight.points.speeches
+                return lengths.get(line, NO_SPEECH_LENGTH) if isinstance(line, int) else 0.0
+        return FOREVER if name in _UNFINISHED else 0.0
+
+    def _answer(self, script: Script, name: str, arguments: tuple[Value, ...]) -> Value | None:
+        """[CONFIRMED: static, 0x43F320] Answer a question; ``None`` for one that is not known."""
+        match name, arguments:
+            case "_loadgamevalue", (number,):
+                return self._saved.get(number, 0)
+            case "_spgetgamedifficulty", ():
+                return self._fight.troops.difficulty
+            case "_randomint", (int() as most,):
+                # The rest of a division by the number.
+                return self._random.randrange(most) if most > 0 else 0
+            case "_actor_getstate", (str() as thing,):
+                return self._state(thing)
+            case "_frameinrange", (str() as thing,):
+                return self._distance(script.thing, thing)
+            case "_playerinrange", (int() | float() as metres,):
+                here = self._place(script.thing)
+                return None if here is None else sum(p < metres for p in self._distances(here))
+            case "_enemyinrange", (str() as thing, int() | float() as metres):
+                here = self._place(thing)
+                return int(here is not None and self._is_enemy_near(here, metres))
+            case "_playerinbox", (str() as thing,):
+                points = self._fight.points
+                stand = None if points is None else points.stands.get(thing)
+                return int(
+                    stand is not None and any(stand.holds(peer.position) for peer in self._living())
+                )
+            case "_mp_allteammembersareinrange", (team, int() | float() as metres):
+                distances = self._team_distances(script, team)
+                return int(bool(distances) and max(distances, default=0.0) <= metres)
+            case "_mp_isteammemberinrange", (team, int() | float() as metres):
+                return int(min(self._team_distances(script, team), default=metres) < metres)
+            case "_mp_isiteminteaminventory", (team, item):
+                for peer in self._living():
+                    if peer.team == _side(team) and item in peer.items.values():
+                        return f"{_PLAYER}{peer.number}"
+                return 0
+        return None
+
+    def _do(self, script: Script, name: str, arguments: tuple[Value, ...]) -> None:
+        """[CONFIRMED: static, 0x435E50] Do what a script calls."""
+        fight = self._fight
+        match name, arguments:
+            case "savegamevalue", (number, value):
+                self._saved[number] = value
+            case "sendsignal", (str() as thing, int() as number):
+                if self._machine is not None:
+                    self._machine.signal(thing, number)
+            case "setobjectivestatus", (int() as number, int() as status):
+                fight.occupation.set_objective(number, status)
+            case "mp_enablespawnzone", (str() as zone, side):
+                entity = self._entity(zone.lower())
+                if entity is not None:
+                    fight.occupation.give(entity, _side(side))
+            case "setactorstate", (str() as thing, int() as state):
+                self._set_state(thing, state)
+            case "door_lock", (str() as thing, locked):
+                if (entity := self._entity(thing)) is not None:
+                    fight.doors.lock(entity, is_locked=bool(locked))
+            case "human_kill", (str() as thing, *_):
+                self._kill(thing)
+            case "human_killallinbox", (str() as thing, *_):
+                stand = None if fight.points is None else fight.points.stands.get(thing)
+                for body in fight.everybody() if stand is not None else ():
+                    if stand is not None and body.health and stand.holds(body.position):
+                        fight.kill(body)
+            case "makeexplosion", (str() as thing, int() as power, int() as radius):
+                self._explode(script, thing, Explosive(power / _THOUSANDTHS, radius / _THOUSANDTHS))
+            case "car_setfuel", (str() as thing, int() | float() as fuel):
+                if (entity := self._entity(thing)) is not None:
+                    fight.set_fuel(entity, fuel / 10)
+            case _:
+                if not self._tell(name, arguments):
+                    first = arguments[0] if arguments else 0
+                    fight.troops.do(script.thing, name, first)
+
+    def _tell(self, name: str, arguments: tuple[Value, ...]) -> bool:
+        """Do what only the clients show; False if it is something else."""
+        match name, arguments:
+            case "frm_seton", (str() as thing, is_on):
+                if (shown := self._written(thing)) is not None:
+                    self._fight.broadcast(script_calls.frame_on(shown, is_on=bool(is_on)))
+            case (
+                ("frm_morphspeech" | "frm_morphspeechdelayed"),
+                (str() as thing, int() as line, int() as first, int() as second),
+            ):
+                if (shown := self._written(thing)) is not None:
+                    is_awaited = name == "frm_morphspeechdelayed"
+                    self._fight.broadcast(
+                        script_calls.speech(shown, line, (first, second), is_awaited=is_awaited)
+                    )
+            case "frm_setlightmap", (str() as thing, int() as number):
+                if (shown := self._written(thing)) is not None:
+                    self._fight.broadcast(script_calls.light_map(shown, number))
+            case "frm_createparticle", (int() as number, str() as thing):
+                if (shown := self._written(thing)) is not None:
+                    self._fight.broadcast(script_calls.particle(number, shown))
+            case "thunderstorm_mp", (int() as milliseconds,):
+                self._fight.broadcast(script_calls.lightning(milliseconds))
+            case "subtitles_seton", (is_on, *_):
+                self._fight.broadcast(script_calls.subtitles_on(is_on=bool(is_on)))
+            case "subtitles_settext", (int() as number, *_):
+                self._fight.broadcast(script_calls.subtitles_text(number))
+            case _:
+                return False
+        return True
+
+    # --- Things ------------------------------------------------------------
+
+    def _entity(self, name: str) -> int | None:
+        return None if self._fight.points is None else self._fight.points.entities.get(name)
+
+    def _written(self, name: str) -> str | None:
+        """Return a name with the capitals of the map; ``None`` if there is no such thing."""
+        points = self._fight.points
+        stand = None if points is None else points.stands.get(name)
+        return None if stand is None else stand.name
+
+    def _place(self, name: str) -> Vector | None:
+        """Return where something is now."""
+        if name.startswith(_PLAYER):
+            peer = self._fight.peers.get(int(name.removeprefix(_PLAYER)))
+            return None if peer is None else peer.position
+        entity = self._entity(name)
+        if entity is not None:
+            if (body := self._fight.troops.bodies.get(entity)) is not None:
+                return body.position
+            if (car := self._fight.car(entity)) is not None:
+                return car.position
+        points = self._fight.points
+        stand = None if points is None else points.stands.get(name)
+        return None if stand is None else stand.position
+
+    def _state(self, name: str) -> int | None:
+        """Return the state of a thing; 0 for one that is gone, and for a name without a thing."""
+        entity, fight = self._entity(name), self._fight
+        if entity is None:
+            return 0
+        if (body := fight.troops.bodies.get(entity)) is not None:
+            return int(body.health > 0)  # Also while it is hidden [CONFIRMED: experiment].
+        if (car := fight.car(entity)) is not None:
+            return int(not car.is_wrecked)
+        if (door := fight.doors.state(entity)) is not None:
+            return door
+        return fight.charges.state(entity)
+
+    def _set_state(self, name: str, state: int) -> None:
+        entity = self._entity(name)
+        if entity is None or self._fight.doors.move(entity, opening=bool(state)):
+            return
+        self._fight.charges.set_state(entity, state)
+
+    def _kill(self, name: str) -> None:
+        entity = self._entity(name)
+        if entity is None:
+            return
+        if (body := self._fight.troops.bodies.get(entity)) is None:
+            self._fight.charges.destroy(entity)
+        elif body.health:
+            self._fight.kill(body)
+
+    def _explode(self, script: Script, name: str, explosive: Explosive) -> None:
+        """[CONFIRMED: static, 0x7282C0] No client is told; what it hurts is."""
+        place, own = self._place(name), self._entity(script.thing)
+        bombs = () if self._fight.points is None else self._fight.points.bombs
+        if own is not None and any(b.power and b.index == own - FIRST_ENTITY for b in bombs):
+            return  # It has exploded without its script.
+        if place is not None:
+            self._fight.explode(place, explosive, None)
+
+    # --- People ------------------------------------------------------------
+
+    def _living(self) -> list[Peer]:
+        """Return the players who live, the last slot first like the original."""
+        peers = self._fight.peers
+        return [peers[slot] for slot in sorted(peers, reverse=True) if peers[slot].health]
+
+    def _distances(self, here: Vector) -> Iterator[float]:
+        return (dist(peer.position, here) for peer in self._living())
+
+    def _distance(self, here: str, there: str) -> int | None:
+        """Return the whole metres between two things."""
+        entity, fight = self._entity(there), self._fight
+        body = None if entity is None else fight.troops.bodies.get(entity)
+        a, b = self._place(here), self._place(there)
+        if body is not None and not body.health:
+            return _NOWHERE
+        if there.startswith(_PLAYER) and there not in {
+            f"{_PLAYER}{peer.number}" for peer in self._living()
+        }:
+            return _NOWHERE
+        return None if a is None or b is None else int(dist(a, b))
+
+    def _is_enemy_near(self, here: Vector, metres: float) -> bool:
+        return any(
+            body.health and body.post.party == _ENEMY and dist(body.position, here) < metres
+            for body in self._fight.troops.bodies.values()
+        )
+
+    def _team_distances(self, script: Script, team: Value) -> list[float]:
+        """Return how far a side is; nothing while one of it is dead who can come again."""
+        here, fight = self._place(script.thing), self._fight
+        for peer in fight.peers.values():
+            if peer.loadout is not None and not peer.health and fight.occupation.can_return(peer):
+                return []
+        if here is None:
+            return []
+        return [dist(peer.position, here) for peer in self._living() if peer.team == _side(team)]
+
+
+def _side(team: Value) -> int:
+    return ALLIES if team else AXIS
