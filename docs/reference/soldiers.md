@@ -9,16 +9,16 @@ checks below has to be made on the original.
 Kind 3 of `actors.bin`, 68 bytes ("Files for the soldiers" in `cooperative.md`): after the byte 15, the party and a 1 come twelve `u32`, copied in this order into the soldier (0x5AB190, `+0x11C` to `+0xEC`)
 [CONFIRMED: static; game files]. The names are those of `HumanStore.def` (`session-transport-31568.md`).
 
-| Number | What | Among 421 enemies of six missions (Libya1 to Libya3 not counted) |
+| Number | What | Among the 702 enemies of the nine missions |
 |---|---|---|
 | 0 | health | 200 to 800, mostly 400 |
 | 1, 2 | strength, stamina | 18 to 80; 50 to 80 |
-| 3 | reactions | 60 to 100, mostly 80 |
-| 4 | shooting | 7 to 82, mostly 40 to 60 |
+| 3 | reactions | 60 to 100, mostly 80; one of Libya3 has 10 |
+| 4 | shooting | 7 to 100, mostly 40 to 60 |
 | 5 to 8 | morale, stealth, first aid, locks | |
-| 9 | **sight**, in metres | 10 to 160, mostly 50 or 75 |
+| 9 | **sight**, in metres | 10 to 184, mostly 50, 75 or 120 |
 | 10 | set of voices | 5 to 12 |
-| 11 | **hearing**, in metres | 5 to 150, mostly 80 to 100 |
+| 11 | **hearing**, in metres | 5 to 190, mostly 100 or 80 |
 
 Scripts replace numbers 9 and 11 with `SETSIGHTRANGE` (call 0xD3) and `SETHEARRANGE` (0xD4) [CONFIRMED: static].
 
@@ -33,7 +33,7 @@ Somebody is **noticeable** when he is near enough and in front, both reckoned on
 * **Direction:** inside a triangle with the soldier's head at the tip, 50 degrees to both sides of where the head looks, as deep as the distance above. While the head is turned away from the direction at `+0x10` of the
   mind (that of the body [HYPOTHESIS], what writes it was not looked for), the triangle opens by that angle on the side **away** from this direction, but no side gets past 1.4 rad (80 degrees): body at 0, head at +30, seen from -20 to +110.
   Height does not count.
-* A mind of kind 3 (`+0x48`; a player himself in single player [HYPOTHESIS]) has 60 degrees, 1.3 times the distance, and no sight of its own.
+* A mind of kind 3 (`+0x48`; comrades and prisoners, parties 4 and 5, after `EndScript`, 0x598E30) has 60 degrees, 1.3 times the distance, and no sight of its own.
 * **Free line:** then a ray goes from the head to one point of the other one's body after the other, one at a time, in turn. Each point is remembered as seen or not. Somebody is **seen** from the first free point on, and **lost** when no
   point is free any more or he is not noticeable. How often a pair is looked at is [UNKNOWN]. A soldier whom a script has hidden or suspended (bit 0x40000000) neither sees nor hears (0x5B27C0); bit 0x800 blinds as well.
 
@@ -58,7 +58,7 @@ Three noises call something of their own:
 
 | Noise | Event | Bit for `OnAlarm` |
 |---|---|---|
-| 2 or 13 of the own side, a call for help [HYPOTHESIS] | 0x20000013 with the one whom the caller fights (0x5769E0) | 0x100 |
+| 2 or 13 of the own side, a call for help [HYPOTHESIS] | 0x20000013 with the one whom the caller fights, or with nobody and the place 0, 0, 0 (0x5769E0) | 0x100 |
 | 4 with a strength over 0.95, **not** of the own side: a shot that goes past [HYPOTHESIS] | 0x40000011 (0x576BB0) | 1 |
 | 9 whose source is dead | 0x20000012 (0x576920), then it is heard the normal way too | 0x80 |
 
@@ -81,9 +81,117 @@ The two horizontal axes of the map get a random number each, so the spread depen
 
 * A soldier shoots in **bursts of 100 to 400 ms** with **pauses of 300 to 700 ms**, both drawn anew each time; the order to shoot can carry limits of its own for both. During a burst the trigger is held, so the weapon decides how many
   shots it gives.
-* If the point of the target that was looked at last was free, he shoots. If it was not, `HUMAN_SETAIMODE_Zombie` (bit 0x400) does not shoot, `_Defensive` (0x200) only with three free points, the others with one.
+* If the point of the target that was looked at last was free, he shoots. If it was not, `HUMAN_SETAIMODE_Zombie` (bit 0x400, set at 0x444523) does not shoot, `_Defensive` (0x200) only with three free points, the others with one.
 * 400 ms pause after the target is dead or without a weapon in the hands; reloading when the magazine is empty: until the burst is over he holds on with a chance of 0.8 at every step.
 * Before the first shot the weapon has to point at the target; how near is [UNKNOWN] (0x553FA0), and so is how fast he turns.
+
+## Who leads a soldier: his script or the game [CONFIRMED: static]
+
+A soldier with a script has a mind that only carries out the calls of the script (kind 5, table 0x850470). An alarm changes nothing in his behaviour by itself: it starts `OnAlarm` once (bit 0x80000000 of `+0x50` blocks the next one)
+and the script goes on from there. He looks for a target and shoots on his own only when the script told him to fight.
+
+* **`EndScript` (0xF9, 0x4386E8) hands him over** to a mind that fights by itself (0x598E30: kind 4 for an enemy, kind 8 if a flag of his group is set [UNKNOWN which], kind 6 for people who take no part, kind 3 for comrades and prisoners, parties 4 and 5; what kind 3 does was not read). 424 of the 431
+  `OnAlarm` handlers of the missions end so, which makes this the normal way into a fight.
+* When this mind has no goal left (0x53E6F0), the mind of the script comes back (0x5BFC60) and **`OnAlarmDone`** starts (0x43E710): 427 of 428 of them call `HUMAN_SetAlarm`, most send him back to his place.
+  `HUMAN_SetAlarm(False)` (0x443BE3, 0x597A20) lets the next alarm in; if he sees somebody at that moment, he is alarmed by one of them at once.
+* `HUMAN_SETAIMODE_Aggressive`, `_Defensive`, `_Zombie` (0xCD, 0xCE, 0xCF; 0x4444FD, 0x444510, 0x444523) set bit 0x100, 0x200 or 0x400, one of them at a time.
+
+## The goals of a soldier who fights [CONFIRMED: static, 0x53EC00, 0x53F0C0, 0x53F200]
+
+**While he has no goal** (0x53F0C0), the first of these that fits:
+
+1. at a mounted weapon or in a vehicle of kind 4, 0x14, 0x15 or 0x22 that he works: goal 6, not read yet;
+2. somebody of the enemy is seen: **attack** (goal 3) in `_Aggressive`, otherwise **defence** (goal 1);
+3. nobody is seen: **search** (goal 2).
+
+Nothing is chosen any more once bit 4 of `+0x144` is set; that is how the fight ends (below, "Search").
+
+**Once he has a goal** he keeps it, at every step only this can end it from outside (0x53F200): the rule about mounted weapons, and **giving up** (goal 5) with less than 20 of his reactions left or without any weapon to take in the hand. Who began the
+fight with 90 or more and still has a weapon never gives up. Goal 5 ends with more than 40 and a weapon in the hand, goal 6 when he leaves the weapon. All else a goal does itself: attack and defence look for a new target when they are through with
+one, and search 0.2 s after they find none; search becomes attack or defence when somebody is seen. So who runs to his place finishes the way though nobody is seen any more.
+
+**The reactions change during the fight** (`+0xF8`, 0x5B4060), between 0 and the number from the file:
+
+| What happens | Change |
+|---|---|
+| he is hit | -15 |
+| a shot goes past him | -2 |
+| events 0x20000004 [UNKNOWN] and 0x20000012 (a dead one) | -5 |
+| event 0x10000003 [UNKNOWN] | +10 |
+| every 5 s | +2, less the number of enemies he sees |
+| the fight ends | full again |
+
+So a soldier with 80 is below 20 after five hits. What he began the fight with is kept as well: bit 1 of `+0x144` for 90 or more, bit 2 for 75 to 89 (0x53E0E0).
+
+An aggressive soldier with less than 50 % of his health becomes defensive with the next goal, and state 3 of 0x5B3530 [UNKNOWN] makes anybody a `_Zombie` (0x53F030).
+
+**Which target** (0x572A30), if more than one is seen: the most points win; the dead and those who have given up do not count.
+
+| What | Points |
+|---|---|
+| distance in metres, up to 100 | 100 minus it |
+| a player who looks at the soldier (cosine over 0.9) / another player | 50 / 30 |
+| somebody else who fights this soldier | 50 |
+| points of his body that are free: bits 1, 0x10, 2, 4, 8 | 30, 10, 10, 5, 5 |
+| shot within the last 0.4 s | 20 |
+| standing / crouching / lying | 10 / 5 / 0 |
+| cosine to the soldier's own direction over 0.95 | 5 |
+| every comrade of the list `+0x278` (those he sees [HYPOTHESIS]) who fights him already | -20 |
+
+**How near** depends on the class of the weapon in the hand (metres):
+
+| Class | 0 | 2 | 3 | 4 | 5 | 6 | 7 | 9 | 0xC | none |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Defence, too near below (0x54B410) | 0 | 0 | 0 | 0 | 0 | 4 | 3 | 12 | 5 | 20 |
+| Defence, too far above (0x54B4B0) | 2 | 30 | 70 | 250 | 300 | 50 | 25 | 45 | 300 | 0 |
+| Attack, too near below (0x54B280) | 0 | 5 | 6 | 10 | 15 | 8 | 5 | 12 | 10 | 20 |
+| Attack, too far above (0x54B280) | 2 | 20 | 30 | 60 | 70 | 35 | 15 | 45 | 70 | 60 |
+
+By these numbers class 2 is a pistol, 3 a submachine gun, 4 a rifle, 6 a weapon against vehicles [HYPOTHESIS]. In range he shoots while he walks with class 0, 2, 3, 7 and 9; with the others he lets the weapon down and goes first (0x54B600). In defence he walks and shoots with every class when the enemy is too near.
+
+**Defence** (0x53F840), over and over:
+
+* no target: 0.2 s later he searches;
+* a free mounted weapon within the same distance: he goes there (0x546B00; a point of the kind 0x0B in the network, 0x54AED0; that it is a mounted weapon is [HYPOTHESIS]);
+* otherwise he picks **at random one of his places** (points of the map's network, his list at `+0x16C`; 0x54AE60: those within 20 to 30 m, `_Zombie` 7 to 12 m, drawn once, of the point `+0x190`, the nearest one to him if nothing else set it) that is at least 6 m from the target and goes there: walking and shooting when the nearest enemy is too
+  near or in range, running when he is too far (0x5525B0, 0x54D920);
+* there, or if there is no such place, he takes a posture and **shoots for 6 s**, 3 s when the nearest enemy is nearer than 10 m; then from the beginning. When the target gets out of sight or dies, at once.
+
+**Attack** (0x542210), over and over:
+
+* he looks for a covered point of the network, by other rules when too near, in range or too far (0x54C250, 0x54CF40, 0x54CF10; how they judge was not read), goes there, and shoots for 3 s;
+* he stays and shoots for 3 s if there is no such point and he is in range or too near, and sometimes without looking for one (0x54D790: for the first 2 s of seeing somebody, or for 7 s on a good point);
+* too far and no point: he goes straight for the target. **Beyond the far limit** he only looks again every 2 s. **Within it** he looks again every second for a covered point ahead, and after 4 to 7 s on the way (drawn anew each time) stops to
+  shoot for 1 s. Nearer than the "too near" of the defence plus 10 m he stops and shoots for 3 s.
+
+**Posture** (0x54C050) while shooting: lying if the point of the map's network has a free line for it, the target is at least 20 m away and at most 10 degrees higher or lower, and the weapon is of class 3, 4, 5 or 0xC; otherwise crouching, if the point
+is free for that; otherwise standing.
+
+**Against somebody in a vehicle of kind 4 or 0x15** (0x554980) he shoots only with class 6: he takes such a weapon out, goes into its range and shoots for 4 s. Without one he prefers a target on foot, else he hides, or runs away from it.
+
+**Search** (0x5402C0, 0x540C40), from the events of his group (below):
+
+* no event: he stays for 5 s, goes back and ends;
+* a noise or somebody lost: he crouches, turns to the place, and **waits 0.5 to 2.5 s**, `_Aggressive` 0.2 to 0.8 s; the limit is drawn anew at every step, so mostly near the lower one. Then he goes there; near the place he crouches. At a hit or a shot past him he first looks for cover, if the place is 20 m
+  or more away and the scene allows it;
+* a new event of the same person on the way: he turns back at once if it is behind him, or goes on to it if it is more than 10 m further;
+* there he looks round for 1.5 to 3.5 s, then takes the next event of the group. `_Aggressive` goes on for the person himself while he lives, 60 % and 80 % each time, wherever he is;
+* nothing left: he stays **15 to 25 s**, goes back to the place where the fight took him over (`+0x180`), waits 2 to 5 s and his fight is over (`OnAlarmDone`).
+
+**Giving up** (0x5431F0):
+
+* who has a weapon and began with 75 to 89 (bit 2), as most enemies do, goes for the enemy instead, and shoots;
+* `_Zombie`, or an enemy nearer than 15 m: he drops his things, stands up, raises his hands and stays so for 30 s [HYPOTHESIS for the hands: message 0x34];
+* otherwise he runs away, and does the same when he finds no way.
+
+## How an alarm is passed on [CONFIRMED: static, 0x5BDD30, 0x5BE280]
+
+Soldiers of one group (`+0x40` of the mind) share **one memory of events**. An event has a kind, the one who told it, the one it is about, a place and a life: 30 s for somebody lost, 20 s for noises (0x3000000B, C, D, F), 10 s for hits, shots past him and what he brings along when
+the fight begins (0x53EDF0, 0x53E0E0). A new event replaces the old one of the same teller, or without a teller the one about the same person; the longer life stays, and the higher kind only at the beginning of a fight.
+A soldier takes the event with the largest `(life in s / distance in m) * first digit of the kind`: somebody lost weighs 30, a noise 60, a hit 40. No message is needed: who has a script reacts to his own alarm bits, who fights already looks into
+the memory.
+
+So a comrade learns of an alarm in three ways: he sees or hears the player himself, he hears a call (noises 2 and 13, bit 0x100), or, once he fights too, through the memory.
 
 ## The difficulty [CONFIRMED: static, 0x5B6FC0, 0x5AE520, 0x5740F0]
 
@@ -101,8 +209,8 @@ The two horizontal axes of the map get a random number each, so the spread depen
 
 ## What is still [UNKNOWN]
 
-* What a soldier does between seeing somebody and shooting: his goals (0x53F200 chooses; 0x53F530, 0x542070, 0x5402C0, 0x542FC0 begin them), how long he hesitates, when he walks closer, takes cover or flees (reactions below 20 count),
-  how he passes an alarm on to others, what the alarm types of `SetAlarmType` change.
+* Goal 6 (mounted weapons), what kind 3 does, the events 0x20000004 and 0x10000003, what else sets the point `+0x190` besides the start, how a place is judged covered (0x54B1F0, 0x54CF80, 0x551FE0), which class a weapon has.
+* How long he hesitates before the first shot: no rule for a wait was found, only turning, taking the weapon up and the place he goes to.
 * How often a pair is looked at (0x571850 hands back 500 for a blind soldier and 99 otherwise, maybe the milliseconds until the next look), the end of sight of a map, the numbers of the ground and of the model, the kinds of motion.
 * Whether a hidden soldier can be hit, and what killing a comrade costs: not looked for in this search.
 
