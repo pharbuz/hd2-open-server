@@ -16,8 +16,8 @@ from hd2server.gamefiles.scene import Vector
 from hd2server.gamefiles.script_language import Value
 from hd2server.session import messages
 from hd2server.session.bodies import Body
-from hd2server.session.loadout import FIXED_PLACES
-from hd2server.session.map_soldiers import NO_NUMBER, MapSoldier, Stationed
+from hd2server.session.loadout import FIXED_PLACES, IN_BACKPACK
+from hd2server.session.map_soldiers import NO_NUMBER, Carried, MapSoldier, Stationed
 from hd2server.session.maps import SpawnPoints
 from hd2server.session.messages import Animation
 from hd2server.session.peer import Peer
@@ -106,6 +106,7 @@ class MapBody(Body):
             post=post,
             items={thing.object: thing.item for thing in soldier.items},
             worn={t.place: t.object for t in soldier.items if t.place in FIXED_PLACES},
+            packed=frozenset(t.object for t in soldier.items if t.place == IN_BACKPACK),
             position=post.position,
             yaw=post.yaw,
             health=health,
@@ -197,7 +198,10 @@ class Troops:
                 thing = replace(  # noqa: PLW2901
                     thing,
                     health=body.health,
-                    items=tuple(item for item in thing.items if item.object in body.items),
+                    items=tuple(
+                        Carried(body.place_of(number) or 0, number, item)
+                        for number, item in body.items.items()
+                    ),
                     is_hidden=body.is_hidden,
                     was_woken=body.was_woken,
                     face=body.face,

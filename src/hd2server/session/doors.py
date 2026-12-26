@@ -24,7 +24,7 @@ _LOG = logging.getLogger(__name__)
 class Doors:
     def __init__(self, fight: Fight) -> None:
         self._fight = fight
-        self._locks: dict[int, bool] = {}  # Those that a script has changed.
+        self._locks: dict[int, bool] = {}  # Those that a script or a player has changed.
         self._moving: dict[int, float] = {}  # For how many passes of the scripts still.
         self._world: World | None = None  # With these locks.
 

@@ -105,8 +105,11 @@ already so, gets the action alone [CONFIRMED: experiment, Czech4, and Brest with
 * **Which doors have a key** [CONFIRMED: game files]: `mesh24` (item 240) and `mesh271` (241) of Brest, `f_bunk_door_28` (241) of Burgundy1, `f_door_wood08` (240) of Burgundy3, and box143 of Africa1
   (240), whose key is nowhere on the maps that have it. All are locked when the map begins.
 * **Where the keys are**: the soldier `bu1_31` of Burgundy1 (241) and `bur03_21` of Burgundy3 (240) have one, on Brest the box `bednakey` gives 240 to the Allies. The key of `mesh271` was not found on
-  Brest [UNKNOWN whether a script gives it]. How a player takes the key from a dead soldier is not recorded yet (task B51).
+  Brest [UNKNOWN whether a script gives it]. A player takes the key from the dead soldier
+  (`session-transport-31568.md`, "Things of the dead").
 * The other doors of the maps in `mpmaplist.txt` name no key, so the server obeys whoever asks. HD2.exe had the entries of the menu grey at the doors of Czech4 that were tried.
+* From the program only, not recorded: that both wings of a double door get the lock of the one that was named. That a new round puts the locks back here without a message is the same as with doors that
+  stood open; what the clients do with locks then was not looked at [UNKNOWN].
 * Action 14 picks a lock, for a time that depends on the player's ability, if `u8` at 33 allows it; the end is 3 [CONFIRMED: static, 0x624F30]. No door of these maps or of the three missions above can
   be picked. On Brest the original only repeated the action, and so does this server.
 

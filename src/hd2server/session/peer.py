@@ -143,7 +143,7 @@ class Peer(Body):
         # Who only looks on has full health too, and the flag [CONFIRMED: experiment].
         looks_well = self.awaits_round or self.loadout.only_watches
         health = self.loadout.person.health if looks_well else self.health
-        thrown = self.bagged_grenades()[-self.quick_throws or len(self.items) :]
+        thrown = self.thrown()
         return messages.Soldier(
             self.number,
             self.position,

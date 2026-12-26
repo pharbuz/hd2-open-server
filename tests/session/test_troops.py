@@ -204,6 +204,9 @@ def test_who_is_hidden_as_recorded(directory: str) -> None:
     stage.play(passes / 10)
     troops = stage.fight.troops
     assert sum(body.is_hidden for body in troops.bodies.values()) == count
+    for told, thing in zip(troops.now(points.world).things, points.world.things, strict=True):
+        if isinstance(thing, MapSoldier) and thing.entity in troops.bodies:
+            assert isinstance(told, MapSoldier) and told.items == thing.items
 
 
 @pytest.mark.skipif(not (GAME_DIR / "Missions.dta").exists(), reason="game dir not present")

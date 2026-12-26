@@ -8,7 +8,15 @@ from __future__ import annotations
 from dataclasses import KW_ONLY, dataclass, field
 
 from hd2server.session import combat, explosions, reports
-from hd2server.session.loadout import FIXED_PLACES, IN_HANDS, ON_HEAD, ON_SHOULDER, Loadout
+from hd2server.session.loadout import (
+    FIXED_PLACES,
+    IN_BACKPACK,
+    IN_BAGS,
+    IN_HANDS,
+    ON_HEAD,
+    ON_SHOULDER,
+    Loadout,
+)
 from hd2server.session.snapshot import PlayerState, Vector
 
 
@@ -20,6 +28,7 @@ class Body:
     first_object: int = 0
     items: dict[int, int] = field(default_factory=dict)  # Item number of each object.
     worn: dict[int, int] = field(default_factory=dict)  # Objects in the fixed places.
+    packed: frozenset[int] = frozenset()  # Objects in the backpack; only soldiers of the map.
     seat: tuple[int, int] | None = None  # The car, and the place in it.
     quick_throws: int = 0  # Grenades from the bags; which ones is not known.
     laying: int | None = None  # The mine that is being laid.
@@ -37,6 +46,10 @@ class Body:
             for number, item in self.items.items()
             if item in explosions.GRENADES and number != self.held
         ]
+
+    def thrown(self) -> list[int]:
+        """Return the grenades that count as thrown with the quick key; which ones is not known."""
+        return self.bagged_grenades()[-self.quick_throws or len(self.items) :]
 
     @property
     def held(self) -> int | None:
@@ -63,8 +76,9 @@ class Body:
         return None if self.held is None else self.items[self.held]
 
     def use_up(self, number: int) -> None:
-        """Take a thrown grenade, a laid mine or something dropped out of the equipment."""
+        """Take out of the equipment what was thrown, laid, dropped or given away."""
         del self.items[number]
+        self.packed -= {number}
         self.worn = {place: own for place, own in self.worn.items() if own != number}
         if number == self.laying:
             self.laying = None
@@ -82,6 +96,14 @@ class Body:
             self.yaw = state.yaw
         if state.pitch is not None:
             self.pitch = state.pitch
+
+    def place_of(self, number: int) -> int | None:
+        """Return where in the equipment an object is, or None if it is not there."""
+        if number not in self.items:
+            return None
+        if number in self.packed:
+            return IN_BACKPACK
+        return next((place for place, there in self.worn.items() if there == number), IN_BAGS)
 
     def move_item(self, move: reports.Handling) -> None:
         """Remember what is in the fixed places after a move."""

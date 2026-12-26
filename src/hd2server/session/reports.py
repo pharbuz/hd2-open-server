@@ -87,7 +87,7 @@ class Handling:
     start: int
     end: int
     index: int  # Which item of the place; 0 in all recordings.
-    owner: int | None  # Of the place at the end, if that is not the player; never recorded.
+    owner: int | None  # From whom it is taken, if it is not the player's own.
 
     @property
     def is_known(self) -> bool:
@@ -187,6 +187,24 @@ type Report = (
     | LostCar
     | FuelLeft
 )
+
+
+def put_into(body: bytes, slot: int) -> tuple[int, Handling] | None:
+    """Return into whose equipment the player in this slot puts something, and what."""
+    reader = BitReader(body)
+    try:
+        if reader.take(5) != ENTITY_MESSAGE:
+            return None
+        entity = reader.take(10)
+        part = reader.take(5)
+        if entity == slot or part not in (ITEM_MOVED, ITEMS_SWAPPED):
+            return None
+        move = _read_part(reader, part, slot)
+        if reader.take(5) != END_OF_PARTS or reader.take(5) != END_OF_MESSAGES:
+            return None
+    except EOFError:
+        return None
+    return (entity, move) if isinstance(move, Handling) and move.owner == slot else None
 
 
 def used_door(body: bytes, slot: int) -> tuple[int, int] | None:
