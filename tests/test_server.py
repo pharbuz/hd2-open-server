@@ -112,15 +112,19 @@ def _all_playable(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_map_that_cannot_be_played_is_refused(
-    map_list: Path, capsys: pytest.CaptureFixture[str]
+    map_list: Path, capsys: pytest.CaptureFixture[str], caplog: pytest.LogCaptureFixture
 ) -> None:
     """Players would load it and could not start."""
     listed = ["--map-list", str(map_list), "--map", "Normandy"]
     with pytest.raises(SystemExit):
         _parse_args(listed)
     assert "is read from --game-dir" in capsys.readouterr().err
-    # Among others it is left out.
+    # Among others it is left out, and the log says so.
+    caplog.clear()
     assert _parse_args([*listed, "--map", "Africa1"])[1].map_name == "Africa1"
+    assert [record.message for record in caplog.records] == [
+        "map left out: what is on it is read from --game-dir"
+    ]
 
 
 @pytest.mark.usefixtures("_all_playable")

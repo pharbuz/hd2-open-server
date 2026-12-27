@@ -334,6 +334,65 @@ def test_car_without_a_driver_brakes(
     assert _place(stage)[0] - 5 == way
 
 
+class Slope:
+    """Ground that rises along x, and nothing else."""
+
+    lost = 0
+
+    def __init__(self, rise: float) -> None:
+        self.rise = rise
+
+    def first_surface(self, origin: Vector, way: Vector, length: float) -> Surface | None:
+        above, nearer = origin[1] - self.rise * origin[0], self.rise * way[0] - way[1]
+        away = above / nearer if nearer > 1e-9 else -1.0
+        size = hypot(1, self.rise)
+        normal = -self.rise / size, 1 / size, 0.0
+        return Surface(away, normal) if 0 <= away <= length else None
+
+
+def _hand_over(stage: Stage, number: int, place: Vector, speed: float) -> None:
+    """Let a player drive the car to a place and get out there."""
+    stage.ride(number, 0)
+    state = VehicleState(130, 0, 0, 0, place, velocity=(speed, 0.0))
+    stage.vehicles.follow(state)
+    stage.vehicles.act(stage.peers[number], reports.Riding(reports.GET_OUT, 130, 0))
+
+
+def test_car_left_in_a_jump_comes_down() -> None:
+    stage = Stage(_CAR, players=2)
+    stage.fight.walls = Slope(0.0)
+    _hand_over(stage, 0, (5.0, 1.9, 0.0), 15.0)
+    stage.play(0.2)
+    assert 1.5 < _place(stage)[1] < 1.9
+    stage.play(3)
+    assert _place(stage)[1] == pytest.approx(0.13)
+    assert not stage.fight.drivers.under_way
+    # The next driver's car stays on the ground.
+    _hand_over(stage, 1, (5.0, 0.13, 0.0), 8.0)
+    for _ in range(40):
+        stage.play(0.05)
+        assert _place(stage)[1] == pytest.approx(0.13)
+
+
+@pytest.mark.parametrize("rise", [-0.6, 0.36, 0.6])
+def test_steep_ground_is_no_wall(rise: float) -> None:
+    stage = Stage(_CAR, players=1)
+    stage.fight.walls = Slope(rise)
+    _hand_over(stage, 0, (5.0, 5 * rise + 0.13, 0.0), 10.0)
+    stage.play(3)
+    x, y, _ = _place(stage)
+    assert x - 5 == pytest.approx(10**2 / 23, abs=0.1)
+    assert y == pytest.approx(x * rise + 0.13, abs=0.01)
+
+
+def test_car_on_its_roof_stays() -> None:
+    stage = Stage(replace(_CAR, axis=(1.0, 0.0, 0.0), angle=pi), players=1)
+    _hand_over(stage, 0, (5.0, 0.5, 0.0), 5.0)
+    stage.play(1)
+    assert _place(stage) == (5.0, 0.5, 0.0)
+    assert not stage.fight.drivers.under_way
+
+
 def test_car_rolls_backwards_too() -> None:
     pose = roll(Pose((0.0, 0.0, 0.0), 0.0, -4.0), 2.0, 1.0)
     assert (pose.position[0], pose.speed) == pytest.approx((-3.0, -2.0))

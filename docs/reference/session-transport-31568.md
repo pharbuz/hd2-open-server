@@ -628,7 +628,8 @@ are [UNKNOWN].
 
   Slow ones brake less, which is [UNKNOWN] why. The states have mode 1 and no wheels, gear or steering. Here (`session/drivers.py`) the car goes straight on along the ground with
   11.5 m/s² (tanks 18), below 5.5 m/s (tanks 4) with 3; the ways above differ from that by at most 1 m, but for the jeep at 14 m/s (2.4 m) and the Kuebelwagen at 5 m/s (3.6 m). A wall 2 m before its middle stops it (local policy).
-  Not here: slopes that make it roll, and what it does to people.
+  One that is left in a jump comes down (local policy: by free fall to 0.13 m, as parked cars stand).
+  Not here: slopes that make it roll, cars on their side or roof and over a drop of more than 4 m, and what it does to people and to other cars and mounted guns in its way.
 * *Guns.* The guns are the nodes `BARRELnn_mm`: nn is the seat that fires it and the number in the shot, mm the `u2` after it, always 0.
   Other numbers were ignored. A hit counts as with any gun; the weapon follows from the ammunition in `items.dat`, which the item table names at 0x148
   (firearms) or 0x150 (cannons). MG 42 took 239 from a leg and 145 from an arm (725), the Tiger's MG 34 450 from the trunk. A shell of the

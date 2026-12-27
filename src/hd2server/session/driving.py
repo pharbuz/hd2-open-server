@@ -21,7 +21,7 @@ _STRAIGHT_TO_IT = 3.0  # Metres; nearer to the curve he looks more and more alon
 _SLOWEST_BEND = 0.3  # The share of the speed that is left when he steers as far as he can.
 _PIECES = 3  # So many pieces of the curve he looks for the nearest.
 _LEAST_PEDAL = 0.05
-_GRAVITY = 9.81
+GRAVITY = 9.81
 _STANDS = 0.05  # Metres a second.
 _BACKS_OUT_AFTER = 3.0  # Seconds without a move; then he goes backwards for as long.
 _NEXT_PIECE_AFTER = 5.0  # Seconds without coming nearer to the end of a piece.
@@ -225,7 +225,7 @@ def _move(pose: Pose, handling: Handling, seconds: float, wanted: float, steerin
         - (handling.drag + handling.scrub * abs(wheel)) * now
         - brake * handling.brakes
     ) * seconds
-    now -= _GRAVITY * pose.climb / hypot(1, pose.climb) * direction * seconds
+    now -= GRAVITY * pose.climb / hypot(1, pose.climb) * direction * seconds
     if goal <= speed * direction:
         now = max(now, 0.0)
     speed = now * direction

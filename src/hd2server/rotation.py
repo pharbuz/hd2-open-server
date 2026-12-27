@@ -44,8 +44,10 @@ def _read_map(
     Without the files only the default map is playable, and there shots go through walls.
     """
     points, walls = AFRICA1 if _is_default(game_map) else None, None
+    extra = {"map": game_map.name}
+    if game_dir is None and points is None:
+        _LOG.warning("map left out: what is on it is read from --game-dir", extra=extra)
     if game_dir is not None:
-        extra = {"map": game_map.name}
         try:
             with GameFiles(game_dir, sabre=sabre) as files:
                 models = MapModels(files, game_map.directory)
