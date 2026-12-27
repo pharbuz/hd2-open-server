@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from enum import IntEnum
+from math import inf
 
 from hd2server.session import messages, reports
 from hd2server.session.peer import Peer
@@ -116,7 +117,8 @@ def _times(box: SupplyBox) -> Mapping[_Phase, float]:
     """Return how long everything lasts between an empty box and the next one."""
     return {
         _Phase.VANISHES: _VANISHES,
-        _Phase.WAITS: float(box.seconds),
+        # [CONFIRMED: static, 0x40BCB2; experiment on Brest]
+        _Phase.WAITS: float(box.seconds) if box.seconds > 0 else inf,
         _Phase.FALLS: max(0.0, _fall(box) / _FALL_SPEED),
         _Phase.CHUTE_FOLDS: _CHUTE_FOLDS,
         _Phase.CHUTE_VANISHES: _CHUTE_VANISHES,
@@ -146,7 +148,8 @@ def _shown(stock: _Stock, now: float) -> SupplyBox:
             stand = BoxStand(phase, left, since, _Movement.VANISHES)
             return replace(box, supplies=0, stand=stand)
         case _Phase.WAITS:
-            stand = BoxStand(phase, left, _VANISHES, engine=left <= _ENGINE)
+            time = None if left == inf else left
+            stand = BoxStand(phase, time, _VANISHES, engine=left <= _ENGINE)
             return replace(box, supplies=0, flags=_WAITING_FLAGS, stand=stand)
         case _Phase.FALLS:
             stand = BoxStand(phase, None, 0.0, engine=True, height=_fall(box) - since * _FALL_SPEED)

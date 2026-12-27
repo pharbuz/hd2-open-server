@@ -8,7 +8,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from hd2server.gamefiles.game_map import GameMap
-from hd2server.session import reports
+from hd2server.session import messages, reports
 from hd2server.session.peer import Peer
 from hd2server.session.script_machine import PASS
 from hd2server.session.snapshot import Vector
@@ -20,6 +20,8 @@ if TYPE_CHECKING:
 _MOVE_TIME = 0.75  # From the request to the movement in seconds; 0.65 to 0.78 in 28 recorded uses.
 # What scripts are told of a door; the two in the middle while it moves.
 _IS_CLOSED, _IS_OPEN, _OPENS, _CLOSES, _IS_LOCKED = range(5)
+# [CONFIRMED: static, 0x58D437; experiment on Brest] Who cannot pick locks at all takes both.
+_PICK_TIME, _SLOWER = 0.5, 5.0
 _STAYS_OPEN = 15.0  # Seconds from the opening [CONFIRMED: static, 0x624CC0; experiment].
 _LOG = logging.getLogger(__name__)
 
@@ -28,6 +30,7 @@ class Doors:
     def __init__(self, fight: Fight) -> None:
         self._fight = fight
         self._locks: dict[int, bool] = {}  # Those that a script or a player has changed.
+        self._picking: dict[int, object] = {}  # Who works on a lock.
         self._moving: dict[int, float] = {}  # For how many passes of the scripts still.
         self._closing: dict[int, int] = {}  # After how many passes the open ones close.
         self._world: World | None = None  # With these locks.
@@ -38,6 +41,7 @@ class Doors:
     def clear(self) -> None:
         """Put the locks back as the map begins."""
         self._locks.clear()
+        self._picking.clear()
         self._moving.clear()
         self._closing.clear()
         self._leaves.clear()
@@ -194,16 +198,39 @@ class Doors:
         if not peer.health or not peer.message_allowance.take():
             return
         _LOG.info("door used", extra={"slot": peer.number, "door": door, "action": action})
+        self._picking.pop(peer.number, None)  # As recorded with the opening of another door.
         if action in (reports.LOCK_DOOR, reports.UNLOCK_DOOR):
             self._turn_key(peer, door, body, is_locked=action == reports.LOCK_DOOR)
             return
         self._fight.broadcast(body)
-        if action == reports.PICK_LOCK:  # No door of the maps can be picked.
+        if action == reports.PICK_LOCK:
+            self._pick(peer, door)
             return
         opening = action == reports.OPEN_DOOR
         asyncio.get_running_loop().call_later(
             _MOVE_TIME, self._finish, door, opening, self._fight.restarts
         )
+
+    def _pick(self, peer: Peer, door: int) -> None:
+        if peer.loadout is None:
+            return
+        work = self._picking[peer.number] = object()
+        seconds = _PICK_TIME + _SLOWER * (1.0 - peer.loadout.person.lock_picking / 100.0)
+        asyncio.get_running_loop().call_later(seconds, self._picked, peer, peer.spawn, work, door)
+
+    def _picked(self, peer: Peer, life: messages.Spawn | None, work: object, entity: int) -> None:
+        """Let the script of the door open the lock [CONFIRMED: experiment on Brest].
+
+        No door of the maps opens without one: their files forbid it.
+        """
+        # A restart takes the work away.
+        if self._picking.get(peer.number) is not work:
+            return
+        del self._picking[peer.number]
+        # Whether the script of a door that is not locked would begin too is [UNKNOWN].
+        lives = peer.health and peer.spawn is life and self._fight.is_here(peer)
+        if lives and self.state(entity) == _IS_LOCKED:
+            self._fight.scripts.happen(entity, "onuse")
 
     def _turn_key(self, peer: Peer, entity: int, body: bytes, *, is_locked: bool) -> None:
         """[CONFIRMED: static, 0x58D110; experiment on Brest] The key can be in any place."""

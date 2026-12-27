@@ -242,7 +242,7 @@ class SupplyBox:
     supplies: int  # How many are left.
     position: Vector
     geometry: Geometry
-    seconds: int = 0  # Until the next box drops.
+    seconds: int = 0  # Until the next box drops; if not above 0, none does.
     # What the Axis and the Allies find, -1 for nothing; None: ammunition for the weapon in the hands.
     items: tuple[tuple[int, ...], tuple[int, ...]] | None = None
     stand: BoxStand = BoxStand()

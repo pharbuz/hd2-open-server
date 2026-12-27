@@ -334,6 +334,7 @@ _TWO_SIDED = 4  # Flag of a triangle, such as the canvas of a tent.
 _SEE_THROUGH = 0x10
 _FACE = Struct("<4B6H4f")
 _BOX_SIZE, _TURNED_BOX_SIZE, _OTHER_SIZE = 192, 160, 32
+_UNTURNED = (1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0)
 
 
 class MapModels:
@@ -416,7 +417,10 @@ def _read_map(data: bytes, meshes: MapModels, costs: Sequence[float]) -> GameMap
     game_map = GameMap(grid=Grid.over((x, z), (far_x, far_z), size))
     for number in range(faces):
         _read_face(game_map, data, at + 32 * number, names, meshes, costs)
-    at += _OTHER_SIZE * (faces + plain)
+    at += _OTHER_SIZE * faces
+    for number in range(plain):
+        _read_plain_box(game_map, data, at + _OTHER_SIZE * number, costs)
+    at += _OTHER_SIZE * plain
     for number in range(boxes):
         _read_box(game_map, data, at + _BOX_SIZE * number, costs, extents=(32, 48), matrices=64)
     at += _BOX_SIZE * boxes + _OTHER_SIZE * cylinders
@@ -450,6 +454,14 @@ def _read_face(
             game_map.add(triangle, corners)
             return
     game_map.lost += 1
+
+
+def _read_plain_box(game_map: GameMap, data: bytes, at: int, costs: Sequence[float]) -> None:
+    """Read one whose sides go along the axes of the map, such as a straight wall."""
+    a, b, c, x, y, z = unpack_from("<6f", data, at + 8)
+    corners = [(p, q, r) for p in (a, x) for q in (b, y) for r in (c, z)]
+    sees = bool(data[at + 2] & _SEE_THROUGH)
+    game_map.add(_Box(_UNTURNED, (a, b, c), (x, y, z), costs[data[at + 3]], sees), corners)
 
 
 def _read_box(
