@@ -34,6 +34,7 @@ _END_OF_ITEMS = 0xFFFF
 _END_OF_FALLEN = 0xFFFF
 _MINE, _DROPPED_THING, _WIRE = 2, 11, 35  # Kinds of things that change; a wire can be cut.
 _WHOLE = 100.0  # The condition of a car.
+HOW_WIRES_FALL = 0x7F  # The direction, the same for all recorded ones.
 FUEL_SCALE = 65535 / 5000
 _NO_GROUPS = -32  # The end of the list of groups, less one for each group on the map.
 GONE = 0xFF  # The version of a piece of scenery that nothing changes any more.
@@ -459,9 +460,10 @@ class Ground:
     geometry: Geometry
     mines: Collection[Mine] = ()
     wires: int = 0
+    cut: Collection[int] = ()  # Those of the wires that players have cut.
 
     def write(self, writer: BitWriter) -> None:
-        _write_wires(writer, self.wires)
+        _write_wires(writer, self.wires, self.cut)
         everything: list[Lying | Mine] = [*self.things, *self.mines]
         for thing in sorted(everything, key=lambda thing: thing.number):
             if isinstance(thing, Mine):
@@ -478,11 +480,13 @@ class Ground:
                 writer.add(thing.pitch, 8)
 
 
-def _write_wires(writer: BitWriter, count: int) -> None:
+def _write_wires(writer: BitWriter, count: int, cut: Collection[int] = ()) -> None:
     for number in range(count):
         writer.add(_WIRE, 6)
         writer.add(number, 16)
-        writer.add(0, 1)  # Not cut.
+        writer.add(int(number in cut), 1)
+        if number in cut:
+            writer.add(HOW_WIRES_FALL, 8)
 
 
 def write_mine(writer: BitWriter, mine: Mine, geometry: Geometry) -> None:
@@ -613,7 +617,7 @@ class World:
     things: tuple[Thing, ...]  # By entity number; only those that have a state.
     first_start: int  # The entity of the map's first start position.
     groups: int = 0  # Things that break.
-    can_fall: bool = False  # Whether the map has objects that fall over.
+    falling: int = 0  # Objects of the map that can fall over, the wires among them.
     wires: int = 0  # Wires that can be cut; their numbers begin at 0.
     weather: Weather | None = None
     sounds: tuple[str, ...] = ()  # Names of the sounds that a script starts.
@@ -678,8 +682,13 @@ class World:
         ``seats`` has the car and the place in it for every player on the map, ``used`` are
         doors that are not as at the start, and destroyed tanks.
         """
-        if self.can_fall:
-            writer.add(_END_OF_FALLEN, 16)  # Nothing has fallen.
+        if self.falling:
+            # Every wire that is cut has a new number, and the last one comes first; nothing else
+            # falls here [CONFIRMED: experiment on Brest].
+            for number in reversed(range(0 if ground is None else len(ground.cut))):
+                writer.add(self.falling + number, 16)
+                writer.add(HOW_WIRES_FALL, 8)
+            writer.add(_END_OF_FALLEN, 16)
         writer.add(int(self.weather is not None), 1)
         if self.weather is not None:
             self.weather.write(writer)

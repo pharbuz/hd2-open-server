@@ -159,7 +159,7 @@ def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
             tuple(_things(objects, geometry)),
             first_start,
             len(objects.scenery),
-            objects.can_fall,
+            objects.falling,
             objects.wires,
             read_weather(objects.programs.values()),
             _SOUNDS.get(directory.lower(), ()),

@@ -169,13 +169,14 @@ Not here, because nothing would follow them: `allowrespawn`, `floodprotect`, `al
 * ***abilities***: `u10` health, then `u7` stamina, strength, reactions, shooting, morale, stealth, first aid, lock picking, and
   50, 80, 0. The names reactions and morale follow from the program's list and from which numbers grow with experience.
 * ***things***: `s16` the number of the next thing, then `u6` kind and `s16` number of each, 0 ends. 2 (mine) and 11 (item): `s16` owner, `s16`
-  item, position, direction. 35 (wire): `u1` cut.
+  item, position, direction. 35 (wire): `u1` cut, then `u8` the direction in which it fell.
 
 ## Things on the map (type 12)
 
 `u2` 1: a new one: `u2` 0, `s16` number, `s16` owner, `s16` item, position, direction. `u2` 0: a change of `u10` number, read by the thing:
 
-* mine: `u2` 0, it goes off;
+* mine: `u2` 0, it goes off; 1, somebody has made it harmless and it is gone;
+* wire: `u8` the direction in which it falls, 0x7F in all recordings: it is cut [CONFIRMED: experiment, Brest];
 * item: `u3` 0 gone; 1 it lies at a position, turned by `u8`, `u1` + `u8`, `u8` [CONFIRMED: experiment, 2,100 messages]; 2 thrown and 3 a
   sound or a model by name (never recorded).
 

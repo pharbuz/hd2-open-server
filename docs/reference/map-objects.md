@@ -82,13 +82,16 @@ turned (`Africa1_obj`).
 In this order [CONFIRMED: experiment, all eight maps; meaning of the parts: static]:
 
 1. Fallen objects, only on maps that have a node with `phobj` in its properties: `u16` number, `u8` direction
-   each, end `ffff`. Arctic1, Burma1, Czech3.
+   each, end `ffff`. Arctic1, Burma1, Czech3, the mission Brest. A wire that a player cuts falls too: its number is the number of such nodes (100 on Brest) and one more for each cut one before it; the last one comes first
+   [CONFIRMED: experiment]. What else falls, such as trees and poles, was not recorded; here nothing does.
 2. Weather: `u1`; if 1, 13 values of 32 bits (`Weather` in `session/weather.py`) and `u1` snow. Only Burma1 and the mission Brest.
 3. Sounds: `u16` count, each name, NUL, `u1` on. Only Burma1, 17 names.
 4. Things that break ("Scenery that breaks" below): for each group that is broken, in the order of the groups, `s16` `-1 - group` if all of it is gone, else `u16` group, for each broken piece `u16` piece and
    `u8` version, and `u16` ffff; at the end `s16` `-32 - count` of all groups.
 5. Things that change: `u16` count, each `u6` kind and its data, `u6` 0. At the start only wires that can be cut
-   (kind 35: `u16` number, `u1` cut): nodes with `phobj`, `break` and `plotdir`; 114 on Arctic1, 59 on Czech3.
+   (kind 35: `u16` number, `u1` cut, then `u8` direction): nodes with `phobj`, `break` and `plotdir`; 114 on Arctic1, 59 on Czech3.
+   **Cutting** [CONFIRMED: experiment on Brest, 2026-12-27; static, 0x58D110, 0x5B6170]: action 16 with the number of the wire. Only who has pliers (item 59) is heard: everybody gets the action and 3.9 s later the
+   change of the thing (`message-fields.md`, type 12). A cut wire can be cut again, with the same messages. Another action of the player meanwhile ends the work. The place of the radio on Brest is behind such a fence.
 6. `u1` 0 per player in the game, then the things of the table above in the order of their numbers, with objectives `u4` for each (`objectives.md`), `u5` 19.
 
 Weather and sounds are set by scripts (`cooperative.md`, "What the scripts ask and do"). The sounds of Burma1 `session/maps.py` holds as values.

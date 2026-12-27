@@ -44,6 +44,7 @@ from hd2server.session.things import Things
 from hd2server.session.troops import MapBody, Troops
 from hd2server.session.vehicles import Vehicles
 from hd2server.session.voices import Voices
+from hd2server.session.works import Works
 from hd2server.session.world import FIRST_ENTITY, Ground, World
 from hd2server.session.wrecks import Met, Wrecks
 
@@ -89,6 +90,7 @@ class Fight:
         self.supplies = Supplies(self.things)
         self.wrecks = Wrecks(self, vehicles)
         self.mines = Mines(self, vehicles)
+        self.works = Works(self)
         self.charges = Charges(self)
         self.troops = Troops(peers, broadcast)
         self.doors = Doors(self)
@@ -132,6 +134,7 @@ class Fight:
             points.geometry,
             tuple(mine for mine, _ in things.mines),
             points.world.wires,
+            self.works.cut,
         )
 
     def set_items(self, table: Mapping[int, Item]) -> None:
@@ -177,6 +180,7 @@ class Fight:
         self.targets = [explosions.Target(bomb) for bomb in bombs]
         self.wrecks.clear()
         self.supplies.clear()
+        self.works.clear()
         self.charges.clear()
         self.troops.clear()
         self.doors.clear()
@@ -194,7 +198,7 @@ class Fight:
 
     def forget(self, peer: Peer) -> None:
         """Take away what belongs to a player who left."""
-        self.charges.forget(peer)
+        self.works.stop(peer)
         self.mines.forget(peer)
         self.voices.forget(peer.number)
 
