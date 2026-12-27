@@ -27,7 +27,8 @@ if TYPE_CHECKING:
     from hd2server.session.fight import Fight
     from hd2server.session.senses import Sight
 
-# The first digit of what he knows, by the type of the alarm. [HYPOTHESIS for the first one.]
+# The first digit of what he knows, by the type of the alarm: that of the event with which the program tells
+# it, as 2 of 0x20000013 for the shot of a comrade [CONFIRMED: static]. [HYPOTHESIS for the first one.]
 _FIRST_NEWS = {0x20: 1, 0x100: 2, 0x2: 3, 0x40: 4, 0x1: 4}
 _NO_WEAPON = -1  # Instead of the class of one.
 _ENEMY = 2  # The party. The mind of comrades and prisoners was not read: they do not fight.
@@ -165,6 +166,8 @@ class Minds:
         if mind.waits:
             return
         seen = self._fight.senses.seen_by(body)
+        if body.seat is not None and self._fight.vehicles.car(body.seat[0]) is not None:
+            return  # He does what his script says. [UNKNOWN] Whether passengers fight, or get out for it.
         if self._is_on_errand(mind, seen):
             return
         if mind.tactics.gunner.is_on:

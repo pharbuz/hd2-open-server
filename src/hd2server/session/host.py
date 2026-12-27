@@ -412,7 +412,11 @@ class GameSessionHost(asyncio.DatagramProtocol):
             for peer in self._loaded_peers():
                 self._send(peer, (self._next_update(peer, states),))
         if self._spawn_points is not None:
-            for pose in self._vehicles.poses(now, self._spawn_points.geometry):
+            drivers = self._fight.drivers
+            for pose in (
+                *self._vehicles.poses(now, self._spawn_points.geometry, drivers.under_way),
+                *drivers.states(now),
+            ):
                 for peer in self._loaded_peers():
                     self._send(peer, (self._next_update(peer, pose),))
 

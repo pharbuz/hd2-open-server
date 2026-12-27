@@ -51,7 +51,7 @@ from hd2server.gamefiles.scripts import load_sources
 from hd2server.gamefiles.sounds import load_speech_lengths
 from hd2server.gamefiles.stands import Stand, load_stands
 from hd2server.gamefiles.turrets import Mount, read_mount
-from hd2server.gamefiles.ways import Ways, read_ways
+from hd2server.gamefiles.ways import Ways, read_roads, read_ways
 
 _ACTORS, _ACTOR, _ACTOR_TYPE, _ACTOR_NAME, _ACTOR_DATA = 0xAE20, 0xAE21, 0xAE22, 0xAE23, 0xAE24
 _SKY = "backdrop"  # Start of the name of the sector that holds the sky.
@@ -180,6 +180,7 @@ class MapObjects:
     speeches: dict[int, float] = field(default_factory=dict)  # seconds the spoken lines take.
     switches: dict[str, int] = field(default_factory=dict)  # How many positions each one has.
     ways: Ways = field(default_factory=Ways)  # Where soldiers walk; only on maps that have some.
+    roads: Ways = field(default_factory=Ways)  # Where they drive.
     weapons: dict[str, int] = field(default_factory=dict)  # Which item a mounted gun is, by name,
     mounts: dict[str, Mount] = field(default_factory=dict)  # and how it turns.
 
@@ -219,7 +220,7 @@ def load_objects(models: MapModels) -> MapObjects:
             load_stands(models, placed, sources.values()) if has_places else {},
             load_speech_lengths(models.files) if programs else {},
             dict(_switches(models, actors, places)),
-            _ways(models, actors),
+            *_ways(models, actors),
             dict(_weapons(models, actors, places)),
             dict(_mounts(models, actors, places)),
         )
@@ -254,11 +255,13 @@ def _people(models: MapModels, actors: tuple[Actor, ...]) -> tuple[Person, ...]:
     return ()
 
 
-def _ways(models: MapModels, actors: tuple[Actor, ...]) -> Ways:
+def _ways(models: MapModels, actors: tuple[Actor, ...]) -> tuple[Ways, Ways]:
+    """Return where the soldiers of the map walk and where they drive."""
     if any(actor.kind == ActorType.SOLDIER for actor in actors):
         with suppress(FileNotFoundError):  # Nobody walks there.
-            return read_ways(models.files.read(f"{models.folder}\\check2.bin"))
-    return Ways()
+            data = models.files.read(f"{models.folder}\\check2.bin")
+            return read_ways(data), read_roads(data)
+    return Ways(), Ways()
 
 
 def _physics(models: MapModels, places: dict[str, SceneObject]) -> tuple[int, bool, int]:

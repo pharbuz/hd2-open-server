@@ -275,6 +275,40 @@ def _with_comrade(party: int, side: int) -> Stage:
     return stage
 
 
+def test_a_real_shot_alarms_a_comrade_and_tells_him_whom() -> None:
+    """From the first shot of the one to the mind of the other, who sees and hears nothing himself."""
+    points = _points(_KAR98, 2, "Human_SetAiMode_Aggressive();")
+    guard = points.world.things[0]
+    assert isinstance(guard, MapSoldier)
+    # He looks away, and cannot see as far as the player.
+    post = Stationed("other", replace(guard, entity=96), (-20.0, 0.0, 0.0), pi, 2, 1.0, 90.0, 100)
+    stage = _stage(30.0)
+    stage.set_points(
+        replace(
+            points,
+            world=replace(points.world, things=(guard, post.soldier)),
+            posts=(*points.posts, post),
+            programs=dict.fromkeys(("guard", "other"), points.programs["guard"]),
+            entities={"guard": 95, "other": 96},
+        )
+    )
+    stage.fight.things.table[_KAR98] = replace(_ITEMS[_KAR98], heard=200.0)
+    other = stage.fight.troops.bodies[96]
+
+    def go_on() -> None:
+        for _ in range(round((_READY + 4) * 10)):
+            stage.fight.scripts.advance(stage.now)
+            stage.now += 0.1
+            _player(stage).health = 585
+
+    run_action(go_on)
+    assert other.alarm == 0x100
+    assert other.alarmed_by is not None
+    assert other.alarmed_by[0] is _player(stage)
+    news = stage.fight.minds._minds[96].tactics._news[0]
+    assert (news.about, news.weight) == (_player(stage), 2)
+
+
 def test_a_player_whom_a_soldier_kills_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     stage = _stage(20.0)
     victim, guard = _player(stage), _guard(stage)

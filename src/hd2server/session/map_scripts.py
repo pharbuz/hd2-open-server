@@ -33,13 +33,7 @@ _NOWHERE = 1000  # Metres to somebody dead [CONFIRMED: static, 0x43F320].
 _PLAYER = "player "  # Before the slot, where a script keeps somebody in a variable.
 _ENEMY = 2  # The party.
 # What takes a soldier time that is not known here, because it does not do it yet.
-_UNFINISHED = frozenset(
-    {
-        "human_attack",
-        "human_drive",
-        "human_drivenearplayer",
-    }
-)
+_UNFINISHED = frozenset({"human_attack"})
 
 # [CONFIRMED: static, 0x443B50] The script goes on when the soldier is there. As long as nobody
 # fights, an attack is a walk like the others [CONFIRMED: experiment on Libya1].
@@ -81,8 +75,8 @@ class MapScripts:
         if self._next is None or now - self._next > _TOO_LATE:
             self._next = now
         if self._machine is not None:
-            for thing, walk in self._fight.troops.walk(now):
-                self._machine.go_on(thing, walk)
+            for thing, errand in (*self._fight.troops.walk(now), *self._fight.drivers.go(now)):
+                self._machine.go_on(thing, errand)
         while self._next <= now:
             self._next += PASS
             self.go_through()
@@ -229,6 +223,13 @@ class MapScripts:
                     gunners.get_in(fight, soldier, self._entity(thing.lower()), seat)
                 else:
                     gunners.get_out(fight, soldier)
+            case "human_drive", (str() as point, int() | float() as speed, *_):
+                if (soldier := fight.troops.named(script.thing)) is not None:
+                    script.errand = fight.drivers.order(soldier, point, speed)
+            case "human_drivenearplayer", (int() | float() as speed, *_):
+                if (soldier := fight.troops.named(script.thing)) is not None:
+                    places = [peer.position for peer in self._living()]
+                    script.errand = fight.drivers.order_near(soldier, places, speed)
             case "human_turnatnearestplayer", _:
                 if (here := self._place(script.thing)) is not None:
                     places = [peer.position for peer in self._living()]

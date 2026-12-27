@@ -113,8 +113,17 @@ class Ways:
         return int(sum(abs(p - q) for p, q in zip(a, b, strict=True)) * _METRE)
 
 
+def read_roads(data: bytes) -> Ways:
+    """Read the roads for vehicles, a second net of the same kind behind the ways of ``check2.bin``."""
+    try:
+        _, length, *_ = _HEADER.unpack_from(data)
+    except error:
+        raise ValueError("invalid file of ways") from None
+    return read_ways(data[length:]) if length < len(data) else Ways()
+
+
 def read_ways(data: bytes) -> Ways:
-    """Read ``check2.bin``."""
+    """Read ``check2.bin`` without the roads."""
     try:
         mark, length, points, _, names, _, _ = _HEADER.unpack_from(data)
         if mark != _MARK or length > len(data):

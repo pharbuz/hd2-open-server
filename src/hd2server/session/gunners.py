@@ -381,19 +381,18 @@ def sit_down(fight: Fight, body: MapBody, gun: Gun, seat: int) -> bool:
 
 
 def get_in(fight: Fight, body: MapBody, entity: int | None, seat: int) -> None:
-    """[CONFIRMED: experiment] Let a script put a soldier at a gun, from wherever he is.
-
-    Cars are left out until soldiers can use them.
-    """
+    """[CONFIRMED: experiment] Let a script put a soldier at a gun or in a car, from wherever he is."""
     gun = None if entity is None else fight.vehicles.gun(entity)
     known = None if gun is None or gun.weapon is None else fight.things.table.get(gun.weapon)
     if body.seat is not None:
         return  # Nothing is told either.
+    if entity is not None and fight.vehicles.car(entity) is not None:
+        fight.vehicles.board(body, (entity, seat))
     if gun is not None and known is not None and known.firearm is not None:
         sit_down(fight, body, gun, seat)
 
 
 def get_out(fight: Fight, body: MapBody) -> None:
-    """Let a script take a soldier away from a gun."""
+    """Let a script take a soldier away from a gun or out of a car."""
     if body.seat is not None:
         fight.vehicles.leave(body)

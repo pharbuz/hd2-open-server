@@ -169,8 +169,8 @@ Three recordings on Sicily1, whose soldiers all hear 90 m but one (95). `it_24` 
 turned to the players, though most could not see them; none did from 91 m on (nine were awake there). In the other two recordings it was the same: after the first shot, not after line 121, up to 82 m, and nobody from 97 m on. So a whole camp is alarmed by its first shot.
 The same case here (players 3 m further west, so that `it_24` sees them at once): the same eight stop their animations in one message, and one more who had stopped earlier there; `it_23` sits at the Flak 1.3 s later, there 2.1 s.
 
-Line 121 is said by who sees somebody in a fight, at most every 10 s, if a player is near enough to hear it (0x53EDF0, 0x58F960) [CONFIRMED: static]; how near was not read, and this server does not say it. What soldiers on the side of the players learn from a player's shot is [UNKNOWN]; that who fights already learns nothing new is a [HYPOTHESIS]
-(his mind hands the event on, 0x53EDF0).
+Line 121 is said by who sees somebody in a fight, at most every 10 s, if a player is near enough to hear it (0x53EDF0, 0x58F960) [CONFIRMED: static]; how near was not read, and this server does not say it. What soldiers on the side of the players learn from a player's shot is [UNKNOWN]. Who fights already learns nothing new: his mind (0x53EDF0) does not keep the event 0x20000013 [CONFIRMED: static].
+Who shoots without a target alarms nobody here; the original sends the event all the same, without anybody in it, and what the others make of that is [UNKNOWN]. A burst that goes on at a dead player still alarms.
 
 ## Aim [CONFIRMED: static, 0x573EF0, 0x5740F0]
 

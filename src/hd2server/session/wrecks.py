@@ -13,7 +13,6 @@ docs/reference/session-transport-31568.md, "Damage to cars".
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterator
 from dataclasses import dataclass
 from math import dist, hypot
 from typing import TYPE_CHECKING
@@ -233,10 +232,8 @@ class Wrecks:
         plates[number] = max(0, left)
         return rest if left < 0 else None
 
-    def _riders(self, car: Car) -> Iterator[tuple[int, Peer]]:
-        for peer in list(self._fight.peers.values()):
-            if peer.seat is not None and peer.seat[0] == car.entity and peer.health:
-                yield peer.seat[1], peer
+    def _riders(self, car: Car) -> list[tuple[int, Peer | MapBody]]:
+        return self._vehicles.riders(car.entity)
 
     def _hurt_inside(
         self, met: Met, shot: Shot, damage: float, by: Peer | MapBody, only: int | None = None
@@ -306,7 +303,9 @@ class Wrecks:
             # [CONFIRMED: static, 0x4CA180] The driver counts as who killed the people inside.
             self._wreck(car, None, next(iter(drivers), None))
 
-    def _wreck(self, car: Car, by: Peer | MapBody | None, driver: Peer | None = None) -> None:
+    def _wreck(
+        self, car: Car, by: Peer | MapBody | None, driver: Peer | MapBody | None = None
+    ) -> None:
         """Destroy a car: everybody inside dies, wheels fly off, and it hurts who is near."""
         now = self._vehicles.car(car.entity)
         if now is None or now.is_wrecked:

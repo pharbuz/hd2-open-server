@@ -18,7 +18,8 @@ from hd2server.gamefiles.bodywork import PartKind
 from hd2server.gamefiles.scene import Node, Vector
 
 _VERSION, _HEADER, _PACKED = 3, 8, b"COMP"
-_MAXIMUM_RPM, _GEAR_COUNT, _FIRST_GEAR, _FUEL = 0x10, 0x4C, 0x5C, 0x154
+_MASS, _POWER, _MAXIMUM_RPM, _FUEL = 0x0, 0x4, 0x10, 0x154
+_GEAR_COUNT, _REVERSE_GEAR, _FIRST_GEAR = 0x4C, 0x50, 0x5C
 _GEAR_SIZE = 12  # The ratio and when to change up and down.
 # How many percent of a hit each kind of part does not feel.
 _RESISTANCES = {
@@ -40,6 +41,13 @@ _WHEELS = ("dwhl", "dwhr")  # Starts of the names of the nodes around the left a
 
 
 @dataclass(frozen=True, slots=True)
+class Gear:
+    ratio: float
+    up: float  # The share of the engine's top speed at which the next one follows, 0 for none,
+    down: float  # and the one before.
+
+
+@dataclass(frozen=True, slots=True)
 class CarModel:
     wheels: int  # Also the number of parts that can break off.
     fuel: float
@@ -50,14 +58,38 @@ class CarModel:
     resistances: Mapping[PartKind, float] = field(default_factory=dict, compare=False)
     # What fires from the seats, by number: the items of the weapons.
     weapons: Mapping[int, int] = field(default_factory=dict, compare=False)
+    mass: float = 0.0  # Kilograms.
+    power: float = 0.0  # 110 for a truck, 550 for the Tiger [UNKNOWN in what].
+    gears: tuple[Gear, ...] = ()
+    reverse: float = 0.0  # The ratio.
+
+    def engine(self, speed: float, gear: int) -> float:
+        """Return the share of its top speed at which the engine turns; gear -1 is backwards."""
+        ratio = self.reverse if gear < 0 else self.gears[gear - 1].ratio
+        return abs(speed) / self.top_speed * ratio / self.gears[-1].ratio
+
+    def gear(self, speed: float, before: int) -> int:
+        """Return the gear for a speed, from 1; -1 is backwards."""
+        if speed < 0:
+            return -1
+        gear = max(before, 1)
+        while gear < len(self.gears) and self.engine(speed, gear) > self.gears[gear - 1].up:
+            gear += 1
+        while gear > 1 and self.engine(speed, gear) < self.gears[gear - 1].down:
+            gear -= 1
+        return gear
 
 
 def read_car(data: bytes, nodes: Sequence[Node], armour: Armour | None = None) -> CarModel:
     """Read a car from its data in ``actors.bin`` and the nodes of its model."""
     definition = unpack(data)
     rpm = _real(definition, _MAXIMUM_RPM)
-    last_gear = int(_real(definition, _GEAR_COUNT)) - 1
-    ratio = _real(definition, _FIRST_GEAR + _GEAR_SIZE * last_gear) if last_gear >= 0 else 0.0
+    gears = tuple(
+        Gear(ratio, up / 100, down / 100)
+        for i in range(int(_real(definition, _GEAR_COUNT)))
+        for ratio, up, down in (unpack_from("<3f", definition, _FIRST_GEAR + _GEAR_SIZE * i),)
+    )
+    ratio = gears[-1].ratio if gears else 0.0
     hubs = {n for n, node in enumerate(nodes, 1) if node.name.lower().startswith(_WHEELS)}
     heights = [
         max(ys) - min(ys)
@@ -76,6 +108,10 @@ def read_car(data: bytes, nodes: Sequence[Node], armour: Armour | None = None) -
         armour,
         {kind: _percent(definition, place) for kind, place in _RESISTANCES.items()},
         read_weapons(nodes),
+        _real(definition, _MASS),
+        _real(definition, _POWER),
+        gears,
+        _real(definition, _REVERSE_GEAR),
     )
 
 

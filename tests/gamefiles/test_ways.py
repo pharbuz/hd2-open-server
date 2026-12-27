@@ -8,7 +8,7 @@ import pytest
 
 from conftest import GAME_DIR
 from hd2server.gamefiles.game_map import GameFiles
-from hd2server.gamefiles.ways import Ways, read_ways
+from hd2server.gamefiles.ways import Ways, read_roads, read_ways
 
 _MARK = 0x7ED00109
 
@@ -124,3 +124,11 @@ def test_ways_of_libya1() -> None:
 def test_points_need_radii() -> None:
     with pytest.raises(ValueError, match="radius"):
         Ways(((0.0, 0.0, 0.0),), ((),))
+
+
+def test_roads_lie_behind_the_ways() -> None:
+    roads = _file([((5.0, 0.0, 0.0), [(1, 9)]), ((9.0, 0.0, 0.0), [])], [(1, b"path01_02")])
+    both = read_roads(_SQUARE + roads)
+    assert (both.points, both.named("PATH01_02")) == (((5.0, 0.0, 0.0), (9.0, 0.0, 0.0)), 1)
+    assert not read_roads(_SQUARE).points  # Brest has none.
+    assert read_ways(_SQUARE + roads).points == read_ways(_SQUARE).points
