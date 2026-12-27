@@ -439,8 +439,8 @@ Two digits of the number of a recording are metres: 15 for the cries of the sets
   The table of soldiers has a number 1 to 4 for some of them too (0x26DE, 3 for this one), but the recordings do not agree with it.
 * **Line 121:** an enemy who fights sees somebody (event 0x30000001, 0x53EDF0). This server says it when the first point of somebody comes into his sight, or when he begins to fight because of what he saw. Not compared with the original in the same fight.
 * **Line 122:** a shot just misses an enemy who fights (events 0x40000010 and 0x40000011), at most every 5 s; in seven recordings.
-* Whose hands are up says neither: slot 0x100 of the mind (0x553F60) asks for goal 5 in the state 0x2000003, which begins 300 ms after the weapon falls, as the raised hands do in three recordings [CONFIRMED: static; experiment].
-* **Line 118** is that of an enemy who has killed one of his enemies (event 0x10000003, 0x5AD050, at most every 8 s). The function ends at once unless the game is played alone, so a server never says it, and none of 384 recordings has it, though soldiers of the map kill players in 43 of them.
+* Whose hands are up says neither: slot 0x100 of the mind (0x553F60) asks for goal 5 in the state 0x2000003, which begins 300 ms after the weapon falls [CONFIRMED: static], as the raised hands do in three recordings [CONFIRMED: experiment].
+* **Line 118** is that of an enemy who has killed one of his enemies (event 0x10000003, 0x5AD050, at most every 8 s). The function ends at once unless the game is played alone, so a server never says it, and none of 384 recordings (of either server) has it, though soldiers of the map kill players in 43 of them.
 
 ## The difficulty [CONFIRMED: static, 0x5B6FC0, 0x5AE520, 0x5740F0]
 

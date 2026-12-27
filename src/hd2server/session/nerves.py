@@ -92,7 +92,7 @@ class GivingUp:
 
     @property
     def is_silent(self) -> bool:
-        """Tell whether he says nothing any more [CONFIRMED: static, 0x553F60; experiment]."""
+        """Tell whether he says nothing any more [CONFIRMED: static, 0x553F60]."""
         return self._state is _State.SURRENDERED
 
     def begins_or_ends(self) -> bool:
