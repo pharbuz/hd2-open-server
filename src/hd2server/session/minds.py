@@ -19,7 +19,7 @@ from hd2server.session import combat, messages, reports
 from hd2server.session.bodies import Body
 from hd2server.session.loadout import IN_BAGS, IN_HANDS, ON_SHOULDER
 from hd2server.session.script_machine import PASS
-from hd2server.session.snapshot import LOADED, LOWERS, RAISES, SHOOTS, Deed, Shot
+from hd2server.session.snapshot import LOADED, LOWERS, NO_MAGAZINE, RAISES, SHOOTS, Deed, Shot
 from hd2server.session.tactics import Tactics
 from hd2server.session.troops import MapBody, Temper
 
@@ -54,7 +54,6 @@ _NOTHING_LEFT = 0.001  # Seconds.
 # [CONFIRMED: experiment, 101 pauses]. Nothing in the program was found that says so.
 _AFTER_BREATH = 0.15
 _AFTER_LOADING = 0.1  # Seconds [CONFIRMED: static, 0x578E00; experiment].
-_ANY = 0xFFFF  # Instead of the magazine when he has none any more [CONFIRMED: experiment].
 _WORSE = {1: 2.0, 2: 1.5}  # The scatter, by ``coopdifficulty`` [CONFIRMED: static].
 
 
@@ -390,7 +389,7 @@ class Minds:
         if magazine is not None:
             body.use_up(magazine)
         mind.rounds = self._rounds(body)
-        body.deeds.append(Deed(LOADED, _ANY if magazine is None else magazine, mind.rounds))
+        body.deeds.append(Deed(LOADED, NO_MAGAZINE if magazine is None else magazine, mind.rounds))
         mind.pause = firearm.loading + _AFTER_LOADING
 
     def _aim(self, body: MapBody, sight: Sight, away: float) -> Vector:

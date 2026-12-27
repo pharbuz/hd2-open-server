@@ -129,8 +129,11 @@ class Turret:
             upwards = max(-self.down, -_STEEPEST, min(self.up, _STEEPEST, upwards))
         return (sideways + pi) % (2 * pi) - pi, upwards
 
-    def mount(self, place: Place) -> Mount:
-        """Return where the gun is and how far it turns when its model stands at a place."""
+    def mount(self, place: Place, turn: tuple[float, float] | None = None, gun: int = 0) -> Mount:
+        """Return where the gun is and how far it turns when its model stands at a place.
+
+        The barrel of a turret goes round with it: ``turn`` is how the gun with that number stands.
+        """
         barrel = self.barrel_ahead
         pivot, end = place.apply(barrel.pivot), place.apply(barrel.ahead)
         origin, muzzle = place.apply(barrel.origin), place.apply(barrel.muzzle)
@@ -141,6 +144,9 @@ class Turret:
         over = (-y * x / level, level, -y * z / level)
         above = sum(a * b for a, b in zip(way, over, strict=True))
         limits = self.up, self.down, self.left, self.right
+        if turn is not None:
+            held = self.barrel.undo(barrel.origin, {gun: (0.0, 0.0)})
+            origin = place.apply(self.barrel.locate(held, {gun: turn}))
         return Mount(origin, atan2(z, x), atan2(y, level), *limits, along, above)
 
     def way(self, turn: tuple[float, float], gun: int, car: Place) -> Vector:

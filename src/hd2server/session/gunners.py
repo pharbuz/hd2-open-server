@@ -401,6 +401,7 @@ class Gunner:
             self._is_line_free = sight is not None and sight.is_enough(self._tactics.temper)
 
     def _turn(self, way: Vector) -> None:
+        self._fight.vehicles.before_look(self._body)
         x, y, z = way
         self._body.yaw, self._body.pitch, self._body.told = atan2(z, x), asin(y), None
 

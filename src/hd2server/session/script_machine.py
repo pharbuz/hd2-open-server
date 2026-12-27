@@ -183,6 +183,10 @@ class Machine:
                 script.is_over = False  # [CONFIRMED: static, 0x43E600]
             script.begin(handler)
 
+    def waits_for(self, thing: str, errand: object) -> bool:
+        script = self.scripts.get(thing)
+        return script is not None and script.errand is errand
+
     def go_on(self, thing: str, errand: object) -> None:
         """Let a script go on that still waits for this; an event may have taken it away."""
         script = self.scripts.get(thing)

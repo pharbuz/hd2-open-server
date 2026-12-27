@@ -45,7 +45,7 @@ _CAR_STEP_SHARES = (0.1, 0.05, 0.1)
 _CAR_STEP_PRECISION = (0.01, 0.013, 0.01)  # Metres.
 _CAR_VELOCITY = (8, 7, 8)
 _GUN_SHOT, _GUN_STOPS, _GUN_VALUE, _GUN_MAGAZINE, _END_OF_GUN_EVENTS = range(5)
-_NO_MAGAZINE = 0xFFFF
+NO_MAGAZINE = 0xFFFF  # Nothing in the bags is used up for it [CONFIRMED: experiment].
 _ITEM_BITS = 9
 _STANCE_BITS = 2  # The lowest bits of the item.
 _ACTION_EVENT, _PLAIN_EVENT, _FLAG_EVENT, _END_OF_EVENTS = range(4)
@@ -356,7 +356,7 @@ def _copy_gun_events(state: _Copier, geometry: Geometry, form: Form) -> None:
             if kind == _GUN_VALUE:
                 state.copy(10)
         elif kind == _GUN_MAGAZINE:
-            if state.copy(16) not in form.magazines | {_NO_MAGAZINE}:
+            if state.copy(16) not in form.magazines | {NO_MAGAZINE}:
                 raise ValueError("not a magazine of this gun")
             state.copy(8)
         else:
@@ -540,7 +540,7 @@ class Deed(NamedTuple):
     """Something that a soldier of the map does with the weapon in the hands."""
 
     action: int
-    magazine: int = _NO_MAGAZINE  # The object that is used up when the weapon is loaded,
+    magazine: int = NO_MAGAZINE  # The object that is used up when the weapon is loaded,
     rounds: int = 0  # and how many shots it has then.
 
 
