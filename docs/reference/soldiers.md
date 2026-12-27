@@ -1,4 +1,4 @@
-# How the soldiers of a cooperative mission notice and shoot (B41; so far this server has sight, the hearing of shots and the alarm that they raise, `session/senses.py`)
+# How the soldiers of a cooperative mission notice and shoot (B41; so far this server has sight, the hearing of shots and the alarm that they raise, `session/senses.py`, and who fights shoots from his place, `session/minds.py`)
 
 Found on 2026-12-26 in `HD2DS.exe` by reading the program; `HD2DS_SabreSquadron.exe`, which runs the cooperative missions, has the
 functions of sight, noises, hearing, aim, fire and difficulty at the same addresses, the same but for addresses in them, and all 255 numbers that they load are the same. Sight and hearing were recorded ("Sight on the original", "Hearing on the original"). **[CONFIRMED: static]** says that the program holds a rule, not that a mission shows it. Before code depends on
@@ -150,20 +150,44 @@ Every shot of a soldier is turned to the side, never up or down, by a random dis
 
 `s = 2 * (1 - shooting / 100) + a + b + c + d`
 
-* a: 0.7 + 0.3 r, 0.3 + 0.6 r or 0.4 r, for state 0, 1 or another of 0x5B35C0 (the posture [HYPOTHESIS]);
+* a: 0.7 + 0.3 r, 0.3 + 0.6 r or 0.4 r, for state 0, 1 or another of 0x5B35C0 (the posture; that these are standing, crouching, lying is a [HYPOTHESIS] that changes a shot by a few centimetres at 20 m);
 * b: 0.2 + 0.3 r, 0.3 + 0.2 r, 0.4 + 0.1 r or 0.5 + 0.3 r for state 0, 1, 2 or 5 of 0x5B3530, otherwise 0.5 r (the kind of motion or of a wound, [UNKNOWN]);
 * c: 0.4 + 0.6 r within 2.5 s after his last shot, otherwise 0;
-* d: 0.3 + 0.2 r for a weapon of class 1 or 4, 1 + 0.4 r for class 2, otherwise 0 (which weapons these are is [UNKNOWN]).
+* d: 0.3 + 0.2 r for a weapon of class 1 or 4, 1 + 0.4 r for class 2, otherwise 0. Probably the number at 0x13C of the weapon: submachine guns, machine guns, and 2 for pistols [HYPOTHESIS].
 
-The two horizontal axes of the map get a random number each, so the spread depends on the direction of the shot too. The scatter of the weapon itself comes on top, as for players. With a weapon that throws (class 2 of its bullet) he aims for the arc, at a place that is up to `10 - shooting / 10` metres off in each direction.
+The two horizontal axes of the map get a random number each, so the spread depends on the direction of the shot too. With a weapon that throws (class 2 of its bullet) he aims for the arc, at a place that is up to `10 - shooting / 10` metres off in each direction.
 
-## Rate of fire [CONFIRMED: static, 0x573640, 0x574B50, 0x578AF0, 0x574CE0]
+## Rate of fire [CONFIRMED: static, 0x573640, 0x574B50, 0x553C70, 0x552EC0, 0x578AF0, 0x574CE0; experiment]
 
-* A soldier shoots in **bursts of 100 to 400 ms** with **pauses of 300 to 700 ms**, both drawn anew each time; the order to shoot can carry limits of its own for both. During a burst the trigger is held, so the weapon decides how many
-  shots it gives.
+* A soldier shoots in bursts. How long a burst and the pause after it are depends on the class of the weapon and the distance: linear in the **square** of the metres between the two limits, and up to 10 % more or less.
+
+| Class (`u32` 0x140 of the weapon in `items.sav`, pistols 0x130) | Burst, near to far | between | Pause, near to far | between |
+|---|---|---|---|---|
+| 2 pistols | 110 to 50 ms | 5 and 25 m | 480 to 1000 ms | 5 and 20 m |
+| 3 submachine guns, the shotgun | 380 to 95 | 5 and 50 | 580 to 1480 | 5 and 50 |
+| 4 rifles | 280 to 93 | 5 and 50 | 480 to 1780 | 10 and 100 |
+| 5 machine guns, 12 MP 44 and BAR | 480 to 380 | 10 and 100 | 1400 to 2520 | 10 and 100 |
+
+* The first burst at a target has no such limits: 100 to 400 ms.
+* After a burst he also has to breathe: nothing nearer than 6 + 4 r metres, 300 + 500 r ms nearer than 15 + 5 r, 700 + 1100 r ms while he walks, otherwise 20 to 60 ms for each metre. The longer one of both waits counts, and the weapon's own time between two shots (0x9C, 1.4 s for the Kar 98).
 * If the point of the target that was looked at last was free, he shoots. If it was not, `HUMAN_SETAIMODE_Zombie` (bit 0x400, set at 0x444523) does not shoot, `_Defensive` (0x200) only with three free points, the others with one.
-* 400 ms pause after the target is dead or without a weapon in the hands; reloading when the magazine is empty: until the burst is over he holds on with a chance of 0.8 at every step.
-* Before the first shot the weapon has to point at the target; how near is [UNKNOWN] (0x553FA0), and so is how fast he turns.
+* Nobody of his own side may be in the line of fire within 200 m (0x553FA0). How fast he turns is [UNKNOWN]; this server turns him at once.
+* 400 ms pause after the target is dead or without a weapon in the hands; an empty magazine is loaded after the burst (0xB4 ms and 0.1 s: 5.3 to 5.4 s between two shots of the Kar 98 in the recording).
+
+### When he holds his fire [CONFIRMED: static, 0x53E380, 0x53E3B0, 0x53E4F0, 0x53E720, 0x58B220; experiment]
+
+* `_Aggressive` shoots at whom he sees. `_Defensive`, also without any mode, begins only when the nearest enemy he sees is nearer than the greater of 50 m and half his sight; `_Zombie`: 25 m and a third of it.
+* Or when an enemy whom he sees looks at him, at most 10 degrees aside.
+* Once begun it lasts 7 + 5 r s (`_Defensive`) or 5 + 4 r s (`_Zombie`), and begins again when less than 1 s is left.
+* Recorded with `_Zombie` and a sight of 150 m: he shoots at 45 m; at 56, 71 and 93 m he only lies down.
+
+### The first shot [CONFIRMED: experiment, 20 fights]
+
+After `OnAlarm` with `EndScript` the next message puts the weapon from the shoulder into the hands (0.2 to 0.3 s), 0.1 s later he lies down and raises it (action 1). The first shot (action 2) comes 1.0 s after that if the weapon was just taken, 0.4 s if he lies with it in the hands already, 0.2 s if he crouches. Loading is action 5 with the object of the magazine (65535 when he has none any more: he goes on without) and the number of shots.
+
+**Stance** (0x54C050): he lies down for a target at least 20 m away and at most 10 degrees higher or lower, with class 3, 4, 5 or 12 and a free line; otherwise he crouches if the line is free then, or stands. After 6 s (3 s if the enemy is nearer than 10 m) he chooses again.
+
+**Target**: he aims from his eyes at a bone chosen at random among those that belong to the free points of the target (0x5B0800; which bones the numbers mean is [HYPOTHESIS]). The scatter of the weapon itself (0xC4 of `items.sav`, 2.5 degrees for the MP 40) is not added here: with it he would hit far less often than recorded [HYPOTHESIS].
 
 ## Who leads a soldier: his script or the game [CONFIRMED: static]
 
@@ -282,15 +306,16 @@ So a comrade learns of an alarm in three ways: he sees or hears the player himse
 | Their shooting, morale, stealth, first aid, locks | 0.7 | 0.85 | 1 | 100 |
 | Their stamina | 1 | 1 | 1 | 100 |
 | Their scatter `s` | 2 | 1.5 | 1 | 1 |
-| What a hit of kind 1 (shots [HYPOTHESIS]) takes from players and comrades | 0.2 | 0.4 | 1 | 1.2 |
+| What a hit of kind 1 (shots) takes from players and comrades | 0.2 | 0.4 | 1 | 1.2 |
 | What it takes from everybody else, if a player shot | 1.2 | 1 | 1 | 1 |
+
+Who shoots at his own side and is no player does no harm.
 
 100 is the number itself, the others are factors. That of the health is confirmed by recordings (`cooperative.md`, "The roster"). A smaller factor for the aim of a player himself is in single player only.
 
 ## What is still [UNKNOWN]
 
-* Goal 6 (mounted weapons), what kind 3 does, the events 0x20000004 and 0x10000003, what else sets the point `+0x190` besides the start, how a place is judged covered (0x54B1F0, 0x54CF80, 0x551FE0), which class a weapon has.
-* How long he hesitates before the first shot: no rule for a wait was found, only turning, taking the weapon up and the place he goes to.
+* Goal 6 (mounted weapons), what kind 3 does, the events 0x20000004 and 0x10000003, what else sets the point `+0x190` besides the start, how a place is judged covered (0x54B1F0, 0x54CF80, 0x551FE0).
 * When a player who stops is lost.
 * When somebody who moves gets another factor than 1.6, and where the head of a soldier points while he stands.
 * Whether a hidden soldier can be hit, and what killing a comrade costs: not looked for in this search.

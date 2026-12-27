@@ -541,7 +541,7 @@ capture: local only
 
 ## In progress
 
-Nothing.
+B41 (d1) - a soldier who keeps his place shoots at a player - on both servers: shot or not the same at three distances, median time to the first shot at most 1 s apart, bursts, pauses and sideways scatter in the same range, the same loss per hit at each difficulty; sight and hearing repeated live once.
 
 ## Blockers
 

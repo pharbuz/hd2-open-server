@@ -12,9 +12,10 @@ has them alarm somebody, such as doors, and those that the original kept silent 
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from math import atan2, cos, degrees, dist, pi, sin
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 from hd2server.gamefiles.figures import CROUCHING, LYING, STANDING
 from hd2server.gamefiles.scene import Vector
@@ -50,6 +51,15 @@ class _Look:
 
     point: int = 0  # The one that is next.
     free: int = 0  # A bit for each point that was free.
+    is_last_free: bool = False
+
+
+class Sight(NamedTuple):
+    """What a soldier sees of somebody."""
+
+    body: Body
+    points: tuple[int, ...]  # Of the five of the body.
+    is_last_free: bool  # The one at which he looked last.
 
 
 class Senses:
@@ -114,13 +124,15 @@ class Senses:
             look.free |= point
         else:
             look.free &= ~point
+        look.is_last_free = bool(look.free & point)
         look.point = (look.point + 1) % _POINTS
         if look.free and not was_seen:
             self._alarm(body, SEEN)
 
     def _is_free(self, body: MapBody, other: Body, point: int) -> bool:
-        eyes = self._points_of(body)[_EYES]
-        there = self._points_of(other)[point]
+        return self._is_clear(self.eyes(body), self._points_of(other)[point])
+
+    def _is_clear(self, eyes: Vector, there: Vector) -> bool:
         away = dist(eyes, there)
         if not away:
             return True
@@ -128,18 +140,38 @@ class Senses:
         way = eyes, (x, y, z), away
         return self._fight.solids.is_clear(*way) and not self._fight.doors.hides(*way)
 
-    def _points_of(self, body: Body) -> list[Vector]:
-        """Return where on the map the points of a body are."""
+    def _points_of(self, body: Body, stance: int | None = None) -> list[Vector]:
+        """Return where on the map the points of a body are, also in another stance."""
+        figures = self._fight.figures
+        stance = body.stance if stance is None else stance
+        if figures is None:
+            return [combat.head(body.position, stance)] * _POINTS
+        return _on_map(body, figures.seen_at(stance, body.held_item))
+
+    def eyes(self, body: Body) -> Vector:
+        return self._points_of(body)[_EYES]
+
+    def seen_by(self, body: MapBody) -> list[Sight]:
+        """Return whom a soldier sees now."""
+        found = []
+        for own, other in self._pairs():
+            look = self._looks.get((body.number, other.number)) if own is body else None
+            if look is not None and look.free:
+                points = tuple(point for point in range(_POINTS) if look.free >> point & 1)
+                found.append(Sight(other, points, look.is_last_free))
+        return found
+
+    def could_see(self, body: MapBody, stance: int, other: Body) -> bool:
+        """Tell whether a soldier would see some point of somebody in another stance."""
+        eyes = self._points_of(body, stance)[_EYES]
+        return any(self._is_clear(eyes, there) for there in self._points_of(other))
+
+    def aims(self, other: Body, points: Collection[int], away: float) -> list[Vector]:
+        """Return the places at which one can aim who sees these points of somebody."""
         figures = self._fight.figures
         if figures is None:
-            return [combat.head(body.position, body.stance)] * _POINTS
-        x, y, z = body.position
-        # The soldier of the files looks along the z axis; one with yaw 0 looks along the x axis.
-        ahead, aside = cos(body.yaw), sin(body.yaw)
-        return [
-            (x + a * aside + c * ahead, y + b, z - a * ahead + c * aside)
-            for a, b, c in figures.seen_at(body.stance, body.held_item)
-        ]
+            return [combat.head(other.position, other.stance)]
+        return _on_map(other, figures.aims(other.stance, other.held_item, points, away))
 
     def _sees_somebody(self, body: MapBody) -> bool:
         return any(look.free for (own, _), look in self._looks.items() if own == body.number)
@@ -192,3 +224,11 @@ def _is_noticeable(body: MapBody, other: Body) -> bool:
     way = atan2(there[2] - eyes[2], there[0] - eyes[0])
     to_the_left = degrees((way - body.yaw + pi) % (2 * pi) - pi)
     return -_TO_THE_RIGHT <= to_the_left <= _TO_THE_LEFT
+
+
+def _on_map(body: Body, points: Collection[Vector]) -> list[Vector]:
+    """Turn points in the coordinates of a soldier into places on the map."""
+    x, y, z = body.position
+    # The soldier of the files looks along the z axis; one with yaw 0 looks along the x axis.
+    ahead, aside = cos(body.yaw), sin(body.yaw)
+    return [(x + a * aside + c * ahead, y + b, z - a * ahead + c * aside) for a, b, c in points]

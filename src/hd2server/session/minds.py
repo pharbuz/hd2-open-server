@@ -1,0 +1,380 @@
+"""How a soldier of the map fights by himself, once ``EndScript`` has handed him over.
+
+He stays where he is, takes the weapon into the hands, lies down or crouches, turns to the nearest
+enemy whom he sees and shoots in bursts. Evidence: docs/reference/soldiers.md, "Aim", "Rate of fire"
+and "When he holds his fire", with what was recorded on the original.
+
+Not here yet: which of several enemies he prefers, ways to better places, the search for somebody who
+is out of sight, and the end of the fight (``OnAlarmDone``).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from math import asin, atan2, cos, degrees, dist, hypot, inf, pi, sin, sqrt
+from typing import TYPE_CHECKING
+
+from hd2server.gamefiles.figures import CROUCHING, LYING, STANDING
+from hd2server.gamefiles.items import Firearm, FirearmClass
+from hd2server.gamefiles.scene import Vector
+from hd2server.session import combat, messages, reports
+from hd2server.session.bodies import Body
+from hd2server.session.loadout import IN_HANDS, ON_SHOULDER
+from hd2server.session.script_machine import PASS
+from hd2server.session.snapshot import LOADED, RAISES, SHOOTS, Deed, Shot
+from hd2server.session.troops import MapBody, Temper
+
+if TYPE_CHECKING:
+    from hd2server.session.fight import Fight
+    from hd2server.session.senses import Sight
+
+_ENEMY = 2  # The party. The mind of comrades and prisoners was not read: they do not fight.
+_HANDED_OVER = 0.2  # Seconds until he does something, and those from raising the weapon to the
+_AIMS = {LYING: 0.4, CROUCHING: 0.2, STANDING: 0.2}  # first shot [CONFIRMED: experiment];
+_AIMS_WITH_NEW = 1.0  # so many if he has just taken it from the shoulder. Standing: like crouching.
+_BURST, _PAUSE = (0.1, 0.4), (
+    0.3,
+    0.7,
+)  # Seconds, before he has shot at this one for the first time.
+_SPREAD = 0.1  # Of the limits below, to both sides.
+_LIES_FROM, _LIES_AT_MOST = (
+    20.0,
+    10.0,
+)  # Metres, and degrees up or down [CONFIRMED: static, 0x54C050].
+_SETTLES, _SETTLES_NEAR, _NEAR = 6.0, 3.0, 10.0  # Seconds in one stance, and metres to the enemy.
+_LIE_WITH = frozenset({3, 4, 5, 12})  # Classes of weapons.
+_TURNS_FROM = 2.0  # Degrees between two directions that the clients are told; local policy.
+_SHOT_BEFORE = 2.5  # For so many seconds the last shot makes the next one worse.
+_STRAIGHT = 0.98481  # The cosine of the ten degrees in which an enemy "looks at" him.
+_SAFE_LINE = 200.0  # Metres of the line of fire in which he looks for comrades.
+_NOTHING_LEFT = 0.001  # Seconds.
+_AFTER_LOADING = 0.1  # Seconds [CONFIRMED: static, 0x578E00; experiment].
+_ANY = 0xFFFF  # Instead of the magazine when he has none any more [CONFIRMED: experiment].
+_WORSE = {1: 2.0, 2: 1.5}  # The scatter, by ``coopdifficulty`` [CONFIRMED: static].
+
+
+@dataclass(frozen=True, slots=True)
+class _Rate:
+    """Seconds of a burst and of a pause, by the metres to the target [CONFIRMED: static, 0x553C70]."""
+
+    burst: tuple[float, float]  # Near and far,
+    pause: tuple[float, float]
+    burst_from: tuple[float, float]  # and what near and far are.
+    pause_from: tuple[float, float]
+
+
+_MACHINE_GUN = _Rate((0.48, 0.38), (1.4, 2.52), (10, 100), (10, 100))
+_RATES = {
+    FirearmClass.PISTOL: _Rate((0.11, 0.05), (0.48, 1.0), (5, 25), (5, 20)),
+    FirearmClass.SUBMACHINE_GUN: _Rate((0.38, 0.095), (0.58, 1.48), (5, 50), (5, 50)),
+    FirearmClass.RIFLE: _Rate((0.28, 0.093), (0.48, 1.78), (5, 50), (10, 100)),
+    FirearmClass.MACHINE_GUN: _MACHINE_GUN,
+    FirearmClass.AUTOMATIC_RIFLE: _MACHINE_GUN,
+}
+
+
+def _between(values: tuple[float, float], limits: tuple[float, float], away: float) -> float:
+    """Return what holds at a distance; between the limits it follows its square."""
+    near, far = (limit * limit for limit in limits)
+    share = min(1.0, max(0.0, (away * away - near) / (far - near)))
+    return values[0] + (values[1] - values[0]) * share
+
+
+@dataclass(slots=True, eq=False)
+class _Mind:
+    body: MapBody
+    rounds: int | None = None  # In the weapon; None before he has had it in the hands.
+    target: Body | None = None
+    has_shot_at_it: bool = False
+    is_raised: bool = False
+    # Seconds until he does the next thing, can shoot again and has breathed enough.
+    waits: float = _HANDED_OVER
+    ready: float = 0.0
+    pause: float = 0.0
+    burst: float | None = None  # Seconds that are left of it.
+    burst_shots: int = 0
+    may_shoot: float = 0.0  # Seconds in which he does not hold his fire.
+    settled: float = 0.0  # Seconds until he chooses his stance again.
+    last_shot: float = inf  # Seconds ago.
+
+    def pass_by(self) -> None:
+        self.waits = max(0.0, self.waits - PASS)
+        self.ready = max(0.0, self.ready - PASS)
+        self.pause = max(0.0, self.pause - PASS)
+        self.may_shoot = max(0.0, self.may_shoot - PASS)
+        self.settled = max(0.0, self.settled - PASS)
+        self.last_shot += PASS
+
+
+class Minds:
+    """All soldiers of the map who fight by themselves."""
+
+    def __init__(self, fight: Fight) -> None:
+        self._fight = fight
+        self._minds: dict[int, _Mind] = {}  # By the number of the soldier.
+
+    def clear(self) -> None:
+        """Forget everybody for a new round."""
+        self._minds.clear()
+
+    def begin(self, body: MapBody) -> None:
+        """[CONFIRMED: static, 0x598E30] Let a soldier fight by himself from now on."""
+        if body.post.party == _ENEMY and body.number not in self._minds:
+            self._minds[body.number] = _Mind(body)
+
+    def go_through(self) -> None:
+        """Let everybody think once in a pass of the scripts."""
+        for number, mind in list(self._minds.items()):
+            if not mind.body.health:
+                del self._minds[number]
+            elif not mind.body.is_hidden:
+                mind.pass_by()
+                self._think(mind)
+
+    # -----------------------------------------------------------------------
+
+    def _think(self, mind: _Mind) -> None:
+        body = mind.body
+        if mind.waits:
+            return
+        seen = self._fight.senses.seen_by(body)
+        if not seen:  # [UNKNOWN] Whether the original ends a walk then; here he goes on with it.
+            mind.target = mind.burst = None
+            return
+        if body.walk is not None:
+            body.walk = body.told = None
+        if body.held is None:
+            self._take_weapon(mind)
+            return
+        firearm, weapon = self._weapon(body)
+        if firearm is None or weapon is None:
+            return
+        sight = min(seen, key=lambda one: dist(one.body.position, body.position))
+        target = sight.body
+        away = dist(target.position, body.position)
+        if target is not mind.target:
+            mind.target, mind.has_shot_at_it, mind.burst, mind.settled = target, False, None, 0.0
+        if not mind.settled:
+            body.stance = self._posture(body, target, firearm, away)
+            mind.settled = _SETTLES_NEAR if away < _NEAR else _SETTLES
+        self._turn(body, target)
+        if not self._is_free_to_shoot(mind, seen, away):
+            mind.burst = None
+            return
+        if not mind.is_raised:
+            self._raise(mind)
+        if not mind.pause:
+            self._shoot(mind, sight, firearm, weapon, away)
+
+    def _weapon(self, body: MapBody) -> tuple[Firearm | None, combat.Weapon | None]:
+        """Return how the weapon in the hands shoots and what a hit does; ``None`` for no firearm."""
+        item = body.held_item
+        if item is None or (known := self._fight.things.table.get(item)) is None:
+            return None, None
+        return known.firearm, combat.WEAPONS.get(item)
+
+    def _take_weapon(self, mind: _Mind) -> None:
+        """[CONFIRMED: experiment] He takes the weapon from the shoulder first."""
+        body = mind.body
+        if (number := body.shouldered) is None:
+            return  # [UNKNOWN] What he does with one from the holsters.
+        move = reports.Handling(number, None, ON_SHOULDER, IN_HANDS, 0, None)
+        body.move_item(move)
+        self._fight.broadcast(messages.handled(body.number, move))
+        mind.waits, mind.ready = PASS, PASS + _AIMS_WITH_NEW
+
+    def _raise(self, mind: _Mind) -> None:
+        aims = max(mind.ready, _AIMS[mind.body.stance])
+        mind.is_raised, mind.ready = True, aims
+        mind.body.deeds.append(Deed(RAISES))
+        # [HYPOTHESIS] The first burst begins with the raising of the weapon: after lying down
+        # it was one shot in most recordings, after crouching one to four.
+        self._begin_burst(mind, away=None, firearm=None)
+        assert mind.burst is not None
+        mind.burst += _AIMS[CROUCHING]
+
+    def _begin_burst(self, mind: _Mind, away: float | None, firearm: Firearm | None) -> None:
+        rate = None if firearm is None or away is None else _RATES.get(FirearmClass(firearm.kind))
+        mind.burst_shots = 0
+        if rate is None or away is None:
+            low, high = _BURST
+            mind.burst = low + (high - low) * self._random()
+        else:
+            mind.burst = self._about(_between(rate.burst, rate.burst_from, away))
+
+    def _end_burst(self, mind: _Mind, away: float, firearm: Firearm) -> None:
+        """Wait for the longer one of the pause between two bursts and of his breath."""
+        rate = _RATES.get(FirearmClass(firearm.kind))
+        pause = 0.0 if rate is None else self._about(_between(rate.pause, rate.pause_from, away))
+        mind.burst, mind.pause = None, max(pause, self._breath(away))
+
+    def _breath(self, away: float) -> float:
+        """[CONFIRMED: static, 0x552EC0] Seconds without a shot after a burst, for who stands still."""
+        if away < 6 + 4 * self._random():
+            return 0.0
+        if away < 15 + 5 * self._random():
+            return 0.3 + 0.5 * self._random()
+        return away * (0.02 + 0.04 * self._random())
+
+    @property
+    def _random(self) -> Callable[[], float]:
+        return self._fight.random.random
+
+    def _about(self, middle: float) -> float:
+        return middle * (1 + _SPREAD * (2 * self._random() - 1))
+
+    # --- Whether he shoots ----------------------------------------------------
+
+    def _is_free_to_shoot(self, mind: _Mind, seen: list[Sight], away: float) -> bool:
+        """[CONFIRMED: static, 0x53E3B0, 0x53E4F0, 0x53E720; experiment] Hold the fire from far away.
+
+        He begins when the nearest enemy comes near enough, or when one whom he sees looks at him.
+        """
+        body = mind.body
+        if body.temper is Temper.AGGRESSIVE:
+            return True
+        is_zombie = body.temper is Temper.ZOMBIE
+        # The program cuts it to whole metres.
+        limit = int(max(25.0, body.sight / 3) if is_zombie else max(50.0, body.sight / 2))
+        if mind.may_shoot < 1 and (away < limit or any(_looks_at(one.body, body) for one in seen)):
+            least, more = (5, 4) if is_zombie else (7, 5)
+            mind.may_shoot = least + more * self._random()
+        return mind.may_shoot > 0
+
+    def _posture(self, body: MapBody, target: Body, firearm: Firearm, away: float) -> int:
+        """[CONFIRMED: static, 0x54C050] Lie down if one can shoot like that, else crouch, else stand.
+
+        The program asks the network of ways whether the line is free; here the map itself answers.
+        """
+        rise = abs(degrees(asin((target.position[1] - body.position[1]) / away))) if away else 90.0
+        may_lie = firearm.kind in _LIE_WITH and away >= _LIES_FROM and rise <= _LIES_AT_MOST
+        for stance in (LYING, CROUCHING) if may_lie else (CROUCHING,):
+            if self._fight.senses.could_see(body, stance, target):
+                return stance
+        return STANDING
+
+    def _is_line_free(self, body: MapBody, sight: Sight) -> bool:
+        """[CONFIRMED: static, 0x574B50] Whether what he sees of the target is enough to shoot at it."""
+        if sight.is_last_free:
+            return True
+        wanted = {Temper.ZOMBIE: inf, Temper.DEFENSIVE: 3, Temper.AGGRESSIVE: 1}[body.temper]
+        return len(sight.points) >= wanted
+
+    # --- Shots ----------------------------------------------------------------
+
+    def _shoot(
+        self,
+        mind: _Mind,
+        sight: Sight,
+        firearm: Firearm,
+        weapon: combat.Weapon,
+        away: float,
+    ) -> None:
+        body = mind.body
+        if mind.burst is None:
+            if mind.rounds == 0:
+                self._load(mind, firearm)
+                return
+            self._begin_burst(mind, away if mind.has_shot_at_it else None, firearm)
+        assert mind.burst is not None
+        if mind.rounds is None:
+            mind.rounds = self._rounds(body)
+        if not mind.ready and mind.rounds and self._is_line_free(body, sight):
+            eyes = self._fight.senses.eyes(body)
+            aim = self._aim(body, sight, away)
+            if not self._is_comrade_in_the_way(body, eyes, aim):
+                self._fire(mind, Shot(self._scattered(mind, aim, firearm), eyes), weapon)
+                mind.ready = firearm.interval
+        mind.burst -= PASS
+        # What is left is less than a pass can tell from nothing. The first shot comes in any case.
+        if not mind.rounds or (mind.burst < _NOTHING_LEFT and mind.burst_shots):
+            self._end_burst(mind, away, firearm)
+
+    def _fire(self, mind: _Mind, shot: Shot, weapon: combat.Weapon) -> None:
+        assert mind.rounds is not None
+        mind.rounds -= 1
+        mind.burst_shots += 1
+        mind.has_shot_at_it, mind.last_shot = True, 0.0
+        mind.body.deeds.append(Deed(SHOOTS))
+        self._fight.soldier_shoots(mind.body, shot, weapon)
+
+    def _rounds(self, body: MapBody) -> int:
+        """Return how many shots a loaded weapon has."""
+        table = self._fight.things.table
+        item = None if body.held_item is None else table.get(body.held_item)
+        ammunition = None if item is None or item.ammunition is None else table.get(item.ammunition)
+        return 0 if ammunition is None else ammunition.rounds
+
+    def _load(self, mind: _Mind, firearm: Firearm) -> None:
+        """[CONFIRMED: experiment] Load an empty weapon; without a magazine too, as often as he likes."""
+        body = mind.body
+        assert body.held_item is not None
+        wanted = self._fight.things.table[body.held_item].ammunition
+        magazine = next((n for n, item in body.items.items() if item == wanted), None)
+        if magazine is not None:
+            body.use_up(magazine)
+        mind.rounds = self._rounds(body)
+        body.deeds.append(Deed(LOADED, _ANY if magazine is None else magazine, mind.rounds))
+        mind.pause = firearm.loading + _AFTER_LOADING
+
+    def _aim(self, body: MapBody, sight: Sight, away: float) -> Vector:
+        """Return the way to a random bone of what he sees of the target."""
+        eyes = self._fight.senses.eyes(body)
+        places = self._fight.senses.aims(sight.body, sight.points, away)
+        there = places[min(int(self._random() * len(places)), len(places) - 1)]
+        length = dist(eyes, there) or 1.0
+        x, y, z = ((b - a) / length for a, b in zip(eyes, there, strict=True))
+        return x, y, z
+
+    def _is_comrade_in_the_way(self, body: MapBody, eyes: Vector, aim: Vector) -> bool:
+        """[CONFIRMED: static, 0x553FA0] He does not shoot when somebody of his side is in the line."""
+        return any(
+            hit.reached < _SAFE_LINE and isinstance(other, MapBody) and other.side == body.side
+            for hit, other in self._fight.traced(Shot(aim, eyes), body)
+        )
+
+    def _scattered(self, mind: _Mind, aim: Vector, firearm: Firearm) -> Vector:
+        """[CONFIRMED: static, 0x573EF0, 0x5740F0] Turn a shot aside, never up or down.
+
+        The numbers are metres at a distance of 100 metres.
+        """
+        r = self._random
+        aside = 2 * (1 - mind.body.shooting / 100)
+        match mind.body.stance:  # Which stance has which numbers is [HYPOTHESIS].
+            case stance if stance == STANDING:
+                aside += 0.7 + 0.3 * r()
+            case stance if stance == CROUCHING:
+                aside += 0.3 + 0.6 * r()
+            case _:
+                aside += 0.4 * r()
+        aside += 0.5 * r()  # Of somebody who does not walk.
+        if mind.last_shot < _SHOT_BEFORE:
+            aside += 0.4 + 0.6 * r()
+        if firearm.kind == FirearmClass.PISTOL:
+            aside += 1 + 0.4 * r()
+        elif firearm.kind in (FirearmClass.SUBMACHINE_GUN, FirearmClass.MACHINE_GUN):
+            aside += 0.3 + 0.2 * r()
+        aside *= _WORSE.get(self._fight.troops.difficulty, 1.0)
+        x, y, z = aim
+        flat = hypot(x, z) or 1.0
+        x += -z / flat * aside * (2 * r() - 1) / 100
+        z += aim[0] / flat * aside * (2 * r() - 1) / 100
+        length = sqrt(x * x + y * y + z * z)
+        return x / length, y / length, z / length
+
+    def _turn(self, body: MapBody, target: Body) -> None:
+        """Turn to the target; how fast the original does that was not looked for."""
+        x, _, z = (b - a for a, b in zip(body.position, target.position, strict=True))
+        yaw = atan2(z, x)
+        if abs(degrees((yaw - body.yaw + pi) % (2 * pi) - pi)) >= _TURNS_FROM:
+            body.yaw, body.told = yaw, None
+
+
+def _looks_at(other: Body, body: Body) -> bool:
+    """[CONFIRMED: static, 0x58B220] Tell whether somebody looks at a soldier, up to ten degrees aside."""
+    flat = cos(other.pitch)
+    look = cos(other.yaw) * flat, sin(other.pitch), sin(other.yaw) * flat
+    away = dist(other.position, body.position) or 1.0
+    way = ((b - a) / away for a, b in zip(other.position, body.position, strict=True))
+    return sum(a * b for a, b in zip(look, way, strict=True)) > _STRAIGHT

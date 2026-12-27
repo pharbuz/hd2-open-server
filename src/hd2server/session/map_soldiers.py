@@ -99,3 +99,4 @@ class Stationed:
     party: int = 2  # 2: an enemy.
     sight: float = 0.0  # Metres, and so is
     hearing: float = 0.0
+    shooting: int = 0  # Per cent.

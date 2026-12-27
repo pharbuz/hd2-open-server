@@ -92,6 +92,7 @@ class MapScripts:
         self._fight.senses.go_through()
         if self._machine is not None:
             self._machine.go_through()
+        self._fight.minds.go_through()
         self._fight.doors.go_through()
         if self._machine is not None:
             self._fight.troops.tell()
@@ -187,6 +188,9 @@ class MapScripts:
                 "setalarmtype" | "human_setalarm" | "human_setsightrange" | "human_sethearrange"
             ), _:
                 self._set_sense(script.thing, name, arguments)
+            case "endscript", ():
+                if (soldier := fight.troops.named(script.thing)) is not None:
+                    fight.minds.begin(soldier)
             case "human_kill", (str() as thing, *_):
                 self._kill(thing)
             case "human_killallinbox", (str() as thing, *_):

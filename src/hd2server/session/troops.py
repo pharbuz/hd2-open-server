@@ -1,13 +1,14 @@
 """The soldiers of a map while a round runs: who is hidden, who lives, what their scripts do.
 
 Their scripts (``map_scripts``) send them along the ways of the map (``walking``); what they see is in
-``senses``. They do not fight yet. Evidence: docs/reference/cooperative.md.
+``senses``, and how they fight in ``minds``. Evidence: docs/reference/cooperative.md.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import KW_ONLY, dataclass, replace
+from dataclasses import KW_ONLY, dataclass, field, replace
+from enum import Enum
 from math import atan2, cos, sin
 from struct import pack, unpack
 
@@ -22,6 +23,7 @@ from hd2server.session.maps import SpawnPoints
 from hd2server.session.messages import Animation
 from hd2server.session.peer import Peer
 from hd2server.session.snapshot import (
+    Deed,
     Geometry,
     Motion,
     encode_snapshots,
@@ -34,6 +36,7 @@ from hd2server.session.world import World
 
 # The part of the health that is left for ``coopdifficulty`` 1 and 2; 3 and 4 leave all of it.
 _HEALTH = {1: 0.7, 2: 0.85}
+_SHOOTING = {1: 0.7, 2: 0.85, 3: 1.0}  # [CONFIRMED: static, 0x5B6FC0] With 4 everybody has 100.
 # [CONFIRMED: experiment] About how many degrees between the way and the direction that was told last
 # are left as they are: up to here only the velocity tells of a bend, and even the whole place
 # repeats the old direction.
@@ -53,6 +56,17 @@ _GAITS = {
     "human_setmode_run": Gait.RUN,
 }
 _LONGEST_WAY = 1.0  # Seconds of walking at once when the server stood still; local policy.
+
+
+class Temper(Enum):
+    """How a soldier fights by himself, as scripts name it; without that it is the second one."""
+
+    AGGRESSIVE = "human_setaimode_aggressive"
+    DEFENSIVE = "human_setaimode_defensive"
+    ZOMBIE = "human_setaimode_zombie"
+
+
+_TEMPERS = {temper.value: temper for temper in Temper}
 
 
 def _single(number: float) -> float:
@@ -75,6 +89,9 @@ class MapBody(Body):
     animation: tuple[str, int] = ("", 0)  # One that goes on.
     sight: float = 0.0  # Metres, and so is
     hearing: float = 0.0
+    shooting: float = 0.0  # Per cent.
+    temper: Temper = Temper.DEFENSIVE
+    deeds: list[Deed] = field(default_factory=list)  # Since the last state.
     ignores: int = 0  # The types of alarm that its script does not want.
     alarm: int = 0  # The type of the last one.
     is_alarmed: bool = False  # Then nothing more alarms it until its script says so.
@@ -118,6 +135,7 @@ class MapBody(Body):
             face=soldier.face,
             sight=post.sight,
             hearing=post.hearing,
+            shooting=min(100, post.shooting) * _SHOOTING[difficulty] if difficulty < 4 else 100,
         )
 
 
@@ -188,10 +206,16 @@ class Troops:
         if self._states % _PLACE_INTERVAL == 1:
             for body in awake:
                 body.told = None
-        return encode_snapshots(
-            (body.number, *soldier_state(body.stance, body.gait, body.motion(geometry)))
+        told = [
+            (
+                body.number,
+                *soldier_state(body.stance, body.gait, body.motion(geometry), body.deeds),
+            )
             for body in awake
-        )
+        ]
+        for body in awake:
+            body.deeds.clear()
+        return encode_snapshots(told)
 
     def now(self, world: World) -> World:
         """Return the world for somebody who joins, with the soldiers as they are."""
@@ -288,6 +312,8 @@ class Troops:
             return
         elif call in _STANCES:
             body.stance = _STANCES[call]
+        elif call in _TEMPERS:
+            body.temper = _TEMPERS[call]
         elif call in _GAITS:
             body.mode = _GAITS[call]
         elif call == "human_stop":

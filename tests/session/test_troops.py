@@ -8,7 +8,8 @@ from math import pi
 import pytest
 
 from conftest import GAME_DIR
-from hd2server.bits import BitWriter
+from hd2server.bits import BitReader, BitWriter
+from hd2server.gamefiles.figures import LYING
 from hd2server.gamefiles.game_map import GameFiles, MapModels
 from hd2server.gamefiles.map_objects import load_objects
 from hd2server.gamefiles.script_language import read_code
@@ -18,7 +19,13 @@ from hd2server.session.loadout import IN_HANDS, ON_HEAD
 from hd2server.session.map_soldiers import Carried, MapSoldier, Stationed
 from hd2server.session.maps import AFRICA1, SpawnPoints, playable
 from hd2server.session.peer import Peer
-from hd2server.session.snapshot import encode_snapshots, soldier_state
+from hd2server.session.snapshot import (
+    LOADED,
+    SHOOTS,
+    Deed,
+    encode_snapshots,
+    soldier_state,
+)
 from hd2server.session.troops import Troops
 from stage import Stage
 
@@ -152,6 +159,19 @@ def test_states_as_recorded() -> None:
     ours = encode_snapshots((entity, *soldier_state(0)) for entity in (95, 96, 98))
     known = 1 + 3 * 26
     assert int.from_bytes(ours, "little") & (1 << known) - 1 == recorded & (1 << known) - 1
+
+
+def test_what_he_does_with_the_weapon_is_in_the_state() -> None:
+    idle, width = soldier_state(LYING)
+    value, longer = soldier_state(LYING, deeds=[Deed(SHOOTS), Deed(LOADED, 209, 5)])
+    # The end is the same: a 1, the gait and the stance; before it one bit tells of events.
+    before = width - 10 - 1
+    assert longer == width + (2 + 5) + (2 + 5 + 16 + 8) + 2
+    assert value >> longer - 10 == idle >> width - 10
+    reader = BitReader(value.to_bytes(16, "little"))
+    assert reader.take(before) == idle & (1 << before) - 1
+    assert [reader.take(width) for width in (1, 2, 5)] == [1, 0, SHOOTS]
+    assert [reader.take(width) for width in (2, 5, 16, 8, 2)] == [0, LOADED, 209, 5, 3]
 
 
 def test_dead_soldier() -> None:
