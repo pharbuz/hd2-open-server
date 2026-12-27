@@ -200,6 +200,15 @@ class GameMap:
                     return False
         return True
 
+    def is_free(self, origin: Vector, direction: Vector, length: float) -> bool:
+        """Tell whether a shot loses nothing on its way; quicker than ``power_lost``."""
+        for cell in self._way(origin, direction, length):
+            for thing in self._cells.get(cell, ()):
+                enters = _enters_box if isinstance(thing, _Box) else _enters_triangle
+                if thing.cost and enters(thing, origin, direction, length) is not None:  # type: ignore[arg-type]
+                    return False
+        return True
+
     @staticmethod
     def _way(origin: Vector, direction: Vector, length: float) -> Iterator[tuple[int, int]]:
         """Yield the cells under a ray in order."""

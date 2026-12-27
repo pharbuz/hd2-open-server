@@ -144,7 +144,7 @@ class MapRotation:
             coop_difficulty=usual.coop_difficulty if coop_difficulty is None else coop_difficulty,
         )
         if style is Style.COOPERATIVE:
-            _LOG.warning("the soldiers of the map fight, but do not drive yet")
+            _LOG.warning("no real client has played a mission to its end yet")
         seed = randrange(1 << 32)
         self.style = style
         self._settings = settings

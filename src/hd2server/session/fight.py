@@ -668,7 +668,8 @@ class Fight:
         fragile = [
             (thing, found[0])
             for thing, parts in scenery
-            if (found := explosions.nearest(self.walls, place, parts)) is not None
+            if not all(fragment.is_gone for fragment in thing.fragments)
+            and (found := explosions.nearest(self.walls, place, parts)) is not None
         ]
         doors = () if self.points is None else self.points.doors
         losses = explosions.damages(
