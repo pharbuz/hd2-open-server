@@ -273,7 +273,8 @@ behind the player's first state. The server picks a random free start position o
 * **Clients still loading** (record 0 received, no 9 yet) get nothing when the map changes. One that then reports the
   number of things of the old map never gets a roster; one that reports that of the new map does, with marker `40`
   [CONFIRMED: experiment, scripted clients]. That a real client reports the old map is a [HYPOTHESIS] (not tried); this server drops one that reports anything; what
-  the player sees then is [UNKNOWN]. A client that has not asked for record 0 yet gets that of the new map.
+  the player sees then is [UNKNOWN]. The states of the cars begin 0.4 s after "next map" for everybody who was in the game, before any client has loaded it
+  [CONFIRMED: experiment, two clients taken from Normandy to Africa5 on 2026-12-23], and so they do here. A client that has not asked for record 0 yet gets that of the new map.
 * What a client that finishes loading during the break gets is [UNKNOWN]; this server sends it no 13, so
   it sees the restart without the scoreboard.
 * This server ignores kills for the score between the round end and the next start; what the original
@@ -613,9 +614,22 @@ are [UNKNOWN].
   server takes it only from who drove the car in this round, and never more than there was. What a driver used who left the game in the seat
   is not counted, as nothing is reported. What repairs a car for a new round also fills its tank (0x4CB800).
 * *Driving.* The state of the car comes from the driver's client. The original believes it from anybody, this server only from seat 0, and
-  takes everybody along. Without a driver the original simulates the car (it rolls and settles); here it stays where it was
-  left. Both repeat once a second where every car without a driver is, also one that never moved [CONFIRMED: experiment, 2026-12-24]; without
+  takes everybody along. Without a driver the original simulates the car ("Cars without a driver" below); here it brakes. Both repeat once a second where every car without a driver is, also one that never moved [CONFIRMED: experiment, 2026-12-24]; without
   that a real client showed the Tigers of Africa5 turned by 90 degrees after a new round. A new round puts it back.
+* *Cars without a driver.* A car whose driver gets out under way brakes; it does not roll freely [CONFIRMED: experiment, 2026-12-27, Africa5
+  occupation in LAN mode, four scripted drivers, 26 cases on nearly flat ground]. Metres until it stood, by the speed when he got out (m/s):
+
+  | Car | 2 | 3 | 3.5 | 4.2 | 5 | 6 | 6.5 | 7 | 8 | 10 | 11 | 14 | 18 |
+  |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+  | jeep (118) | | 1.5 | | | 3.6 | | 1.5 | | 1.9 | | 4.8 | 6.1 | 14.4 |
+  | Kuebelwagen (128) | | 1.9 | | | 0.6 | | 1.5 | | 3.1 | | 6.0 | 8.6 | 14.6 |
+  | Sherman (127) | 0.1 | | 2.2 | | 0.5 | | 1.0 | | 1.4 | 2.6 | | | |
+  | Panzer III (131) | 0.6 | | 2.0 | 0.6 | 0.5 | 1.3 | | 1.6 | | | | | |
+
+  Slow ones brake less, which is [UNKNOWN] why. The states have mode 1 and no wheels, gear or steering. Here (`session/drivers.py`) the car goes straight on along the ground with
+  11.5 m/s² (tanks 18), below 5.5 m/s (tanks 4) with 3; the ways above differ from that by at most 1 m, but for the jeep at 14 m/s (2.4 m) and the Kuebelwagen at 5 m/s (3.6 m). A wall 2 m before its middle stops it (local policy).
+  One that is left in a jump comes down (local policy: by free fall to 0.13 m, as parked cars stand).
+  Not here: slopes that make it roll, cars on their side or roof and over a drop of more than 4 m, and what it does to people and to other cars and mounted guns in its way.
 * *Guns.* The guns are the nodes `BARRELnn_mm`: nn is the seat that fires it and the number in the shot, mm the `u2` after it, always 0.
   Other numbers were ignored. A hit counts as with any gun; the weapon follows from the ammunition in `items.dat`, which the item table names at 0x148
   (firearms) or 0x150 (cannons). MG 42 took 239 from a leg and 145 from an arm (725), the Tiger's MG 34 450 from the trunk. A shell of the

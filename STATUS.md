@@ -36,11 +36,11 @@ is unchanged (`docs/workflows/hermes.md`).
 
 - Scenery breaks, B54 and B29, and all nine missions can be won, B42 (2026-12-27, `gamefiles/scenery.py`, `session/scenery.py`, `docs/reference/map-objects.md`, "Scenery that breaks"): shots and grenades break the same pieces as in recordings of the original on Libya1,
   Sicily1 and Czech1; a new round makes all whole. Libya1 could not be won before, because its radio did not break. The line of an explosion begins at the origin of a part, not in its middle. A charge laid by a script burns, and hurts nothing. Scripted
-  players won every mission here (they cannot be hurt; the tests place soldiers and cars). No real client yet.
+  players won every mission here (they cannot be hurt; the tests place soldiers and cars). Two real clients saw drawers shot out of a cabinet and the burnt radio (INTEROP B43), not glass, chairs or a late player.
 - What weapons do comes from the item table of the played game, B52, and launchers work (2026-12-27, `session/arms.py`, `session/shells.py`, `docs/reference/session-transport-31568.md`, "Shells and launchers"): Sabre Squadron has its own numbers for four
   weapons; the cannon of the Panzer and the Pak hurt now, and so do Panzerfaust, bazooka and Panzerschreck, which did nothing here. Shells need time and fall. Two launchers fired by scripted players on the original and here kill at the same time (0.05 s apart). No real client yet.
 - Shots faster than the weapon can fire or out of an empty one do not count, B53 (2026-12-27, `session/magazines.py`, `docs/reference/session-transport-31568.md`, "Shells and launchers"): four recordings of the original with scripted players; the times of the
-  shots of a real client (2026-12-24) all count. Not played with a real client since.
+  shots of a real client (2026-12-24) all count. In INTEROP B43 the rounds of two real clients fitted their hits, a small sample.
 - Soldiers fire the guns of tanks and cars, `HUMAN_Attack`, parked cars settle on the ground, B42 part (d) (2026-12-27, `session/gunners.py`, `session/attacks.py`, `docs/reference/soldiers.md`, "At the gun of a car"): verified with recordings of the original and the same scripts on this
   server (scripted players). Not with a real client.
 - Soldiers of the missions drive cars and tanks, B42 part (c) (2026-12-27, `session/drivers.py`, `session/driving.py`, `docs/reference/cooperative.md`, "Driving"): the way over the roads of the map, wheel, pedals and the end of an order as in the program; how a car answers
@@ -86,6 +86,9 @@ is unchanged (`docs/workflows/hermes.md`).
   `k7`). In every style switches now turn, and a charge without a fuse (Arctic1, laid again) stays instead of exploding at once. The scripts of all nine missions ran with 8 players and random events, 7.5 minutes of game time each, without an error of theirs. A real client was later on Libya1 and Burgundy2 only; Brest with its radio and switches was not seen with one.
 - B4 (2026-12-26): heartbeats have the same bytes as the original's, with `gamemode`, players and teams, and a sign of life every 20 s; the original ran with `-domain internet` as a copy whose master was 127.0.0.1. The human was not asked
   about this run beforehand: the general yes of 2026-12-24 is for starting the original server, and until then it was used with `-domain local` only.
+- Rain on the mission Brest, B57 (2026-12-27): read from the scripts of the map, and the same as in the rosters of Burma1 and Brest on the original to the last bit. Not seen with a real client.
+- A car whose driver gets out under way brakes, B58 (2026-12-27): 26 cases with four cars recorded on the original with scripted drivers; the ways here differ by at most 1 m, but for two cases (2.4 and 3.6 m). Not seen with a real client.
+- Maps that this server cannot play are refused in every style, B59 (2026-12-27, unit tests and a start by hand).
 - B49, the code (2026-12-26): the exchange on UDP base + 2 before a client of the internet list connects; CD keys are not checked. Not seen with a real client.
 - Cooperative games, B38 parts 2 and 3 (2026-12-26, `docs/reference/cooperative.md`): `--style cooperative`. The scripts of a mission run (`gamefiles/script_language.py`, `session/script_machine.py`) and
   decide who is hidden and who wakes, as in 14 recordings of the original; soldiers of the map are in the states and can be shot, for a point and a kill; common lives, the end of the round and the
@@ -551,7 +554,7 @@ reached: hud-stable-90s; the mission from start to end on both screens (966 s), 
 seen on both: each other, a wound and what came back to the shooter, both deaths and the way back, 4 drawers shot out of the same cabinet (B54), the burnt radio, two wrecked lorries, all six objectives done on the scoreboard, four of them with their texts in the pictures;
   who joined again knew the objectives done meanwhile and saw the wrecks; the rounds in the HUD fitted the hits (B53)
 how: a helper on the server did the deeds of the mission (explosions, deaths of the officers, the sniper and nearly all guards, photographs, players beside the prisoners); the players shot one guard; nobody lost health for most of the time. So not shown: that players win it by play alone
-not seen: the texts of the sniper and of the photographs. The server sends them (tried without clients): the first gave way to that of the officers after 0.6 s, the second came as the round ended
+not seen: the texts of the sniper and of the photographs. The server sends them (tried without clients): the first gave way to that of the officers after 0.6 s, the second probably came as the round ended
 not judged: sound, so no voices (B30, B56); whether an explosion hurts one thing after the other (B45); no text "won" in the pictures; falls, glass and chairs, a late player beside broken scenery
 warnings: none new
 
@@ -606,7 +609,7 @@ capture: local only
 
 ## Next actions
 
-1. Release `develop` into `main`. Then the known limitations below; with real clients: voices with sound (B30, B56), explosions with several people (B45), glass, falls.
+1. The known limitations below (`develop` went into `main` on 2026-12-27, pull request 79); with real clients: voices with sound (B30, B56), explosions with several people (B45), glass, falls.
 2. For the human, B49: start this server with its default `--master` and join it with a real client from the internet list; UDP ports 31567 to 31570 have to be reachable from outside.
 - For the human: `win_play/ServerList.bin` (2606 bytes, a list of community servers, used by no code) is in the public repository since b01c3d8. Removing it leaves it in
   the history; rewriting that needs the human's yes. Holds up nothing.
@@ -629,19 +632,16 @@ capture: local only
 - The weather of Normandy, which stays off, is not sent.
 - Without `--game-dir` Africa1 has room for 16 players and the other maps cannot be played.
 - Of the maps besides Africa1 only some were tried with a real client, among them Burma1, Africa5, Czech4 and Czech1 (objectives).
-- After a map change a client that still loads the next map can get the states of its cars; the effect is not known.
 - Damage to cars: a player who joins late sees no broken windows or parts (as on the original), and parked
   cars can stand up to 14 cm higher or lower than on the original. All differences: "Damage to cars" in the
   transport document.
-- Cars, mounted guns and taking things need `--game-dir`. A car without a driver stands still at once; the original lets it roll. The rate of fire of mounted guns is not checked. Things do not go into a backpack, whose limits are unknown.
+- Cars, mounted guns and taking things need `--game-dir`. A car whose driver gets out brakes about as on the original, but does not roll down a slope. The rate of fire of mounted guns is not checked. Things do not go into a backpack, whose limits are unknown.
 - GameSpy requests are answered at most 5 times a second per address and 50 times in all, because their sender can be forged; a flood can
   keep the server out of browsers meanwhile.
 - One address can hold all slots with handshakes for 30 s.
 - The ping on the scoreboard is measured with the game's probes, not by DirectPlay as on the original. More than two real clients at once were not tested.
-- A map that is refused (or any other than Africa1 without `--game-dir`) can be chosen with `--map`; clients then get the
-  world state of Africa1 and cannot start.
-- When a script changes the weather during a round, nobody is told: the weather is the one of the beginning.
 - Who destroys a car with a friend in it dies too: recorded with scripted clients, not seen with a real one.
+- Cars that soldiers drive go through people and closed barriers (`docs/reference/cooperative.md`).
 - Differences with an entry of their own in `PLAN.md`: none open but B49, which needs a real client from the internet list.
 - Locking and unlocking doors was not seen with a real client; HD2.exe did not offer it on Czech4. Picking a lock is only told to the others (`docs/reference/map-objects.md`, "Locks").
 - Public listing, GameSpy answers with players against a recording, ISD1 audio,

@@ -83,7 +83,7 @@ In this order [CONFIRMED: experiment, all eight maps; meaning of the parts: stat
 
 1. Fallen objects, only on maps that have a node with `phobj` in its properties: `u16` number, `u8` direction
    each, end `ffff`. Arctic1, Burma1, Czech3.
-2. Weather: `u1`; if 1, 13 values of 32 bits (`Weather` in `session/world.py`) and `u1` snow. Only Burma1.
+2. Weather: `u1`; if 1, 13 values of 32 bits (`Weather` in `session/weather.py`) and `u1` snow. Only Burma1 and the mission Brest.
 3. Sounds: `u16` count, each name, NUL, `u1` on. Only Burma1, 17 names.
 4. Things that break ("Scenery that breaks" below): for each group that is broken, in the order of the groups, `s16` `-1 - group` if all of it is gone, else `u16` group, for each broken piece `u16` piece and
    `u8` version, and `u16` ffff; at the end `s16` `-32 - count` of all groups.
@@ -91,7 +91,9 @@ In this order [CONFIRMED: experiment, all eight maps; meaning of the parts: stat
    (kind 35: `u16` number, `u1` cut): nodes with `phobj`, `break` and `plotdir`; 114 on Arctic1, 59 on Czech3.
 6. `u1` 0 per player in the game, then the things of the table above in the order of their numbers, with objectives `u4` for each (`objectives.md`), `u5` 19.
 
-Weather and sounds are set by scripts (`cooperative.md`, "What the scripts ask and do"). What they say before the first player comes, `session/maps.py` holds as values for Burma1: its weather and its sounds. Normandy has a weather script too, but no weather when it was recorded.
+Weather and sounds are set by scripts (`cooperative.md`, "What the scripts ask and do"). The sounds of Burma1 `session/maps.py` holds as values.
+
+**Weather.** `session/weather.py` reads it from the scripts of the map; it is as in the rosters of Burma1 and Brest to the last bit [CONFIRMED: experiment]. Speed and size are in thousandths; the direction is made one long [CONFIRMED: static, 0x437770]; the space is as written. The two first numbers are 2 and 4 on both maps, whose scripts do not name them, and so are the space 25, 12 and the direction of Burma1. The clients get the calls again at a new round: seen on Burma1, on Brest taken over from it. No script of the game changes the weather later. Normandy sets one and never switches it on.
 
 **Doors.** Action 27 opens and action 28 closes a door; the menu of the Polish client offers both ("Otwórz", "Zamknij"). When the hand has moved
 (0.65 to 0.78 s) an entity message names the door with `u3` 0 open or 1 closed. A locked door and the barrier get 2 (stays as it is) for 27 and 1 for 28.

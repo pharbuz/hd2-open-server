@@ -272,12 +272,7 @@ the way that soldiers make for each other and for players (0.5 m beside the trac
 
 **[UNKNOWN] and left out:** what such a car does to people and things in its way (here it goes through them; on the original the truck stopped at the closed barrier of Burgundy1 and the driver was hurt, cause 5), what a passenger does who sees an enemy (here he stays), wheels that are shot off (here he drives on as before). Not seen with a real client.
 
-## What is not known, and stops which task
+## What is not known
 
-| Question | Task | How to find it |
-|---|---|---|
-| The 3 bits at the end of the roster entry; whether a hidden soldier can be hit; what killing a comrade costs | B41 | recordings; static |
-| Sight, hearing, aim, rate of fire, effect of the difficulty | B41 | found in the program on 2026-12-26: `soldiers.md`; sight and the hearing of shots are recorded, the rest is not |
-| Alarm types; what a soldier does once he is alarmed | B41 | found in the program on 2026-12-26: `soldiers.md`; recordings are missing |
-
-If the last row cannot be found, the soldiers must not get a made-up mind (`AGENTS.md`, "Never invent"): then B41 stops, B42 and B43 with it, and the human decides.
+* The 3 bits at the end of the roster entry; whether a hidden soldier can be hit; what killing a comrade costs: recordings or static.
+* Of the mind of the soldiers: `soldiers.md`, "What is still [UNKNOWN]". What cannot be found is left out (`AGENTS.md`, "Never invent").

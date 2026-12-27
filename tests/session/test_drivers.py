@@ -10,17 +10,17 @@ import pytest
 from conftest import GAME_DIR
 from hd2dev import decode
 from hd2server.gamefiles.cars import CarModel, Gear
-from hd2server.gamefiles.game_map import GameFiles, MapModels, load_map
+from hd2server.gamefiles.game_map import GameFiles, MapModels, Surface, load_map
 from hd2server.gamefiles.map_objects import load_objects
 from hd2server.gamefiles.scene import Vector
 from hd2server.gamefiles.script_language import read_code
 from hd2server.gamefiles.ways import Ways
-from hd2server.session import messages
+from hd2server.session import messages, reports
 from hd2server.session.drivers import _lying, handling
-from hd2server.session.driving import Curve, Drive, Handling, Pose, stop, through
+from hd2server.session.driving import Curve, Drive, Handling, Pose, roll, stop, through
 from hd2server.session.map_soldiers import MapSoldier, Stationed
 from hd2server.session.maps import AFRICA1, playable
-from hd2server.session.snapshot import Engine, Geometry, car_under_way
+from hd2server.session.snapshot import Engine, Geometry, VehicleState, car_under_way
 from hd2server.session.world import Car, World
 from stage import CAR, Stage
 
@@ -277,6 +277,168 @@ def test_car_rolls_out_when_the_driver_dies() -> None:
     assert not stage.fight.drivers.under_way
     stage.play(1)
     assert _place(stage) == before
+
+
+def _leave(speed: float, *, mass: float = 1000, wall: Wall | None = None) -> Stage:
+    """Let a player drive the car of the stage towards larger x and get out."""
+    stage = Stage(replace(_CAR, model=replace(_CAR.model, mass=mass, top_speed=30.0)), players=2)
+    stage.fight.walls = wall
+    stage.ride(0, 0)
+    stage.vehicles.follow(VehicleState(130, 0, 0, 0, (5.0, 0.0, 0.0), velocity=(speed, 0.0)))
+    stage.play(0.1)
+    assert _place(stage) == (5.0, 0.0, 0.0)  # So long only his client moves it.
+    stage.vehicles.act(stage.peers[0], reports.Riding(reports.GET_OUT, 130, 0))
+    return stage
+
+
+class Wall:
+    """One wall across the way, at a place along x."""
+
+    lost = 0
+
+    def __init__(self, x: float) -> None:
+        self.x = x
+
+    def first_surface(self, origin: Vector, way: Vector, length: float) -> Surface | None:
+        if way[1] < -0.9:
+            return Surface(origin[1], (0.0, 1.0, 0.0))  # The ground is at 0.
+        away = (self.x - origin[0]) / way[0]
+        return Surface(away, (-1.0, 0.0, 0.0)) if 0 <= away <= length else None
+
+
+@pytest.mark.parametrize(
+    ("mass", "speed", "recorded"),
+    [
+        (1000, 3.0, (1.49, 1.89)),
+        (1000, 8.0, (1.87, 3.10)),
+        (1000, 11.0, (4.82, 6.02)),
+        (1000, 14.0, (6.06, 8.58)),
+        (1000, 18.0, (14.42, 14.61)),
+        (20000, 3.5, (2.20, 2.00)),
+        (20000, 5.0, (0.45, 0.51)),
+        (20000, 8.0, (1.40, 1.40)),
+    ],
+)
+def test_car_without_a_driver_brakes(
+    mass: float, speed: float, recorded: tuple[float, float]
+) -> None:
+    """The ways of a jeep, a Kuebelwagen, a Sherman and a Panzer III on the original."""
+    stage = _leave(speed, mass=mass)
+    stage.play(0.2)
+    assert stage.fight.drivers.under_way == {130}
+    stage.play(3)
+    assert not stage.fight.drivers.under_way
+    way = _place(stage)[0] - 5
+    assert min(recorded) - 1.3 < way < max(recorded) + 1.3
+    stage.play(1)
+    assert _place(stage)[0] - 5 == way
+
+
+class Slope:
+    """Ground that rises along x, and nothing else."""
+
+    lost = 0
+
+    def __init__(self, rise: float) -> None:
+        self.rise = rise
+
+    def first_surface(self, origin: Vector, way: Vector, length: float) -> Surface | None:
+        above, nearer = origin[1] - self.rise * origin[0], self.rise * way[0] - way[1]
+        away = above / nearer if nearer > 1e-9 else -1.0
+        size = hypot(1, self.rise)
+        normal = -self.rise / size, 1 / size, 0.0
+        return Surface(away, normal) if 0 <= away <= length else None
+
+
+def _hand_over(stage: Stage, number: int, place: Vector, speed: float) -> None:
+    """Let a player drive the car to a place and get out there."""
+    stage.ride(number, 0)
+    state = VehicleState(130, 0, 0, 0, place, velocity=(speed, 0.0))
+    stage.vehicles.follow(state)
+    stage.vehicles.act(stage.peers[number], reports.Riding(reports.GET_OUT, 130, 0))
+
+
+def test_car_left_in_a_jump_comes_down() -> None:
+    stage = Stage(_CAR, players=2)
+    stage.fight.walls = Slope(0.0)
+    _hand_over(stage, 0, (5.0, 1.9, 0.0), 15.0)
+    stage.play(0.2)
+    assert 1.5 < _place(stage)[1] < 1.9
+    stage.play(3)
+    assert _place(stage)[1] == pytest.approx(0.13)
+    assert not stage.fight.drivers.under_way
+    # The next driver's car stays on the ground.
+    _hand_over(stage, 1, (5.0, 0.13, 0.0), 8.0)
+    for _ in range(40):
+        stage.play(0.05)
+        assert _place(stage)[1] == pytest.approx(0.13)
+
+
+@pytest.mark.parametrize("rise", [-0.6, 0.36, 0.6])
+def test_steep_ground_is_no_wall(rise: float) -> None:
+    stage = Stage(_CAR, players=1)
+    stage.fight.walls = Slope(rise)
+    _hand_over(stage, 0, (5.0, 5 * rise + 0.13, 0.0), 10.0)
+    stage.play(3)
+    x, y, _ = _place(stage)
+    assert x - 5 == pytest.approx(10**2 / 23, abs=0.1)
+    assert y == pytest.approx(x * rise + 0.13, abs=0.01)
+
+
+def test_car_on_its_roof_stays() -> None:
+    stage = Stage(replace(_CAR, axis=(1.0, 0.0, 0.0), angle=pi), players=1)
+    _hand_over(stage, 0, (5.0, 0.5, 0.0), 5.0)
+    stage.play(1)
+    assert _place(stage) == (5.0, 0.5, 0.0)
+    assert not stage.fight.drivers.under_way
+
+
+def test_car_rolls_backwards_too() -> None:
+    pose = roll(Pose((0.0, 0.0, 0.0), 0.0, -4.0), 2.0, 1.0)
+    assert (pose.position[0], pose.speed) == pytest.approx((-3.0, -2.0))
+    pose = roll(pose, 2.0, 5.0)  # It stands after one second of them.
+    assert (pose.position[0], pose.speed) == pytest.approx((-4.0, 0.0))
+
+
+def test_wall_stops_a_car_without_a_driver() -> None:
+    stage = _leave(18.0, wall=Wall(12.0))
+    stage.play(3)
+    assert 8 < _place(stage)[0] < 10.1
+    assert not stage.fight.drivers.under_way
+
+
+def test_who_gets_in_again_drives_himself() -> None:
+    stage = _leave(18.0)
+    stage.play(0.2)
+    stage.ride(0, 0)
+    before = _place(stage)
+    stage.play(1)
+    assert _place(stage) == before
+    assert not stage.fight.drivers.under_way
+
+
+def test_car_of_a_silent_driver_stays() -> None:
+    stage = Stage(_CAR, players=1)
+    stage.ride(0, 0)
+    stage.vehicles.follow(VehicleState(130, 0, 0, 0, velocity=(9.0, 0.0)))
+    stage.vehicles._followed_at[130] -= 5
+    stage.peers[0].seat = None
+    stage.play(1)
+    assert _place(stage) == _CAR.position
+
+
+def test_car_without_a_driver_says_nothing_of_its_engine() -> None:
+    """As in the recordings: the mode of a car that goes, and no wheels, gear and steering."""
+    stage = _leave(14.0)
+    stage.play(0.1)
+    (state,) = stage.fight.drivers.states(100.0)
+    points = stage.fight.points
+    assert points is not None
+    session = decode.Session(points=replace(points, world=World((_CAR,), 200)))
+    _, text, understood = decode.describe(state, session, from_client=False, state=True)
+    assert understood, text
+    assert "mode=1" in text
+    assert "gear" not in text
 
 
 def test_driver_goes_to_a_player() -> None:

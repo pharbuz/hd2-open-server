@@ -1,4 +1,4 @@
-"""The cars that soldiers of the map drive: orders, the ground under the wheels and the messages.
+"""The cars that soldiers of the map drive, or nobody any more: orders, the ground and the messages.
 
 How somebody drives is in ``driving``. [UNKNOWN] and left out: what a car that a soldier drives does to
 people and things in its way; here it drives through them.
@@ -12,7 +12,7 @@ from math import atan2, cos, dist, hypot, inf, pi, sin, sqrt
 from typing import TYPE_CHECKING
 
 from hd2server.gamefiles.cars import CarModel
-from hd2server.gamefiles.scene import Vector
+from hd2server.gamefiles.scene import Vector, rotate
 from hd2server.session import driving
 from hd2server.session.driving import Drive, Handling, Pose
 from hd2server.session.snapshot import Engine, car_under_way
@@ -21,6 +21,7 @@ from hd2server.session.world import Car
 
 if TYPE_CHECKING:
     from hd2server.session.fight import Fight
+    from hd2server.session.peer import Peer
 
 _DRIVER = 0  # The seat.
 _TICK = 0.05  # Seconds from one step to the next; local policy.
@@ -44,6 +45,13 @@ _NOT_ITS_GROUND = (
 # Burgundy they go faster than here, in the sand of Libya more slowly.
 _CARS = Handling(push=3.9, drag=0.16, scrub=1.2, brakes=5.0, bend=0.29, lock_time=0.2)
 _TANKS = Handling(push=4.5, drag=0.6, scrub=1.2, brakes=5.0, bend=0.35, lock_time=0.4)
+# [CONFIRMED: experiment] A car whose driver gets out brakes. Fitted to 26 cases with four cars on flat ground
+# (2026-12-27): metres a second squared for cars and tanks, and the speeds below which it is only the last number.
+# Why slow cars brake less is [UNKNOWN].
+_CAR_BRAKES, _TANK_BRAKES, _SLOW_BRAKES = 11.5, 18.0, 3.0
+_SLOW_CAR, _SLOW_TANK = 5.5, 4.0
+# Local policy: how far before its middle a wall stops such a car, and how high that is felt.
+_BUMPER, _BUMPER_HEIGHT = 2.0, 0.7
 _TANK = 15000  # Kilograms; half-tracks have 7000 and drive like cars.
 _USUAL_POWER = 110 / 4000  # Of a truck, for each of its kilograms.
 _POWER_COUNTS = 0.5  # The exponent.
@@ -55,10 +63,14 @@ class _Trip:
 
     pose: Pose
     handling: Handling
-    driver: MapBody
+    driver: Peer | MapBody  # Who drives, or did.
     drive: Drive | None = None
     gear: int = 1
     told_at: float = 0.0
+    brakes: float | None = None  # Once nobody drives.
+    height: float = 0.0  # Of its middle above the ground while it stands on it.
+    lift: float = 0.0  # Metres that it is still in the air,
+    fall: float = 0.0  # and how fast it comes down.
 
 
 class Drivers:
@@ -127,7 +139,19 @@ class Drivers:
         pose = Pose(car.position, car.heading)
         if car.entity not in self._heights and (ground := self._feel(pose)) is not None:
             self._heights[car.entity] = car.position[1] - ground[0]
-        return _Trip(pose, handling(car.model), body)
+        return _Trip(pose, handling(car.model), body, height=self._heights.get(car.entity, _PARKED))
+
+    def _abandon(self, car: Car, peer: Peer, speed: float) -> None:
+        """Let a car go on that a player has just left, perhaps in the middle of a jump."""
+        # [UNKNOWN] what one does that slides on its side or its roof; here it stays.
+        if abs(speed) < _STANDS or rotate(car.place.rotation, (0.0, 1.0, 0.0))[1] <= 0:
+            return
+        trip = _Trip(Pose(car.position, car.heading, speed), handling(car.model), peer)
+        trip.height = _PARKED
+        if (ground := self._feel(trip.pose)) is not None:
+            trip.pose = replace(trip.pose, climb=_climb(trip.pose, ground[1]))
+            trip.lift = max(car.position[1] - ground[0] - _PARKED, 0.0)
+        self._trips[car.entity] = trip
 
     def lay(self, car: Car) -> Car:
         """Let a car settle on the ground, as it does when a map begins.
@@ -152,11 +176,16 @@ class Drivers:
         if self._went_at is not None and seconds < _TICK:
             return []
         self._went_at = now
+        for empty, peer, speed in self._fight.vehicles.abandoned():
+            self._abandon(empty, peer, speed)
         done = []
         for entity, trip in list(self._trips.items()):
             car = self._fight.vehicles.car(entity)
             others = [body for seat, body in self._fight.vehicles.riders(entity) if not seat]
-            if car is None or car.is_wrecked or others and others[0] is not trip.driver:
+            is_taken = bool(others) and (
+                others[0] is not trip.driver or not isinstance(trip.driver, MapBody)
+            )
+            if car is None or car.is_wrecked or is_taken:
                 del self._trips[entity]  # Now the client of the new driver says where it is.
                 continue
             left = seconds
@@ -164,35 +193,53 @@ class Drivers:
                 step = min(left, _TICK)
                 left -= step
                 car = self._step(car, trip, step, is_driven=bool(others))
-            if trip.drive is not None and trip.drive.is_over:
+            if trip.drive is not None and trip.drive.is_over and isinstance(trip.driver, MapBody):
                 done.append((trip.driver.post.name, trip.drive))
                 trip.drive = None
-            if (trip.drive is None or not others) and abs(trip.pose.speed) < _STANDS:
+            stands = abs(trip.pose.speed) < _STANDS and not trip.lift
+            if (trip.drive is None or not others) and stands:
                 del self._trips[entity]  # Like every car that stands it is told of once a second.
         return done
 
     def _step(self, car: Car, trip: _Trip, seconds: float, *, is_driven: bool) -> Car:
-        if trip.drive is not None and is_driven:
+        if not is_driven:
+            if trip.brakes is None:
+                trip.brakes = _brakes(car.model, abs(trip.pose.speed))
+            trip.pose = driving.roll(trip.pose, trip.brakes, seconds)
+            if self._is_blocked(trip.pose):
+                trip.pose = replace(trip.pose, position=car.position, speed=0.0)
+        elif trip.drive is not None:
             trip.pose = trip.drive.go(trip.pose, trip.handling, seconds)
         else:
             trip.pose = driving.stop(trip.pose, trip.handling, seconds)
-        if trip.pose.position == car.position:
+        if trip.lift:
+            trip.fall += driving.GRAVITY * seconds
+            trip.lift = max(trip.lift - trip.fall * seconds, 0.0)
+        elif trip.pose.position == car.position:
             return car
         ground = self._feel(trip.pose)
         if ground is not None:
             level, up = ground
             x, _, z = trip.pose.position
-            ahead, side = trip.pose.front
-            climb = -(up[0] * ahead + up[2] * side) / up[1]
-            place = x, level + self._heights.get(car.entity, 0.0), z
-            trip.pose = replace(trip.pose, position=place, climb=climb)
+            place = x, level + trip.height + trip.lift, z
+            trip.pose = replace(trip.pose, position=place, climb=_climb(trip.pose, up))
         else:
-            trip.pose = replace(trip.pose, climb=0.0)
+            trip.pose, trip.lift = replace(trip.pose, climb=0.0), 0.0
         axis, angle = _lying(trip.pose.heading, (0.0, 1.0, 0.0) if ground is None else ground[1])
         car = replace(car, position=trip.pose.position, axis=axis, angle=angle)
         self._fight.vehicles.move(car)
         self._fight.mines.drive_over(trip.driver, car)
         return self._fight.vehicles.car(car.entity) or car
+
+    def _is_blocked(self, pose: Pose) -> bool:
+        """Return whether a wall is before a car that nobody drives."""
+        walls, back = self._fight.walls, -1.0 if pose.speed < 0 else 1.0
+        if walls is None:
+            return False
+        x, y, z = pose.position
+        level = back / hypot(1, pose.climb)
+        way = pose.front[0] * level, pose.climb * level, pose.front[1] * level
+        return walls.first_surface((x, y + _BUMPER_HEIGHT, z), way, _BUMPER) is not None
 
     def _feel(self, pose: Pose) -> tuple[float, Vector] | None:
         """Return how high the ground is under a car, and what is up for it."""
@@ -230,6 +277,7 @@ class Drivers:
                 continue
             trip.told_at = now
             speed, top = trip.pose.speed, car.model.top_speed or inf
+            is_driven = any(not seat for seat, _ in self._fight.vehicles.riders(entity))
             ahead, side = trip.pose.front
             trip.gear = car.model.gear(speed, trip.gear)
             engine = Engine(
@@ -239,7 +287,7 @@ class Drivers:
                 entity,
                 (car.position, car.axis, (car.angle + pi) % (2 * pi) - pi),
                 (ahead * speed / top, side * speed / top),
-                engine,
+                engine if is_driven else None,
                 points.geometry,
             )
 
@@ -250,6 +298,18 @@ def handling(model: CarModel) -> Handling:
         return _TANKS
     share = max(model.power, 0.0) / model.mass / _USUAL_POWER if model.mass > 0 else 1.0
     return replace(_CARS, push=_CARS.push * share**_POWER_COUNTS)
+
+
+def _climb(pose: Pose, up: Vector) -> float:
+    """Return how many metres the ground rises for each metre to the front."""
+    ahead, side = pose.front
+    return -(up[0] * ahead + up[2] * side) / up[1]
+
+
+def _brakes(model: CarModel, speed: float) -> float:
+    """Return how hard a car brakes that its driver has left at this speed."""
+    brakes, slow = (_TANK_BRAKES, _SLOW_TANK) if model.mass >= _TANK else (_CAR_BRAKES, _SLOW_CAR)
+    return _SLOW_BRAKES if speed < slow else brakes
 
 
 def _lying(heading: float, up: Vector) -> tuple[Vector, float]:

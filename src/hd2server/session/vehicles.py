@@ -2,7 +2,7 @@
 
 [CONFIRMED: experiment] The driver's client works out the movement of the car and the server
 passes it on. Docs/reference/session-transport-31568.md, "Vehicles", has the messages and what is
-different here: only the driver moves a car, and without one it stays where it is.
+different here: only the driver moves a car. What it does without one: ``drivers``.
 """
 
 from __future__ import annotations
@@ -43,6 +43,7 @@ class Vehicles:
         self._turned_at: dict[int, float] = {}
         self._drivers: dict[tuple[int, int], Peer] = {}  # Of this round, by car and number.
         self._followed_at: dict[int, float] = {}  # When the last state of a driver came, by car.
+        self._velocities: dict[int, tuple[Peer, tuple[float, float]]] = {}  # As the driver said.
         self._soldiers: dict[tuple[int, int], MapBody] = {}  # Those of the map, by the seat.
 
     def set_world(self, world: World | None) -> None:
@@ -59,6 +60,7 @@ class Vehicles:
         self._turned_at.clear()
         self._followed_at.clear()
         self._drivers.clear()
+        self._velocities.clear()
         self._soldiers.clear()
 
     def now(self, world: World) -> World:
@@ -279,11 +281,28 @@ class Vehicles:
         now = monotonic()
         before = max(self._followed_at.get(car.entity, now), now - _LONGEST_WAY)
         self._followed_at[car.entity] = now
+        if state.velocity is not None:
+            for seat, who in self.riders(car.entity):
+                if seat == _DRIVER and isinstance(who, Peer):
+                    self._velocities[car.entity] = who, state.velocity
         return tuple(
             replace(after, position=_between(car.position, after.position, share))
             for step in range(floor(before / _STEP) + 1, floor(now / _STEP) + 1)
             for share in ((step * _STEP - before) / (now - before),)
         )
+
+    def abandoned(self) -> list[tuple[Car, Peer, float]]:
+        """Return the cars whose driver has just left them, with him and the speed to the front."""
+        found = []
+        for entity, (peer, (x, z)) in list(self._velocities.items()):
+            if any(seat == _DRIVER for seat, _ in self.riders(entity)):
+                continue
+            del self._velocities[entity]
+            car = self._cars[entity]
+            # Who has not said anything for a while was not driving any more.
+            if not car.is_wrecked and monotonic() - self._followed_at[entity] < _LONGEST_WAY:
+                found.append((car, peer, x * cos(car.heading) + z * sin(car.heading)))
+        return found
 
     def put(self, entity: int, position: Vector) -> None:
         """Let a car be where it was a moment ago, or back again."""

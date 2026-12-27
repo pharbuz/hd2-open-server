@@ -611,7 +611,7 @@ def test_state_of_real_maps_matches_recorded_rosters(
     [
         # Every soldier is as in the roster of the original but for the faces and animations that
         # scripts give; what else differs is in docs/reference/cooperative.md.
-        ("co_brest", 112, 78457, "3106aad5e3f94450"),
+        ("co_brest", 112, 78874, "bc58440a48d47516"),
         ("co_libye1", 81, 61360, "47871396ecefafae"),
         ("co_libye2", 94, 76984, "c0451d210e7cfeac"),
         ("co_libye3", 116, 94152, "dc99542f056b70db"),
