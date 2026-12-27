@@ -251,7 +251,7 @@ one, and search 0.2 s after they find none; search becomes attack or defence whe
 | he is hit | -15 |
 | a shot goes past him | -2 |
 | events 0x20000004 [UNKNOWN] and 0x20000012 (a dead one) | -5 |
-| event 0x10000003 [UNKNOWN] | +10 |
+| event 0x10000003: he killed an enemy; only in a game played alone (0x5AD050), so never on a server | +10 |
 | every 5 s | +2, less the number of enemies he sees |
 | the fight ends | full again |
 
@@ -423,6 +423,25 @@ A soldier takes the event with the largest `(life in s / distance in m) * first 
 
 So a comrade learns of an alarm in two ways: he sees or hears the player himself, or he hears a comrade shoot (bit 0x100).
 
+## Voices [CONFIRMED: static, 0x5AEC3B, 0x58F960, 0x5BFFD0 of `HD2DS_SabreSquadron.exe`; game files; recordings]
+
+Message part 19 lets a soldier speak: `u8` line, `u1` heard everywhere. `Tables\speech.set` has 16 sets of voices (0 empty, 1 to 4 English, 5 to 12 enemies, 13 to 15 others), each with the recordings of its lines.
+Two digits of the number of a recording are metres: 15 for the cries of the sets 1 to 4, 30 for those of the enemies and for line 121.
+
+* **After a wound:** line 117, after a deadly one 115. None when the deadly hit was in the neck (30 of 30 recorded), or when the damage is of kind 10. Line 116 (long death) belongs to kind 11, the stab from behind, which is dead code in both programs (`session-transport-31568.md`): it is never said.
+* A soldier with bit 0x40000 at `+0x50` says nothing (0x58F9A7); what it means is [UNKNOWN].
+* **The same soldier** says nothing for 1000 ms after any line (52 of 52 recorded; 162 of 162 who were free to speak were heard).
+* **The same line of the same set** is silent for 200 ms after a cry, for 10 s after line 121, whoever has that set. A line that is silent for this reason does not start the 1000 ms.
+* **A soldier of the map** is told only if a living player is within twice the metres, so 60 m for an enemy; the pauses count also when nobody hears him. A player is told to everybody.
+* **Whose voice:** a soldier of the map has number 10 of the table above. A player gets the number that the program is given for him if that is 1 to 4, else any of the four, at each spawn (0x5AAC60). Random by the code (`rand & 3`).
+  The recordings show only that players with the same soldier (all had number 1) had different voices, at least three (three deaths in one moment, all heard). In one group on Alps3 only two of ten were heard, about 0.6 % for four equal voices; whether the program got a number there is [UNKNOWN].
+  This server always takes a random one.
+  The table of soldiers has a number 1 to 4 for some of them too (0x26DE, 3 for this one), but the recordings do not agree with it.
+* **Line 121:** an enemy who fights sees somebody (event 0x30000001, 0x53EDF0). This server says it when the first point of somebody comes into his sight, or when he begins to fight because of what he saw. Not compared with the original in the same fight.
+* **Line 122:** a shot just misses an enemy who fights (events 0x40000010 and 0x40000011), at most every 5 s; in seven recordings.
+* Who has surrendered says neither: slot 0x100 of the mind (0x553F60) asks for goal 5 in the state 0x2000003, which is surrender [HYPOTHESIS].
+* **Line 118** is that of an enemy who has killed one of his enemies (event 0x10000003, 0x5AD050, at most every 8 s). The function ends at once unless the game is played alone, so a server never says it, and none of 384 recordings has it.
+
 ## The difficulty [CONFIRMED: static, 0x5B6FC0, 0x5AE520, 0x5740F0]
 
 | `coopdifficulty` | 1 | 2 | 3 | 4 |
@@ -441,7 +460,7 @@ Who shoots at his own side and is no player does no harm.
 
 ## What is still [UNKNOWN]
 
-* The part of goal 6 for vehicles, whether a Pak is fired at vehicles, how often a gunner hits far away, what kind 3 does, the events 0x20000004 and 0x10000003, what else sets the point `+0x190` besides the start, what makes a point a good one (0x54B1F0, 0x54CF80, 0x551FE0).
+* The part of goal 6 for vehicles, whether a Pak is fired at vehicles, how often a gunner hits far away, what kind 3 does, the event 0x20000004, what else sets the point `+0x190` besides the start, what makes a point a good one (0x54B1F0, 0x54CF80, 0x551FE0).
 * When a player who stops is lost.
 * When somebody who moves gets another factor than 1.6, and where the head of a soldier points while he stands.
 * Whether a hidden soldier can be hit, and what killing a comrade costs: not looked for in this search.

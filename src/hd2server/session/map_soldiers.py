@@ -105,3 +105,4 @@ class Stationed:
     hearing: float = 0.0
     shooting: int = 0  # Per cent.
     reactions: int = 100
+    voices: int = 0  # Which set of them; the first one is empty.

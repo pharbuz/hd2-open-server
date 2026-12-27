@@ -43,6 +43,7 @@ from hd2server.session.supplies import Supplies
 from hd2server.session.things import Things
 from hd2server.session.troops import MapBody, Troops
 from hd2server.session.vehicles import Vehicles
+from hd2server.session.voices import Voices
 from hd2server.session.world import FIRST_ENTITY, Ground, World
 from hd2server.session.wrecks import Met, Wrecks
 
@@ -96,6 +97,7 @@ class Fight:
         self.guns = Guns(self)
         self.blasts = Blasts(self)
         self.shells = Shells(self)
+        self.voices = Voices(self)
         self.grenades = Grenades(self)
         self.deaths = Deaths(self, counts)  # The latter tells whether one changes the score now.
         self.magazines = Magazines(self)
@@ -183,6 +185,7 @@ class Fight:
         self.guns.clear()
         self.blasts.clear()
         self.shells.clear()
+        self.voices.clear()
         self.magazines.clear()
         self.attacks.clear()
         self.drivers.clear()
@@ -193,6 +196,7 @@ class Fight:
         """Take away what belongs to a player who left."""
         self.charges.forget(peer)
         self.mines.forget(peer)
+        self.voices.forget(peer.number)
 
     def is_here(self, body: Fighter) -> bool:
         """Tell whether a player has not left, or is a soldier of the map."""
@@ -206,7 +210,13 @@ class Fight:
         if lost:
             peer.lose_health(lost)
             self.broadcast(
-                messages.fallen(peer.number, peer.health, fall.part, self._lost_things(peer))
+                messages.fallen(
+                    peer.number,
+                    peer.health,
+                    fall.part,
+                    self._lost_things(peer),
+                    is_heard=self.voices.cries(peer, fall.part),
+                )
             )
             self.deaths.count(peer, peer)
 
@@ -347,6 +357,7 @@ class Fight:
                         hit.part,
                         shooter.number,
                         self._lost_things(shooter),
+                        is_heard=self.voices.cries(shooter, hit.part),
                     )
                 )
                 self.deaths.count(shooter, shooter)
@@ -359,6 +370,7 @@ class Fight:
                     shooter.number,
                     self._lost_things(victim),
                     self._lost_helmet(victim, hit, shot.direction),
+                    is_heard=self.voices.cries(victim, hit.part),
                 )
             )
             self.deaths.count(shooter, victim)
@@ -444,6 +456,7 @@ class Fight:
                 (x, y, z),
                 direction,
                 self._lost_things(victim),
+                is_heard=self.voices.cries(victim),
             )
         )
         self.deaths.count(by, victim)
@@ -458,12 +471,18 @@ class Fight:
             return
         if by is not None and self._comes_back(by, victim, None):
             lost = self._lost_things(by)
-            self.broadcast(messages.killed_in_wreck(by.number, by.number, lost))
+            self.broadcast(
+                messages.killed_in_wreck(by.number, by.number, lost, is_heard=self.voices.cries(by))
+            )
             self.deaths.count(by, by)
         victim.lose_health(victim.health)
         self._lost_things(victim)  # Nothing in a car, but the seat is free again.
         cause = victim if by is None else by
-        self.broadcast(messages.killed_in_wreck(victim.number, cause.number))
+        self.broadcast(
+            messages.killed_in_wreck(
+                victim.number, cause.number, is_heard=self.voices.cries(victim)
+            )
+        )
         self.deaths.count(by, victim)
 
     def _hit_by_shot(
@@ -499,6 +518,7 @@ class Fight:
                 shot.direction,
                 self._lost_things(victim),
                 self._lost_helmet(victim, hit, shot.direction),
+                is_heard=self.voices.cries(victim, hit.part),
             )
         )
         self.deaths.count(shooter, victim)
@@ -573,6 +593,7 @@ class Fight:
                 (x, y, z),
                 (-dx, -dy, -dz),
                 self._lost_things(shooter),
+                is_heard=self.voices.cries(shooter, part),
             )
         )
         self.deaths.count(shooter, shooter)
@@ -606,13 +627,25 @@ class Fight:
             return
         if by is not None and self._comes_back(by, victim, lost):
             self.broadcast(
-                messages.blown_up(by.number, by.health, by.number, self._lost_things(by))
+                messages.blown_up(
+                    by.number,
+                    by.health,
+                    by.number,
+                    self._lost_things(by),
+                    is_heard=self.voices.cries(by),
+                )
             )
             self.deaths.count(by, by)
         victim.lose_health(lost)
         cause = messages.NOBODY if is_of_the_map else (by or victim).number
         self.broadcast(
-            messages.blown_up(victim.number, victim.health, cause, self._lost_things(victim))
+            messages.blown_up(
+                victim.number,
+                victim.health,
+                cause,
+                self._lost_things(victim),
+                is_heard=self.voices.cries(victim),
+            )
         )
         self.deaths.count(by, victim)
 
@@ -657,6 +690,12 @@ class Fight:
         """Let somebody die because a script says so [CONFIRMED: static, 0x435E50]."""
         victim.lose_health(victim.health)
         self.broadcast(
-            messages.blown_up(victim.number, 0, messages.NOBODY, self._lost_things(victim))
+            messages.blown_up(
+                victim.number,
+                0,
+                messages.NOBODY,
+                self._lost_things(victim),
+                is_heard=self.voices.cries(victim),
+            )
         )
         self.deaths.count(None, victim)

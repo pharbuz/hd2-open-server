@@ -282,6 +282,12 @@ def test_position_and_stance_follow_the_states() -> None:
     run_exchange(exchange)
 
 
+def _hear_everybody(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Let nobody be silent because he or another one has just been heard."""
+    monkeypatch.setattr("hd2server.session.voices._SILENT_AFTER", 0)
+    monkeypatch.setattr("hd2server.session.voices._CRY_AGAIN", 0)
+
+
 def _blow(client: ScriptedClient, height: float = 1.4, action: int = 8) -> bytes:
     """A knife's blow along the x axis from the client's player."""
     position = client.host._peers[client.number].position
@@ -297,6 +303,7 @@ def _blow(client: ScriptedClient, height: float = 1.4, action: int = 8) -> bytes
 
 
 def test_knife_needs_to_be_in_the_hands_and_near(monkeypatch: pytest.MonkeyPatch) -> None:
+    _hear_everybody(monkeypatch)
     monkeypatch.setattr("hd2server.session.fight._SPAWN_PROTECTION", 0)
     monkeypatch.setattr(fight.combat, "KNIVES", {60: 500})  # The recorded choice has no knife.
 
@@ -382,6 +389,8 @@ def test_gun_follows_the_hands(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_falls_hurt_and_count(monkeypatch: pytest.MonkeyPatch) -> None:
+    _hear_everybody(monkeypatch)
+
     async def exchange() -> None:
         async with hosting() as host:
             anna, bert = await duel(host)
