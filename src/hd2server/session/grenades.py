@@ -64,7 +64,7 @@ class Grenades:
         touched = grenade.explosive.fuse is None and self.touches_player(grenade, thrower)
         if touched or grenade.advance(self._fight.solids):
             thrower.flying -= 1
-            self._fight.explode(grenade.position, grenade.explosive, thrower)
+            self._fight.blasts.explode(grenade.position, grenade.explosive, thrower)
         else:
             self._fly_later(grenade, thrower, restarts, before + explosions.THROW_STEP)
 

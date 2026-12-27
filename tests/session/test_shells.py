@@ -32,7 +32,9 @@ class _Range:
         self.explosions: list[tuple[Vector, Explosive]] = []
         monkeypatch.setattr(Shells, "_later", lambda _, shell: self.waiting.append(shell))
         monkeypatch.setattr(
-            self.stage.fight, "explode", lambda at, what, by: self.explosions.append((at, what))
+            self.stage.fight.blasts,
+            "explode",
+            lambda at, what, by: self.explosions.append((at, what)),
         )
 
     def fire(self, explosive: Explosive = _ROCKET, way: Vector = _AHEAD) -> None:
@@ -128,7 +130,7 @@ def test_shell_that_goes_wrong_does_not_count_for_good(monkeypatch: pytest.Monke
     def explode(*_: object) -> None:
         raise RuntimeError
 
-    monkeypatch.setattr(place.stage.fight, "explode", explode)
+    monkeypatch.setattr(place.stage.fight.blasts, "explode", explode)
     for _ in range(10):
         place.fire()
         with pytest.raises(RuntimeError):

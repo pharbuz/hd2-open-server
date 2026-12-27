@@ -515,7 +515,13 @@ Fuel tanks, a plane and barrels, all read from the map files by `map_bombs.py`:
   behind it if it is smaller than none of the others. So a player can stand behind a piece of a wreck and waits for its square. Seen three times on Arctic3 (squares of pieces 615, 1299 and 1299, the player's own 11, 4 and 4): one was hurt
   2.9 s late as computed, the other two not before the recording ended. In the other explosions beside wrecks the players were hurt at once.
   Six other things were never hurt although their turn had come more than 11 s before the recording ended; the program skips what a wall shelters, whether that was it was not looked at.
-* **Not the same here** (backlog B45): this server hurts everybody at once. Who gets behind a piece depends on the order in which the engine finds the things, which is [UNKNOWN].
+* *The order in which things are found* [CONFIRMED: static, 0x739E50, 0x73B580, 0x74B8A0; checked with lists of the running original on Arctic3 and Africa1]. What is not part of the map lies in a second grid, each thing in the one cell
+  of its middle. Its bounds and the size of its cells (20 m on Arctic3, 10 on Africa1) are in the head of the grid in `tree.klz` (four floats at 0, a float at 32; the number of cells is rounded down). The program looks row by row (z),
+  in it column by column (x), and takes the found things from the last to the first. Of 52 lists with three things or more all agree with the rule of the last one, and 49 also with this order of the cells (36 with the opposite one); the other three are of one crowd, two of whom stood 1.5 m past the edge of a cell, [UNKNOWN] why.
+  In a cell they lie in the order in which they came in: the things of the map, the parts of each by number, then who walked in and the pieces of wrecks once they lie still. So who stood in the cell before the pieces
+  of a wreck waits for them, and who comes later is hurt at once.
+* The same here since B45 (`session/blasts.py`). Not the same: players are looked at twenty times a second, and mounted guns, supply boxes and other things that nothing hurts are not on this server's list; the original has them there,
+  where they can raise `R` and change the turns. If the explosion is inside a thing, the original puts that thing on the list first (0x74A1C0); not done here.
 * *Numbers* [CONFIRMED: static, 0x5c5500; experiment]. The program looks for `BODYCOLB00`, `01` and so on until one is missing: `#dm_nadrz03` has a 07 but no 06, and 07 was never on a list.
 * Not done here: a bullet with less power than the armour can fly off at an angle [static].
 * Barrels: a bullet hurts them as well. Two of 550 destroyed one with 1000 (twice): the material (none named, so 11) keeps 50 of each [static: the same

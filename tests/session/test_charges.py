@@ -225,7 +225,7 @@ def test_an_explosion_of_the_map_is_nobodys(monkeypatch: pytest.MonkeyPatch) -> 
             for peer in peers:
                 peer.protected_until, peer.position = 0.0, (3.0, 0.0, 0.0)
             before = [replace(peer.score) for peer in peers]
-            host._fight.explode((0.0, 1.0, 0.0), charges.Explosive(2500, 15), None)
+            host._fight.blasts.explode((0.0, 1.0, 0.0), charges.Explosive(2500, 15), None)
             await anna.until(lambda: len(hits_seen(anna)) == 2)
             for peer, score in zip(peers, before, strict=True):
                 assert not peer.health

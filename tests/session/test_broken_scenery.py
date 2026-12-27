@@ -127,8 +127,9 @@ def test_explosion_breaks_every_piece_and_the_farthest_thing_loses_nothing() -> 
     assert stage.sent == [messages.broken([(0, 1, 1), (0, 0, 1)])]
 
 
-async def _explode(stage: Stage, at: Vector, what: Explosive = _GRENADE) -> None:
-    stage.fight.explode(at, what, None)
+async def _explode(stage: Stage, at: Vector, what: Explosive = _GRENADE, wait: float = 0.0) -> None:
+    stage.fight.blasts.explode(at, what, None)
+    await asyncio.sleep(wait)
 
 
 def test_wall_shields_scenery_from_an_explosion() -> None:
@@ -199,7 +200,7 @@ def test_shell_breaks_scenery_and_goes_off_at_what_it_cannot_pass(
 ) -> None:
     stage = _stage(_thing(2, (100, 100)), _thing(4, (100, 100)))
     places: list[Vector] = []
-    monkeypatch.setattr(stage.fight, "explode", lambda place, what, by: places.append(place))
+    monkeypatch.setattr(stage.fight.blasts, "explode", lambda place, what, by: places.append(place))
     monkeypatch.setattr(Shells, "_later", lambda _, shell: stage.fight.shells._go_on(shell))
     shooter = stage.peers[3]
     shooter.position = (0.0, 0.0, 0.0)
@@ -248,5 +249,5 @@ def test_rails_of_czech1_break_what_they_broke_on_the_original() -> None:
     stage = _stage()
     stage.set_points(replace(points, programs={}, posts=()))
     stage.fight.walls = walls
-    asyncio.run(_explode(stage, (0.0, 0.0, 0.0), Explosive(1000, 20)))
+    asyncio.run(_explode(stage, (0.0, 0.0, 0.0), Explosive(1000, 20), wait=2.0))
     assert stage.sent == [messages.broken([(166, 1, 2), (166, 0, 2)])]

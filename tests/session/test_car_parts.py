@@ -141,7 +141,7 @@ def test_grenades_on_the_ground_leave_no_marks() -> None:
     def action() -> None:
         for place in ((68.081, -0.474, -82.202), (73.002, -0.474, -84.998)):
             stage = _stage()
-            stage.fight.explode(place, explosions.GRENADES[60], stage.peers[3])
+            stage.fight.blasts.explode(place, explosions.GRENADES[60], stage.peers[3])
             # The second one hurts the truck but does not reach a part; the first destroys it.
             assert [sent.hex() for sent in stage.sent] in ([], [car_wrecked(130, []).hex()])
 
@@ -244,7 +244,7 @@ def test_wreck_hurts_who_sits_in_another_car() -> None:
         assert 585 - driver.health == int(1000 * (1 - 0.2 * away))
         # Other explosions do not reach whoever sits in a car.
         before = driver.health
-        stage.fight.explode(driver.position, explosions.Explosive(100, 1), stage.peers[3])
+        stage.fight.blasts.explode(driver.position, explosions.Explosive(100, 1), stage.peers[3])
         assert driver.health == before
 
     run_action(action)

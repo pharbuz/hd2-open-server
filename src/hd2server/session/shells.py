@@ -114,7 +114,7 @@ class Shells:
             if met is not None and met.distance == first:
                 fight.wrecks.mark(shot, explosive.power, is_bullet=False, car=met.car)
                 explosive = fight.wrecks.hit_by_shell(met, explosive, shell.by)
-        fight.explode(place, explosive, shell.by)
+        fight.blasts.explode(place, explosive, shell.by)
         return True
 
     def _wall(

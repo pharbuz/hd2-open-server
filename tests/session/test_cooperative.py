@@ -330,7 +330,7 @@ def test_everything_that_hurts_players_hurts_soldiers_of_the_map() -> None:
         assert stage.peers[3].score.kills == 1
 
         stage, guard = _guarded()
-        stage.fight.explode(guard.position, GRENADES[60], stage.peers[3])
+        stage.fight.blasts.explode(guard.position, GRENADES[60], stage.peers[3])
         assert guard.health == 0 and stage.peers[3].score.kills == 1
 
         stage, guard = _guarded()

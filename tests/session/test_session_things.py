@@ -139,7 +139,7 @@ def test_wall_protects_from_a_grenade_and_a_restart_removes_it(
             side = tuple(p + q for p, q in zip(wall.corner, wall.edge1, strict=True))
             host._fight.walls.add(wall, [wall.corner, side, top])  # type: ignore[list-item]
             mighty = fight.explosions.Explosive(1999, 10)
-            host._fight.explode((x, y + 0.2, z), mighty, thrower)
+            host._fight.blasts.explode((x, y + 0.2, z), mighty, thrower)
             assert victim.health == 585
             host._fight.walls = _ground(y)
 
@@ -160,7 +160,7 @@ def test_wall_protects_from_a_grenade_and_a_restart_removes_it(
             victim.health, victim.worn, thrower.score = 585, worn, messages.Score()
             victim.items = victim.loadout.objects(victim.first_object) if victim.loadout else {}
             host._fight.walls = None
-            host._fight.explode((x, y + 0.2, z), mighty, thrower)
+            host._fight.blasts.explode((x, y + 0.2, z), mighty, thrower)
             assert victim.health == 0
             assert thrower.score == messages.Score(points=1, kills=1)
 
@@ -190,9 +190,9 @@ def test_destroyed_tank_explodes_and_takes_others_along(monkeypatch: pytest.Monk
             thrower.position, victim.position = (300.0, 0.0, 0.0), (-6.5, 0.0, 0.0)
             victim.worn = {}
             grenade = fight.explosions.Explosive(1000, 5)
-            host._fight.explode((2.0, 0.0, 0.0), grenade, thrower)
+            host._fight.blasts.explode((2.0, 0.0, 0.0), grenade, thrower)
             assert not host._fight.used  # One such grenade is not enough.
-            host._fight.explode((2.0, 0.0, 0.0), grenade, thrower)
+            host._fight.blasts.explode((2.0, 0.0, 0.0), grenade, thrower)
             assert host._fight.used == {48}
             assert victim.health == 585  # The farthest one from the tank, but near the barrel.
             await bert.until(lambda: victim.health == 0)
@@ -234,11 +234,11 @@ def test_wreck_of_a_tank_makes_an_explosion_worse(monkeypatch: pytest.MonkeyPatc
             host._fight.destroy(48)
             grenade, place = explosions.GRENADES[60], (-5.2, 1.0, 0.0)
             now += 6.0
-            host._fight.explode(place, grenade, thrower)
+            host._fight.blasts.explode(place, grenade, thrower)
             assert victim.health == 585  # The farthest one on the list loses nothing.
             host._fight.destroy(48)  # Told twice, it does not fall apart again.
             now += 0.5
-            host._fight.explode(place, grenade, thrower)
+            host._fight.blasts.explode(place, grenade, thrower)
             assert victim.health == 0
 
     run_exchange(exchange)
@@ -390,7 +390,9 @@ def test_shell_goes_off_at_a_thing_but_not_at_the_gun_that_fires_it(
             gunner.position, other.position = (-5.0, 0.0, 0.0), (-5.0, 0.0, 90.0)
             gunner.seat = (48, 0)
             places: list[float] = []
-            monkeypatch.setattr(host._fight, "explode", lambda at, what, by: places.append(at[0]))
+            monkeypatch.setattr(
+                host._fight.blasts, "explode", lambda at, what, by: places.append(at[0])
+            )
             host._fight.fire(gunner, Shot((1.0, 0.0, 0.0), (-4.5, 1.3, 0.0)), 209)
             assert places == [pytest.approx(20, abs=0.1)]
 

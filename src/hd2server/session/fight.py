@@ -6,7 +6,7 @@ What they do to cars is in ``wrecks``; what flies or lies there first in ``grena
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from math import inf
 from random import Random
@@ -18,6 +18,7 @@ from hd2server.gamefiles.items import Item
 from hd2server.session import combat, explosions, messages, reports
 from hd2server.session.arms import Arms
 from hd2server.session.attacks import Attacks
+from hd2server.session.blasts import Blasts
 from hd2server.session.bodies import Body
 from hd2server.session.charges import Charges
 from hd2server.session.deaths import Deaths
@@ -93,6 +94,7 @@ class Fight:
         self.senses = Senses(self)
         self.minds = Minds(self)
         self.guns = Guns(self)
+        self.blasts = Blasts(self)
         self.shells = Shells(self)
         self.grenades = Grenades(self)
         self.deaths = Deaths(self, counts)  # The latter tells whether one changes the score now.
@@ -179,6 +181,7 @@ class Fight:
         self.senses.clear()
         self.minds.clear()
         self.guns.clear()
+        self.blasts.clear()
         self.shells.clear()
         self.magazines.clear()
         self.attacks.clear()
@@ -260,7 +263,7 @@ class Fight:
         self.senses.shot_past(shooter, shot, weapon, hits, min(ends, default=_SHELL_REACH))
         # What flew apart in the meantime is not destroyed twice.
         cause = shooter if isinstance(shooter, Peer) else None
-        self._damage_targets(
+        self.damage_targets(
             [
                 (thing, loss)
                 for thing, loss in losses
@@ -587,85 +590,6 @@ class Fight:
 
     # --- Explosions --------------------------------------------------------
 
-    def explode(self, place: Vector, explosive: explosions.Explosive, by: Fighter | None) -> None:
-        """Hurt everybody near an explosion, the one who caused it too, and what can explode.
-
-        When the one who caused it has left, only other things explode. None: it was the map.
-        """
-        near = [
-            (peer, explosions.distance_squared(place, peer.position, peer.yaw, peer.held_item))
-            for peer in self.everybody()
-            if peer.health
-            and not self.wrecks.is_shielded(peer)  # [CONFIRMED: experiment]
-            and explosions.is_within(place, peer.position, explosive.radius)
-        ]
-        cars = self.wrecks.near(place, explosive.radius)
-        things = [
-            (target, parts)
-            for target in self.targets
-            if (parts := target.near(place, explosive.radius))
-        ]
-        reached = [
-            (target, *nearest)
-            for target, parts in things
-            if not target.is_gone
-            and (nearest := target.nearest(self.walls, place, parts)) is not None
-        ]
-        scenery = self.scenery.near(place, explosive.radius)
-        fragile = [
-            (thing, found[0])
-            for thing, parts in scenery
-            if not all(fragment.is_gone for fragment in thing.fragments)
-            and (found := explosions.nearest(self.walls, place, parts)) is not None
-        ]
-        doors = () if self.points is None else self.points.doors
-        losses = explosions.damages(
-            explosive,
-            [
-                *(it[1] for it in near),
-                *(it[1] for it in cars),
-                *(it[1] for it in reached),
-                *(it[1] for it in fragile),
-            ],
-            [
-                *(square for _, parts in (*things, *scenery) for square, _ in parts),
-                *(
-                    door.distance_squared(place)
-                    for door in doors
-                    if door.is_near(place, explosive.radius)
-                ),
-            ],
-        )
-        self._damage_targets(
-            [
-                (target, loss - armour)
-                for (target, _, armour), loss in zip(
-                    reached, losses[len(near) + len(cars) :], strict=False
-                )
-            ],
-            by if isinstance(by, Peer) else None,
-        )
-        # [CONFIRMED: static, experiment] Every piece of a thing loses the same.
-        self.scenery.hurt(
-            [
-                (fragment, loss)
-                for (thing, _), loss in zip(
-                    fragile, losses[len(near) + len(cars) + len(reached) :], strict=True
-                )
-                for fragment in reversed(thing.fragments)
-            ]
-        )
-        for (car, _), loss in zip(cars, losses[len(near) :], strict=False):
-            if self.wrecks.is_open(self.walls, car, place):
-                self.wrecks.hit_by_blast(car, place, loss * explosive.to_people, by)
-        if isinstance(by, Peer) and self.peers.get(by.number) is not by:
-            return
-        for (victim, _), damage in zip(near, losses[: len(near)], strict=True):
-            if explosions.is_open(self.walls, place, victim.position):
-                self.hurt_by_blast(
-                    victim, damage * explosive.to_people, by, is_of_the_map=by is None
-                )
-
     def hurt_by_blast(
         self,
         victim: Fighter,
@@ -692,7 +616,9 @@ class Fight:
         )
         self.deaths.count(by, victim)
 
-    def _damage_targets(self, hits: list[tuple[explosions.Target, float]], by: Peer | None) -> None:
+    def damage_targets(
+        self, hits: Sequence[tuple[explosions.Target, float]], by: Peer | None
+    ) -> None:
         loop = asyncio.get_running_loop()
         for target, loss in hits:
             if loss <= 0:
@@ -721,7 +647,7 @@ class Fight:
         [CONFIRMED: experiment] It is one of the map and counts for nobody.
         """
         if restarts == self.restarts:
-            self.explode(target.bomb.position, target.explosive, None)
+            self.blasts.explode(target.bomb.position, target.explosive, None)
 
     @property
     def geometry(self) -> Geometry:
