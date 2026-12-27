@@ -386,7 +386,6 @@ def test_a_shell_of_a_soldier_explodes_in_his_name() -> None:
     shot = Shot(direction, gun.mount.muzzle(direction))
     run_action(lambda: stage.fight.fire(body, shot, stage.fight.guns.ammunition(gun), gun.weapon))
     assert peer.health == 0
-
     told = messages.blown_up(0, 0, body.number, ())
     assert any(record[:6] == told[:6] for record in stage.sent)
 

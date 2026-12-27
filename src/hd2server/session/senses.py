@@ -19,6 +19,7 @@ from math import atan2, cos, degrees, dist, hypot, inf, pi, sin
 from typing import TYPE_CHECKING, NamedTuple
 
 from hd2server.gamefiles.figures import CROUCHING, LYING, STANDING
+from hd2server.gamefiles.items import Item
 from hd2server.gamefiles.scene import Vector
 from hd2server.session import combat
 from hd2server.session.bodies import Body
@@ -34,6 +35,7 @@ if TYPE_CHECKING:
 SEEN = 0x20  # The type of alarm, as scripts name it [CONFIRMED: static, 0x599AF0].
 _SHOT = 2  # [CONFIRMED: static, 0x599E10; experiment]
 _SHOT_PAST = 1  # [CONFIRMED: static, 0x599EF0; experiment]
+_COMRADE = 0x100  # A shot of the own side [CONFIRMED: static, 0x5B2A20, 0x5769E0; experiment].
 _WOUND = 0x40  # [CONFIRMED: static, 0x599F90; experiment]
 _DEAD = 0x200  # [CONFIRMED: static, 0x5B27C0, 0x599A50; experiment]
 # A bullet goes past somebody if it meets this and no part of the body: an upright cylinder with a round
@@ -254,16 +256,29 @@ class Senses:
     # --- Hearing -----------------------------------------------------------
 
     def hear_shot(self, shooter: Body, item: int | None, place: Vector) -> None:
-        """Let the other side hear a weapon."""
+        """Let both sides hear a weapon: a soldier's comrades learn at whom he shoots."""
         weapon = None if item is None else self._fight.things.table.get(item)
         if weapon is None or not weapon.heard:
             return
         for body, other in self._pairs():
-            if other is shooter:
-                x, y, z = body.position
-                if dist((x, y + _EARS, z), place) <= min(weapon.heard, body.hearing):
-                    self._alarm(body, _SHOT, other, place)
-                    self._fight.minds.notices(body, other, place, is_noise=True)
+            if other is shooter and self._hears(body, weapon, place):
+                self._alarm(body, _SHOT, other, place)
+                self._fight.minds.notices(body, other, place, is_noise=True)
+        if not isinstance(shooter, MapBody):
+            return  # [UNKNOWN] what soldiers on the side of a player learn from his shots.
+        target = self._fight.minds.target_of(shooter)
+        if target is None:
+            return
+        for body in self._fight.troops.awake():
+            if body is not shooter and _are_comrades(body, shooter):
+                if self._hears(body, weapon, place):
+                    # [HYPOTHESIS] Who fights already learns nothing new from it.
+                    self._alarm(body, _COMRADE, target)
+
+    @staticmethod
+    def _hears(body: MapBody, weapon: Item, place: Vector) -> bool:
+        x, y, z = body.position
+        return dist((x, y + _EARS, z), place) <= min(weapon.heard, body.hearing)
 
     # --- What happens to him -----------------------------------------------
 
@@ -322,6 +337,10 @@ def _has_body(peer: Peer) -> bool:
     """Tell whether a player lies dead on the map."""
     only_watches = peer.loadout is not None and peer.loadout.only_watches
     return peer.has_soldier and not peer.health and not only_watches
+
+
+def _are_comrades(one: MapBody, other: MapBody) -> bool:
+    return any(one.post.party in side and other.post.party in side for side in (_ALLIES, _ENEMIES))
 
 
 def _passes(shot: Shot, place: Vector, stance: int) -> float | None:

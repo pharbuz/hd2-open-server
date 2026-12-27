@@ -151,6 +151,10 @@ class Gunner:
         self._idle = 0.0  # Seconds since the last round of the gun.
 
     @property
+    def target(self) -> Body | None:
+        return self._target
+
+    @property
     def is_on(self) -> bool:
         return self._body.seat is not None
 
@@ -252,6 +256,7 @@ class Gunner:
         elif self._reaches(gun, self._target):
             self._begin(_State.FIRES, self._between(_BURST))
             self._ready = PASS  # He turns the gun first.
+            self._look_at(self._target)
         else:
             self._wait(seen)
 
@@ -337,9 +342,7 @@ class Gunner:
         if self._ready > PASS / 2:
             return
         # He goes on at who has just died, and at who is not seen for a moment [CONFIRMED: experiment].
-        if target.health:
-            sight = self._fight.senses.last_look(body, target)
-            self._is_line_free = sight is not None and sight.is_enough(self._tactics.temper)
+        self._look_at(target)
         x, y, z = (b - a for a, b in zip(gun.mount.origin, self._aim(target), strict=True))
         ammunition = self._fight.guns.ammunition(gun)
         if ammunition not in combat.MOUNTED and ammunition not in SHELLS:
@@ -358,6 +361,11 @@ class Gunner:
         self._ready = max(self._ready, -PASS) + firearm.interval + _FRAME
         self._fight.guns.fire(gun)
         self._fight.fire(body, Shot((x, y, z), gun.mount.muzzle((x, y, z))), ammunition, gun.weapon)
+
+    def _look_at(self, target: Body) -> None:
+        if target.health:
+            sight = self._fight.senses.last_look(self._body, target)
+            self._is_line_free = sight is not None and sight.is_enough(self._tactics.temper)
 
     def _turn(self, way: Vector) -> None:
         x, y, z = way

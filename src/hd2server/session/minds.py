@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from hd2server.session.senses import Sight
 
 # The first digit of what he knows, by the type of the alarm. [HYPOTHESIS for the first one.]
-_FIRST_NEWS = {0x20: 1, 0x2: 3, 0x40: 4, 0x1: 4}
+_FIRST_NEWS = {0x20: 1, 0x100: 2, 0x2: 3, 0x40: 4, 0x1: 4}
 _NO_WEAPON = -1  # Instead of the class of one.
 _ENEMY = 2  # The party. The mind of comrades and prisoners was not read: they do not fight.
 _HANDED_OVER = 0.2  # Seconds until he does something.
@@ -132,6 +132,14 @@ class Minds:
         """Let a soldier who fights already know what he heard, or who hit him or shot past him."""
         if (mind := self._minds.get(body.number)) is not None:
             mind.tactics.notices(about, place, is_noise=is_noise)
+
+    def target_of(self, body: MapBody) -> Body | None:
+        """Return whom a soldier fights."""
+        mind = self._minds.get(body.number)
+        if mind is None:
+            return None
+        gunner = mind.tactics.gunner
+        return gunner.target if gunner.is_on else mind.target
 
     def shakes(self, body: MapBody, by: int, *, is_shot: bool) -> None:
         """Wear out the nerves of a soldier who fights."""
