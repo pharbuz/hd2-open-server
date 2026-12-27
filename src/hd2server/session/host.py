@@ -729,7 +729,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
         for shot in state.shots[:1]:  # As for the player's own gun.
             # Reliable states have counted against the allowance already.
             if not newest or peer.event_allowance.take():
-                self._fight.fire(peer, shot, self._vehicles.ammunition(state))
+                ammunition = self._vehicles.ammunition(state)
+                self._fight.fire(peer, shot, ammunition, self._vehicles.weapon(state))
         for car in steps:
             if self._fight.mines.drive_over(peer, car):
                 break

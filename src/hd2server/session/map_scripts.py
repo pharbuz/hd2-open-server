@@ -15,7 +15,7 @@ from random import Random
 from typing import TYPE_CHECKING
 
 from hd2server.gamefiles.script_language import Value
-from hd2server.gamefiles.stands import NO_SPEECH_LENGTH
+from hd2server.gamefiles.sounds import NO_SPEECH_LENGTH
 from hd2server.session import script_calls
 from hd2server.session.explosions import Explosive
 from hd2server.session.messages import ALLIES, AXIS, Animation
@@ -183,7 +183,9 @@ class MapScripts:
             case "door_lock", (str() as thing, locked):
                 if (entity := self._entity(thing)) is not None:
                     fight.doors.lock(entity, is_locked=bool(locked))
-            case ("setalarmtype" | "human_setalarm" | "human_setsightrange"), _:
+            case (
+                "setalarmtype" | "human_setalarm" | "human_setsightrange" | "human_sethearrange"
+            ), _:
                 self._set_sense(script.thing, name, arguments)
             case "human_kill", (str() as thing, *_):
                 self._kill(thing)
@@ -232,6 +234,8 @@ class MapScripts:
                 self._fight.senses.end_alarm(body)
             case "human_setsightrange", (int() | float() as metres, *_):
                 body.sight = metres
+            case "human_sethearrange", (int() | float() as metres, *_):
+                body.hearing = metres
 
     def _walk(self, script: Script, name: str, arguments: tuple[Value, ...]) -> None:
         """[CONFIRMED: static, 0x443B50] Send a soldier to a point of the ways, and let the script wait.

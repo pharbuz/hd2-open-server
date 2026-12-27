@@ -1,7 +1,7 @@
-# How the soldiers of a cooperative mission notice and shoot (B41; so far this server has sight and the alarm that it raises, `session/senses.py`)
+# How the soldiers of a cooperative mission notice and shoot (B41; so far this server has sight, the hearing of shots and the alarm that they raise, `session/senses.py`)
 
 Found on 2026-12-26 in `HD2DS.exe` by reading the program; `HD2DS_SabreSquadron.exe`, which runs the cooperative missions, has the
-functions of sight, noises, hearing, aim, fire and difficulty at the same addresses, the same but for addresses in them, and all 255 numbers that they load are the same. Only sight was recorded so far ("Sight on the original"). **[CONFIRMED: static]** says that the program holds a rule, not that a mission shows it. Before code depends on
+functions of sight, noises, hearing, aim, fire and difficulty at the same addresses, the same but for addresses in them, and all 255 numbers that they load are the same. Sight and hearing were recorded ("Sight on the original", "Hearing on the original"). **[CONFIRMED: static]** says that the program holds a rule, not that a mission shows it. Before code depends on
 one, a check from the end of this page has to be made on the original.
 
 ## What a soldier brings along
@@ -92,11 +92,11 @@ The same scripts and the same scripted player, Burgundy3, `bur03_26`, sight 200,
 | 97.7 m | 10 of 10 | 10 of 10 | 0.78 and 0.69 s |
 | 103.2 m | 0 of 10 | 0 of 10 | |
 
-The door of Burgundy2 gives the same on both, as long as it is open. Left out here: the leaf of an open door hides nobody; cars and other people hide nobody; the dead are not looked at; each pair has its turn every 0.95 s, however many there are.
+The door of Burgundy2 gives the same on both, as long as it is open. Left out here: the leaf of an open door hides nobody; cars and other people hide nobody; the dead are not looked at; a mounted gun hides the player who sits at it; somebody in a car counts as in motion only by his own state, not by the car's (what the original does is [UNKNOWN]); the byte +5 of a script, with which the program lets no alarm begin (0x43E6C1, [UNKNOWN] what sets it), is not known here; each pair has its turn every 0.95 s, however many there are.
 
 ## Hearing [CONFIRMED: static, 0x45A8A0, 0x5B2A20]
 
-A noise has a near and a far distance, those of the first sound of its group in `Tables\IngameSounds.def` if the caller gives none (the format of the table was not read yet). Its strength is 1 up to the near one and falls evenly to 0
+A noise has a near and a far distance, those of the first sound of its group in `Tables\IngameSounds.def` if the caller gives none ("The table of sounds"). Its strength is 1 up to the near one and falls evenly to 0
 at the far one; some noises (bit 0x20) are weakened further by walls between sectors [UNKNOWN how]. A soldier hears it when it is not further than the far distance and not further than his own hearing. In the
 0.25 s after a shot of his own he misses one that is weaker than a random number between 0 and 0.7. Noises of his own side are left out, except the calls below.
 
@@ -108,7 +108,7 @@ at the far one; some noises (bit 0x20) are weakened further by walls between sec
 | 6 | 0x3000000E | 16 |
 | 8, 9 | 0x3000000F, if it comes from an enemy | |
 
-By their sources kind 0 are steps, 1 shots [HYPOTHESIS]; the others are [UNKNOWN]. Kinds 5, 7, 10 and 11 are never heard, and somebody in a vehicle of kind 4 does not hear kind 0.
+The kinds are the categories of the table of sounds, in its order: 0 steps, 1 handling of things, 2 shots, 3 handling of weapons, 4 a bullet that strikes, 5 falls, 6 explosions, 7 versions, 8 vehicles, 9 speech [CONFIRMED: game files]. The place of the listener is 0.25 m above his feet. Only noises whose source is a person get this far (0x45A8A0). Kinds 5, 7, 10 and 11 are never heard, and somebody in a vehicle of kind 4 does not hear kind 0.
 Three noises call something of their own:
 
 | Noise | Event | Bit for `OnAlarm` |
@@ -117,7 +117,32 @@ Three noises call something of their own:
 | 4 with a strength over 0.95, **not** of the own side: a shot that goes past [HYPOTHESIS] | 0x40000011 (0x576BB0) | 1 |
 | 9 whose source is dead | 0x20000012 (0x576920), then it is heard the normal way too | 0x80 |
 
-Being hit is 0x40000015, 0x40000010 a shot that goes past [HYPOTHESIS].
+Being hit is 0x40000015, 0x40000010 a shot that goes past [HYPOTHESIS]. A wound by somebody (0x599F90) begins `OnAlarm` with 0x40, and 0x599A50 with 0x200, which is a dead comrade that he sees [HYPOTHESIS, next section].
+
+### The table of sounds [CONFIRMED: game files]
+
+`Tables\IngameSounds.def`, the same in both games, read by `gamefiles/sounds.py`: chunks of `u16` number and `u32` size, header included. 1000 the file, in it 1100 a category (1110 its name), in it 1200 a group (1210 its name),
+in it 1300 a sound (1400 the file it plays, 1420 `f32` near, 1430 `f32` far, in metres). The number at 0x98 of a weapon in `items.sav` is the group of its shot in category 2: checked by the names of 44 weapons. The far distance is 100 m for most weapons, 200 m for rifles
+such as the K98, Lee Enfield and Arisaka and for cannons, 150 m for the MG 42 and ZB 26, 50 m for the MG 15 and MG 81, 15 m for the silenced Sten, the P08 with a silencer and the De Lisle. Which weapon a mounted gun or a gun of a car is, is in its model: `itemid<n>` in the properties of the node `BARREL<seat>_<n>`.
+
+### Hearing on the original [CONFIRMED: experiment]
+
+Recorded on 2026-12-26 and 2026-12-27 with the original Sabre Squadron server on Burgundy3: soldier `bur03_26` with a script of our own, all others asleep, a scripted player with a Thompson (far distance 100 m). The time that he crouched in `OnAlarm` was made to tell `_GetAlarmType`.
+
+| What | Heard |
+|---|---|
+| shots from behind at 60, 95 and 105 m, ten each, his hearing 250 m | 10, 10 and 0 of 10, median 0.38 and 0.36 s after the shot; **here the same 30 answers**, 0.31 and 0.32 s |
+| shots at 45, 48, 52 and 55 m, his hearing 50 m, seven in all | all up to 48 m, none from 52 m on |
+| type of the alarm of a shot | 2 |
+| runs, walks, crouched and lying motion at 6 to 24 m in front of him, alarm by sight off | never |
+| grenades that went off at 12, 24 and 45 m (each killed its thrower), all alarms but 16 off; ten more at 7 to 110 m; their throws | never |
+| bullets that flew past his head at 0.5 to 3 m, his hearing 5 m | never; with his hearing at 250 m one alarm of type 256 that the thing hit behind him can have caused |
+
+Whether the steps of a real client are heard is [UNKNOWN]: the scripted player sends no animation, and the program makes the noise of a step from the animation (0x7BEA10).
+Once in most recordings an alarm of type 512 followed after the two soldiers 76 and 77 near him had been killed by the explosion of the map, never without that [HYPOTHESIS: he saw them dead].
+
+**Here** only shots are heard, of players' weapons, mounted guns and guns of cars. Left out until they are recorded: doors and other things that somebody handles, a bullet that strikes near him, a wound, a dead comrade, calls for help (all [UNKNOWN] on the original but for the rules above), the weakening by walls, and the misses right after a shot of his own (nobody shoots yet).
+Without `--game-dir` nobody hears anything.
 
 ## Aim [CONFIRMED: static, 0x573EF0, 0x5740F0]
 
@@ -277,6 +302,5 @@ One soldier on a copy of a mission, with a script of our own (`HUMAN_SETMODE_Sta
 | Rule | Run | What must come out |
 |---|---|---|
 | Turned head | the same with the head of the soldier 30 degrees off his body | more is seen on the side the head is turned to |
-| Hearing | the player behind the soldier shoots; hearing set to 20, distance 15 and 25 m | alarm at 15 only |
 | Bursts and pauses | the messages of 200 shots of one soldier, by time | bursts of at most 0.4 s, 0.3 to 0.7 s between them (more for the messages' own steps) |
 | Scatter and difficulty | the direction of 200 shots at a player at 100 m, `coopdifficulty` 1 and 3 | sideways only (compare only shots in one direction), at most twice as far with 1 as with 3; the health lost per hit 0.2 to 1 |

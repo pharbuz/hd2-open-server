@@ -10,18 +10,15 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from itertools import product
-from struct import iter_unpack
 
 from hd2server.gamefiles.game_map import MapModels
 from hd2server.gamefiles.scene import (
-    CHUNK_HEADER,
     NAME,
     POSITION,
     SCALE,
     Node,
     Place,
     Vector,
-    chunks,
     floats,
     rotate,
     scene_records,
@@ -30,9 +27,7 @@ from hd2server.gamefiles.scene import (
 _KIND, _CORNERS = 0x4011, 0x4050  # Of a place: what it is, and the corners of a box.
 _SOUND, _BOX = 4, 6
 _INNER = re.compile(r'"([^".]+\.[^"]+)"')  # A thing on the map and a node of its model.
-_TABLE, _LENGTHS = "tables\\ingamesounds.def", 1050
 # [CONFIRMED: static, 0x45D0C0] Milliseconds; and the seconds of a line that has no length.
-_SHORTEST, NO_SPEECH_LENGTH = 100, 2.0
 _AHEAD = 0.0, 0.0, 1.0
 _NOT_TURNED = 0.0, 0.0, 0.0, 1.0
 
@@ -118,15 +113,3 @@ def _around(places: Iterable[Place], low: Vector, high: Vector) -> tuple[Vector,
     corners = [_through(places, corner) for corner in product((a, d), (b, e), (c, f))]
     xs, ys, zs = zip(*corners, strict=True)
     return (min(xs), min(ys), min(zs)), (max(xs), max(ys), max(zs))
-
-
-def load_speech_lengths(models: MapModels) -> dict[int, float]:
-    """Return the seconds of every spoken line by its number."""
-    data = models.files.read(_TABLE)
-    lengths = {}
-    for number, start, end in chunks(data, CHUNK_HEADER, len(data)):
-        if number == _LENGTHS:
-            for line, milliseconds in iter_unpack("<II", data[start:end]):
-                if milliseconds >= _SHORTEST:
-                    lengths[line] = milliseconds / 1000
-    return lengths

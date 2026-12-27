@@ -130,11 +130,14 @@ but **how it sees, hears, aims and picks its way is in the program, not in the f
 Libya3 65 until the recording ends, Sicily1 85, Sicily2 69); waking on Libya1 as in five recordings with three difficulties, within one pass, as long as no soldier has noticed anything.
 359 of 359 soldiers of Libya3, Brest, Burgundy3 and Sicily1 stand where the map file says, at most 0.09 m beside it, and look the same way.
 
-**Alarm:** a soldier who sees somebody of the other side begins `OnAlarm` (`session/senses.py`, `soldiers.md`), unless `OnDeath` is about to begin (0x43E690); `_GetAlarmType` is the type of his last alarm.
+**Alarm:** a soldier who sees somebody of the other side or hears him shoot begins `OnAlarm` (`session/senses.py`, `soldiers.md`), unless `OnDeath` is about to begin (0x43E690); `_GetAlarmType` is the type of his last alarm.
 
 `bur03_27` of Burgundy3 did not get up again on the original once a script of our own had let him lie down, nor crouch; `bur03_26` with the same script did, in three recordings (2026-12-26). Why is [UNKNOWN]; here both get up.
 
-**What this server leaves out** until the end of B41: hearing and the fight. After `EndScript` in `OnAlarm` a soldier stays where he is, and `OnAlarmDone` never comes. A script stops for good at a call that lets a soldier drive or attack. A question that it cannot answer makes the whole condition not hold:
+A scripted player who stood 265 or 275 m from the zone where he had begun when the round started (10.4 s) died in that moment on the original, cause 12, by himself, twice on Burgundy3 (2026-12-27); at 233 m, and there later in the round, he lived. The cause is [UNKNOWN]; no script of the mission does it. Here he lives. A real player cannot
+get that far before the round.
+
+**What this server leaves out** until the end of B41: the fight. After `EndScript` in `OnAlarm` a soldier stays where he is, and `OnAlarmDone` never comes. A script stops for good at a call that lets a soldier drive or attack. A question that it cannot answer makes the whole condition not hold:
 `_SPGetGameType` (in no condition). Also without effect:
 `CheckpointJoin` and `CheckpointSeparate` (they change the ways), `SetActorState` of a box and of the barrier `la_zavora_.zavora` on Burgundy1, and everything that only a single player sees. Whether a hidden soldier can be hit is
 [UNKNOWN]; here it cannot. Knives, grenades and the explosion of a destroyed car hurt soldiers of the map here as they hurt players; that has not been recorded on the original [UNKNOWN].
@@ -253,7 +256,7 @@ the way that soldiers make for each other and for players (0.5 m beside the trac
 | Question | Task | How to find it |
 |---|---|---|
 | The 3 bits at the end of the roster entry; whether a hidden soldier can be hit; what killing a comrade costs | B41 | recordings; static |
-| Sight, hearing, aim, rate of fire, effect of the difficulty | B41 | found in the program on 2026-12-26: `soldiers.md`; sight is recorded, the rest is not |
+| Sight, hearing, aim, rate of fire, effect of the difficulty | B41 | found in the program on 2026-12-26: `soldiers.md`; sight and hearing are recorded, the rest is not |
 | Alarm types; what a soldier does once he is alarmed | B41 | found in the program on 2026-12-26: `soldiers.md`; recordings are missing |
 
 If the last row cannot be found, the soldiers must not get a made-up mind (`AGENTS.md`, "Never invent"): then B41 stops, B42 and B43 with it, and the human decides.

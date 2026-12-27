@@ -17,6 +17,7 @@ from hd2server.gamefiles.human_store import read_people
 from hd2server.gamefiles.items import ITEM_TABLE, Item, read_items
 from hd2server.gamefiles.map_objects import load_objects
 from hd2server.gamefiles.maplist import VIP, Map
+from hd2server.gamefiles.sounds import SOUNDS, read_ranges
 from hd2server.session.combat import HELMETS
 from hd2server.session.host import GameSessionHost
 from hd2server.session.maps import AFRICA1, SpawnPoints, playable
@@ -70,10 +71,19 @@ def _read_items(game_dir: Path | None, *, sabre: bool = False) -> dict[int, Item
     if game_dir is not None:
         try:
             with GameFiles(game_dir, sabre=sabre) as files:
-                return read_items(files.read(ITEM_TABLE))
+                return read_items(files.read(ITEM_TABLE), _read_shots(files))
         except (OSError, ValueError) as error:
             _LOG.warning("items not read: nothing can be taken up", extra={"error": str(error)})
     return {}
+
+
+def _read_shots(files: GameFiles) -> tuple[float, ...]:
+    """Return how far the shots are heard, by their place in the table of sounds."""
+    try:
+        return read_ranges(files.read(SOUNDS))
+    except (OSError, ValueError) as error:
+        _LOG.warning("sounds not read: no soldier hears shots", extra={"error": str(error)})
+    return ()
 
 
 def _read_people(game_dir: Path | None, *, sabre: bool = False) -> tuple[Soldier, ...]:

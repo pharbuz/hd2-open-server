@@ -10,6 +10,7 @@ import pytest
 from conftest import GAME_DIR
 from hd2server.gamefiles.figures import CROUCHING, LYING, STANDING, Figures
 from hd2server.gamefiles.game_map import GameFiles, GameMap, MapModels
+from hd2server.gamefiles.items import Item, Kind
 from hd2server.gamefiles.map_objects import load_objects
 from hd2server.gamefiles.script_language import read_code
 from hd2server.gamefiles.stands import Stand
@@ -18,11 +19,13 @@ from hd2server.session.map_soldiers import MapSoldier, Stationed
 from hd2server.session.maps import AFRICA1, SpawnPoints, playable
 from hd2server.session.peer import Peer
 from hd2server.session.senses import SEEN
+from hd2server.session.snapshot import Shot, VehicleState
 from hd2server.session.troops import MapBody
-from hd2server.session.world import Door
-from stage import Stage
+from hd2server.session.world import Car, Door, Gun
+from stage import Stage, run_action
 
 _GUARD, _OTHER = (MapSoldier(n, messages.AXIS, 0xFF, 400, ()) for n in (95, 96))
+_THOMPSON = 20
 _READY = 4.2  # Seconds until everybody looks.
 _ONCE = "OnAlarm() { SaveGameValue(1, _LoadGameValue(1) + 1); }"
 
@@ -31,7 +34,7 @@ def _points(script: str, party: int = 2) -> SpawnPoints:
     return replace(
         AFRICA1,
         world=replace(AFRICA1.world, things=(_GUARD,)),
-        posts=(Stationed("guard", _GUARD, (0.0, 0.0, 0.0), 0.0, party, 200.0),),
+        posts=(Stationed("guard", _GUARD, (0.0, 0.0, 0.0), 0.0, party, 200.0, 250.0),),
         programs={"guard": read_code(script)},
         stands={"guard": Stand("Guard", (0.0, 0.0, 0.0))},
         entities={"guard": _GUARD.entity},
@@ -213,12 +216,61 @@ def test_soldiers_see_through_some_things() -> None:
     assert fence.is_clear(*way, 9.0) and fence.power_lost(*way, 9.0) < inf
 
 
+def _shoot_behind(stage: Stage, distance: float, *, stab: bool = False) -> bool:
+    """Fire upwards from behind the soldier; return whether it alarmed him."""
+    stage.fight.things.table = {_THOMPSON: Item(1.0, 1, Kind.WEAPON, heard=100.0)}
+    start, way = (-distance, 0.25, 0.0), (0.0, 1.0, 0.0)
+    run_action(lambda: stage.shoot(start, way, by=0, item=_THOMPSON, stab=stab))
+    return _guard(stage).is_alarmed
+
+
+@pytest.mark.parametrize(("distance", "is_heard"), [(95.0, True), (105.0, False)])
+def test_a_shot_is_heard_as_far_as_its_sound(distance: float, is_heard: bool) -> None:
+    stage = _stage()
+    assert _shoot_behind(stage, distance) == is_heard
+    assert _guard(stage).alarm == (2 if is_heard else 0)
+    stage.play(_READY + 1)
+    assert _guard(stage).is_alarmed == is_heard  # He does not see who is behind him.
+
+
+@pytest.mark.parametrize(("distance", "is_heard"), [(48.0, True), (52.0, False)])
+def test_a_script_sets_the_hearing(distance: float, is_heard: bool) -> None:
+    stage = _stage("HUMAN_SETHEARRANGE(50); " + _ONCE)
+    stage.play(0.5)
+    assert _shoot_behind(stage, distance) == is_heard
+
+
+def test_what_is_not_heard() -> None:
+    assert not _shoot_behind(_stage(party=4), 10.0)  # A comrade of the players.
+    assert not _shoot_behind(_stage(), 10.0, stab=True)
+    unwilling = _stage("SetAlarmType(2, false); " + _ONCE)
+    unwilling.play(0.5)
+    assert not _shoot_behind(unwilling, 10.0)
+    stage = _stage()
+    # An item that nobody knows.
+    run_action(lambda: stage.shoot((-30.0, 0.0, 0.0), (0.0, 1.0, 0.0), by=0))
+    assert not _guard(stage).is_alarmed
+
+
+def test_a_mounted_gun_is_heard_by_its_weapon() -> None:
+    stage = _stage()
+    stage.fight.things.table = {33: Item(1.0, 1, Kind.WEAPON, heard=150.0)}
+    gunner = stage.peers[0]
+    gunner.position = (-140.0, 0.0, 0.0)
+    shot = Shot((0.0, 1.0, 0.0), (-140.0, 1.0, 0.0))
+    run_action(lambda: stage.fight.fire(gunner, shot, 216))
+    assert not _guard(stage).is_alarmed
+    run_action(lambda: stage.fight.fire(gunner, shot, 216, 33))
+    assert _guard(stage).is_alarmed
+
+
 @pytest.mark.skipif(not (GAME_DIR / "Missions.dta").exists(), reason="game dir not present")
-def test_sight_from_the_files() -> None:
+def test_sight_and_hearing_from_the_files() -> None:
     """The original server saw as far as this soldier of Burgundy3 has in ``actors.bin``."""
     with GameFiles(GAME_DIR, sabre=True) as files:
         points = playable(load_objects(MapModels(files, "co_burgundy3")), "co_burgundy3")
-    assert {post.name: post.sight for post in points.posts}["bur03_26"] == 60
+    (post,) = (post for post in points.posts if post.name == "bur03_26")
+    assert (post.sight, post.hearing) == (60, 80)
 
 
 @pytest.mark.skipif(not (GAME_DIR / "Missions.dta").exists(), reason="game dir not present")
@@ -242,3 +294,17 @@ def test_a_closed_door_hides_a_player_as_recorded() -> None:
             stage.fight.senses._played = 4.0
             stage.play(2)
             assert body.is_alarmed == is_open
+
+
+@pytest.mark.skipif(not (GAME_DIR / "Missions.dta").exists(), reason="game dir not present")
+def test_weapons_of_seats_from_the_files() -> None:
+    with GameFiles(GAME_DIR) as files:
+        points = playable(load_objects(MapModels(files, "africa5_mp")), "africa5_mp")
+    vehicles = Stage(players=1).vehicles
+    vehicles.set_world(points.world)
+    tiger, *_ = (t.entity for t in points.world.things if isinstance(t, Car) and t.model.armour)
+    flak, *_ = (t.entity for t in points.world.things if isinstance(t, Gun))
+    guns = {thing.entity: thing.weapon for thing in points.world.things if isinstance(thing, Gun)}
+    assert set(guns.values()) == {46}
+    assert vehicles.weapon(VehicleState(flak, 0, 0, 0)) == 46
+    assert vehicles.weapon(VehicleState(tiger, 0, 0, 0)) is None  # The driver.
