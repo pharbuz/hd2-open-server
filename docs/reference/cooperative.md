@@ -138,7 +138,7 @@ Libya3 65 until the recording ends, Sicily1 85, Sicily2 69); waking on Libya1 as
 A scripted player who stood 265 or 275 m from the zone where he had begun when the round started (10.4 s) died in that moment on the original, cause 12, by himself, twice on Burgundy3 (2026-12-27); at 233 m, and there later in the round, he lived. The cause is [UNKNOWN]; no script of the mission does it. Here he lives. A real player cannot
 get that far before the round.
 
-**What this server leaves out** until B43: after `EndScript` in `OnAlarm` a soldier fights, searches and comes back (`soldiers.md`) or gives up, and uses mounted machine guns and cannons. Soldiers drive, and fire the guns of cars. A question that it cannot answer makes the whole condition not hold:
+**What this server leaves out:** after `EndScript` in `OnAlarm` a soldier fights, searches and comes back (`soldiers.md`) or gives up, and uses mounted machine guns and cannons. Soldiers drive, and fire the guns of cars. A question that it cannot answer makes the whole condition not hold:
 `_SPGetGameType` (in no condition). Also without effect:
 `CheckpointJoin` and `CheckpointSeparate` (they change the ways), `SetActorState` of a box, and everything that only a single player sees. Whether a hidden soldier can be hit is
 [UNKNOWN]; here it cannot. Knives, grenades and the explosion of a destroyed car hurt soldiers of the map here as they hurt players; that has not been recorded on the original [UNKNOWN].

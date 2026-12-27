@@ -12,6 +12,7 @@ from hd2server.gamefiles.stands import Stand
 from hd2server.session import combat, messages, voices
 from hd2server.session.map_soldiers import MapSoldier, Stationed
 from hd2server.session.maps import AFRICA1
+from hd2server.session.nerves import _State
 from hd2server.session.reports import Fall
 from hd2server.session.troops import MapBody
 from stage import BREN, Stage, run_action
@@ -153,7 +154,9 @@ def test_a_soldier_speaks_when_he_begins_to_fight(
     run_action(action)
 
 
-@pytest.mark.parametrize("state", ["fights", "has surrendered", "does not fight"])
+@pytest.mark.parametrize(
+    "state", ["fights", "drops his weapon", "has his hands up", "does not fight"]
+)
 def test_a_soldier_speaks_when_a_shot_just_misses_him(
     monkeypatch: pytest.MonkeyPatch, state: str
 ) -> None:
@@ -164,13 +167,13 @@ def test_a_soldier_speaks_when_a_shot_just_misses_him(
         stage = _stage(monkeypatch, 1)
         if state != "does not fight":
             stage.fight.minds.begin(_soldier(stage))
-        if state == "has surrendered":
-            mind = stage.fight.minds._minds[95]
-            monkeypatch.setattr(type(mind.tactics.giving_up), "is_silent", True)
+        gives_up = {"drops his weapon": _State.LETS_FALL, "has his hands up": _State.SURRENDERED}
+        if state in gives_up:
+            stage.fight.minds._minds[95].tactics.giving_up._state = gives_up[state]
         for seconds in (0.0, 4.5, 1.0):
             _wait(stage, seconds)
             stage.shoot((30.0, 1.4, 0.5), (-1.0, 0.0, 0.0), by=0)
-        assert stage.sent.count(spoken) == (2 if state == "fights" else 0)
+        assert stage.sent.count(spoken) == (2 if state in ("fights", "drops his weapon") else 0)
 
     run_action(action)
 

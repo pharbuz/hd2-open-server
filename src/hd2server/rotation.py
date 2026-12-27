@@ -143,8 +143,6 @@ class MapRotation:
             coop_lives=usual.coop_lives if coop_lives is None else coop_lives,
             coop_difficulty=usual.coop_difficulty if coop_difficulty is None else coop_difficulty,
         )
-        if style is Style.COOPERATIVE:
-            _LOG.warning("no real client has played a mission to its end yet")
         seed = randrange(1 << 32)
         self.style = style
         self._settings = settings
