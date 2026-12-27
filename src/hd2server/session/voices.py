@@ -17,7 +17,8 @@ if TYPE_CHECKING:
     from hd2server.session.fight import Fight
 
 _SILENT_AFTER = 1.0  # Seconds in which the same soldier says nothing more.
-_CRY_AGAIN, _SEEN_AGAIN = 0.2, 10.0  # The same line in the same voice, whoever has it.
+_CRY_AGAIN = 0.2  # The same line in the same voice, whoever has it.
+_AGAIN = {messages.SEEN_VOICE: 10.0, messages.MISSED_VOICE: 5.0}
 _FARTHER = 2.0  # A voice goes twice as far as its recording says.
 _OF_PLAYERS = 1, 4  # The first and the last voice that a player can have.
 
@@ -45,10 +46,10 @@ class Voices:
         line = messages.INJURY_VOICE if body.health else messages.DEATH_VOICE
         return self._speaks(body, line, _CRY_AGAIN)
 
-    def sees(self, body: MapBody) -> None:
-        """Let a soldier who fights say that he sees somebody."""
-        if self._speaks(body, messages.SEEN_VOICE, _SEEN_AGAIN):
-            self._fight.broadcast(messages.spoken(body.number, messages.SEEN_VOICE))
+    def says(self, body: MapBody, line: int) -> None:
+        """Let a soldier say one of the lines of those who fight, if he does and has not given up."""
+        if self._fight.minds.is_defiant(body) and self._speaks(body, line, _AGAIN[line]):
+            self._fight.broadcast(messages.spoken(body.number, line))
 
     def _speaks(self, body: Body, line: int, pause: float) -> bool:
         now, voice = monotonic(), self._voice(body)

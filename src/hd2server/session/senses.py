@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from hd2server.gamefiles.figures import CROUCHING, LYING, STANDING
 from hd2server.gamefiles.items import Item
 from hd2server.gamefiles.scene import Vector
-from hd2server.session import combat
+from hd2server.session import combat, messages
 from hd2server.session.bodies import Body
 from hd2server.session.nerves import DEAD, HIT, SHOT_PAST
 from hd2server.session.peer import Peer
@@ -184,8 +184,7 @@ class Senses:
         look.point = (look.point + 1) % _POINTS
         if look.free and not was_seen:
             self._alarm(body, SEEN, other)
-            if self._fight.minds.fights(body):
-                self._fight.voices.sees(body)
+            self._fight.voices.says(body, messages.SEEN_VOICE)
 
     def _look_at_dead(self, body: MapBody, other: Body, look: _Look) -> None:
         """Find somebody dead once, in the stance in which he died [CONFIRMED: experiment]."""
@@ -320,6 +319,7 @@ class Senses:
                     self._alarm(body, _SHOT_PAST, other)
                     self._fight.minds.notices(body, other, other.position, is_noise=False)
                     self._fight.minds.shakes(body, SHOT_PAST, is_shot=True)
+                    self._fight.voices.says(body, messages.MISSED_VOICE)
 
     # --- Alarm -------------------------------------------------------------
 

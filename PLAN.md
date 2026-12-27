@@ -88,7 +88,7 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
 | B53 | DONE 2026-12-27 (`session/magazines.py`). Shots that come faster than the weapon can fire, or out of an empty one, do not count (`session-transport-31568.md`, "Shells and launchers"). | — | the table's pause and the rounds of the weapon decide; a real client loses no shot |
 | B54 | DONE 2026-12-27 (`session/scenery.py`). Scenery that breaks: windows, furniture, the radio of Libya1 (`docs/reference/map-objects.md`, "Scenery that breaks"). | — | the same groups, pieces and versions as in recordings of Libya1, Sicily1 and Czech1; a player who joins later is told |
 | B55 | DONE 2026-12-27. Structure review of 1fae4f3: `session/grenades.py` and `session/deaths.py` out of `session/fight.py`; `Fight.set_map`, `Fight.now` and `Fight.ground` instead of the host's own knowledge. `session/host.py` stays one module; `Fight.explode` is cut with B45. | structure review | same messages before and after |
-| B56 | What the enemies say in a fight but line 121: lines 118 (at most every 8 s) and 122 (every 5 s), and the long death (116) | B30 | the events are found in the program; seen at the same moments as in the recordings |
+| B56 | DONE 2026-12-27 (`docs/reference/soldiers.md`, "Voices"). What the enemies say in a fight but line 121: 122 when a shot just misses them; 118 is only for a game played alone. The long death (116) is left out: which deaths those are is [UNKNOWN] | B30 | the events are found in the program; seen at the same moments as in the recordings |
 | B11 | ~~Normalize line endings~~ DONE 2026-12-21 (`.gitattributes`, `* text=auto`) | — | no CRLF-only diffs across Windows/macOS |
 
 ## Cross-cutting risks

@@ -71,8 +71,8 @@ _WRECKED_CAR = 5  # Another one: the car around the player was destroyed.
 _SCENERY_MESSAGE = 7
 _ITEM_ON_MAP, _NEW_ITEM = 12, 1  # A message, and what it is about; 0 is an item already there.
 # Lines of the soldier's voice: "injury" and "short death" in the program's list, and what a soldier
-# of the map says who sees somebody.
-INJURY_VOICE, DEATH_VOICE, SEEN_VOICE = 117, 115, 121
+# of the map says who sees somebody or whom a shot just misses.
+INJURY_VOICE, DEATH_VOICE, SEEN_VOICE, MISSED_VOICE = 117, 115, 121, 122
 # The place of a hit: metres from the player's position, 7 bits each that wrap around.
 _OFFSET_BITS, _OFFSET_SCALE = 7, 63.5
 # Two angles in 5 bits each; the second only when it is not small.

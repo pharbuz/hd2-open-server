@@ -251,7 +251,7 @@ one, and search 0.2 s after they find none; search becomes attack or defence whe
 | he is hit | -15 |
 | a shot goes past him | -2 |
 | events 0x20000004 [UNKNOWN] and 0x20000012 (a dead one) | -5 |
-| event 0x10000003 [UNKNOWN] | +10 |
+| event 0x10000003: he killed an enemy; only in a game played alone (0x5AD050), so never on a server | +10 |
 | every 5 s | +2, less the number of enemies he sees |
 | the fight ends | full again |
 
@@ -436,7 +436,9 @@ Two digits of the number of a recording are metres: 15 for the cries of the sets
   and in five groups of players who were hurt in one moment two were heard with the same line, the others not: so theirs were random. This server always takes a random one; when the program gets a number is [UNKNOWN].
   The table of soldiers has a number 1 to 4 for some of them too (0x26DE, 3 for this one), but the recordings do not agree with it.
 * **Line 121:** an enemy who fights sees somebody (event 0x30000001, 0x53EDF0). This server says it when the first point of somebody comes into his sight, or when he begins to fight because of what he saw. Not compared with the original in the same fight.
-* Lines 118 (every 8 s at most) and 122 (every 5 s) come with other events of a fight (0x10000003, 0x40000010, 0x40000011) and are not said by this server (B56).
+* **Line 122:** a shot just misses an enemy who fights (events 0x40000010 and 0x40000011), at most every 5 s; in seven recordings.
+* Who has surrendered says neither: slot 0x100 of the mind (0x553F60) asks for goal 5 in the state 0x2000003, which is surrender [HYPOTHESIS].
+* **Line 118** is that of an enemy who has killed one of his enemies (event 0x10000003, 0x5AD050, at most every 8 s). The function ends at once unless the game is played alone, so a server never says it, and none of 384 recordings has it.
 
 ## The difficulty [CONFIRMED: static, 0x5B6FC0, 0x5AE520, 0x5740F0]
 
@@ -456,7 +458,7 @@ Who shoots at his own side and is no player does no harm.
 
 ## What is still [UNKNOWN]
 
-* The part of goal 6 for vehicles, whether a Pak is fired at vehicles, how often a gunner hits far away, what kind 3 does, the events 0x20000004 and 0x10000003, what else sets the point `+0x190` besides the start, what makes a point a good one (0x54B1F0, 0x54CF80, 0x551FE0).
+* The part of goal 6 for vehicles, whether a Pak is fired at vehicles, how often a gunner hits far away, what kind 3 does, the event 0x20000004, what else sets the point `+0x190` besides the start, what makes a point a good one (0x54B1F0, 0x54CF80, 0x551FE0).
 * When a player who stops is lost.
 * When somebody who moves gets another factor than 1.6, and where the head of a soldier points while he stands.
 * Whether a hidden soldier can be hit, and what killing a comrade costs: not looked for in this search.

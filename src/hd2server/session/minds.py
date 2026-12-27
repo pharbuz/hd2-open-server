@@ -129,7 +129,7 @@ class Minds:
                 tactics.begins_with(*body.alarmed_by, _FIRST_NEWS[body.alarm])
             self._minds[body.number] = _Mind(body, tactics)
             if body.is_alarmed and body.alarm == SEEN:
-                self._fight.voices.sees(body)
+                self._fight.voices.says(body, messages.SEEN_VOICE)
 
     def notices(self, body: MapBody, about: Body, place: Vector, *, is_noise: bool) -> None:
         """Let a soldier who fights already know what he heard, or who hit him or shot past him."""
@@ -138,6 +138,11 @@ class Minds:
 
     def fights(self, body: MapBody) -> bool:
         return body.number in self._minds
+
+    def is_defiant(self, body: MapBody) -> bool:
+        """Tell whether a soldier fights and has not surrendered."""
+        mind = self._minds.get(body.number)
+        return mind is not None and not mind.tactics.giving_up.has_surrendered
 
     def target_of(self, body: MapBody) -> Body | None:
         """Return whom a soldier fights."""

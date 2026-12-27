@@ -509,7 +509,7 @@ capture: local only
   (`docs/reference/session-transport-31568.md`, "Wrecks"; `gamefiles/map_bombs.py`, `session/explosions.py`). Model and time come from the game files. Only parts within the radius count now, for whole things too.
   Compared with lists read from the running original on Arctic3 and Africa1. Two scripted games of Arctic3 played in full on both: the same tanks go, and who throws at a wreck dies; one thrower without a wreck
   near lost 345 there and nothing here. In two other recordings the second player at a wreck was hurt 2.9 s late or not at all there: an explosion works through a list (B45, below). Not seen with a real client: no message is new.
-- Voices, B30 (2026-12-27): not every wound is heard, by the rules of the program (`session/voices.py`); enemies say that they see somebody. The rules agree with 162 heard and 82 silent recorded wounds; the voice that a player gets is random, as five
+- Voices, B30 (2026-12-27): not every wound is heard, by the rules of the program (`session/voices.py`); enemies say that they see somebody or that a shot just missed them (B56). The rules agree with 162 heard and 82 silent recorded wounds; the voice that a player gets is random, as five
   recorded groups show. Not seen with a real client.
 - An explosion is a front, B45 (2026-12-27): it hurts one thing after the other, as far as it has come, in the order in which the original finds them in the grid of `tree.klz` (`session/blasts.py`,
   `docs/reference/session-transport-31568.md`, "One after the other"). Who stood at a wreck before its pieces lay still is hurt up to seconds later. Of 52 lists read from the original before 49 agree (three of them in the
@@ -597,8 +597,8 @@ capture: local only
 
 ## Next actions
 
-1. The cooperative style with real clients: B43. Then B30.
-2. For the human, B3 and B49: start this server with its default `--master` and join it with a real client from the internet list; UDP ports 31567 to 31570 have to be reachable from outside.
+1. The cooperative style with real clients: B43. In the same sessions: scenery that breaks (B54), explosions (B45), voices (B30, B56), shots and magazines (B53).
+2. For the human, B49: start this server with its default `--master` and join it with a real client from the internet list; UDP ports 31567 to 31570 have to be reachable from outside.
 - For the human: `win_play/ServerList.bin` (2606 bytes, a list of community servers, used by no code) is in the public repository since b01c3d8. Removing it leaves it in
   the history; rewriting that needs the human's yes. Holds up nothing.
 
@@ -608,7 +608,7 @@ capture: local only
 - In one of the recorded lives the original gave two magazines for the Bren the object number 65535 and skipped their own (56 and 57). The cause is not known; this server always numbers them.
 - Bullets go through walls without `--game-dir`, and always through doors that players open or close: only
   the static shape of the map is known. The body for shots is the one of the game's files at rest: walking, turning slowly and
-  flinching are not followed; without the files it is made of cylinders. Rate of fire and ammunition are not checked. A client tells itself how hard it fell.
+  flinching are not followed; without the files it is made of cylinders. A client tells itself how hard it fell.
   Items that a player moves to the back or the head are not shown to others (nor by the original).
 - Laid explosives (items 67 and 68) work only at the places for charges of the maps with objectives, as on the original.
 - Objectives: Africa3, Africa4 and Arctic1 were not played with a real client, Africa1 and Arctic3 only entered; who leaves the game with the documents of Burma1 takes them along, as on the original.
@@ -633,7 +633,7 @@ capture: local only
   world state of Africa1 and cannot start.
 - When a script changes the weather during a round, nobody is told: the weather is the one of the beginning.
 - Who destroys a car with a friend in it dies too: recorded with scripted clients, not seen with a real one.
-- Differences with an entry of their own in `PLAN.md`: some of what enemies say in a fight (B56).
+- Differences with an entry of their own in `PLAN.md`: none open but B43 and B49, which need real clients.
 - Locking and unlocking doors was not seen with a real client; HD2.exe did not offer it on Czech4. Picking a lock is only told to the others (`docs/reference/map-objects.md`, "Locks").
 - Public listing, GameSpy answers with players against a recording, ISD1 audio,
   most of the equipment that Sabre Squadron adds, other maps/styles: not verified.

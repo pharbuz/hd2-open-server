@@ -16,6 +16,7 @@ from stage import Stage, run_action
 
 _SOLDIERS = [MapSoldier(n, messages.AXIS, 0xFF, 400, ()) for n in (95, 96)]
 _SPOKEN = messages.spoken(95, messages.SEEN_VOICE)
+_FIGHTS = "OnAlarm() { EndScript(); }"
 
 
 def _stage(monkeypatch: pytest.MonkeyPatch, *players: int, script: str = "") -> Stage:
@@ -34,7 +35,11 @@ def _stage(monkeypatch: pytest.MonkeyPatch, *players: int, script: str = "") -> 
             programs={"s95": read_code(script)} if script else {},
             stands={"s95": Stand("s95", (0.0, 0.0, 0.0))},
             entities={"s95": 95},
-            voices=({}, *({115: 15.0, 117: 15.0},) * 4, {115: 30.0, 117: 30.0, 121: 30.0}),
+            voices=(
+                {},
+                *({115: 15.0, 117: 15.0},) * 4,
+                {115: 30.0, 117: 30.0, 121: 30.0, 122: 30.0},
+            ),
         )
     )
     turns = iter(players)
@@ -113,14 +118,19 @@ def test_who_sees_somebody_says_so_every_ten_seconds(monkeypatch: pytest.MonkeyP
     def action() -> None:
         stage = _stage(monkeypatch, 1)
         stage.peers[0].position = (30.0, 0.0, 0.0)
-        said = stage.fight.voices.sees
-        said(_soldier(stage))
-        said(_soldier(stage, 96))
+        for number in (95, 96):
+            stage.fight.minds.begin(_soldier(stage, number))
+
+        def says(number: int = 95) -> None:
+            stage.fight.voices.says(_soldier(stage, number), messages.SEEN_VOICE)
+
+        says()
+        says(96)
         _wait(stage, 9.9)
-        said(_soldier(stage))
+        says()
         assert stage.sent.count(_SPOKEN) == 1
         _wait(stage, 0.2)
-        said(_soldier(stage))
+        says()
         assert stage.sent.count(_SPOKEN) == 2
 
     run_action(action)
@@ -131,11 +141,33 @@ def test_a_soldier_speaks_when_he_begins_to_fight(
     monkeypatch: pytest.MonkeyPatch, fights: bool
 ) -> None:
     def action() -> None:
-        script = "OnAlarm() { EndScript(); }" if fights else "OnAlarm() { }"
+        script = _FIGHTS if fights else "OnAlarm() { }"
         stage = _stage(monkeypatch, 1, script=script)
         stage.peers[0].position = (30.0, 0.0, 0.0)
         stage.play(6)
         assert stage.sent.count(_SPOKEN) == fights
+
+    run_action(action)
+
+
+@pytest.mark.parametrize("state", ["fights", "has surrendered", "does not fight"])
+def test_a_soldier_speaks_when_a_shot_just_misses_him(
+    monkeypatch: pytest.MonkeyPatch, state: str
+) -> None:
+    """As in the recordings: 122 comes with the shot, for one who fights."""
+    spoken = messages.spoken(95, messages.MISSED_VOICE)
+
+    def action() -> None:
+        stage = _stage(monkeypatch, 1)
+        if state != "does not fight":
+            stage.fight.minds.begin(_soldier(stage))
+        if state == "has surrendered":
+            mind = stage.fight.minds._minds[95]
+            monkeypatch.setattr(type(mind.tactics.giving_up), "has_surrendered", True)
+        for seconds in (0.0, 4.5, 1.0):
+            _wait(stage, seconds)
+            stage.shoot((30.0, 1.4, 0.5), (-1.0, 0.0, 0.0), by=0)
+        assert stage.sent.count(spoken) == (2 if state == "fights" else 0)
 
     run_action(action)
 
