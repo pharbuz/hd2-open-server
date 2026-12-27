@@ -22,6 +22,7 @@ from hd2server.gamefiles.figures import CROUCHING, LYING, STANDING
 from hd2server.gamefiles.scene import Vector
 from hd2server.session import combat
 from hd2server.session.bodies import Body
+from hd2server.session.nerves import DEAD, HIT, SHOT_PAST
 from hd2server.session.peer import Peer
 from hd2server.session.script_machine import PASS
 from hd2server.session.snapshot import Shot
@@ -35,9 +36,10 @@ _SHOT = 2  # [CONFIRMED: static, 0x599E10; experiment]
 _SHOT_PAST = 1  # [CONFIRMED: static, 0x599EF0; experiment]
 _WOUND = 0x40  # [CONFIRMED: static, 0x599F90; experiment]
 _DEAD = 0x200  # [CONFIRMED: static, 0x5B27C0, 0x599A50; experiment]
-# A bullet goes past somebody who stands if it meets this and no part of the body: an upright cylinder with a
-# round top, in metres [CONFIRMED: experiment]. That of the other stances is [UNKNOWN].
-_ROUND, _ROUND_TOP = 0.5, 2.05
+# A bullet goes past somebody if it meets this and no part of the body: an upright cylinder with a round
+# top, by the stance: its radius and height in metres [CONFIRMED: experiment]. How far the space reaches along
+# somebody who lies was not measured, and of who crouches only that the height is less than 1.18.
+_AROUND = {STANDING: (0.5, 2.05), CROUCHING: (0.33, 1.15), LYING: (0.64, 0.84)}
 _EARS = 0.25  # Metres above the place of a soldier [CONFIRMED: static, 0x45A8A0].
 _FIRST_LOOK = 4.0  # Seconds after the start of the map [CONFIRMED: static, 0x48ACA0].
 _BETWEEN_LOOKS = 0.95  # Seconds between two at the same one [CONFIRMED: experiment on Burgundy3].
@@ -176,6 +178,7 @@ class Senses:
         if _is_noticeable(body, other) and self._is_free(body, other, point):
             self._known_dead.add((body.number, other.number))
             self._alarm(body, _DEAD, other)
+            self._fight.minds.shakes(body, DEAD, is_shot=False)
 
     def _is_free(self, body: MapBody, other: Body, point: int) -> bool:
         return self._is_clear(self.eyes(body), self._points_of(other)[point])
@@ -256,6 +259,7 @@ class Senses:
         if isinstance(body, MapBody) and body.health and by is not None and by is not body:
             self._alarm(body, _WOUND, by)
             self._fight.minds.notices(body, by, by.position, is_noise=False)
+            self._fight.minds.shakes(body, HIT, is_shot=True)
 
     def shot_past(
         self,
@@ -268,13 +272,14 @@ class Senses:
         """Alarm the enemies whom a bullet only just misses before it ends."""
         met = [body for _, body in hits]
         for body, other in self._pairs():
-            if other is not shooter or body in met or body.stance != STANDING:
+            if other is not shooter or body in met:
                 continue
-            away = _passes(shot, body.position)
+            away = _passes(shot, body.position, body.stance)
             if away is not None and away <= reach:
                 if self._fight.left_at(away, shooter, shot, weapon) > 0:
                     self._alarm(body, _SHOT_PAST, other)
                     self._fight.minds.notices(body, other, other.position, is_noise=False)
+                    self._fight.minds.shakes(body, SHOT_PAST, is_shot=True)
 
     # --- Alarm -------------------------------------------------------------
 
@@ -306,8 +311,8 @@ def _has_body(peer: Peer) -> bool:
     return peer.has_soldier and not peer.health and not only_watches
 
 
-def _passes(shot: Shot, place: Vector) -> float | None:
-    """Return after how many metres a bullet is nearest to somebody who stands, if that is near enough.
+def _passes(shot: Shot, place: Vector, stance: int) -> float | None:
+    """Return after how many metres a bullet is nearest to somebody, if that is near enough.
 
     That a steep shot counts like the recorded level ones is a [HYPOTHESIS]; what a shot does that begins
     inside the space is [UNKNOWN], here it counts.
@@ -319,7 +324,8 @@ def _passes(shot: Shot, place: Vector) -> float | None:
     first, last = (max(0.0, ground), inf) if up > 0 else (0.0, ground)
     if last < 0 or (not up and y < 0):
         return None
-    top, flat = _ROUND_TOP - _ROUND, along * along + across * across
+    radius, height = _AROUND[stance]
+    top, flat = height - radius, along * along + across * across
 
     def beside(at: float) -> float:
         above = max(0.0, y + at * up - top)
@@ -329,7 +335,7 @@ def _passes(shot: Shot, place: Vector) -> float | None:
     level = -(x * along + z * across)
     ways = [level / flat if flat else 0.0, level - (y - top) * up, (top - y) / up if up else 0.0]
     at = min((min(max(way, first), last) for way in ways), key=beside)
-    return at if beside(at) <= _ROUND else None
+    return at if beside(at) <= radius else None
 
 
 def _is_noticeable(body: MapBody, other: Body) -> bool:

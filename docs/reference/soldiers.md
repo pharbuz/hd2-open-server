@@ -215,7 +215,7 @@ After `OnAlarm` with `EndScript` the next message puts the weapon from the shoul
 A soldier with a script has a mind that only carries out the calls of the script (kind 5, table 0x850470). An alarm changes nothing in his behaviour by itself: it starts `OnAlarm` once (bit 0x80000000 of `+0x50` blocks the next one)
 and the script goes on from there. He looks for a target and shoots on his own only when the script told him to fight.
 
-* **`EndScript` (0xF9, 0x4386E8) hands him over** to a mind that fights by itself (0x598E30: kind 4 for an enemy, kind 8 if a flag of his group is set [UNKNOWN which], kind 6 for people who take no part, kind 3 for comrades and prisoners, parties 4 and 5; what kind 3 does was not read). 424 of the 431
+* **`EndScript` (0xF9, 0x4386E8) hands him over** to a mind that fights by itself (0x598E30: kind 4 for an enemy, kind 8 if a flag of his memory is set [UNKNOWN which], kind 6 for people who take no part, kind 3 for comrades and prisoners, parties 4 and 5; what kind 3 does was not read). 424 of the 431
   `OnAlarm` handlers of the missions end so, which makes this the normal way into a fight.
 * When this mind has no goal left (0x53E6F0), the mind of the script comes back (0x5BFC60) and **`OnAlarmDone`** starts (0x43E710): 427 of 428 of them call `HUMAN_SetAlarm`, most send him back to his place.
   `HUMAN_SetAlarm(False)` (0x443BE3, 0x597A20) lets the next alarm in; if he sees somebody at that moment, he is alarmed by one of them at once.
@@ -294,20 +294,28 @@ is free for that; otherwise standing.
 
 **Against somebody in a vehicle of kind 4 or 0x15** (0x554980) he shoots only with class 6: he takes such a weapon out, goes into its range and shoots for 4 s. Without one he prefers a target on foot, else he hides, or runs away from it. Not here yet: a soldier of this server shoots at people in tanks with any weapon.
 
-**Search** (0x5402C0, 0x540C40), from the events of his group (below):
+**Search** (0x5402C0, 0x540C40), from the events that he remembers (below):
 
 * no event: he stays for 5 s, goes back and ends;
 * a noise or somebody lost: he crouches, turns to the place, and **waits 0.5 to 2.5 s**, `_Aggressive` 0.2 to 0.8 s; the limit is drawn anew at every step, so mostly near the lower one. Then he goes there; near the place he crouches. At a hit or a shot past him he first looks for cover, if the place is 20 m
   or more away and the scene allows it;
 * a new event of the same person on the way: he turns back at once if it is behind him, or goes on to it if it is more than 10 m further;
-* there he looks round for 1.5 to 3.5 s, then takes the next event of the group. `_Aggressive` goes on for the person himself while he lives, 60 % and 80 % each time, wherever he is;
+* there he looks round for 1.5 to 3.5 s, then takes the next event. `_Aggressive` goes on for the person himself while he lives, 60 % and 80 % each time, wherever he is;
 * nothing left: he stays **15 to 25 s**, goes back to the place where the fight took him over (`+0x180`), waits 2 to 5 s and his fight is over (`OnAlarmDone`).
 
-**Giving up** (0x5431F0):
+**Giving up** (0x5431F0) [CONFIRMED: static; experiment, 2026-12-27, a copy of Burgundy3 in which the one soldier had other reactions]. As long as he sees nobody he stands and waits. Otherwise the first of these that fits:
 
-* who has a weapon and began with 75 to 89 (bit 2), as most enemies do, goes for the enemy instead, and shoots;
-* `_Zombie`, or an enemy nearer than 15 m: he drops his things, stands up, raises his hands and stays so for 30 s [HYPOTHESIS for the hands: message 0x34];
-* otherwise he runs away, and does the same when he finds no way.
+* **a last stand**: who has a weapon and began with 75 to 89, as most enemies do on difficulty 3. He stands up, runs for the enemy if that one is more than 10 m away, shoots on the way, and stops nearer than 10 m. He chooses anew every 6 s and when he
+  does not see that one any more. Recorded with 76 at 40 m: 80 shots past him, 0.12 s apart, and he got up after 3.7 s, by the numbers above the 29th or 30th; he ran 31 m and stopped 9.1 m away;
+* **he surrenders**: `_Zombie`, or an enemy nearer than 15 m. The weapon flies ahead, he stands up, and 0.3 s later he raises his hands (part 23 of the message about a soldier, 1 bit). Recorded eight times. He stays so. Once he was shot past again: he took his pistol,
+  the bit went back to 0, and he ran for the player;
+* **he runs away** (3.87 m/s, upright, weapon down) to the point with the cheapest way that is at least 40 m away from the enemy, but not to the one at which he is [CONFIRMED: experiment, all four recorded flights, from 20, 30, 40 and 60 m]. There he waits, and runs on
+  if an enemy comes nearer than 20 m. That he surrenders when there is no such point is read from the program only.
+
+On difficulty 1 and 2 the reactions of the file are multiplied by 0.9 and 0.95, so nearly everybody falls below 75 and surrenders or runs away instead of the last stand [HYPOTHESIS: that the limits are asked after that].
+
+**What counts as a shot past him** by stance, a space with a round top [CONFIRMED: experiment, shots from the front]: standing 0.5 m aside and 2.05 m high; lying between 0.63 and 0.65 m aside and between 0.82 and 0.86 m high; crouching between 0.30 and 0.35 m aside and less than 1.18 m high.
+How far it reaches along somebody who lies is [UNKNOWN]. The first shot past him also makes him say line 122; how often he says it again is [UNKNOWN], this server does not send it.
 
 ### A fight on the original and here [CONFIRMED: experiment, 2026-12-27]
 
@@ -327,16 +335,16 @@ One soldier with a Kar 98 on Burgundy3 (`bur03_26`), a player put 45 m before hi
 * **Cover is never sought in an attack** [CONFIRMED: static, 0x50D380]: the two marks that a point has to have for it exclude each other, so he always goes straight for the target.
 
 **This server** (`session/tactics.py`) follows these rules. In the same `_Aggressive` run he shoots 1.9 s, sprints, stops 13.1 m from the player and goes home afterwards. Differences that are known: he goes about 5 m on after the kill, where the original went 2.
-Left out: giving up and the changing reactions, the memory of a group, turning back for news on the way, a longer stay at a point with good cover, running instead of sprinting indoors [HYPOTHESIS], vehicles and mounted weapons; and in the choice of the target the points for who fights him, for comrades and for shots just fired.
+Giving up is in `session/nerves.py`; the same three cases were played here with a scripted player: hands up 0.3 s after the weapon fell, the last stand after 3.5 s and up to 9.7 m from the player, the flight by the same rule.
+Left out: turning back for news on the way, a longer stay at a point with good cover, running instead of sprinting indoors [HYPOTHESIS], vehicles and mounted weapons; and in the choice of the target the points for who fights him, for comrades and for shots just fired.
 
 ## How an alarm is passed on [CONFIRMED: static, 0x5BDD30, 0x5BE280]
 
-Soldiers of one group (`+0x40` of the mind) share **one memory of events**. An event has a kind, the one who told it, the one it is about, a place and a life: 30 s for somebody lost, 20 s for noises (0x3000000B, C, D, F), 10 s for hits, shots past him and what he brings along when
+**Every soldier has a memory of events of his own** [CONFIRMED: static]: the constructor of a soldier makes it (0x5A70C0, `+0xB4`), and a mind only takes it over (0x5896E3, `+0x40`). An earlier reading of `+0x40` as the memory of a group was wrong. An event has a kind, the one who told it, the one it is about, a place and a life: 30 s for somebody lost, 20 s for noises (0x3000000B, C, D, F), 10 s for hits, shots past him and what he brings along when
 the fight begins (0x53EDF0, 0x53E0E0), 50 s for 0x10000016 (0x576CD0, when it comes is [UNKNOWN]). A new event replaces the old one of the same teller, or without a teller the one about the same person; the longer life stays, and the higher kind only at the beginning of a fight.
-A soldier takes the event with the largest `(life in s / distance in m) * first digit of the kind`: somebody lost weighs 30, a noise 60, a hit 40. No message is needed: who has a script reacts to his own alarm bits, who fights already looks into
-the memory.
+A soldier takes the event with the largest `(life in s / distance in m) * first digit of the kind`: somebody lost weighs 30, a noise 60, a hit 40. Who has a script reacts to his alarm bits, who fights already looks into the memory.
 
-So a comrade learns of an alarm in three ways: he sees or hears the player himself, he hears a call (noises 2 and 13, bit 0x100), or, once he fights too, through the memory.
+So a comrade learns of an alarm in two ways: he sees or hears the player himself, or he hears a call (noises 2 and 13, bit 0x100).
 
 ## The difficulty [CONFIRMED: static, 0x5B6FC0, 0x5AE520, 0x5740F0]
 

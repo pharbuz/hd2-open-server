@@ -175,9 +175,9 @@ def test_the_one_who_looks_at_him_is_the_target() -> None:
     one.position, other.position = (-68.0, 0.0, 3.0), (-68.4, 0.0, -2.0)
     one.yaw, other.yaw = -1.57, 1.57  # The nearer one looks away.
     seen = [Sight(one, (0,), is_last_free=True), Sight(other, (0,), is_last_free=True)]
-    assert tactics._best(seen) is other
+    assert tactics.best(seen) is other
     one.yaw = 1.57
-    assert tactics._best(seen) is one
+    assert tactics.best(seen) is one
 
 
 def _with_two(stage: Stage) -> Stage:
@@ -228,14 +228,14 @@ def test_without_a_way_back_he_stays_there() -> None:
 
 
 def test_orders_of_the_script_do_not_stop_the_search_for_good() -> None:
-    for order in ('HUMAN_Move("nowhere");', "HUMAN_Stop();"):
+    for order in ('HUMAN_Move("33_02");', "HUMAN_Stop();"):
         for seconds in (1, 5, 15, 35):  # He waits, goes there, stays, goes back.
             stage = _stage("Defensive", script=f"OnSignal(1) {{ {order} SaveGameValue(2, 1); }}")
             _alarm(stage)
             stage.peers[0].position = _FAR
             _play(stage, seconds)
             stage.fight.scripts._machine.signal("bur03_26", 1)  # type: ignore[union-attr]
-            assert _play(stage, 90, lambda stage=stage: _is_done(stage)) < 85
+            assert _play(stage, 130, lambda stage=stage: _is_done(stage)) < 129
             assert stage.fight.scripts._saved.get(2) == 1
 
 
@@ -243,10 +243,9 @@ def test_a_player_who_leaves_ends_the_search() -> None:
     stage = _stage("Aggressive")
     _alarm(stage)
     _play(stage, 4)
-    gone = stage.peers.pop(0)
+    del stage.peers[0]
     stage.peers[1] = Stage(players=2).peers[1]
     stage.peers[1].position = _FAR
-    gone.health = 0
     assert _play(stage, 150, lambda: _is_done(stage)) < 149
 
 

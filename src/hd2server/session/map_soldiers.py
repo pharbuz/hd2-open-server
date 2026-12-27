@@ -100,3 +100,4 @@ class Stationed:
     sight: float = 0.0  # Metres, and so is
     hearing: float = 0.0
     shooting: int = 0  # Per cent.
+    reactions: int = 100

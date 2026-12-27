@@ -5,7 +5,7 @@ Layout: docs/reference/cooperative.md, "Ways".
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from heapq import heappop, heappush
 from itertools import count
@@ -62,6 +62,20 @@ class Ways:
                     found[other] = way
                     waiting.append(other)
         return tuple(found)
+
+    def by_cost(self, start: int) -> Iterator[int]:
+        """Yield all points that one can reach, the cheapest way first."""
+        costs, waiting, done = {start: 0}, [(0, start)], set[int]()
+        while waiting:
+            cost, point = heappop(waiting)
+            if point in done:
+                continue
+            done.add(point)
+            yield point
+            for other, more in self.links[point]:
+                if other not in costs or cost + more < costs[other]:
+                    costs[other] = cost + more
+                    heappush(waiting, (cost + more, other))
 
     def between(self, start: int, end: int) -> tuple[int, ...]:
         """Return the points of a way with both its ends; nothing when none leads there.
