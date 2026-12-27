@@ -183,7 +183,7 @@ The two horizontal axes of the map get a random number each, so the spread depen
 
 ### The first shot [CONFIRMED: experiment, 20 fights]
 
-After `OnAlarm` with `EndScript` the next message puts the weapon from the shoulder into the hands (0.2 to 0.3 s), 0.1 s later he lies down and raises it (action 1). The first shot (action 2) comes 1.0 s after that if the weapon was just taken, 0.4 s if he lies with it in the hands already, 0.2 s if he crouches. Loading is action 5 with the object of the magazine (65535 when he has none any more: he goes on without) and the number of shots.
+After `OnAlarm` with `EndScript` the next message puts the weapon from the shoulder into the hands (0.2 to 0.3 s), 0.1 s later he lies down and raises it (action 1). The first shot (action 2) comes 1.0 s after that if the weapon was just taken, 0.4 s if he lies with it in the hands already, 0.2 s if he crouches. Loading is action 5 with the object of the magazine (65535 when he has none any more: he goes on without) and the number of shots. Half a second after the enemy is dead he lowers the weapon (action 0).
 
 **Stance** (0x54C050): he lies down for a target at least 20 m away and at most 10 degrees higher or lower, with class 3, 4, 5 or 12 and a free line; otherwise he crouches if the line is free then, or stands. After 6 s (3 s if the enemy is nearer than 10 m) he chooses again.
 

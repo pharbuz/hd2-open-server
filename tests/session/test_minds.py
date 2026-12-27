@@ -16,7 +16,7 @@ from hd2server.session.loadout import ON_SHOULDER
 from hd2server.session.map_soldiers import Carried, MapSoldier, Stationed
 from hd2server.session.maps import AFRICA1, SpawnPoints
 from hd2server.session.peer import Peer
-from hd2server.session.snapshot import LOADED, RAISES, SHOOTS, Shot
+from hd2server.session.snapshot import LOADED, LOWERS, RAISES, SHOOTS, Shot
 from hd2server.session.troops import MapBody
 from stage import Stage, run_action
 
@@ -139,6 +139,17 @@ def test_he_shoots_at_somebody_far_away_who_looks_at_him() -> None:
     assert not _deeds(stage, 8)
     _player(stage).yaw = pi - radians(8)
     assert _shots(_deeds(stage, 5))
+
+
+def test_he_lowers_the_weapon_when_the_enemy_is_gone() -> None:
+    stage = _stage(30.0)
+    assert _shots(_deeds(stage, _READY + 4))
+    _player(stage).position = 500.0, 0.0, 0.0
+    ((at, action),) = _deeds(stage, 5)
+    assert action == LOWERS and 0.4 <= at <= 1.1  # He looks twice a second.
+    _player(stage).position = 30.0, 0.0, 0.0
+    again = _deeds(stage, 5)
+    assert [action for _, action in again][:2] == [RAISES, SHOOTS]
 
 
 def test_comrades_and_hidden_soldiers_do_not_fight() -> None:

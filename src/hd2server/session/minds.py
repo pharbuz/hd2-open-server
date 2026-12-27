@@ -22,7 +22,7 @@ from hd2server.session import combat, messages, reports
 from hd2server.session.bodies import Body
 from hd2server.session.loadout import IN_HANDS, ON_SHOULDER
 from hd2server.session.script_machine import PASS
-from hd2server.session.snapshot import LOADED, RAISES, SHOOTS, Deed, Shot
+from hd2server.session.snapshot import LOADED, LOWERS, RAISES, SHOOTS, Deed, Shot
 from hd2server.session.troops import MapBody, Temper
 
 if TYPE_CHECKING:
@@ -37,6 +37,7 @@ _BURST, _PAUSE = (0.1, 0.4), (
     0.3,
     0.7,
 )  # Seconds, before he has shot at this one for the first time.
+_LOWERS_AFTER = 0.5  # Seconds after the last enemy whom he saw is dead [CONFIRMED: experiment].
 _SPREAD = 0.1  # Of the limits below, to both sides.
 _LIES_FROM, _LIES_AT_MOST = (
     20.0,
@@ -97,6 +98,7 @@ class _Mind:
     may_shoot: float = 0.0  # Seconds in which he does not hold his fire.
     settled: float = 0.0  # Seconds until he chooses his stance again.
     last_shot: float = inf  # Seconds ago.
+    alone: float = 0.0  # Seconds since he saw an enemy.
 
     def pass_by(self) -> None:
         self.waits = max(0.0, self.waits - PASS)
@@ -141,7 +143,12 @@ class Minds:
         seen = self._fight.senses.seen_by(body)
         if not seen:  # [UNKNOWN] Whether the original ends a walk then; here he goes on with it.
             mind.target = mind.burst = None
+            mind.alone += PASS
+            if mind.is_raised and mind.alone >= _LOWERS_AFTER:
+                mind.is_raised = False
+                body.deeds.append(Deed(LOWERS))
             return
+        mind.alone = 0.0
         if body.walk is not None:
             body.walk = body.told = None
         if body.held is None:
