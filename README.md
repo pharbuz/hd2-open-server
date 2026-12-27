@@ -156,5 +156,8 @@ Runner settings (`HD2_*` variables or a local `.hd2dev.toml`) are described in
 
 This is an unofficial fan project, not affiliated with the game's developers or
 publishers. It contains no original game code or assets; you need your own copy of the
-game for interoperability testing. `pyproject.toml` declares the MIT license; a license
-file has not been added yet.
+game for interoperability testing.
+
+The code and documentation of this project are licensed under the
+[MIT License](LICENSE). The license does not cover the original game, its
+files or its trademarks, which belong to their owners.
