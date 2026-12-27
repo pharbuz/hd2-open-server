@@ -25,6 +25,7 @@ from hd2server.session.maps import AFRICA1
 from hd2server.session.messages import ANYWHERE
 from hd2server.session.peer import Allowance, Peer
 from hd2server.session.things import Things
+from hd2server.session.world import Lying
 from scripted_players import ScriptedClient, for_slot, hosting, run_exchange
 from stage import Stage
 
@@ -314,6 +315,86 @@ def test_a_new_life_and_a_new_round_begin_without_the_old_things() -> None:
         peer.begin_round(new_map=False)
         assert not peer.packed and not peer.items
         assert not peer.loadout.packed
+
+    _on_stage(check)
+
+
+def test_a_backpack_for_the_mission_outlasts_many_other_things(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("hd2server.session.things.MAX_LYING", 2)
+
+    def check(stage: Stage, peer: Peer, other: Peer) -> None:
+        things = stage.fight.things
+        things.table = {**_TABLE, 254: Item(0.5, 0, Kind.MISSION)}
+        peer.items[422] = 254
+        things.drop(peer, reports.Dropping(419, 128, None, 3))
+        for number in range(600, 604):
+            other.items[number] = _ROUNDS
+            things.drop(other, reports.Dropping(number, 128, None, 3))
+        assert 419 in {thing.object for thing in things.lying.values()}
+        assert len(things.lying) == 2
+
+    _on_stage(check)
+
+
+def test_without_the_files_of_the_game_every_move_is_believed() -> None:
+    def check(stage: Stage, peer: Peer, _: Peer) -> None:
+        stage.fight.things.table = {}
+        assert _moved(stage, peer, 422, IN_BACKPACK, ANYWHERE) == IN_BAGS
+        assert _moved(stage, peer, 422, IN_BAGS, IN_BACKPACK) == IN_BACKPACK
+        assert _moved(stage, peer, 422, IN_BAGS, IN_HANDS) is None  # It is not there.
+
+    _on_stage(check)
+
+
+def test_numbers_inside_a_lying_backpack_are_in_use() -> None:
+    async def exchange() -> None:
+        async with hosting() as host:
+            host._fight.things.table = _TABLE
+            lying = Lying(5, _BAG, 45, (0.0, 0.0, 0.0), 0, None, {60: _KIT})
+            host._fight.things.lying[5] = lying
+            host.rounds.next_object = 1940  # So few are left that it begins again.
+            first = host._free_objects(20)
+            assert first is not None
+            assert not {45, 60} & {*range(first, first + 20)}
+
+    run_exchange(exchange)
+
+
+def test_false_moves_change_nothing() -> None:
+    asked, _, _ = _RECORDED["only the medical kit fits"]
+
+    async def exchange() -> None:
+        async with hosting() as host:
+            host._fight.things.table = _TABLE
+            anna = ScriptedClient(host, "Anna", 1001)
+            await anna.load()
+            await anna.choose()
+            await anna.say(for_slot(bytes.fromhex(asked), anna.number))
+            await anna.until(lambda: len(anna.spawns()) == 1)
+            peer = host._peers[anna.number]
+            (kit,) = peer.packed
+            bag, worn = peer.worn[ON_BACK], dict(peer.worn)
+            for item, start, end in ((kit, IN_BAGS, IN_HANDS), (bag, ON_BACK, IN_BAGS)):
+                move = reports.Handling(item, None, start, end, 0, None)
+                await anna.say(messages.handled(anna.number, move))
+            await anna.settle()
+            assert (peer.worn, peer.packed) == (worn, {kit})
+
+    run_exchange(exchange)
+
+
+def test_a_thrown_grenade_that_is_worn_does_not_break_the_roster() -> None:
+    def check(_stage: Stage, peer: Peer, _: Peer) -> None:
+        peer.items[600] = _GRENADE
+        peer.move_item(reports.Handling(600, None, IN_BAGS, ON_SHOULDER, 0, None))
+        peer.quick_throws = 1
+        soldier = peer.soldier()
+        assert soldier is not None
+        assert 600 not in soldier.worn.values()
+        assert peer.loadout is not None
+        peer.loadout.encode_present(417, 500, soldier.items, soldier.worn, soldier.backpack)
 
     _on_stage(check)
 

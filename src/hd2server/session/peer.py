@@ -154,7 +154,7 @@ class Peer(Body):
             self.first_object,
             health,
             items,
-            dict(self.worn),
+            {place: number for place, number in self.worn.items() if number in items},
             self.seat,
             [number for number in items if number in self.packed],
         )

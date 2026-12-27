@@ -161,7 +161,7 @@ class Things:
         self, body: Body, number: int, yaw: int, pitch: int | None, force: int
     ) -> messages.Dropped:
         if len(self.lying) >= MAX_LYING:
-            others = (one for one in self.lying.values() if not self._is_for_mission(one.item))
+            others = (one for one in self.lying.values() if not self._stays(one))
             self._vanish(next(others, next(iter(self.lying.values()))))
         up, ahead, aside = _HAND
         x, y, z = body.position
@@ -172,11 +172,14 @@ class Things:
         thing = Lying(self.new_number(), item, number, place, yaw, pitch, dict(inside))
         self.lying[thing.number] = thing
         # [CONFIRMED: experiment] Those stay. That a backpack with one inside does is local policy.
-        if not any(self._is_for_mission(one) for one in (item, *thing.inside.values())):
+        if not self._stays(thing):
             asyncio.get_running_loop().call_later(
                 _LEAST_TIME + _MORE_TIME * self.random.random(), self._vanish, thing
             )
         return messages.Dropped(number, yaw, pitch, force, thing.number)
+
+    def _stays(self, thing: Lying) -> bool:
+        return any(self._is_for_mission(item) for item in (thing.item, *thing.inside.values()))
 
     def _is_for_mission(self, item: int) -> bool:
         known = self.table.get(item)
@@ -235,9 +238,14 @@ class Things:
         """Return a move of the own things to or from the backpack as it is done, or None.
 
         [CONFIRMED: experiment, 0x812E30] An exchange was never recorded; both things must fit.
+        Without the game's files every move is believed.
         """
         if body.place_of(move.item) != move.start or IN_UNIFORM in (move.start, move.end):
             return None
+        if not self.table:
+            there = move.other is None or body.place_of(move.other) == move.end
+            place = IN_BAGS if move.end == messages.ANYWHERE else move.end
+            return replace(move, end=place) if there else None
         item = body.items[move.item]
         if move.other is not None:
             fits = (
