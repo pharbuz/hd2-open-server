@@ -12,7 +12,7 @@ from hd2server.gamefiles.game_map import GameMap
 from hd2server.gamefiles.items import Firearm, FirearmClass, Item, Kind
 from hd2server.gamefiles.script_language import read_code
 from hd2server.session import combat, messages
-from hd2server.session.loadout import ON_SHOULDER
+from hd2server.session.loadout import IN_BAGS, ON_SHOULDER
 from hd2server.session.map_soldiers import Carried, MapSoldier, Stationed
 from hd2server.session.maps import AFRICA1, SpawnPoints
 from hd2server.session.peer import Peer
@@ -20,9 +20,10 @@ from hd2server.session.snapshot import LOADED, LOWERS, RAISES, SHOOTS, Shot
 from hd2server.session.troops import MapBody
 from stage import Stage, run_action
 
-_KAR98, _MP40, _CLIP, _MAGAZINE = 4, 18, 193, 199
+_P08, _KAR98, _MP40, _CLIP, _MAGAZINE = 0, 4, 18, 193, 199
 _WEAPON, _LOAD = 500, 501  # Objects.
 _ITEMS = {
+    _P08: Item(1.0, 1, Kind.WEAPON, _CLIP, firearm=Firearm(FirearmClass.PISTOL, 0.2, 2.0, 1.0)),
     _KAR98: Item(4.0, 2, Kind.WEAPON, _CLIP, firearm=Firearm(FirearmClass.RIFLE, 1.4, 3.8, 0.18)),
     _MP40: Item(
         4.0, 2, Kind.WEAPON, _MAGAZINE, firearm=Firearm(FirearmClass.SUBMACHINE_GUN, 0.1, 2.4, 2.5)
@@ -36,7 +37,8 @@ _READY = 4.2  # Seconds until everybody looks.
 def _points(item: int, party: int, mode: str) -> SpawnPoints:
     load = _ITEMS[item].ammunition
     assert load is not None
-    carried = (Carried(ON_SHOULDER, _WEAPON, item), Carried(0, _LOAD, load))
+    place = IN_BAGS if item == _P08 else ON_SHOULDER
+    carried = (Carried(1, _LOAD, load), Carried(place, _WEAPON, item))
     soldier = MapSoldier(95, messages.AXIS, 0xFF, 400, carried)
     return replace(
         AFRICA1,
@@ -336,3 +338,18 @@ def test_a_weapon_without_known_rounds_is_not_used() -> None:
     stage = _stage(20.0)
     stage.fight.things.table = _ITEMS | {_CLIP: Item(0.1, 0, Kind.OTHER)}
     assert not _deeds(stage, 12)
+
+
+def test_a_pistol_comes_out_of_the_holsters() -> None:
+    """As the guard ``budka2`` of Brest did on the original, 10 m before the player."""
+    stage = _stage(10.0, _P08)
+    deeds = _deeds(stage, _READY + 3)
+    raised, first = deeds[0][0], _shots(deeds)[0]
+    assert deeds[0][1] == RAISES and first - raised == pytest.approx(1.0, abs=0.15)
+    assert _guard(stage).held == _WEAPON and _guard(stage).stance == combat.CROUCHING
+
+
+def test_a_soldier_without_a_firearm_does_nothing() -> None:
+    stage = _stage(10.0, _P08)
+    stage.fight.things.table = _ITEMS | {_P08: replace(_ITEMS[_P08], firearm=None)}
+    assert not _deeds(stage, _READY + 5)

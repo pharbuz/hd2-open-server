@@ -20,7 +20,7 @@ from hd2server.gamefiles.items import Firearm, FirearmClass
 from hd2server.gamefiles.scene import Vector
 from hd2server.session import combat, messages, reports
 from hd2server.session.bodies import Body
-from hd2server.session.loadout import IN_HANDS, ON_SHOULDER
+from hd2server.session.loadout import IN_BAGS, IN_HANDS, ON_SHOULDER
 from hd2server.session.script_machine import PASS
 from hd2server.session.snapshot import LOADED, LOWERS, RAISES, SHOOTS, Deed, Shot
 from hd2server.session.troops import MapBody, Temper
@@ -192,14 +192,28 @@ class Minds:
         return known.firearm, combat.WEAPONS.get(item)
 
     def _take_weapon(self, mind: _Mind) -> None:
-        """[CONFIRMED: experiment] He takes the weapon from the shoulder first."""
+        """[CONFIRMED: experiment] He takes the weapon from the shoulder first, or a pistol out of the
+        holsters. That he does not prefer the pistol when he has both is a [HYPOTHESIS]."""
         body = mind.body
-        if (number := body.shouldered) is None:
-            return  # [UNKNOWN] What he does with one from the holsters.
-        move = reports.Handling(number, None, ON_SHOULDER, IN_HANDS, 0, None)
+        place, number = ON_SHOULDER, body.shouldered
+        if number is None:
+            place, number = IN_BAGS, self._holstered(body)
+        if number is None:
+            return
+        move = reports.Handling(number, None, place, IN_HANDS, 0, None)
         body.move_item(move)
         self._fight.broadcast(messages.handled(body.number, move))
         mind.waits, mind.ready = PASS, PASS + _AIMS_WITH_NEW
+
+    def _holstered(self, body: MapBody) -> int | None:
+        """Return the first firearm in the holsters."""
+        table = self._fight.things.table
+        elsewhere = {*body.worn.values(), *body.packed}
+        for number, item in body.items.items():
+            known = table.get(item)
+            if number not in elsewhere and known is not None and known.firearm is not None:
+                return number
+        return None
 
     def _raise(self, mind: _Mind) -> None:
         aims = max(mind.ready, _AIMS[mind.body.stance])

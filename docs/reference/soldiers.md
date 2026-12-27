@@ -141,7 +141,7 @@ Recorded on 2026-12-26 and 2026-12-27 with the original Sabre Squadron server on
 Whether the steps of a real client are heard is [UNKNOWN]: the scripted player sends no animation, and the program makes the noise of a step from the animation (0x7BEA10).
 Once in most recordings an alarm of type 512 followed after the two soldiers 76 and 77 near him had been killed by the explosion of the map, never without that [HYPOTHESIS: he saw them dead].
 
-**Here** only shots are heard, of players' weapons, mounted guns and guns of cars. Left out until they are recorded: doors and other things that somebody handles, a bullet that strikes near him, a wound, a dead comrade, calls for help (all [UNKNOWN] on the original but for the rules above), the weakening by walls, and the misses right after a shot of his own (nobody shoots yet).
+**Here** only shots are heard, of players' weapons, mounted guns and guns of cars. Left out until they are recorded: doors and other things that somebody handles, a bullet that strikes near him, a wound, a dead comrade, calls for help (all [UNKNOWN] on the original but for the rules above), the weakening by walls, and the misses right after a shot of his own.
 Without `--game-dir` nobody hears anything.
 
 ## Aim [CONFIRMED: static, 0x573EF0, 0x5740F0]
@@ -182,6 +182,8 @@ The two horizontal axes of the map get a random number each, so the spread depen
 * Recorded with `_Zombie` and a sight of 150 m: he shoots at 45 m; at 56, 71 and 93 m he only lies down.
 
 ### The first shot [CONFIRMED: experiment, 20 fights]
+
+A soldier with only a pistol in the holsters (76 enemies in the nine missions) takes that one the same way: the guard `budka2` of Brest, a player 10 m before him (2026-12-27, one fight): holsters to hands, 0.1 s later crouched and raised, the first of four shots 1.0 s after that, 0.2 s between them [CONFIRMED: experiment].
 
 After `OnAlarm` with `EndScript` the next message puts the weapon from the shoulder into the hands (0.2 to 0.3 s), 0.1 s later he lies down and raises it (action 1). The first shot (action 2) comes 1.0 s after that if the weapon was just taken, 0.4 s if he lies with it in the hands already, 0.2 s if he crouches. Loading is action 5 with the object of the magazine (65535 when he has none any more: he goes on without) and the number of shots. Half a second after the enemy is dead he lowers the weapon (action 0); here also when he only loses sight of him [HYPOTHESIS]. The first burst had 1 to 4 shots (8, 14, 7 and 7 of 36).
 
