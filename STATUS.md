@@ -633,7 +633,7 @@ capture: local only
 - Damage to cars: a player who joins late sees no broken windows or parts (as on the original), and parked
   cars can stand up to 14 cm higher or lower than on the original. All differences: "Damage to cars" in the
   transport document.
-- Cars, mounted guns and taking things need `--game-dir`. A car without a driver stands still at once; the original lets it roll. The rate of fire of mounted guns is not checked. Things do not go into a backpack, whose limits are unknown.
+- Cars, mounted guns and taking things need `--game-dir`. A car whose driver gets out brakes about as on the original, but does not roll down a slope. The rate of fire of mounted guns is not checked. Things do not go into a backpack, whose limits are unknown.
 - GameSpy requests are answered at most 5 times a second per address and 50 times in all, because their sender can be forged; a flood can
   keep the server out of browsers meanwhile.
 - One address can hold all slots with handshakes for 30 s.

@@ -163,6 +163,16 @@ def stop(pose: Pose, handling: Handling, seconds: float) -> Pose:
     return _move(pose, handling, seconds, 0.0, pose.steering)
 
 
+def roll(pose: Pose, brakes: float, seconds: float) -> Pose:
+    """Return where a car is that nobody drives any more: it goes straight on and slows down evenly."""
+    direction = 1.0 if pose.speed > 0 else -1.0
+    left = max(abs(pose.speed) - brakes * seconds, 0.0)
+    way = direction * (abs(pose.speed) + left) / 2 * min(seconds, abs(pose.speed) / brakes)
+    (ahead, side), (x, y, z) = pose.front, pose.position
+    place = x + ahead * way, y + pose.climb * way, z + side * way
+    return Pose(place, pose.heading, direction * left, climb=pose.climb)
+
+
 def through(points: list[tuple[Vector, float]], start: Vector, end: Vector) -> Curve:
     """Return the way from here over some points of the roads, cut at the bends by their radii.
 

@@ -90,6 +90,7 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
 | B55 | DONE 2026-12-27. Structure review of 1fae4f3: `session/grenades.py` and `session/deaths.py` out of `session/fight.py`; `Fight.set_map`, `Fight.now` and `Fight.ground` instead of the host's own knowledge. `session/host.py` stays one module; `Fight.explode` is cut with B45. | structure review | same messages before and after |
 | B56 | DONE 2026-12-27 (`docs/reference/soldiers.md`, "Voices"). What the enemies say in a fight but line 121: 122 when a shot just misses them; 118 is only for a game played alone, and the long death (116) belongs to a stab that the program never makes. Line 122 was not compared with the recordings moment by moment | B30 | the events are found in the program; seen at the same moments as in the recordings |
 | B57 | DONE 2026-12-27 (`docs/reference/map-objects.md`, "Weather"). It rains on the mission Brest as on the original: the weather comes from the scripts of the map |
+| B58 | DONE 2026-12-27 (`docs/reference/session-transport-31568.md`, "Cars without a driver"). A car whose driver gets out under way brakes as on the original instead of standing still at once |
 | B11 | ~~Normalize line endings~~ DONE 2026-12-21 (`.gitattributes`, `* text=auto`) | — | no CRLF-only diffs across Windows/macOS |
 
 ## Cross-cutting risks

@@ -221,6 +221,7 @@ class VehicleState:
     # Radians: where the axis of the rotation points, how steep, and the angle around it.
     turn: Vector | None = None
     shots: tuple[Shot, ...] = ()
+    velocity: tuple[float, float] | None = None  # Along x and z, metres a second.
 
 
 class _Copier:
@@ -238,6 +239,7 @@ class _Copier:
         self.yaw: float | None = None
         self.pitch: float | None = None
         self.turn: Vector | None = None
+        self.velocity: tuple[float, float] | None = None
         self.is_active = False
         self.is_moving = False
 
@@ -307,6 +309,11 @@ def _copy_state(state: _Copier, geometry: Geometry) -> None:
         state.stance = state.copy(_ITEM_BITS) & (1 << _STANCE_BITS) - 1
 
 
+def _of_top(value: int) -> float:
+    """Return the share of the top speed; the middle is exactly zero."""
+    return 0.0 if value == _NO_VELOCITY[0] else (value + 0.5) / _HALF_VELOCITY - 1
+
+
 def _copy_car_motion(state: _Copier, geometry: Geometry, top_speed: float) -> None:
     if not state.copy(1):
         return
@@ -328,7 +335,8 @@ def _copy_car_motion(state: _Copier, geometry: Geometry, top_speed: float) -> No
         else:
             state.position = geometry.position(*state.vector(geometry.widths))
     if state.copy(1):
-        state.vector(_CAR_VELOCITY)
+        along, _, across = state.vector(_CAR_VELOCITY)
+        state.velocity = _of_top(along) * top_speed, _of_top(across) * top_speed
     if state.copy(1):
         if state.copy(1):
             state.vector(_RELATIVE_DIRECTION)  # [UNKNOWN] its scale; an absolute one follows.
@@ -397,7 +405,13 @@ def _read_vehicle(reader: BitReader, geometry: Geometry, form: Form) -> VehicleS
             result.add(0, 1)  # Nothing new.
     state = VehicleState(form.entity, form.seat, result.value, result.width)
     if form.is_driver:
-        state = replace(state, position=motion.position, step=motion.step, turn=motion.turn)
+        state = replace(
+            state,
+            position=motion.position,
+            step=motion.step,
+            turn=motion.turn,
+            velocity=motion.velocity,
+        )
     return replace(state, shots=tuple(events.shots))
 
 
@@ -471,10 +485,10 @@ def car_under_way(
     entity: int,
     place: tuple[Vector, Vector, float],
     velocity: tuple[float, float],
-    engine: Engine,
+    engine: Engine | None,
     geometry: Geometry,
 ) -> bytes:
-    """Build a server snapshot with a car that a soldier of the map drives.
+    """Build a server snapshot with a car that a soldier of the map drives, or nobody: then without ``engine``.
 
     ``velocity`` is along x and z, in shares of the top speed. The original sends most of the time how far
     the car came since the state before; here it is always the whole place, which no lost state can spoil.
@@ -484,6 +498,9 @@ def car_under_way(
     _write_car(writer, *place, (x, None, z), geometry)
     writer.add(_UNDER_WAY, 2)
     writer.add(0, 1)  # No events.
+    if engine is None:
+        writer.add(0, 1)
+        return encode_snapshot(entity, writer.value, writer.width)
     writer.add(0b11, 2)
     for _ in range(2):
         writer.add(engine.wheels, engine.wheels.bit_length())  # Nothing about any wheel.
