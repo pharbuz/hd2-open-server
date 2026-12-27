@@ -34,7 +34,7 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
-- Arctic1, Africa3 and Africa4 with objectives played to the end by real clients, B69 (2026-12-28, INTEROP B69). HD2.exe sends the parameter 22 when somebody takes a charge away; only 0 was accepted, so that nobody could win Arctic1 nor save a radio. The original takes any
+- Arctic1, Africa3 and Africa4 with objectives played to the end by real clients, B69 (2026-12-28, INTEROP B69). HD2.exe sends the parameter 22 when somebody takes a charge away; only 0 was accepted, so that the Allies could not win Arctic1 nor anybody save a radio. The original takes any
   parameter and repeats it, as recorded with scripted players. Disarming a mine was seen to its end. A work of some seconds now ends with the life of its player also when the next one begins at the same start (`session/works.py`).
 - Two missions won by real clients, Burgundy1 and Brest, B68 (2026-12-27, INTEROP B68). A helper set start places and loss of health; the players did every deed. What stood in their way on Brest, recorded on the original with scripted players first, but for the walls, which come from the map's file:
   no locked gate opened, because a picked lock did not begin the script of the door (`session/doors.py`); once a box that never refills was empty nobody could join (`session/supplies.py`); nobody could cut the fence around the place of the radio, nor disarm
@@ -699,7 +699,7 @@ capture: local only
   flinching are not followed; without the files it is made of cylinders. A client tells itself how hard it fell.
   Items that a player moves to the back or the head are not shown to others (nor by the original).
 - Laid explosives (items 67 and 68) work only at the places for charges of the maps with objectives, as on the original.
-- Objectives: Africa3, Africa4 and Arctic1 were not played with a real client, Africa1 and Arctic3 only entered; who leaves the game with the documents of Burma1 takes them along, as on the original.
+- Objectives: Africa1 and Arctic3 were only entered with a real client; who leaves the game with the documents of Burma1 takes them along, as on the original.
 - Nobody who joins later is told what is in a backpack that lies there; what the original does is not known.
 - An empty car that another one hits stays where it is; on the original it goes up to 2 m (B64).
 - Tanks and

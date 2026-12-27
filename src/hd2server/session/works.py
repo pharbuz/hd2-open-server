@@ -19,7 +19,10 @@ _PLIERS = 59
 
 
 class Works:
-    """One work for each player; whatever else he begins ends it, as recorded with several."""
+    """One work for each player. Another work, a door or the laying of a mine ends it.
+
+    Whether getting into a car or changing the seat does is [UNKNOWN]; here it does not.
+    """
 
     def __init__(self, fight: Fight) -> None:
         self._fight = fight
