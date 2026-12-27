@@ -390,7 +390,7 @@ Only the cannons of Sicily1 (`flak1`-`flak3`, `pak1`-`pak3`) have soldiers near 
 
 * **Flak** (item 46). `it_23` sat down 4 s after the players had come 27 m before `flak3`, fired 0.3 s later, and the first shell killed two of them. Shots 0.3 to 0.4 s apart (0.3 in the table), 2.6 s between two bursts, 10 shots in all. Shells explode as those of players do.
 * *Aim*: as with a machine gun, but the scatter is (0.04 + 0.04 * (1 - shooting / 100)) * distance times -1 to 1 sideways and **-0.3 to 0.7 upwards**: most shells fly over the head of somebody who is alone on open ground.
-* **Pak** (item 259). `it_12` at `pak3` and `it_10` at `pak2` sat down within seconds (at `pak2` a clear line to the players, 27 m) and turned the gun, but **neither fired a shot in 25 to 40 s**. Whether they fire at a car or a tank is [UNKNOWN]. This server lets them aim and not fire.
+* **Pak** (item 259; the same is taken for item 41 of the base game [HYPOTHESIS]). `it_12` at `pak3` and `it_10` at `pak2` sat down within seconds (at `pak2` a clear line to the players, 27 m) and turned the gun, but **neither fired a shot in 25 to 40 s**. Whether they fire at a car or a tank is [UNKNOWN]. This server lets them aim and not fire.
 * The program turns the barrel towards the aim and fires when it is within 1.15 degrees; how fast it turns for a soldier is [UNKNOWN] as above, here it is there at once.
 * The empty Flak is loaded in 3.5 s, a number of the table; not recorded.
 

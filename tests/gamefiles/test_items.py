@@ -64,6 +64,28 @@ def test_rounds_that_a_message_can_tell(stored: float, rounds: int) -> None:
     assert read_items(bytes(record))[0].rounds == rounds
 
 
+@pytest.mark.parametrize(
+    ("kind", "numbers", "damage", "blast"),
+    [
+        (4, {0x94: 300, 0xBC: 15, 0xC0: 14}, (300, 15, 14), None),
+        (4, {0x94: 300, 0xBC: 15}, None, None),
+        (1, {0x94: 500}, (500, 0, 0), None),
+        (2, {0x94: 2500, 0xAC: 5}, None, (2500, 5, 0)),
+        (2, {0x94: 2500, 0xAC: 0}, None, None),  # It reaches nobody, and is divided by.
+        (3, {0xE0: 1500, 0xE4: 5}, None, (1500, 5, 0)),
+        (0, {0x94: 1, 0xAC: 1, 0xE0: 1, 0xE4: 1}, None, None),
+    ],
+)
+def test_what_an_item_does_to_people(
+    kind: int, numbers: dict[int, float], damage: object, blast: object
+) -> None:
+    record = bytearray(_entry(1.5, 2, kind))
+    for at, number in numbers.items():
+        pack_into("<f", record, 4 + at, number)
+    item = read_items(bytes(record))[0]
+    assert (item.damage, item.blast) == (damage, blast)
+
+
 def test_volume_grows_with_the_size() -> None:
     assert [Item(1.0, size, 0).volume for size in range(3)] == [1, 2, 4]
 
@@ -74,7 +96,14 @@ def test_items_of_the_game(sabre: bool) -> None:
     with GameFiles(GAME_DIR, sabre=sabre) as files:
         items = read_items(files.read(ITEM_TABLE))
     assert items[29] == Item(
-        pytest.approx(10.13), 2, Kind.WEAPON, 198, "w_bren", hold=4, firearm=_BREN
+        pytest.approx(10.13),
+        2,
+        Kind.WEAPON,
+        198,
+        "w_bren",
+        hold=4,
+        firearm=_BREN,
+        damage=(550, 75, 2),
     )
     kar98 = items[4]
     assert kar98.firearm == Firearm(FirearmClass.RIFLE, *map(pytest.approx, (1.4, 3.8, 0.18)))

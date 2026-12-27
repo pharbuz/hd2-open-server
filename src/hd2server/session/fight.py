@@ -7,14 +7,16 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from math import inf
 from random import Random
 from time import monotonic
 
 from hd2server.gamefiles.figures import Figures
 from hd2server.gamefiles.game_map import GameMap
+from hd2server.gamefiles.items import Item
 from hd2server.session import combat, explosions, messages, reports
+from hd2server.session.arms import Arms
 from hd2server.session.bodies import Body
 from hd2server.session.charges import Charges
 from hd2server.session.doors import Doors
@@ -28,6 +30,7 @@ from hd2server.session.occupation import FOR_FRIEND, Occupation
 from hd2server.session.peer import Peer
 from hd2server.session.senses import Senses
 from hd2server.session.settings import SessionSettings
+from hd2server.session.shells import Shells
 from hd2server.session.snapshot import Geometry, Shot, Throw, Vector
 from hd2server.session.solids import Solids
 from hd2server.session.supplies import Supplies
@@ -45,7 +48,6 @@ _MAX_FLYING = 8  # Grenades of one player.
 _MAX_MUZZLE_DISTANCE = 4.0
 _MAX_BARREL_DISTANCE = 10.0  # From the seat; a tank's barrel is long.
 _SHELL_REACH = 500.0  # Metres.
-_BEFORE_SURFACE = 0.01  # Metres.
 _MAX_STAB_DISTANCE = 2.5  # From the feet to the eyes, and the same for the last position.
 # What bullets do in a cooperative mission, by ``coopdifficulty``: to players and their comrades, and to
 # the soldiers of the map with the lowest one.
@@ -83,6 +85,7 @@ class Fight:
         self.targets: list[explosions.Target] = []
         self.random = Random()
         self.things = Things(broadcast, self.random)
+        self.arms = Arms()
         self.supplies = Supplies(self.things)
         self.wrecks = Wrecks(self, vehicles)
         self.mines = Mines(self, vehicles)
@@ -92,14 +95,18 @@ class Fight:
         self.senses = Senses(self)
         self.minds = Minds(self)
         self.guns = Guns(self)
+        self.shells = Shells(self)
         self.drivers = Drivers(self)
         self.scripts = MapScripts(self)
+
+    def set_items(self, table: Mapping[int, Item]) -> None:
+        self.things.table, self.arms = table, Arms(table)
 
     @property
     def solids(self) -> Solids:
         return Solids(self.walls, self.targets, self.points.obstacles if self.points else ())
 
-    def _in_the_way_of(self, shooter: Body, victim: Body | None = None) -> Solids:
+    def in_the_way_of(self, shooter: Body, victim: Body | None = None) -> Solids:
         """Return what can stop the shots of a player.
 
         [CONFIRMED: experiment] A mounted gun takes nothing from them when the shooter or the one
@@ -140,6 +147,7 @@ class Fight:
         self.senses.clear()
         self.minds.clear()
         self.guns.clear()
+        self.shells.clear()
         self.drivers.clear()
         self.scripts.clear()
 
@@ -147,6 +155,10 @@ class Fight:
         """Take away what belongs to a player who left."""
         self.charges.forget(peer)
         self.mines.forget(peer)
+
+    def is_here(self, body: Fighter) -> bool:
+        """Tell whether a player has not left, or is a soldier of the map."""
+        return not isinstance(body, Peer) or self.peers.get(body.number) is body
 
     def fall(self, peer: Peer, fall: reports.Fall) -> None:
         factor = combat.PART_FACTORS.get(fall.part)
@@ -165,8 +177,13 @@ class Fight:
         item = shooter.held_item
         if not shot.stab and combat.is_plausible(shot, shooter.position, _MAX_MUZZLE_DISTANCE):
             self.senses.hear_shot(shooter, item, shot.muzzle)
-        weapon = None if item is None or shot.stab else combat.WEAPONS.get(item)
-        blow = combat.KNIVES.get(item) if item is not None and shot.stab else None
+        weapon = None if item is None or shot.stab else self.arms.weapons.get(item)
+        blow = self.arms.knives.get(item) if item is not None and shot.stab else None
+        launched = None if item is None or shot.stab else self.arms.launchers.get(item)
+        if launched is not None and combat.is_plausible(
+            shot, shooter.position, _MAX_MUZZLE_DISTANCE
+        ):
+            self.shells.fire(shooter, shot, launched)
         if (weapon is not None or blow is not None) and combat.is_plausible(
             shot, shooter.position, _MAX_STAB_DISTANCE if shot.stab else _MAX_MUZZLE_DISTANCE
         ):
@@ -186,32 +203,11 @@ class Fight:
         ):
             return
         self.senses.hear_shot(gunner, weapon, shot.muzzle)
-        if ammunition in combat.MOUNTED:
-            self._strike(gunner, shot, combat.MOUNTED[ammunition], None)
-        elif ammunition in explosions.SHELLS:
-            self._hit_by_shell(gunner, shot, explosions.SHELLS[ammunition])
-
-    def _hit_by_shell(self, gunner: Fighter, shot: Shot, shell: explosions.Explosive) -> None:
-        """Let a shell go off at the first thing in its way, without the time that it flies."""
-        reached = [hit.reached for hit, _ in self.traced(shot, gunner)]
-        met = self.wrecks.meet(shot, gunner)
-        if self.walls is not None:
-            surface = self.walls.first_surface(shot.muzzle, shot.direction, _SHELL_REACH)
-            if surface is not None:
-                reached.append(surface.distance)
-        # [HYPOTHESIS] It meets a thing as a bullet does.
-        thing = self._in_the_way_of(gunner).first_seen(shot.muzzle, shot.direction, _SHELL_REACH)
-        if thing is not None:
-            reached.append(thing)
-        if met is not None and met.distance < min(reached, default=_SHELL_REACH):
-            reached = [met.distance]
-            self.wrecks.mark(shot, shell.power, is_bullet=False, car=met.car)
-            shell = self.wrecks.hit_by_shell(met, shell, gunner)
-        if reached:
-            # Just before what it hits, which would hide everything otherwise.
-            way = min(reached) - _BEFORE_SURFACE
-            x, y, z = (a + b * way for a, b in zip(shot.muzzle, shot.direction, strict=True))
-            self.explode((x, y, z), shell, gunner)
+        does = self.arms.of_gun(weapon, ammunition)
+        if isinstance(does, combat.Weapon):
+            self._strike(gunner, shot, does, None)
+        elif does is not None:
+            self.shells.fire(gunner, shot, does)
 
     def _strike(
         self, shooter: Fighter, shot: Shot, weapon: combat.Weapon | None, blow: float | None
@@ -233,7 +229,7 @@ class Fight:
         self, shooter: Fighter, shot: Shot, weapon: combat.Weapon, reach: float
     ) -> list[tuple[explosions.Target, float]]:
         """Return what a bullet does to the things that it meets [CONFIRMED: static, experiment]."""
-        solids = self._in_the_way_of(shooter)
+        solids = self.in_the_way_of(shooter)
         losses = []
         taken = 0.0
         for distance, skin, target in solids.struck(shot.muzzle, shot.direction, reach):
@@ -283,7 +279,7 @@ class Fight:
         hit, victim = min(hits, key=lambda found: found[0].reached)
         if monotonic() < victim.protected_until:
             return
-        solids = self._in_the_way_of(shooter, victim)
+        solids = self.in_the_way_of(shooter, victim)
         absorbed = solids.power_lost(shot.muzzle, shot.direction, hit.reached)
         if weapon is not None:
             self._hit_by_shot(shooter, victim, shot, hit, weapon.damage(hit.distance) - absorbed)
@@ -372,7 +368,7 @@ class Fight:
 
     def left_at(self, distance: float, shooter: Body, shot: Shot, weapon: combat.Weapon) -> float:
         """Return the power of a bullet at some distance, less what was in the way took."""
-        return weapon.damage(distance) - self._in_the_way_of(shooter).power_lost(
+        return weapon.damage(distance) - self.in_the_way_of(shooter).power_lost(
             shot.muzzle, shot.direction, distance
         )
 
@@ -563,7 +559,7 @@ class Fight:
             or not combat.is_plausible(start, peer.position, _MAX_MUZZLE_DISTANCE)
         ):
             return
-        explosive = explosions.GRENADES[peer.items[number]]
+        explosive = self.arms.grenades[peer.items[number]]
         if throw.quick:
             peer.quick_throws += 1
         else:

@@ -282,6 +282,7 @@ Sabre Squadron). A `u32` 0 is an unused number; 1 is followed by 504 bytes; byte
 | 0xAC | `f32` of ammunition: shots in one magazine or clip [CONFIRMED: shipped file] |
 | 0x140, of pistols 0x130 | `u32` class by which soldiers of the map shoot (`docs/reference/soldiers.md`, "Rate of fire") [CONFIRMED: static; experiment] |
 | 0x148, 0x150 | `u32` item of the ammunition, of firearms and of cannons, if `u32` 0x108 or 0x110 is 5; if that is 0 (pistols, mounted cannons) at 0x138, 0x140 [CONFIRMED: shipped file] |
+| 0xBC, 0x94 of cannons and launchers | `f32` metres a second of what they fire; the power with which it goes through things [CONFIRMED: static] |
 | 0xD0, 0xE0, 0xE4 | fuse in ms, power and radius of the explosion [CONFIRMED: static] |
 
 Read from the program [CONFIRMED: static]: a fall takes `(height - 3 m) * 240`, at most 1000, if `fallingdmg` is

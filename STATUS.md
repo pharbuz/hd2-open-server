@@ -34,6 +34,8 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
+- What weapons do comes from the item table of the played game, B52, and launchers work (2026-12-27, `session/arms.py`, `session/shells.py`, `docs/reference/session-transport-31568.md`, "Shells and launchers"): Sabre Squadron has its own numbers for four
+  weapons; the cannon of the Panzer and the Pak hurt now, and so do Panzerfaust, bazooka and Panzerschreck, which did nothing here. Shells need time and fall. Two launchers fired by scripted players on the original and here kill at the same time (0.05 s apart). No real client yet.
 - Soldiers of the missions drive cars and tanks, B42 part (c) (2026-12-27, `session/drivers.py`, `session/driving.py`, `docs/reference/cooperative.md`, "Driving"): the way over the roads of the map, wheel, pedals and the end of an order as in the program; how a car answers
   is fitted to 18 recorded drives on six maps. The truck of Burgundy1 drove the same points on this server with a scripted player: 29 s to the sharp bend, 26 s on the original. Not here: collisions, and soldiers who fire from cars. Not seen with a real client.
 - The first shot of a soldier alarms his comrades within hearing, B41 (2026-12-27, `docs/reference/soldiers.md`, "A comrade shoots"): three recordings on Sicily1; before that the others stayed at their work here. Not with a real client.
