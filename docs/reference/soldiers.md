@@ -117,7 +117,7 @@ Three noises call something of their own:
 | 4 with a strength over 0.95, **not** of the own side: a shot that goes past [HYPOTHESIS] | 0x40000011 (0x576BB0) | 1 |
 | 9 whose source is dead | 0x20000012 (0x576920), then it is heard the normal way too | 0x80 |
 
-Being hit is 0x40000015, 0x40000010 a shot that goes past [HYPOTHESIS]. A wound by somebody (0x599F90) begins `OnAlarm` with 0x40, and 0x599A50 with 0x200, which is a dead comrade that he sees [HYPOTHESIS, next section].
+Being hit is 0x40000015, 0x40000010 a shot that goes past (0x54AB50) [CONFIRMED: static; experiment, next section]. A wound by somebody (0x599F90) begins `OnAlarm` with 0x40, and 0x599A50 with 0x200, somebody dead whom he sees (next section).
 
 ### The table of sounds [CONFIRMED: game files]
 
@@ -136,12 +136,31 @@ Recorded on 2026-12-26 and 2026-12-27 with the original Sabre Squadron server on
 | type of the alarm of a shot | 2 |
 | runs, walks, crouched and lying motion at 6 to 24 m in front of him, alarm by sight off | never |
 | grenades that went off at 12, 24 and 45 m (each killed its thrower), all alarms but 16 off; ten more at 7 to 110 m; their throws | never |
-| bullets that flew past his head at 0.5 to 3 m, his hearing 5 m | never; with his hearing at 250 m one alarm of type 256 that the thing hit behind him can have caused |
+| the first shot of each recording from 20 m, his hearing 250 m, sight and shots off | one alarm of type 256 after 0.8 to 0.9 s, never for the later ones: a call of somebody else [HYPOTHESIS] |
 
 Whether the steps of a real client are heard is [UNKNOWN]: the scripted player sends no animation, and the program makes the noise of a step from the animation (0x7BEA10).
-Once in most recordings an alarm of type 512 followed after the two soldiers 76 and 77 near him had been killed by the explosion of the map, never without that [HYPOTHESIS: he saw them dead].
+Once in most recordings an alarm of type 512 followed after the two soldiers 76 and 77 near him had been killed by the explosion of the map: he saw them dead (below).
 
-**Here** only shots are heard, of players' weapons, mounted guns and guns of cars. Left out until they are recorded: doors and other things that somebody handles, a bullet that strikes near him, a wound, a dead comrade, calls for help (all [UNKNOWN] on the original but for the rules above), the weakening by walls, and the misses right after a shot of his own.
+### What happens to him or beside him
+
+Same soldier, same way of recording (2026-12-27), each type of alarm on its own. Bullets came from 20 m in front of him; he stood.
+
+| What | Alarm |
+|---|---|
+| he is wounded (two of two; the third hit killed him) | 0x40, at once. In the program (0x599F90): a shot, an explosion or a knife (kinds 1 to 3) **of somebody**, of whatever side, and the place of the alarm is where that one is |
+| a bullet passes: 0.35 and 0.5 m beside him at 1.2 to 1.6 m height, 0.38 m at 0.9 m, 0.45 m at 0.4 m, over him at 1.85 to 2.0 m | 1, every time |
+| 0.6 m and more beside him, 2.15 m and more over him, 0.5 m beside him at 1.75 m, 0.4 m at 1.95 m | none |
+| a player died 43 m from him, in his sight, by an explosion of the map | 512, after 0.3 s |
+| `bur03_22` and `bur03_23` died in the same way | 512, 1.5 to 1.9 s after |
+
+The same scripted player got the same twelve answers to shots past the soldier here, and the same health (209, 28, 0), parts and alarms for the three hits.
+
+* **A shot past him:** the bullet meets the space around the soldier but no part of his body (0x4655A0, 0x467A20, 0x5B30A0) [CONFIRMED: static], and the shooter is an enemy. The space is about an upright cylinder of 0.5 m with a round top at 2.05 m [CONFIRMED: experiment, fits 29 of 31 shots; 0.55 m at 1.6 m
+  still alarmed, 0.45 m at 0.9 m did not]. That of a soldier who crouches or lies is [UNKNOWN], here such a one does not notice it.
+* **The dead** (0x5B27C0, 0x5B1B00) [CONFIRMED: static]: the looks at others fall on the dead too, of any side, up to 50 m away. Each one is found once by each soldier, also when the alarm is off or he is alarmed already. The free line goes to the body in the stance in which he died [CONFIRMED: experiment]: lying, nobody would have been visible in these three cases.
+  Whether a player's next death counts anew is [UNKNOWN]; here it does.
+
+**Here** these three and shots are noticed, of players' weapons, mounted guns and guns of cars. Left out until they are recorded: doors and other things that somebody handles, calls for help (all [UNKNOWN] on the original but for the rules above), the weakening by walls, and the misses right after a shot of his own.
 Without `--game-dir` nobody hears anything.
 
 ## Aim [CONFIRMED: static, 0x573EF0, 0x5740F0]

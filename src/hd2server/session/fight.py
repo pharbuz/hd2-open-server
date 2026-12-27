@@ -215,6 +215,7 @@ class Fight:
         ends = [hit.reached for hit, _ in hits] + ([met.distance] if met else [])
         losses = self._losses_of_things(shooter, shot, weapon, min(ends, default=_SHELL_REACH))
         self._strike_first(shooter, shot, weapon, blow, hits, met)
+        self.senses.shot_past(shooter, shot, weapon, hits, min(ends, default=_SHELL_REACH))
         # What flew apart in the meantime is not destroyed twice.
         cause = shooter if isinstance(shooter, Peer) else None
         self._damage_targets([found for found in losses if not found[0].is_gone], cause)
@@ -246,7 +247,7 @@ class Fight:
     ) -> None:
         if met is not None and all(met.distance < hit.reached for hit, _ in hits):
             if weapon is not None:
-                damage = self._left_at(met.distance, shooter, shot, weapon)
+                damage = self.left_at(met.distance, shooter, shot, weapon)
                 self.wrecks.mark(shot, damage, is_bullet=True, car=met.car)
                 self.wrecks.hit_by_bullet(met, shot, damage, shooter)
             return  # That a car stops a knife is local policy.
@@ -257,7 +258,7 @@ class Fight:
             reach = min((hit.reached for hit, _ in hits), default=inf)
             seen = self.wrecks.see(shot, shooter)
             if seen is not None and seen[1].distance < reach:
-                damage = self._left_at(seen[1].distance, shooter, shot, weapon)
+                damage = self.left_at(seen[1].distance, shooter, shot, weapon)
                 self.wrecks.mark(shot, damage, is_bullet=True, car=seen[0], seen=seen[1])
 
     def _strike_player(
@@ -360,9 +361,7 @@ class Fight:
             pose = combat.Pose(victim.position, *posture, helmet=victim.helmet)
         return combat.trace(shot, pose, self.figures)
 
-    def _left_at(
-        self, distance: float, shooter: Peer | MapBody, shot: Shot, weapon: combat.Weapon
-    ) -> float:
+    def left_at(self, distance: float, shooter: Body, shot: Shot, weapon: combat.Weapon) -> float:
         """Return the power of a bullet at some distance, less what was in the way took."""
         return weapon.damage(distance) - self._in_the_way_of(shooter).power_lost(
             shot.muzzle, shot.direction, distance
@@ -765,6 +764,7 @@ class Fight:
     def count_death(self, shooter: Peer | MapBody | None, victim: Peer | MapBody) -> None:
         """Count a death; nobody gains from it when the one who caused it has left."""
         if victim.health:
+            self.senses.wounded(victim, shooter)
             return
         if isinstance(victim, MapBody):
             self._count_soldier(shooter, victim)

@@ -34,6 +34,8 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
+- Wounds, near misses and the dead alarm soldiers of the missions, B41 part (d2) (2026-12-27, `session/senses.py`, `docs/reference/soldiers.md`, "What happens to him or beside him"): recorded on the original with a scripted player on
+  Burgundy3. Not here: doors, calls for help; the space around a soldier who crouches or lies. Not seen with a real client.
 - Soldiers of the missions shoot, B41 part (d1) (2026-12-27, `session/minds.py`, `docs/reference/soldiers.md`): whom his script hands over with `EndScript` takes the weapon into the hands, lies down or crouches, holds his fire as his mode says, shoots in bursts by class of
   weapon and distance, loads, and lowers the weapon when nobody is left. Compared with about 45 fights of two soldiers (Kar 98, MP 40) on the original at 20 to 93 m with a scripted player, six of them with `coopdifficulty` 1. The share of hits comes from a simulation with the game's files beside those recordings.
   He stays in his place, does not search, and his script does not get him back (`OnAlarmDone`): d3 to d5.

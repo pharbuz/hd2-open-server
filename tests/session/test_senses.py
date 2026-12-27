@@ -8,13 +8,13 @@ from math import cos, inf, pi, radians, sin
 import pytest
 
 from conftest import GAME_DIR
-from hd2server.gamefiles.figures import CROUCHING, LYING, STANDING, Figures
-from hd2server.gamefiles.game_map import GameFiles, GameMap, MapModels
-from hd2server.gamefiles.items import Item, Kind
+from hd2server.gamefiles.figures import CROUCHING, LYING, STANDING, Figures, load_figures
+from hd2server.gamefiles.game_map import GameFiles, GameMap, MapModels, load_map
+from hd2server.gamefiles.items import ITEM_TABLE, Item, Kind, read_items
 from hd2server.gamefiles.map_objects import load_objects
 from hd2server.gamefiles.script_language import read_code
 from hd2server.gamefiles.stands import Stand
-from hd2server.session import messages
+from hd2server.session import combat, messages
 from hd2server.session.loadout import IN_HANDS
 from hd2server.session.map_soldiers import MapSoldier, Stationed
 from hd2server.session.maps import AFRICA1, SpawnPoints, playable
@@ -357,3 +357,129 @@ def test_weapons_of_seats_from_the_files() -> None:
     for tiger in tigers:  # The driver, the machine gun and the cannon.
         seats = [vehicles.weapon(VehicleState(tiger, seat, 0, 0)) for seat in range(3)]
         assert seats == [None, 48, 50]
+
+
+_TYPE = "OnAlarm() { SaveGameValue(1, _GetAlarmType()); }"
+_ONLY_SHOTS_PAST = "SetAlarmType(1023, false); SetAlarmType(1, true); " + _TYPE
+
+
+def _alarm(stage: Stage) -> int:
+    """Return the type of the alarm that the script was told, 0 for none."""
+    for _ in range(3):
+        stage.fight.scripts.go_through()
+    return stage.fight.scripts._saved.get(1, 0)
+
+
+def _behind(stage: Stage) -> Peer:
+    peer = _put(stage, 20.0, 180.0)
+    peer.items, peer.worn = {7: _THOMPSON}, {IN_HANDS: 7}
+    return peer
+
+
+def _fire(stage: Stage, shot: Shot) -> None:
+    run_action(lambda: stage.fight.shoot(stage.peers[0], shot))
+
+
+def test_a_wound_alarms() -> None:
+    stage = _stage(_TYPE)
+    _behind(stage)
+    _fire(stage, Shot((1.0, 0.0, 0.0), (-19.0, 0.5, 0.1)))
+    assert 0 < _guard(stage).health < 400
+    assert _alarm(stage) == 0x40
+
+
+def test_an_explosion_of_the_map_alarms_nobody() -> None:
+    stage = _stage(_TYPE)
+    run_action(lambda: stage.fight.hurt_by_blast(_guard(stage), 50.0, None, is_of_the_map=True))
+    assert _guard(stage).health == 350
+    assert _alarm(stage) == 0
+
+
+@pytest.mark.parametrize(
+    ("aside", "height", "is_noticed"),
+    [  # As recorded on the original at 20 m with a Thompson.
+        (0.35, 1.6, True),
+        (0.5, 1.4, True),
+        (0.5, 1.2, True),
+        (0.38, 0.9, True),
+        (-0.45, 0.4, True),
+        (0.3, 1.85, True),
+        (0.1, 1.9, True),
+        (0.0, 2.0, True),
+        (0.6, 1.6, False),
+        (-0.6, 1.6, False),
+        (0.5, 1.75, False),
+        (0.4, 1.95, False),
+        (0.0, 2.15, False),
+        (0.0, 2.3, False),
+        (-0.55, 0.8, False),
+        (3.0, 1.6, False),
+    ],
+)
+def test_how_near_a_bullet_has_to_pass(aside: float, height: float, is_noticed: bool) -> None:
+    stage = _stage(_ONLY_SHOTS_PAST)
+    _behind(stage)
+    _fire(stage, Shot((1.0, 0.0, 0.0), (-19.0, height, aside)))
+    if _guard(stage).health < 400:  # Without the files the body is made of cylinders.
+        pytest.skip("hit")
+    assert _alarm(stage) == (1 if is_noticed else 0)
+
+
+def test_a_bullet_that_ends_before_or_flies_away_alarms_nobody(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for start, way, left in ((-19.0, 1.0, 0.0), (19.0, 1.0, 1.0), (-19.0, -1.0, 1.0)):
+        stage = _stage(_ONLY_SHOTS_PAST)
+        monkeypatch.setattr(stage.fight, "left_at", lambda *_, left=left: left)
+        _behind(stage).position = (start, 0.0, 0.0)
+        _fire(stage, Shot((way, 0.0, 0.0), (start, 1.4, 0.45)))
+        assert _alarm(stage) == 0
+
+
+def test_a_dead_comrade_in_sight_alarms_once() -> None:
+    def found(distance: float, degrees: float) -> list[int]:
+        stage = _stage(_ONCE)
+        points = _points("SetAlarmType(1023, false); SetAlarmType(512, true); " + _ONCE)
+        way = radians(degrees)
+        place = (distance * cos(way), 0.0, distance * sin(way))
+        post = Stationed("other", _OTHER, place, 0.0, 2, 1.0, 0.0)
+        things = replace(points.world, things=(_GUARD, _OTHER))
+        stage.set_points(replace(points, world=things, posts=(*points.posts, post)))
+        times = []
+        for health in (400, 0, 0):
+            stage.fight.troops.bodies[96].health = health
+            stage.play(_READY + 4)
+            _guard(stage).is_alarmed = False
+            times.append(stage.fight.scripts._saved.get(1, 0))
+        return times
+
+    assert found(38.0, 17.0) == [0, 1, 1]
+    assert found(38.0, 180.0) == [0, 0, 0]
+    assert found(60.0, 0.0) == [0, 0, 0]
+
+
+@pytest.mark.skipif(not (GAME_DIR / "Patch.dta").exists(), reason="game dir not present")
+def test_the_dead_of_burgundy3_as_recorded() -> None:
+    """``bur03_26`` was alarmed 0.3 s after a player died there, who is hidden there when lying."""
+    with GameFiles(GAME_DIR, sabre=True) as files:
+        models = MapModels(files, "co_burgundy3")
+        points = playable(load_objects(models), "co_burgundy3")
+        items = read_items(files.read(ITEM_TABLE))
+        figures, walls = load_figures(files, items, combat.HELMETS), load_map(models)
+    alarms = []
+    for place, has_soldier in (
+        ((-56.6, -3.2, -18.0), True),
+        ((-56.6, -3.2, -18.0), False),  # Not in the game yet.
+        ((-68.2, -0.3, 45.0), True),  # Behind him.
+    ):
+        stage = Stage(players=1)
+        stage.fight.walls, stage.fight.figures = walls, figures
+        script = "SetAlarmType(1023, false); SetAlarmType(512, true); " + _TYPE
+        stage.set_points(replace(points, programs={"bur03_26": read_code(script)}))
+        for body in stage.fight.troops.bodies.values():
+            body.is_hidden = body.number != 80
+        peer = stage.peers[0]
+        peer.position, peer.health, peer.has_soldier = place, 0, has_soldier
+        stage.play(_READY + 5)
+        alarms.append(stage.fight.scripts._saved.get(1, 0))
+    assert alarms == [512, 0, 0]
