@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass
 from math import dist, hypot
+from time import monotonic
 from typing import TYPE_CHECKING
 
 from hd2server.gamefiles.armour import Armour
@@ -29,6 +30,7 @@ from hd2server.session.world import (
     car_burns,
     car_glass,
     car_piece,
+    car_pushed,
     car_tyre,
     car_wrecked,
 )
@@ -61,6 +63,8 @@ _CRASH, _HARMLESS_CRASH, _SPEED_LOST = 5.0, 20.0, 0.8
 # ahead of what this server knows; 5 m are 0.2 s at 25 m/s.
 _AHEAD = 5.0
 _CAR_SIZE = 10.0  # Metres; no car reaches farther from its middle.
+# Seconds until a car is pushed once more [CONFIRMED: static, 0x4C1340; experiment].
+_PUSHED_AGAIN = 1.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,11 +91,13 @@ class Wrecks:
         self._plates: dict[int, list[int]] = {}  # The health that is left, by entity.
         self._burning: set[tuple[int, int]] = set()  # Cars, and which of their charges.
         self._parts: dict[tuple[int, int], float] = {}  # Health of seen parts, by car and number.
+        self._pushed_at: dict[int, float] = {}
 
     def clear(self) -> None:
         self._plates.clear()
         self._burning.clear()
         self._parts.clear()
+        self._pushed_at.clear()
 
     def is_shielded(self, peer: Body) -> bool:
         """Tell whether a player sits in a car whose plates decide what gets through."""
@@ -341,6 +347,31 @@ class Wrecks:
         for victim in self._fight.everybody():
             if victim.number == report.victim and _touches(car, victim, _AHEAD):
                 self._fight.hurt_by_car(victim, reporter, report.damage)
+
+    def push(self, report: reports.CarPushed, reporter: Peer) -> None:
+        """Tell everybody that a car has run into one that somebody drives.
+
+        [CONFIRMED: static, 0x4C15A0, 0x4C1340; experiment] The client of the other driver moves its
+        car then. The original moves an empty one itself, by 0 to 2 m; here it stays. The
+        original believes everybody; here only who drives the first car counts, and only places near the other.
+        """
+        car, by = self._vehicles.car(report.entity), self._vehicles.car(report.by)
+        points = self._fight.points
+        if points is None or car is None or by is None or car is by:
+            return
+        # Far from its middle a push would spin the car.
+        place = points.geometry.position(*report.place)
+        is_near = (
+            dist(car.position, by.position) <= 2 * _CAR_SIZE + _AHEAD
+            and dist(car.position, place) <= _CAR_SIZE + _AHEAD
+        )
+        if not is_near or (0, reporter) not in self._riders(by):
+            return
+        now, last = monotonic(), self._pushed_at.get(car.entity)
+        is_driven = any(seat == 0 for seat, _ in self._riders(car))
+        if is_driven and (last is None or now - last > _PUSHED_AGAIN):
+            self._pushed_at[car.entity] = now
+            self._fight.broadcast(car_pushed(car.entity, by.entity, report.place, points.geometry))
 
     def run_over(self, car: Car, speed: float) -> None:
         """Let a car that no player drives kill who is in its way [CONFIRMED: static, experiment].

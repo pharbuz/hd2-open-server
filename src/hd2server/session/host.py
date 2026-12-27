@@ -661,7 +661,9 @@ class GameSessionHost(asyncio.DatagramProtocol):
             if peer.message_allowance.take():
                 self._spawn(peer, again)
             return
-        told = reports.parse_reports(body, peer.number)
+        points = self._spawn_points
+        widths = None if points is None else points.geometry.widths
+        told = reports.parse_reports(body, peer.number, widths)
         if not told and (put := reports.put_into(body, peer.number)) is not None:
             if peer.health and peer.event_allowance.take():
                 self._fight.hand_over(peer, put[1], put[0])
@@ -691,6 +693,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
             self._fight.wrecks.lose(report.entity, peer)
         elif isinstance(report, reports.CarHurts):
             self._fight.wrecks.crash(report, peer)
+        elif isinstance(report, reports.CarPushed):
+            self._fight.wrecks.push(report, peer)
         elif isinstance(report, reports.FuelLeft):
             self._vehicles.use_fuel(peer, report)
         elif isinstance(report, reports.Defusing):

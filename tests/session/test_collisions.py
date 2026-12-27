@@ -11,7 +11,8 @@ from hd2server.gamefiles.game_map import Surface
 from hd2server.gamefiles.scene import Vector
 from hd2server.session import messages, reports
 from hd2server.session.peer import Peer
-from hd2server.session.snapshot import VehicleState
+from hd2server.session.snapshot import Geometry, VehicleState
+from hd2server.session.world import World, car_pushed
 from stage import CAR, Stage
 
 _REPORT = bytes.fromhex("cd8e0c009001000000fe01000000020000020200000000000000000000fc9d")
@@ -20,6 +21,14 @@ _THERE = (0.0, 0.0, 3.5)
 # What the real client of a driver sent on Africa5: a player run over, and a crash.
 _REAL = bytes.fromhex("cd8e0c00401f000000000400000000000000e45488183288d4f969cab7139e")
 _REAL_CRASH = bytes.fromhex("cd8efcffcf0060f2852a3abdddcd0537e02c06821a18ba208af199b86a149e")
+
+# The original to everybody: car 118 has run into car 128.
+_PUSH = bytes.fromhex("0d9015809b8de22ad98eb9")
+_AFRICA5 = Geometry(
+    (17, 15, 17),
+    (-329.04986572265625, -6.143463611602783, -401.0675964355469),
+    (0.005263212245176278, 0.0010481364748776041, 0.005471648949895238),
+)
 
 
 @pytest.fixture(autouse=True)
@@ -45,6 +54,57 @@ def test_report_that_the_original_understood() -> None:
     assert reports.parse_reports(_REAL_CRASH, 0) == (reports.CarHurts(118, None, 25),)
     for size in range(len(_REPORT)):
         assert reports.parse_reports(_REPORT[:size], 0) == ()
+
+
+def test_push_as_the_original_passed_it_on() -> None:
+    (push,) = reports.parse_reports(_PUSH, 0, _AFRICA5.widths)
+    assert isinstance(push, reports.CarPushed)
+    assert (push.entity, push.by) == (128, 118)
+    assert _AFRICA5.position(*push.place) == pytest.approx((166.8, -0.66, 162.98), abs=0.01)
+    # The four bits after its end are whatever they were.
+    assert car_pushed(128, 118, push.place, _AFRICA5) == _PUSH[:-1] + bytes([_PUSH[-1] & 0xF])
+    for size in range(len(_PUSH) - 1):
+        assert reports.parse_reports(_PUSH[:size], 0, _AFRICA5.widths) == ()
+
+
+def test_a_car_pushes_another_one_that_is_driven(monkeypatch: pytest.MonkeyPatch) -> None:
+    """As recorded on Africa5: the second report after 0.4 s was dropped, that after 2 s was not."""
+    now = 100.0
+    monkeypatch.setattr("hd2server.session.wrecks.monotonic", lambda: now)
+    stage = Stage()
+    other = replace(CAR, entity=131, position=(0.0, 0.0, 6.0))
+    stage.vehicles.set_world(World((CAR, other), 200))
+    assert stage.fight.points is not None
+    stage.fight.points = replace(stage.fight.points, geometry=_AFRICA5)
+    place = _AFRICA5.quantize((0.0, 1.0, 3.0))
+
+    def push(entity: int, by: int, reporter: int) -> int:
+        stage.sent.clear()
+        report = reports.CarPushed(entity, by, place)
+        stage.fight.wrecks.push(report, stage.peers[reporter])
+        assert all(sent == car_pushed(entity, by, place, _AFRICA5) for sent in stage.sent)
+        return len(stage.sent)
+
+    stage.ride(0, 0)
+    assert push(131, 130, 0) == 0  # Nobody drives it.
+    stage.ride(1, 0, 131)
+    assert push(131, 130, 0) == 1
+    now += 0.4
+    assert push(131, 130, 0) == 0
+    assert push(130, 131, 1) == 1  # Each car has a time of its own.
+    now += 1.6
+    assert push(131, 130, 0) == 1
+    now += 2
+    # Local policy: only the driver of the car that hits is believed, and no nonsense.
+    for wrong in ((131, 130, 1), (131, 130, 2), (131, 500, 0), (500, 130, 0), (130, 130, 0)):
+        assert push(*wrong) == 0
+    near, place = place, _AFRICA5.quantize((150.0, 1.0, -300.0))
+    assert push(131, 130, 0) == 0
+    place = near
+    stage.vehicles.put(131, (0.0, 0.0, 40.0))
+    assert push(131, 130, 0) == 0
+    stage.vehicles.put(131, (0.0, 0.0, 6.0))
+    assert push(131, 130, 0) == 1
 
 
 def test_driver_runs_over_an_enemy() -> None:

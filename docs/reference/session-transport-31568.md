@@ -664,7 +664,20 @@ are [UNKNOWN].
     The front of the car's box is what stops, also at the invisible borders of the map (`Camera_Border_00` of Burgundy1 at z = 185.5 stands across the road of `La_OpelE_03`: its middle stayed at z = 182.4 on the original
     for the 3 s that were recorded; whether it goes back later, as here, is [UNKNOWN]).
     A barrier is the box around its arm in the map's model, while it is down. On Burgundy1 the truck stood at x = -0.4, went back and drove round the barrier at z = 15 to 17; here it does the same from x = -0.3, and its driver loses 25.
-  * Not here: part 11, a push for the driver of another car [static], cars that a car of the server's runs into, and what becomes of a car that turns over.
+  * *A player's car hits another car* [CONFIRMED: static 0x4C15A0, 0x4C1340; experiment, Africa5, 2026-12-27, three scripted players, 21 reports]: his client names the other car, the place and his own car in part 11 of the other car. If somebody drives that one,
+    the server tells everybody the same, at most once a second for each car (the second report after 0.4 s was dropped, those after 1.6 s were not). The client of its driver then pushes it by 0.3 of the speed of the first car, times the share of the masses, at most 1 [static]; if a soldier of the map drives it, no client does. The original believed a player on foot too, and a car that
+    does not exist; this server only who drives the first car, with the two at most 25 m apart and a place at most 15 m from the other (local policy). Nobody drives it: the original pushes it itself, without telling part 11. Hit at 5, 11 and 18 m/s, car 128 began with 1.5, 3.4 and 5.5 m/s in its first states (steps of 0.2). How far they went:
+
+    | Car of Africa5 | 5 m/s | 11 m/s | 18 m/s |
+    |---|---|---|---|
+    | 128, stood for a while | 0.01 m | 0.02 and 0.03 m | 0.03 m |
+    | 128, its driver got out 1.6 s before | | 0.8 m | |
+    | 119 | | 0.45 m | 1.1 m |
+    | 129 | | | 2.0 m |
+    | 127, 131 (began with less than 0.3 m/s, so much heavier) | 0 (127) | 0.01 m | 0.01 m (127) |
+
+    Why 128 moved so little is [UNKNOWN], so there is no rule yet and an empty car stays where it is here.
+  * Not here: cars that a car of the server's runs into, and what becomes of a car that turns over.
 * *Guns.* The guns are the nodes `BARRELnn_mm`: nn is the seat that fires it and the number in the shot, mm the `u2` after it, always 0.
   Other numbers were ignored. A hit counts as with any gun; the weapon follows from the ammunition in `items.dat`, which the item table names at 0x148
   (firearms) or 0x150 (cannons). MG 42 took 239 from a leg and 145 from an arm (725), the Tiger's MG 34 450 from the trunk. A shell of the

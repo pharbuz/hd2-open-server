@@ -51,7 +51,7 @@ _NOBODY = 0xFFFFFFFF
 _END, _PARTS_END, _NO_ITEM, _NO_OBJECT = 19, 24, 0xFFFF, 511
 _NO_MORE_PIECES = 0xFFFF
 _CAR_GLASS, _CAR_PIECE, _CAR_WHEEL_OFF, _CAR_TYRE, _CAR_WRECKED, _CAR_BURNS, _CAR_GONE = range(7)
-_CAR_MAGAZINES, _CAR_LOST, _CAR_HURTS, _CAR_FUEL = 7, 8, 9, 10
+_CAR_MAGAZINES, _CAR_LOST, _CAR_HURTS, _CAR_FUEL, _CAR_PUSHED = 7, 8, 9, 10, 11
 _CAR_PARTS = {
     _CAR_GLASS: "glass",
     _CAR_PIECE: "piece",
@@ -63,6 +63,7 @@ _CAR_PARTS = {
     _CAR_GONE: "gone",
     _CAR_MAGAZINES: "magazines",
     _CAR_FUEL: "fuel",
+    _CAR_PUSHED: "pushed",
     _CAR_LOST: "lost on deadly ground",
 }
 _BLOCK = 256  # Bits after the equipment that the server only copies.
@@ -702,6 +703,9 @@ def _car_part(f: _Fields) -> None:
             f.real(name)
     elif part == _CAR_FUEL:
         f.note("litres", f"{f.reader.take(16) * 5000 / 65535:.1f}")
+    elif part == _CAR_PUSHED:
+        f.position("at")
+        f.number("by", 10)
     elif part not in (_CAR_WRECKED, _CAR_LOST, _CAR_GONE):
         raise NotUnderstoodError(f"car part {part}")
 
