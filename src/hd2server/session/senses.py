@@ -199,15 +199,25 @@ class Senses:
         if seat is not None and (gun := self._fight.vehicles.gun_of(seat)) is not None:
             if gun.weapon in _BLIND_AT:
                 return False
-        return self._is_clear(self.eyes(body), self._points_of(other)[point])
+        return self._is_clear(self.eyes(body), self._points_of(other)[point], body, other)
 
-    def _is_clear(self, eyes: Vector, there: Vector) -> bool:
+    def _is_clear(self, eyes: Vector, there: Vector, body: Body, other: Body) -> bool:
+        """Tell whether nothing stands between two points of two bodies.
+
+        The car of the other one does not count [CONFIRMED: static, 0x4896C0]. The own one would, but the
+        gunner of the Tiger sees [CONFIRMED: experiment], so what decides there is not known: see ``_BLIND_AT``.
+        """
         away = dist(eyes, there)
         if not away:
             return True
         x, y, z = ((b - a) / away for a, b in zip(eyes, there, strict=True))
         way = eyes, (x, y, z), away
-        return self._fight.solids.is_clear(*way) and not self._fight.doors.hides(*way)
+        cars = {one.seat[0] for one in (body, other) if one.seat is not None}
+        return (
+            self._fight.solids.is_clear(*way)
+            and not self._fight.doors.hides(*way)
+            and not self._fight.wrecks.hides(*way, cars)
+        )
 
     def _points_of(self, body: Body, stance: int | None = None) -> list[Vector]:
         """Return where on the map the points of a body are, also in another stance."""
@@ -247,7 +257,7 @@ class Senses:
     def could_see(self, body: MapBody, stance: int, other: Body) -> bool:
         """Tell whether a soldier would see some point of somebody in another stance."""
         eyes = self._points_of(body, stance)[_EYES]
-        return any(self._is_clear(eyes, there) for there in self._points_of(other))
+        return any(self._is_clear(eyes, there, body, other) for there in self._points_of(other))
 
     def aims(self, other: Body, points: Collection[int], away: float) -> list[Vector]:
         """Return the places at which one can aim who sees these points of somebody."""

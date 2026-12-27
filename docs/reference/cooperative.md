@@ -88,7 +88,7 @@ again.
   first life of each is free again: -2 was recorded with two. `teamlives 0` gives every player a supply of that size.
   Only -1 means no limit: with -2 or less nobody comes again. The administrator can set that here too.
 * **End** [CONFIRMED: static, 0x6DA820; the loss also by experiment]. Looked at once a second, not in the warm-up:
-  * no objective is open any more, whether done or failed: the Allies win. Objectives with status 4 do not count; if all have it, nobody wins this way;
+  * no objective is open any more, whether done or failed: the Allies win. Objectives with status 4 do not count; if all have it, nobody wins this way. Every round begins with 4 for all of them, until a script says otherwise [CONFIRMED: experiment, the rosters of Burgundy1, Libya3 and others];
   * no player lives and no life is left: the Axis win, and every open objective gets status 2;
   * **`roundlimit` and `pointlimit` are not looked at in this style.**
   Then come the clock and "round over", and 5.3 s later the map begins again (one recording). Rounds won are not counted and stay 0. Points and kills of the players go on.

@@ -34,6 +34,8 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
+- Two missions with two real clients, B62 (2026-12-27, INTEROP B62, parts 1 and 2). Two faults came out and are corrected: cars hide who stands behind them from soldiers (`session/senses.py`, `session/wrecks.py`),
+  and in a mission every objective is hidden until a script opens it (`session/cooperative.py`). Both by unit tests and recordings or code of the original, not yet seen again with real clients.
 - Cars run people over and hurt who sits in them when they hit something, B61 (2026-12-27, `session/wrecks.py`, `session/drivers.py`, `docs/reference/session-transport-31568.md`, "Collisions"): the report of the driver's client was ignored before. For cars that no player drives the server
   works it out, by four recordings of the original; barriers and borders of the map stop those at the same places. Seen with two real clients (INTEROP B62, part 1).
 - Scenery breaks, B54 and B29, and all nine missions can be won, B42 (2026-12-27, `gamefiles/scenery.py`, `session/scenery.py`, `docs/reference/map-objects.md`, "Scenery that breaks"): shots and grenades break the same pieces as in recordings of the original on Libya1,
@@ -553,6 +555,16 @@ capture: local only
   Scripted games on `HD2DS_SabreSquadron.exe` in LAN mode and here; what still differs is written there.
 
 ```text
+INTEROP B62, part 2 2026-12-27 windows/native, two HD2_SabreSquadron.exe on this server at 76b209e, --sabre-squadron, --style cooperative, Burgundy1 and Brest, --master none; operated by the game-operator
+reached, Burgundy1: hud-stable-90s; a truck drives to the barrier and stops; soldiers fight; wounds and deaths by the players' bullets; panes; a grenade; objective 1 on both screens; objective 2 by two charges that a player laid (one screen); the mission lost, the next round
+reached, Brest: rain on both, none indoors; lightning; four objectives with texts; a soldier shot while he sat; a grenade that killed two and broke a window; the warning at the edge of the mission
+in the log only: the second truck, the barrier up, the motorcycle and its riders getting off
+wrong, corrected afterwards and not yet seen again: soldiers saw and shot through cars, so they destroyed their own trucks with the crews; hidden objectives were told as open to who joined, so the two clients showed different icons
+as on the original: hits on a car's part that is gone are told again; a box that gives nothing is silent; the fuses of Burgundy1 wait until both charges are laid (its script)
+[UNKNOWN]: the fuse on the screen was about 5 s behind; the charges went off after 180 s, as the map says
+how: a helper set start places and at times kept the players from losing health; it did no deed of the missions
+not seen: the truck beyond the barrier, the end of the motorcycle's way, a launcher, the last two objectives of Burgundy1, those of Brest
+
 INTEROP B62, part 1 2026-12-27 windows/native, two HD2_SabreSquadron.exe on this server at efc75a9, --sabre-squadron, --style occupation, Africa5, --master none; operated by the game-operator
 reached: hud-stable-90s; a player run over by a jeep at 11 m/s (1st try; the kill in both HUDs and on both scoreboards); four crashes of the driver, health 515, 490, 463, 441, 409 in the HUD; a jeep left at 12 m/s rolls on for 3 and 5 m and stands
 how: a helper set the start places; the driving was key presses
@@ -597,7 +609,7 @@ capture: local only
 
 ## In progress
 
-B62 — two missions played by real clients themselves — part 1 (a player run over, crashes, a car left under way) is seen; the missions are next.
+Nothing.
 
 ## Blockers
 

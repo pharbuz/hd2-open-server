@@ -60,6 +60,7 @@ _CRASH, _HARMLESS_CRASH, _SPEED_LOST = 5.0, 20.0, 0.8
 # Local policy: metres around the box of a car within which it is believed to run somebody over. A client is
 # ahead of what this server knows; 5 m are 0.2 s at 25 m/s.
 _AHEAD = 5.0
+_CAR_SIZE = 10.0  # Metres; no car reaches farther from its middle.
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,6 +142,18 @@ class Wrecks:
             if car.entity != own and (seen := self._seen(car, shot)) is not None
         ]
         return min(found, key=lambda one: one[1].distance, default=None)
+
+    def hides(self, origin: Vector, way: Vector, length: float, without: set[int]) -> bool:
+        """Tell whether a car stands in the way of a soldier's look [CONFIRMED: static, 0x4896C0].
+
+        [HYPOTHESIS] What can be seen of it does, its panes too.
+        """
+        look = Shot(way, origin)
+        return any(
+            (seen := self._seen(car, look)) is not None and seen.distance < length
+            for car in self._vehicles.cars
+            if car.entity not in without and dist(car.position, origin) < length + _CAR_SIZE
+        )
 
     def _seen(self, car: Car, shot: Shot) -> Seen | None:
         armour = car.model.armour

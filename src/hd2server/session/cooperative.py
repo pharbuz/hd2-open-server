@@ -48,6 +48,14 @@ class Cooperative(Objectives):
     def set_lives(self, supply: int, *, is_shared: bool) -> None:
         self._supply, self._is_shared = supply, is_shared
 
+    def clear(self) -> None:
+        """Hide every objective until a script opens it.
+
+        [CONFIRMED: experiment] The rosters of the original say so of all that no script has named.
+        """
+        super().clear()
+        self._statuses = [_NOT_SHOWN] * len(self._statuses)
+
     def begin_map(self) -> None:
         super().begin_map()
         self._used = 0
