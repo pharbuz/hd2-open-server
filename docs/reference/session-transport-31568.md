@@ -572,8 +572,9 @@ Fuel tanks, a plane and barrels, all read from the map files by `map_bombs.py`:
 | none | 0 | `h_dvere85`, `h_dvere86`, `h_dvere88` (Africa5) |
 
 * Odd: `vrata86` (13) took 300, the gate `box03` (12) stopped the bullet [UNKNOWN] why; here they take what their material says.
-* *Open* doors: on Burgundy3 (cooperative) two took nothing any more. On Africa5 and Burma1 (occupation) ten others went on taking the same at the place where they had stood closed, up to 2.7 s after the message; only `m_b_budv_05` let the first of two shots pass, and its open leaf took 90. Africa5 was the same on
+* *Open* doors: on Burgundy3 (cooperative) two took nothing any more. On Africa5 and Burma1 (occupation) ten others went on taking the same at the place where they had stood closed, up to 2.7 s after the message (`mu_dv14` 90 once and 270 once [UNKNOWN] why). Only `m_b_budv_05` let shots pass, two of two 2.7 s after the message; 0.4 s after it one lost 90, and its open leaf took 90 once from one side and nothing from the other. Two shots at `vrata86` after opening hit nobody [UNKNOWN] why. Africa5 was the same on
   the Sabre Squadron server. The program stops a door whose leaf touches something and tries again every 0.2 s (0x625AB0, 0x624F80) [CONFIRMED: static]; that this keeps those doors closed on the server while the clients see them open is a [HYPOTHESIS]. Here an open door takes nothing, and its leaf neither.
+* Here a door is the box around its node, also a fence with gaps [HYPOTHESIS]: nearly all recorded shots went through the middle.
 * Shells of launchers and cannons, grenades and explosions at doors were not recorded; here doors do not stop them.
 
 **Laid explosives 66 to 68** [CONFIRMED: experiment, `original-explosives-*-2026-12-23.log`]. The action that lays a mine does
