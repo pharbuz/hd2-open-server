@@ -17,6 +17,7 @@ from hd2server.gamefiles.game_map import GameMap
 from hd2server.gamefiles.items import Item
 from hd2server.session import combat, explosions, messages, reports
 from hd2server.session.arms import Arms
+from hd2server.session.attacks import Attacks
 from hd2server.session.bodies import Body
 from hd2server.session.charges import Charges
 from hd2server.session.doors import Doors
@@ -96,7 +97,9 @@ class Fight:
         self.minds = Minds(self)
         self.guns = Guns(self)
         self.shells = Shells(self)
+        self.attacks = Attacks(self)
         self.drivers = Drivers(self)
+        vehicles.lay = self.drivers.lay
         self.scripts = MapScripts(self)
 
     def set_items(self, table: Mapping[int, Item]) -> None:
@@ -148,6 +151,7 @@ class Fight:
         self.minds.clear()
         self.guns.clear()
         self.shells.clear()
+        self.attacks.clear()
         self.drivers.clear()
         self.scripts.clear()
 

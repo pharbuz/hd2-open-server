@@ -394,6 +394,27 @@ Only the cannons of Sicily1 (`flak1`-`flak3`, `pak1`-`pak3`) have soldiers near 
 * The program turns the barrel towards the aim and fires when it is within 1.15 degrees; how fast it turns for a soldier is [UNKNOWN] as above, here it is there at once.
 * The empty Flak is loaded in 3.5 s, a number of the table; not recorded.
 
+## At the gun of a car [CONFIRMED: static, 0x544E50, 0x545660, 0x571850, 0x4896C0; experiment, 2026-12-27]
+
+Crews of the Panzer of Sicily1 and the Tiger of Sicily2, put there by scripts, with one scripted player at 20 to 80 m; ten recordings. `session/gunners.py`.
+
+* The rules are those at a gun that stands on the map, but nobody leaves a car because an enemy is near (0x545660 asks for the kind 0x15, which cars do not have).
+* When somebody sits down the state of the car says how full the gun is: seat 1 (machine gun) 250, seat 2 (cannon) 1. Here too.
+* *Machine gun*: 0.1 s after he takes his pistol into the hands (this server leaves the pistol where it is) bursts of 6 to 28 shots, one every 0.11 s, 2.2 to 7 s between them. It fires when the barrel is within the cosine 0.985 of the aim.
+* *Cannon*: within the cosine 0.9998. The turret follows the look of the gunner with the speeds of the file, as for players. He takes only whom he sees as a target, not whom he remembers (0x5477E0).
+* **Who sits at the Panzer's cannon sees nobody**: alone in the tank he did not notice a player who went from 70 to 20 m straight before him, 6 s at each of nine places. The line of sight goes from the head and every car but that of the other one stops it (0x4896C0), also his own. The gunner of
+  the Tiger saw and shot the player at once at 80 and at 60 m, and so does the Panzer's machine gunner. In one of four recordings with both men of the Panzer the cannon did fire, at 30 m, 3.4 s after the machine gun [UNKNOWN] why. Here it never does without a script. The other tanks and cars were not recorded.
+
+### `HUMAN_Attack(who or what, milliseconds)` [CONFIRMED: static, 0x4446C6, 0x5987F0, 0x598880, 0x597770, 0x598040; experiment, 2026-12-27, two recordings on Sicily2 and the same scripts here]
+
+`session/attacks.py`. The script waits for as long as it says, 0.1 s more, whether or not he can fire. Without a weapon in the hands (0x5AF430) it goes on at once.
+
+* *On foot*: he turns, raises the weapon 0.1 s after the order, and fires 0.1 s later, straight and without scatter: at the middle of a thing, at a random bone of a person. A rifle with a pause of 1.4 s fired every 1.52 s. After the last round he loads, at once or up to 2.5 s later [UNKNOWN] which; here at once; the next shot
+  3.95 s after that (3.8 s in the table).
+* *At a gun*: he turns it; the machine gun with the usual scatter, the cannon without, by the same cosines as above. The Panzer's cannon fired every 5.69 s, and says after each shot that it is empty. What the gun does not reach it does not fire at. Between two orders 5 s apart one loading was missed on the original (11.4 s) [UNKNOWN] why; here a new order never makes a weapon faster.
+* An event of the script that takes it away from the call ends the attack here; who begins to fight by himself fires as he likes, and his script goes on when the time is over [UNKNOWN] both on the original.
+* Friends in the line were not hurt in seven shots at a comrade 40 m away [UNKNOWN] whether they can be.
+
 ## How an alarm is passed on [CONFIRMED: static, 0x5BDD30, 0x5BE280]
 
 **Every soldier has a memory of events of his own** [CONFIRMED: static]: the constructor of a soldier makes it (0x5A70C0, `+0xB4`), and a mind only takes it over (0x5896E3, `+0x40`). An earlier reading of `+0x40` as the memory of a group was wrong. An event has a kind, the one who told it, the one it is about, a place and a life: 30 s for somebody lost, 20 s for noises (0x3000000B, C, D, F), 10 s for hits, shots past him and what he brings along when

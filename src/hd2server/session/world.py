@@ -89,6 +89,8 @@ class Gun:
     posture: tuple[int, float] | None = field(default=None, compare=False)
     weapon: int | None = field(default=None, compare=False)  # Which item it is.
     mount: Mount | None = field(default=None, compare=False)
+    seat: int = 0  # Of who fires it; a car has several guns.
+    is_on_car: bool = False
 
     def write(self, writer: BitWriter, used: Collection[int]) -> None:
         writer.add(_GUN_DESTROYED if self.is_destroyed else _GUN_READY, 2)

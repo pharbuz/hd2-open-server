@@ -19,7 +19,7 @@ from hd2server.session import combat, messages, reports
 from hd2server.session.bodies import Body
 from hd2server.session.loadout import IN_BAGS, IN_HANDS, ON_SHOULDER
 from hd2server.session.script_machine import PASS
-from hd2server.session.snapshot import LOADED, LOWERS, RAISES, SHOOTS, Deed, Shot
+from hd2server.session.snapshot import LOADED, LOWERS, NO_MAGAZINE, RAISES, SHOOTS, Deed, Shot
 from hd2server.session.tactics import Tactics
 from hd2server.session.troops import MapBody, Temper
 
@@ -54,7 +54,6 @@ _NOTHING_LEFT = 0.001  # Seconds.
 # [CONFIRMED: experiment, 101 pauses]. Nothing in the program was found that says so.
 _AFTER_BREATH = 0.15
 _AFTER_LOADING = 0.1  # Seconds [CONFIRMED: static, 0x578E00; experiment].
-_ANY = 0xFFFF  # Instead of the magazine when he has none any more [CONFIRMED: experiment].
 _WORSE = {1: 2.0, 2: 1.5}  # The scatter, by ``coopdifficulty`` [CONFIRMED: static].
 
 
@@ -134,6 +133,9 @@ class Minds:
         if (mind := self._minds.get(body.number)) is not None:
             mind.tactics.notices(about, place, is_noise=is_noise)
 
+    def fights(self, body: MapBody) -> bool:
+        return body.number in self._minds
+
     def target_of(self, body: MapBody) -> Body | None:
         """Return whom a soldier fights."""
         mind = self._minds.get(body.number)
@@ -166,7 +168,7 @@ class Minds:
         if mind.waits:
             return
         seen = self._fight.senses.seen_by(body)
-        if body.seat is not None and self._fight.vehicles.car(body.seat[0]) is not None:
+        if self._rides(body):
             # He does what his script says, and for him the alarm goes on until he is out of the car.
             return  # [UNKNOWN] Whether passengers fight, or get out for it.
         if self._is_on_errand(mind, seen):
@@ -210,6 +212,15 @@ class Minds:
                 self._load(mind, firearm)
         elif not mind.pause:
             self._shoot(mind, sight, firearm, weapon, away)
+
+    def _rides(self, body: MapBody) -> bool:
+        """Tell whether he sits in a car without a gun for him."""
+        vehicles = self._fight.vehicles
+        return (
+            body.seat is not None
+            and vehicles.car(body.seat[0]) is not None
+            and vehicles.gun_of(body.seat) is None
+        )
 
     def _is_on_errand(self, mind: _Mind, seen: list[Sight]) -> bool:
         """Tell whether he goes on with a walk that his script began.
@@ -378,7 +389,7 @@ class Minds:
         if magazine is not None:
             body.use_up(magazine)
         mind.rounds = self._rounds(body)
-        body.deeds.append(Deed(LOADED, _ANY if magazine is None else magazine, mind.rounds))
+        body.deeds.append(Deed(LOADED, NO_MAGAZINE if magazine is None else magazine, mind.rounds))
         mind.pause = firearm.loading + _AFTER_LOADING
 
     def _aim(self, body: MapBody, sight: Sight, away: float) -> Vector:

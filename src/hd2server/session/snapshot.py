@@ -45,7 +45,7 @@ _CAR_STEP_SHARES = (0.1, 0.05, 0.1)
 _CAR_STEP_PRECISION = (0.01, 0.013, 0.01)  # Metres.
 _CAR_VELOCITY = (8, 7, 8)
 _GUN_SHOT, _GUN_STOPS, _GUN_VALUE, _GUN_MAGAZINE, _END_OF_GUN_EVENTS = range(5)
-_NO_MAGAZINE = 0xFFFF
+NO_MAGAZINE = 0xFFFF  # Nothing in the bags is used up for it [CONFIRMED: experiment].
 _ITEM_BITS = 9
 _STANCE_BITS = 2  # The lowest bits of the item.
 _ACTION_EVENT, _PLAIN_EVENT, _FLAG_EVENT, _END_OF_EVENTS = range(4)
@@ -356,7 +356,7 @@ def _copy_gun_events(state: _Copier, geometry: Geometry, form: Form) -> None:
             if kind == _GUN_VALUE:
                 state.copy(10)
         elif kind == _GUN_MAGAZINE:
-            if state.copy(16) not in form.magazines | {_NO_MAGAZINE}:
+            if state.copy(16) not in form.magazines | {NO_MAGAZINE}:
                 raise ValueError("not a magazine of this gun")
             state.copy(8)
         else:
@@ -540,7 +540,7 @@ class Deed(NamedTuple):
     """Something that a soldier of the map does with the weapon in the hands."""
 
     action: int
-    magazine: int = _NO_MAGAZINE  # The object that is used up when the weapon is loaded,
+    magazine: int = NO_MAGAZINE  # The object that is used up when the weapon is loaded,
     rounds: int = 0  # and how many shots it has then.
 
 
@@ -612,10 +612,18 @@ def soldier_state(
     return writer.value, writer.width
 
 
-def gun_state(
-    seat: int, shots: int = 0, rounds: int | None = None, *, is_empty: bool = False
-) -> tuple[int, int]:
-    """Return the state of a mounted gun that a soldier of the map fires, and its width.
+@dataclass(frozen=True, slots=True)
+class GunEvents:
+    """What a gun did since the last state."""
+
+    seat: int = 0
+    shots: int = 0
+    rounds: int | None = None
+    is_empty: bool = False
+
+
+def gun_state(*guns: GunEvents, is_on_car: bool = False) -> tuple[int, int]:
+    """Return the state of a mounted gun, or of a car with guns, that soldiers of the map fire, and its width.
 
     [CONFIRMED: experiment] ``rounds`` is what is in the gun when he sits down. After the last shot it says
     that it is empty; that he loads it is not said.
@@ -623,18 +631,21 @@ def gun_state(
     writer = BitWriter()
     writer.add(0, 1)  # It stays where it is.
     writer.add(1, 1)
-    if rounds is not None:
-        writer.add(_GUN_VALUE, 3)
-        writer.add(seat, 3)
-        writer.add(rounds, 10)
-    for _ in range(shots):
-        writer.add(_GUN_SHOT, 3)
-        writer.add(seat, 3)
-        writer.add(0, 2)
-    if is_empty:
-        writer.add(_GUN_STOPS, 3)
-        writer.add(seat, 3)
+    for gun in guns:
+        if gun.rounds is not None:
+            writer.add(_GUN_VALUE, 3)
+            writer.add(gun.seat, 3)
+            writer.add(gun.rounds, 10)
+        for _ in range(gun.shots):
+            writer.add(_GUN_SHOT, 3)
+            writer.add(gun.seat, 3)
+            writer.add(0, 2)
+        if gun.is_empty:
+            writer.add(_GUN_STOPS, 3)
+            writer.add(gun.seat, 3)
     writer.add(_END_OF_GUN_EVENTS, 3)
+    if is_on_car:
+        writer.add(0, 1)  # Nothing about the engine.
     return writer.value, writer.width
 
 

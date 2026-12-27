@@ -137,7 +137,7 @@ Libya3 65 until the recording ends, Sicily1 85, Sicily2 69); waking on Libya1 as
 A scripted player who stood 265 or 275 m from the zone where he had begun when the round started (10.4 s) died in that moment on the original, cause 12, by himself, twice on Burgundy3 (2026-12-27); at 233 m, and there later in the round, he lived. The cause is [UNKNOWN]; no script of the mission does it. Here he lives. A real player cannot
 get that far before the round.
 
-**What this server leaves out** until B43: after `EndScript` in `OnAlarm` a soldier fights, searches and comes back (`soldiers.md`) or gives up, and uses mounted machine guns and cannons. Soldiers drive, but nobody fires the guns of a car yet. A script stops for good at `HUMAN_Attack`. A question that it cannot answer makes the whole condition not hold:
+**What this server leaves out** until B43: after `EndScript` in `OnAlarm` a soldier fights, searches and comes back (`soldiers.md`) or gives up, and uses mounted machine guns and cannons. Soldiers drive, and fire the guns of cars. A question that it cannot answer makes the whole condition not hold:
 `_SPGetGameType` (in no condition). Also without effect:
 `CheckpointJoin` and `CheckpointSeparate` (they change the ways), `SetActorState` of a box, and everything that only a single player sees. Whether a hidden soldier can be hit is
 [UNKNOWN]; here it cannot. Knives, grenades and the explosion of a destroyed car hurt soldiers of the map here as they hurt players; that has not been recorded on the original [UNKNOWN].
@@ -265,7 +265,9 @@ the way that soldiers make for each other and for players (0.5 m beside the trac
 * **How the car answers** the original works out with springs, tyres and gears. Here it is one set of numbers for cars and one for tanks. How tight it turns is measured (1 / 0.29 m and 1 / 0.35 m at the full lock), the rest is fitted. Over drives of 90 to 480 m the place at each time is then on the average 2 to 7 m off for tanks, 3 to 13 m for the
   cars of Libya, and up to 30 m, which is 3 s, on the roads of Burgundy, where they are faster than here. The track itself is within decimetres on straight roads. The ground under the car comes from the map's files.
 * **States** of such a car come every 0.1 s, about once a second with the whole place (`message-fields.md`). Here always with the whole place, and a car that stands without an order only once a second, like all others.
-* On this server the truck of Burgundy1 passed the sharp bend at (-56, 19) 29 s after it had begun to move, on the original after 26 s, with the same points and speeds. Turn, steering and velocity in the messages agree at the same places; it lies 0.14 m lower here, because on the original the springs lift it by that in the first seconds of the map.
+* On this server the truck of Burgundy1 passed the sharp bend at (-56, 19) 29 s after it had begun to move, on the original after 26 s, with the same points and speeds. Turn, steering and velocity in the messages agree at the same places.
+* **Parked cars settle when the map begins** [CONFIRMED: experiment, 27 cars of seven maps]: the files have most of them level, also on slopes, but the states of the original lean as the ground does (within 0.03 of our own reckoning from the ground at four points) and their middles are 0.08 to 0.27 m above the
+  ground, mostly 0.13 [UNKNOWN] what makes the difference; here always 0.13 (`Drivers.lay`). It matters: the second Panzer of Sicily2 leans back by 10 degrees and cannot get its cannon low enough for the targets of its script, on the original as here.
 
 **[UNKNOWN] and left out:** what such a car does to people and things in its way (here it goes through them; on the original the truck stopped at the closed barrier of Burgundy1 and the driver was hurt, cause 5), what a passenger does who sees an enemy (here he stays), wheels that are shot off (here he drives on as before). Not seen with a real client.
 
