@@ -215,7 +215,7 @@ def load_objects(models: MapModels) -> MapObjects:
             tuple(load_scenery(models, shapes, placed, places)),
             *_physics(models, places),
             bombs,
-            tuple(load_doors(models, actors, places)),
+            tuple(load_doors(models, shapes.materials, actors, places)),
             dict(_cars(models, actors, places)),
             dict(_gunners(models, actors, places)),
             dict(_postures(models, actors, places)),

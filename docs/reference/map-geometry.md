@@ -43,7 +43,7 @@ and the victim (`captures/original-walls-*-2026-12-22.log`, local).
 * [UNKNOWN]: the number at 40 (100 for wood 10-30 cm); no measurement depended on it.
 * [UNKNOWN]: what the original does when the muzzle itself is behind a thin wall. This server believes the
   muzzle that the client reports, up to 4 m from the player, so such a shot is free.
-* Not tested: doors that players open, glass that breaks, vehicles. This server knows the static shape only.
+* Doors, vehicles and what breaks are not in the static shape: `session-transport-31568.md`, "Doors in the way", and there for the others.
 
 ## `tree.klz`
 

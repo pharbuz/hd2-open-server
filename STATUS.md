@@ -34,6 +34,9 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
+- Closed doors take from a bullet what their material costs, B63 (2026-12-27, `session/doors.py`, `docs/reference/session-transport-31568.md`, "Doors in the way"): recorded on both original servers with scripted players, unit tests with the same doors. Not matched: many open doors go on
+  stopping bullets on the original, here none. Not with a real client.
+- Doors and calls for help alarm no soldier, B41 closed (2026-12-27, `docs/reference/soldiers.md`, "What alarms nobody"): recorded on the original, which is silent as this server was; no code changed.
 - Two missions with two real clients, B62 (2026-12-27, INTEROP B62, parts 1 and 2). Two faults came out and are corrected: cars hide who stands behind them from soldiers (`session/senses.py`, `session/wrecks.py`),
   and in a mission every objective is hidden until a script opens it (`session/cooperative.py`). Both by unit tests and recordings or code of the original, not yet seen again with real clients.
 - Cars run people over and hurt who sits in them when they hit something, B61 (2026-12-27, `session/wrecks.py`, `session/drivers.py`, `docs/reference/session-transport-31568.md`, "Collisions"): the report of the driver's client was ignored before. For cars that no player drives the server
@@ -61,7 +64,7 @@ is unchanged (`docs/workflows/hermes.md`).
   aggressive ones, the search at a point near the last place, `OnAlarmDone` when all is over. One recorded fight for each of the three modes on the original, and the same three with a scripted player on this server. No real client was there yet.
   On the way a mistake of B40 was found: the reach of ways is the cost by 256, not by 224, so soldiers now find points up to an eighth farther away, as in the program.
 - Wounds, near misses and the dead alarm soldiers of the missions, B41 part (d2) (2026-12-27, `session/senses.py`, `docs/reference/soldiers.md`, "What happens to him or beside him"): recorded on the original with a scripted player on
-  Burgundy3. Not here: doors, calls for help. Not seen with a real client.
+  Burgundy3. Not seen with a real client.
 - Soldiers of the missions shoot, B41 part (d1) (2026-12-27, `session/minds.py`, `docs/reference/soldiers.md`): whom his script hands over with `EndScript` takes the weapon into the hands, lies down or crouches, holds his fire as his mode says, shoots in bursts by class of
   weapon and distance, loads, and lowers the weapon when nobody is left. Compared with about 45 fights of two soldiers (Kar 98, MP 40) on the original at 20 to 93 m with a scripted player, six of them with `coopdifficulty` 1. The share of hits comes from a simulation with the game's files beside those recordings.
   He stays in his place, does not search, and his script does not get him back (`OnAlarmDone`): d3 to d5.
@@ -631,7 +634,8 @@ capture: local only
 
 ## Next actions
 
-1. The known limitations below (`develop` went into `main` on 2026-12-27, pull request 79); with real clients: voices with sound (B30, B56), explosions with several people (B45), glass, falls.
+1. B64 (`PLAN.md`), then a session with real clients: the two corrections of B62, B63, a truck beyond the barrier, a launcher, the last objectives of Burgundy1 and Brest; then a release into `main` (the last one: 2026-12-27, pull request 79).
+   After that the known limitations below; with real clients: voices with sound (B30, B56), explosions with several people (B45), glass, falls.
 2. For the human, B49: start this server with its default `--master` and join it with a real client from the internet list; UDP ports 31567 to 31570 have to be reachable from outside.
 - For the human: `win_play/ServerList.bin` (2606 bytes, a list of community servers, used by no code) is in the public repository since b01c3d8. Removing it leaves it in
   the history; rewriting that needs the human's yes. Holds up nothing.
@@ -640,8 +644,8 @@ capture: local only
 
 - An explosion of 20 m in the middle of much scenery holds the server up for 5 to 13 ms (measured on london_mp, africa1_mp and africa5_mp, Windows), a shot beside it for 0.3 to 1.7 ms.
 - In one of the recorded lives the original gave two magazines for the Bren the object number 65535 and skipped their own (56 and 57). The cause is not known; this server always numbers them.
-- Bullets go through walls without `--game-dir`, and always through doors that players open or close: only
-  the static shape of the map is known. The body for shots is the one of the game's files at rest: walking, turning slowly and
+- Bullets go through walls and doors without `--game-dir`. With it they go through an open door, as on
+  Burgundy3; on Africa5 and Burma1 the original's go on being stopped. Shells and grenades pass closed doors too. The body for shots is the one of the game's files at rest: walking, turning slowly and
   flinching are not followed; without the files it is made of cylinders. A client tells itself how hard it fell.
   Items that a player moves to the back or the head are not shown to others (nor by the original).
 - Laid explosives (items 67 and 68) work only at the places for charges of the maps with objectives, as on the original.

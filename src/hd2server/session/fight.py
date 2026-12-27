@@ -140,7 +140,8 @@ class Fight:
     @property
     def solids(self) -> Solids:
         obstacles = self.points.obstacles if self.points else ()
-        return Solids(self.walls, self.targets, obstacles, self.scenery.things)
+        doors = self.doors.closed()
+        return Solids(self.walls, self.targets, obstacles, self.scenery.things, doors)
 
     def in_the_way_of(self, shooter: Body, victim: Body | None = None) -> Solids:
         """Return what can stop the shots of a player.
