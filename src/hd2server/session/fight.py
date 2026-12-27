@@ -23,6 +23,7 @@ from hd2server.session.charges import Charges
 from hd2server.session.doors import Doors
 from hd2server.session.drivers import Drivers
 from hd2server.session.gunners import Guns
+from hd2server.session.magazines import Magazines
 from hd2server.session.map_scripts import MapScripts
 from hd2server.session.maps import AFRICA1, SpawnPoints
 from hd2server.session.minds import Minds
@@ -97,6 +98,7 @@ class Fight:
         self.minds = Minds(self)
         self.guns = Guns(self)
         self.shells = Shells(self)
+        self.magazines = Magazines(self)
         self.attacks = Attacks(self)
         self.drivers = Drivers(self)
         vehicles.lay = self.drivers.lay
@@ -151,6 +153,7 @@ class Fight:
         self.minds.clear()
         self.guns.clear()
         self.shells.clear()
+        self.magazines.clear()
         self.attacks.clear()
         self.drivers.clear()
         self.scripts.clear()

@@ -562,6 +562,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
             )
         place = points.geometry.position(spawn.x, spawn.y, spawn.z)
         peer.begin_life(spawn, place, loadout, first_object)
+        self._fight.magazines.forget(range(first_object, first_object + loadout.object_count))
         peer.active_at = monotonic()
         peer.protected_until = peer.active_at + self._fight.spawn_protection
         self.rounds.next_object = first_object + loadout.object_count
@@ -714,12 +715,12 @@ class GameSessionHost(asyncio.DatagramProtocol):
         # event allowance. A state has at most one shot.
         if not newest:
             for shot in state.shots[:1]:
-                self._fight.shoot(peer, shot)
+                if shot.stab or self._fight.magazines.takes_shot(peer, shot):
+                    self._fight.shoot(peer, shot)
             for throw in state.throws[:1]:
                 self._fight.throw(peer, throw)
-            for magazine in state.used_up[:1]:
-                if magazine in peer.items and magazine not in peer.worn.values():
-                    peer.use_up(magazine)
+            for load in state.loads[:1]:
+                self._fight.magazines.load(peer, load)
         elif peer.seat is None and (state.position is not None or state.step is not None):
             self._fight.mines.step_on(peer)
 
