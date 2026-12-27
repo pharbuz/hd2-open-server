@@ -24,7 +24,7 @@ from hd2server.session.senses import SEEN, _passes
 from hd2server.session.snapshot import Shot, VehicleState
 from hd2server.session.troops import MapBody
 from hd2server.session.world import Car, Door, Gun
-from stage import Stage, run_action
+from stage import CAR, Stage, run_action
 
 _GUARD, _OTHER = (MapSoldier(n, messages.AXIS, 0xFF, 400, ()) for n in (95, 96))
 _THOMPSON = 20
@@ -236,6 +236,28 @@ def test_somebody_is_lost_when_no_point_is_free_any_more() -> None:
     stage.fight.walls = _wall(low=0.0, high=3.0)
     stage.play(6)
     assert not stage.fight.senses._whom_he_sees(_guard(stage))
+
+
+@pytest.mark.skipif(not (GAME_DIR / "Patch.dta").exists(), reason="game dir not present")
+@pytest.mark.parametrize(
+    ("x", "seat", "is_seen"), [(10, None, False), (30, None, True), (10, 1, True)]
+)
+def test_a_car_hides_who_stands_behind_it(x: float, seat: int | None, is_seen: bool) -> None:
+    """The car in which somebody sits does not hide him."""
+    stage = Stage(players=1)
+    points = _points(_ONCE)
+    with GameFiles(GAME_DIR) as files:
+        model = load_objects(MapModels(files, "Africa5_mp")).cars["opelflak01"]
+    # Its cab is in the line; one sees over the bed.
+    car = replace(CAR, model=model, position=(x, 0.0, -1.0))
+    world = replace(points.world, things=(_GUARD, car))
+    stage.set_points(replace(points, world=world))
+    peer = _put(stage, 20.0)
+    if seat is not None:
+        stage.ride(0, seat)
+        peer.position = (x, 0.0, 0.0)
+    stage.play(_READY + 6)
+    assert _guard(stage).is_alarmed == is_seen
 
 
 def test_soldiers_see_through_some_things() -> None:

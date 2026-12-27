@@ -698,7 +698,7 @@ def _car_part(f: _Fields) -> None:
     elif part == _CAR_HURTS:  # From the client of the driver.
         f.number("victim", 16)
         f.number("damage", 16)
-        for name in ("x", "y", "z", "push_x", "push_y", "push_z"):
+        for name in ("push_x", "push_y", "push_z", "x", "y", "z"):
             f.real(name)
     elif part == _CAR_FUEL:
         f.note("litres", f"{f.reader.take(16) * 5000 / 65535:.1f}")

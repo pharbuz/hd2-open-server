@@ -17,6 +17,9 @@ from stage import CAR, Stage
 _REPORT = bytes.fromhex("cd8e0c009001000000fe01000000020000020200000000000000000000fc9d")
 _OF_ALL = bytes.fromhex("cd8efcffffff070000fe01000000020000020200000000000000000000fc9d")
 _THERE = (0.0, 0.0, 3.5)
+# What the real client of a driver sent on Africa5: a player run over, and a crash.
+_REAL = bytes.fromhex("cd8e0c00401f000000000400000000000000e45488183288d4f969cab7139e")
+_REAL_CRASH = bytes.fromhex("cd8efcffcf0060f2852a3abdddcd0537e02c06821a18ba208af199b86a149e")
 
 
 @pytest.fixture(autouse=True)
@@ -38,6 +41,8 @@ def _crash(stage: Stage, by: int, victim: int | None, damage: int | None) -> Non
 def test_report_that_the_original_understood() -> None:
     assert reports.parse_reports(_REPORT, 0) == (reports.CarHurts(118, 1, 50),)
     assert reports.parse_reports(_OF_ALL, 0) == (reports.CarHurts(118, None, None),)
+    assert reports.parse_reports(_REAL, 0) == (reports.CarHurts(118, 1, 1000),)
+    assert reports.parse_reports(_REAL_CRASH, 0) == (reports.CarHurts(118, None, 25),)
     for size in range(len(_REPORT)):
         assert reports.parse_reports(_REPORT[:size], 0) == ()
 

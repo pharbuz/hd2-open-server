@@ -84,6 +84,9 @@ class _Mission:
         self.style.set_lives(supply, is_shared=is_shared)
         self.style.set_respawn_time(600)
         self.style.begin_round(0.0)
+        for number in (1, 2, 3):  # As the script of a map does.
+            self.style.set_objective(number, OPEN)
+        self.sent.clear()
         self.time = 0.0
 
     def play(self, seconds: float) -> bool:
@@ -165,8 +168,9 @@ def test_objectives_that_do_not_count_do_not_win() -> None:
     game.style.set_objective(9, DONE)  # There is no such one.
     game.style.set_objective(0, DONE)
     assert len(game.sent) == 3
-    game.style.clear()
-    assert game.style.now(AFRICA1.world).objectives == (OPEN,) * 3
+    game.style.set_objective(1, OPEN)
+    game.style.clear()  # Recorded on Burgundy1: 4 for all that no script has opened.
+    assert game.style.now(AFRICA1.world).objectives == (4,) * 3
 
 
 def test_first_life_of_another_round_is_free() -> None:

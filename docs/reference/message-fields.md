@@ -265,7 +265,7 @@ a helmet that is hit off. In the roster such a thing has kind 11, then its item 
 | 6 gone | nothing [CONFIRMED: static] |
 | 7, 10 | magazines, fuel |
 | 8 lost on deadly ground | nothing; only from clients |
-| 9 somebody is run over, or a crash | `u16` victim, 65535 everybody inside; `u16` damage, 65535 whatever is left; the place and the push, six `f32` [CONFIRMED: static, experiment]; only from clients |
+| 9 somebody is run over, or a crash | `u16` victim, 65535 everybody inside; `u16` damage, 65535 whatever is left; the push (0 for who is run over) and its place on the map, six `f32` [CONFIRMED: static, experiment, real client]; only from clients |
 | 11 a push for another car | [CONFIRMED: static] not read here |
 
 `4d106a820800194d1011206302` is the truck wrecked without wheels 0 and 2. Rules: `session-transport-31568.md`, "Damage to cars".
