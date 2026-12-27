@@ -98,8 +98,12 @@ def test_a_charge_is_taken_away(monkeypatch: pytest.MonkeyPatch) -> None:
     async def exchange() -> None:
         async with playing(monkeypatch, new_charge(ChargeState.LAID)) as (_, anna, bert):
             # Both sides can do it, and it always counts for the side of the objective.
-            await bert.say(messages.acted(bert.number, reports.DEFUSE, CHARGE, 0))
+            # HD2.exe sends 22, which goes back as it came [CONFIRMED: experiment].
+            wish = messages.acted(bert.number, reports.DEFUSE, CHARGE, 22)
+            await bert.say(wish)
             await anna.until(lambda: messages.objective(2, DONE) in anna.reliable)
+            assert wish in anna.reliable
+            await bert.until(lambda: wish in bert.reliable)
             assert world.charge_taken_away(CHARGE) in anna.reliable
 
     run_exchange(exchange)
