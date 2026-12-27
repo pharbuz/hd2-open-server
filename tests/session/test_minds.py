@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import random
 from dataclasses import replace
 from math import pi, radians
@@ -272,6 +273,18 @@ def _with_comrade(party: int, side: int) -> Stage:
         )
     )
     return stage
+
+
+def test_a_player_whom_a_soldier_kills_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    stage = _stage(20.0)
+    victim, guard = _player(stage), _guard(stage)
+    victim.health = 1
+    shot = Shot((1.0, 0.0, 0.0), (0.0, 1.2, 0.0))
+    with caplog.at_level(logging.INFO):
+        run_action(lambda: stage.fight.soldier_shoots(guard, shot, combat.WEAPONS[_KAR98]))
+    assert not victim.health
+    told = [vars(record) for record in caplog.records if record.msg == "player killed"]
+    assert [(record["slot"], record["by"]) for record in told] == [(0, 95)]
 
 
 def test_he_does_not_shoot_through_a_comrade() -> None:

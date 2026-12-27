@@ -37,6 +37,8 @@ is unchanged (`docs/workflows/hermes.md`).
 - Soldiers of the missions shoot, B41 part (d1) (2026-12-27, `session/minds.py`, `docs/reference/soldiers.md`): whom his script hands over with `EndScript` takes the weapon into the hands, lies down or crouches, holds his fire as his mode says, shoots in bursts by class of
   weapon and distance, loads, and lowers the weapon when nobody is left. Compared with about 45 fights of two soldiers (Kar 98, MP 40) on the original at 20 to 93 m with a scripted player, six of them with `coopdifficulty` 1. The share of hits comes from a simulation with the game's files beside those recordings.
   He stays in his place, does not search, and his script does not get him back (`OnAlarmDone`): d3 to d5.
+  Pistols come out of the holsters (one recorded fight, Brest). The hearing run repeated live: the same 10 answers. A real Sabre Squadron client (Windows, 2026-12-27, cooperative Brest, a guard in a tower 50 to 80 m away,
+  with a script of our own) saw hits, five deaths, "Wróg zabił ..." (once as a shot in the head) and the flashes on the tower; his posture, weapon and loading were hidden by the parapet. Not measured: a soldier turned by 90°.
 - Soldiers of the missions hear shots, B41 part (b) (2026-12-27, `gamefiles/sounds.py`, `session/senses.py`, `docs/reference/soldiers.md`): how far each weapon is heard comes from the game's table of sounds, also for mounted guns and cars. Ten shots each at 60, 95 and 105 m
   on the original and here gave the same 30 answers, median times 0.4 s there, 0.3 s here. Steps of a scripted player and grenades alarmed nobody on the original, so they do not here. Not seen with a real client.
 - Soldiers of the missions see the players and raise the alarm, B41 part (a) (2026-12-26, `session/senses.py`, `docs/reference/soldiers.md`): ten runs at each of three distances on the original and here gave the same 30 answers, median times 0.8 s there, 0.5 and 0.7 s here. A closed door hides a player, on both. All nine missions
@@ -544,9 +546,18 @@ capture: local only
 
 ## In progress
 
-B41 (d1) - a soldier who keeps his place shoots at a player - on both servers: shot or not the same at three distances, median time to the first shot at most 1 s apart, bursts, pauses and sideways scatter in the same range, the same loss per hit at each difficulty; sight and hearing repeated live once.
+None; B41 (d1) waits for the human (Blockers).
 
 ## Blockers
+
+```text
+BLOCKER B41 (d1) - pull request 60 has no approval of its newest commit
+Needed: the human's yes to a third review round; the budget is two
+Tried: round 1 (2 major), round 2 (1 major: item 260 was no pistol); all fixed, the last one after round 2, with tests
+Evidence: the comment in the pull request; output of tools/check.py and the CI there
+Impact: d2 to d5 and B52 build on this branch; recordings on the original for d2 can go on
+Unblock action for the human: say yes to the third round (and to the merge when it approves)
+```
 
 ```text
 BLOCKER M3 — community master does not answer QR2

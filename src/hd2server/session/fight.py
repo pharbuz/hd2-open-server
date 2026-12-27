@@ -792,4 +792,5 @@ class Fight:
                 killer.score.points += 1
             if killer.score.rank != rank:
                 self.broadcast(messages.promoted(killer.number, killer.score.rank))
-            _LOG.info("player killed", extra={"slot": victim.number, "by": killer.number})
+        by = None if shooter is None else shooter.number
+        _LOG.info("player killed", extra={"slot": victim.number, "by": by})
