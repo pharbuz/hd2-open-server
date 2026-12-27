@@ -352,7 +352,7 @@ class Wrecks:
         """Tell everybody that a car has run into one that somebody drives.
 
         [CONFIRMED: static, 0x4C15A0, 0x4C1340; experiment] The client of the other driver moves its
-        car then. An empty car moves by a few centimetres on the original, here not at all. The
+        car then. The original moves an empty one itself, by 0 to 2 m; here it stays. The
         original believes everybody; here only who drives the first car counts, and only near the other.
         """
         car, by = self._vehicles.car(report.entity), self._vehicles.car(report.by)

@@ -651,6 +651,7 @@ capture: local only
   Items that a player moves to the back or the head are not shown to others (nor by the original).
 - Laid explosives (items 67 and 68) work only at the places for charges of the maps with objectives, as on the original.
 - Objectives: Africa3, Africa4 and Arctic1 were not played with a real client, Africa1 and Arctic3 only entered; who leaves the game with the documents of Burma1 takes them along, as on the original.
+- An empty car that another one hits stays where it is; on the original it goes up to 2 m (B64).
 - Tanks and
   barrels explode only with `--game-dir`. A grenade ends about where the clients see it, not exactly, and
   without `--game-dir` there is no ground, so grenades do no damage on contact and those with a fuse go off far below.
