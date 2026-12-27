@@ -206,12 +206,13 @@ class Drivers:
             if trip.brakes is None:
                 trip.brakes = _brakes(car.model, abs(trip.pose.speed))
             trip.pose = driving.roll(trip.pose, trip.brakes, seconds)
-            if self._is_blocked(trip.pose):
-                trip.pose = replace(trip.pose, position=car.position, speed=0.0)
         elif trip.drive is not None:
             trip.pose = trip.drive.go(trip.pose, trip.handling, seconds)
         else:
             trip.pose = driving.stop(trip.pose, trip.handling, seconds)
+        if self._is_blocked(car, trip.pose):
+            self._fight.wrecks.stop_hard(car, trip.pose.speed)
+            trip.pose = replace(trip.pose, position=car.position, speed=0.0)
         if trip.lift:
             trip.fall += driving.GRAVITY * seconds
             trip.lift = max(trip.lift - trip.fall * seconds, 0.0)
@@ -229,17 +230,23 @@ class Drivers:
         car = replace(car, position=trip.pose.position, axis=axis, angle=angle)
         self._fight.vehicles.move(car)
         self._fight.mines.drive_over(trip.driver, car)
+        self._fight.wrecks.run_over(car, trip.pose.speed)
         return self._fight.vehicles.car(car.entity) or car
 
-    def _is_blocked(self, pose: Pose) -> bool:
-        """Return whether a wall is before a car that nobody drives."""
+    def _is_blocked(self, car: Car, pose: Pose) -> bool:
+        """Return whether a wall or a barrier is before a car that no player drives."""
         walls, back = self._fight.walls, -1.0 if pose.speed < 0 else 1.0
-        if walls is None:
-            return False
         x, y, z = pose.position
         level = back / hypot(1, pose.climb)
         way = pose.front[0] * level, pose.climb * level, pose.front[1] * level
-        return walls.first_surface((x, y + _BUMPER_HEIGHT, z), way, _BUMPER) is not None
+        start = x, y + _BUMPER_HEIGHT, z
+        if walls is not None and walls.first_surface(start, way, _BUMPER) is not None:
+            return True
+        if car.model.armour is None:
+            return False
+        low, high = car.model.armour.bodywork.outside
+        # [CONFIRMED: experiment on Burgundy1] A barrier stops the bumper.
+        return self._fight.doors.bars(start, way, -low[2] if back < 0 else high[2])
 
     def _feel(self, pose: Pose) -> tuple[float, Vector] | None:
         """Return how high the ground is under a car, and what is up for it."""

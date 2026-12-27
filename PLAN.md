@@ -93,8 +93,8 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
 | B58 | DONE 2026-12-27 (`docs/reference/session-transport-31568.md`, "Cars without a driver"). A car whose driver gets out under way brakes as on the original instead of standing still at once | B22 | the ways recorded on the original |
 | B59 | DONE 2026-12-27. A map that this server cannot play is refused at the start, or left out among others, in every style; players used to load it and could not start | — | a clear error at the start; the log names what is left out |
 | B60 | DONE 2026-12-27. A player who still loads a map when the next one comes was dropped and stood on the old map for good; now that player is taken along, and stays when the same map begins again | — | two real clients: the second joins during the change, chooses and plays with the first |
-| B61 | Cars driven by soldiers hit people and closed barriers; now they go through both | B41 | recordings of the original with a player in the way at two speeds and with the barrier of Burgundy1; the same cases here; all nine missions can still be won |
-| B62 | Two missions played by real clients themselves, without a helper on the server | B61 | an INTEROP record says for rain, trucks, a car left under way, a launcher, glass and an explosion with several people: seen, not seen or wrong |
+| B61 | DONE 2026-12-27. Cars run people over and hurt who sits in them when they hit something: a player's client reports it, for cars of the map's soldiers the server works it out; barriers stop those | B41 | recordings of the original (reports of a driver; the truck of Burgundy1 against two players and the barrier); all nine missions can still be won; not seen with a real client, that is part of B62 |
+| B62 | Two missions played by real clients themselves, without a helper on the server | B61 | an INTEROP record says for rain, trucks, a player run over, a car left under way, a launcher, glass and an explosion with several people: seen, not seen or wrong |
 | B11 | ~~Normalize line endings~~ DONE 2026-12-21 (`.gitattributes`, `* text=auto`) | — | no CRLF-only diffs across Windows/macOS |
 
 ## Cross-cutting risks

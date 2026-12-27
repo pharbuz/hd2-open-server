@@ -120,6 +120,7 @@ class SpawnPoints:
     roads: Ways = field(default_factory=Ways)  # and drive.
     scenery: tuple[Scenery, ...] = ()  # What breaks.
     thing_count: int = 0  # What a client reports that has loaded this map; 0: not known.
+    barriers: tuple[Part, ...] = ()  # The boxes around their arms while they are down.
 
     @property
     def objectives(self) -> frozenset[int]:
@@ -188,6 +189,7 @@ def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
         objects.roads,
         objects.scenery,
         len(objects.actors),
+        objects.barriers,
     )
 
 

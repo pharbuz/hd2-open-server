@@ -51,13 +51,14 @@ _NOBODY = 0xFFFFFFFF
 _END, _PARTS_END, _NO_ITEM, _NO_OBJECT = 19, 24, 0xFFFF, 511
 _NO_MORE_PIECES = 0xFFFF
 _CAR_GLASS, _CAR_PIECE, _CAR_WHEEL_OFF, _CAR_TYRE, _CAR_WRECKED, _CAR_BURNS, _CAR_GONE = range(7)
-_CAR_MAGAZINES, _CAR_LOST, _CAR_FUEL = 7, 8, 10
+_CAR_MAGAZINES, _CAR_LOST, _CAR_HURTS, _CAR_FUEL = 7, 8, 9, 10
 _CAR_PARTS = {
     _CAR_GLASS: "glass",
     _CAR_PIECE: "piece",
     _CAR_WHEEL_OFF: "wheel off",
     _CAR_TYRE: "tyre",
     _CAR_WRECKED: "wrecked",
+    _CAR_HURTS: "hurts",
     _CAR_BURNS: "burns",
     _CAR_GONE: "gone",
     _CAR_MAGAZINES: "magazines",
@@ -694,6 +695,11 @@ def _car_part(f: _Fields) -> None:
         f.number("zone", 4)
     elif part == _CAR_MAGAZINES:
         _magazines(f)
+    elif part == _CAR_HURTS:  # From the client of the driver.
+        f.number("victim", 16)
+        f.number("damage", 16)
+        for name in ("x", "y", "z", "push_x", "push_y", "push_z"):
+            f.real(name)
     elif part == _CAR_FUEL:
         f.note("litres", f"{f.reader.take(16) * 5000 / 65535:.1f}")
     elif part not in (_CAR_WRECKED, _CAR_LOST, _CAR_GONE):

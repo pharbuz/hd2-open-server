@@ -25,7 +25,7 @@ from hd2server.gamefiles.figures import CROUCHING, STANDING
 from hd2server.gamefiles.game_map import MapModels, damage_reported
 from hd2server.gamefiles.human_store import PATH as PEOPLE
 from hd2server.gamefiles.human_store import Person, read_people
-from hd2server.gamefiles.map_bombs import MapBomb, Part, load_bombs, load_doors
+from hd2server.gamefiles.map_bombs import MapBomb, Part, load_barriers, load_bombs, load_doors
 from hd2server.gamefiles.obstacles import Obstacle, Shapes, load_obstacles
 from hd2server.gamefiles.scene import (
     CHUNK_HEADER,
@@ -187,6 +187,7 @@ class MapObjects:
     roads: Ways = field(default_factory=Ways)  # Where they drive.
     weapons: dict[str, int] = field(default_factory=dict)  # Which item a mounted gun is, by name,
     mounts: dict[str, Mount] = field(default_factory=dict)  # and how it turns.
+    barriers: tuple[Part, ...] = ()  # The arms, while they are down.
 
 
 def load_objects(models: MapModels) -> MapObjects:
@@ -229,6 +230,7 @@ def load_objects(models: MapModels) -> MapObjects:
             *_ways(models, actors),
             dict(_weapons(models, actors, places)),
             dict(_mounts(models, actors, places)),
+            tuple(load_barriers(models, actors, places)),
         )
 
 
