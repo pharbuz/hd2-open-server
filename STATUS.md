@@ -34,6 +34,10 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
+- Backpacks, B65 (2026-12-27, `session/loadout.py`, `session/things.py`, `docs/reference/session-transport-31568.md`, "Equipment"): a real client with rockets in the backpack never started, because the server refused every such choice.
+  Numbers, what does not fit, moves, dropping and taking are as recorded on the original with scripted players: all 15 answers to the last bit, unit tests with three of them. Not yet with a real client.
+- Two real clients on Africa5 and Burgundy1, B65 (2026-12-27, INTEROP B65): cars that collide, closed and open doors, the same objective for both, cars that hide a player from soldiers. The truck that stayed at the open barrier did
+  what its scripts say: the guard saw a player whom the helper had put 91 m away in the open, and his alarm ends the script that sends it on. With nobody in his sight it drives all its road here (simulated, no client).
 - A car that hits another one pushes it, B64 (2026-12-27, `session/wrecks.py`, `docs/reference/session-transport-31568.md`, "Collisions"): the report of one driver's client goes on to all, at most once a second for each car, as recorded on the original. Not seen with real clients.
 - Closed doors take from a bullet what their material costs, B63 (2026-12-27, `session/doors.py`, `docs/reference/session-transport-31568.md`, "Doors in the way"): recorded on both original servers with scripted players, unit tests with the same doors. Not matched: many open doors go on
   stopping bullets on the original, here none. Not with a real client.
@@ -618,6 +622,14 @@ Nothing.
 ## Blockers
 
 ```text
+INTEROP B65 2026-12-27 windows/native, two HD2_SabreSquadron.exe 1.12.0 on this server at 668eb3e, --sabre-squadron, LAN, --master none, --max-inactivity 0; Africa5 occupation (one run), Burgundy1 cooperative (three runs); operated by the game-operator. A helper set all start places, took away loss of health in the crash tests and in most of Burgundy1 (off for the door shots and own grenades), and capped the respawn time at 5 s
+reached: car hit with its driver inside, relayed, moves on both screens: seen; part 11 also for an empty car: seen, not relayed; closed doors cost 90, 300 and 0, open doors (90 and 0) cost nothing: seen; same objective for both clients, also who joins second or again: seen; soldiers in front of a truck do not shoot at a player hidden behind it: seen; barrier opens: seen in 1 of 3 runs; bazooka wrecks a truck: seen
+warnings: the truck does not go on through the open barrier (explained above); a player with rockets in the backpack never starts (corrected afterwards); a truck was still shot to a wreck by bullets that missed a player who could not die
+not tried: last two objectives, Panzerfaust, open door of cost 300
+capture: none (datagram logs kept locally, not committed)
+```
+
+```text
 BLOCKER B8 on macOS - needs a human at the game menu (done on Windows, record below)
 Done: B10 on macOS, Africa1. INTEROP B10 2026-12-22 macOS/CrossOver 26.3.0 commit=dac8cd7
   reached: hud, connected >=110 s after the spawn (server log + socket counters; no capture)
@@ -635,7 +647,7 @@ capture: local only
 
 ## Next actions
 
-1. A session with real clients: the two corrections of B62, B63, two cars that collide (B64), a truck beyond the barrier, a launcher, the last objectives of Burgundy1 and Brest; then a release into `main` (the last one: 2026-12-27, pull request 79).
+1. A session with real clients: a start with a full backpack (B65), a truck beyond the barrier (nobody in the guard's sight), a Panzerfaust, the last objectives of Burgundy1 and Brest; then a release into `main` (the last one: 2026-12-27, pull request 79).
    After that the known limitations below; with real clients: voices with sound (B30, B56), explosions with several people (B45), glass, falls.
 2. For the human, B49: start this server with its default `--master` and join it with a real client from the internet list; UDP ports 31567 to 31570 have to be reachable from outside.
 - For the human: `win_play/ServerList.bin` (2606 bytes, a list of community servers, used by no code) is in the public repository since b01c3d8. Removing it leaves it in
@@ -651,6 +663,7 @@ capture: local only
   Items that a player moves to the back or the head are not shown to others (nor by the original).
 - Laid explosives (items 67 and 68) work only at the places for charges of the maps with objectives, as on the original.
 - Objectives: Africa3, Africa4 and Arctic1 were not played with a real client, Africa1 and Arctic3 only entered; who leaves the game with the documents of Burma1 takes them along, as on the original.
+- Nobody who joins later is told what is in a backpack that lies there; what the original does is not known.
 - An empty car that another one hits stays where it is; on the original it goes up to 2 m (B64).
 - Tanks and
   barrels explode only with `--game-dir`. A grenade ends about where the clients see it, not exactly, and
