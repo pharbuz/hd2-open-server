@@ -157,7 +157,7 @@ class Objectives(Occupation):
         self._points[side] += points
         for peer in self._peers.values():
             if peer.health and peer.loadout is not None and peer.loadout.side == side:
-                self._pay(peer, points)
+                self.pay(peer, points)
 
     def count_death(self, shooter: Peer | None, victim: Peer) -> None:
         super().count_death(shooter, victim)

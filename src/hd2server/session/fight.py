@@ -1,12 +1,11 @@
-"""Fighting: what shots, blows, falls and grenades do to the players and the map.
+"""Fighting: what shots, blows, falls and explosions do to the players and the map.
 
-What they do to cars is in ``wrecks``; the mines are in ``mines``.
+What they do to cars is in ``wrecks``; what flies or lies there first in ``grenades``, ``shells`` and ``mines``.
 """
 
 from __future__ import annotations
 
 import asyncio
-import logging
 from collections.abc import Callable, Mapping
 from dataclasses import replace
 from math import inf
@@ -21,42 +20,38 @@ from hd2server.session.arms import Arms
 from hd2server.session.attacks import Attacks
 from hd2server.session.bodies import Body
 from hd2server.session.charges import Charges
+from hd2server.session.deaths import Deaths
 from hd2server.session.doors import Doors
 from hd2server.session.drivers import Drivers
+from hd2server.session.grenades import Grenades
 from hd2server.session.gunners import Guns
 from hd2server.session.magazines import Magazines
 from hd2server.session.map_scripts import MapScripts
 from hd2server.session.maps import AFRICA1, SpawnPoints
 from hd2server.session.minds import Minds
 from hd2server.session.mines import Mines
-from hd2server.session.occupation import FOR_FRIEND, Occupation
+from hd2server.session.occupation import Occupation
 from hd2server.session.peer import Peer
 from hd2server.session.scenery import Fragment, SceneryState
 from hd2server.session.senses import Senses
 from hd2server.session.settings import SessionSettings
 from hd2server.session.shells import Shells
-from hd2server.session.snapshot import Geometry, Shot, Throw, Vector
+from hd2server.session.snapshot import Geometry, Shot, Vector
 from hd2server.session.solids import Solids
 from hd2server.session.supplies import Supplies
 from hd2server.session.things import Things
 from hd2server.session.troops import MapBody, Troops
 from hd2server.session.vehicles import Vehicles
-from hd2server.session.world import FIRST_ENTITY, Car
+from hd2server.session.world import FIRST_ENTITY, Ground, World
 from hd2server.session.wrecks import Met, Wrecks
 
-_MAX_TEAM_KILLS = 3  # In a round. [CONFIRMED: static] Then a player has to leave.
 _SPAWN_PROTECTION = 5  # Seconds without damage in a new life; a rule.
-_MAX_FLYING = 8  # Grenades of one player.
-# Metres between a shooter and the muzzle: the weapon's height and length, and what the last
-# known position may be behind.
-_MAX_MUZZLE_DISTANCE = 4.0
 _MAX_BARREL_DISTANCE = 10.0  # From the seat; a tank's barrel is long.
 _SHELL_REACH = 500.0  # Metres.
 _MAX_STAB_DISTANCE = 2.5  # From the feet to the eyes, and the same for the last position.
 # What bullets do in a cooperative mission, by ``coopdifficulty``: to players and their comrades, and to
 # the soldiers of the map with the lowest one.
 _TO_PLAYERS, _TO_SOLDIERS = {1: 0.2, 2: 0.4, 4: 1.2}, 1.2
-_LOG = logging.getLogger(__name__)
 
 
 type Fighter = Peer | MapBody
@@ -77,7 +72,6 @@ class Fight:
         self.broadcast = broadcast
         self.vehicles = vehicles
         self.occupation = occupation
-        self._counts = counts  # Whether a death changes the score now.
         self.points: SpawnPoints | None = None
         self.walls: GameMap | None = None
         self.figures: Figures | None = None
@@ -100,12 +94,41 @@ class Fight:
         self.minds = Minds(self)
         self.guns = Guns(self)
         self.shells = Shells(self)
+        self.grenades = Grenades(self)
+        self.deaths = Deaths(self, counts)  # The latter tells whether one changes the score now.
         self.magazines = Magazines(self)
         self.attacks = Attacks(self)
         self.drivers = Drivers(self)
         vehicles.lay = self.drivers.lay
         self.scripts = MapScripts(self)
         self.scenery = SceneryState(self)
+
+    def set_map(self, points: SpawnPoints | None, walls: GameMap | None) -> None:
+        """Go to another map. The order counts: what is cleared reads the new points."""
+        self.points, self.walls = points, walls
+        self.troops.set_points(points)
+        self.clear()
+        world = None if points is None else points.world
+        self.vehicles.set_world(world)
+        self.supplies.set_world(world)
+
+    def now(self, world: World) -> World:
+        """Return the things of the map as they are, for somebody who joins."""
+        world = self.charges.now(self.supplies.now(world, monotonic()))
+        world = self.scripts.now(self.doors.now(self.troops.now(world)))
+        return self.scenery.now(world)
+
+    @property
+    def ground(self) -> Ground:
+        """What lies on the ground, for somebody who joins."""
+        points, things = self.points or AFRICA1, self.things
+        return Ground(
+            things.next_number,
+            tuple(things.lying.values()),
+            points.geometry,
+            tuple(mine for mine, _ in things.mines),
+            points.world.wires,
+        )
 
     def set_items(self, table: Mapping[int, Item]) -> None:
         self.things.table, self.arms = table, Arms(table)
@@ -182,22 +205,24 @@ class Fight:
             self.broadcast(
                 messages.fallen(peer.number, peer.health, fall.part, self._lost_things(peer))
             )
-            self.count_death(peer, peer)
+            self.deaths.count(peer, peer)
 
     def shoot(self, shooter: Peer, shot: Shot) -> None:
         """Let a shot or a knife hurt the first living player in its way."""
         item = shooter.held_item
-        if not shot.stab and combat.is_plausible(shot, shooter.position, _MAX_MUZZLE_DISTANCE):
+        if not shot.stab and combat.is_plausible(
+            shot, shooter.position, combat.MAX_MUZZLE_DISTANCE
+        ):
             self.senses.hear_shot(shooter, item, shot.muzzle)
         weapon = None if item is None or shot.stab else self.arms.weapons.get(item)
         blow = self.arms.knives.get(item) if item is not None and shot.stab else None
         launched = None if item is None or shot.stab else self.arms.launchers.get(item)
         if launched is not None and combat.is_plausible(
-            shot, shooter.position, _MAX_MUZZLE_DISTANCE
+            shot, shooter.position, combat.MAX_MUZZLE_DISTANCE
         ):
             self.shells.fire(shooter, shot, launched)
         if (weapon is not None or blow is not None) and combat.is_plausible(
-            shot, shooter.position, _MAX_STAB_DISTANCE if shot.stab else _MAX_MUZZLE_DISTANCE
+            shot, shooter.position, _MAX_STAB_DISTANCE if shot.stab else combat.MAX_MUZZLE_DISTANCE
         ):
             self._strike(shooter, shot, weapon, blow)
 
@@ -321,7 +346,7 @@ class Fight:
                         self._lost_things(shooter),
                     )
                 )
-                self.count_death(shooter, shooter)
+                self.deaths.count(shooter, shooter)
             victim.lose_health(lost)
             self.broadcast(
                 messages.stabbed(
@@ -333,7 +358,7 @@ class Fight:
                     self._lost_helmet(victim, hit, shot.direction),
                 )
             )
-            self.count_death(shooter, victim)
+            self.deaths.count(shooter, victim)
 
     def everybody(self) -> list[Fighter]:
         """Return the players and the soldiers of the map whom one can see."""
@@ -369,10 +394,10 @@ class Fight:
             if other is not shooter
             and other.health
             and not self.wrecks.is_shielded(other)
-            and (hit := self._trace(shot, other)) is not None
+            and (hit := self.trace(shot, other)) is not None
         ]
 
-    def _trace(self, shot: Shot, victim: Body) -> combat.Hit | None:
+    def trace(self, shot: Shot, victim: Body) -> combat.Hit | None:
         """Return where a shot hits a player, whose legs this server does not see walking."""
         if victim.seat is None:
             pose = combat.Pose(
@@ -418,7 +443,7 @@ class Fight:
                 self._lost_things(victim),
             )
         )
-        self.count_death(by, victim)
+        self.deaths.count(by, victim)
 
     def kill_in_wreck(self, victim: Fighter, by: Fighter | None) -> None:
         """Let somebody die in a car that is destroyed.
@@ -431,12 +456,12 @@ class Fight:
         if by is not None and self._comes_back(by, victim, None):
             lost = self._lost_things(by)
             self.broadcast(messages.killed_in_wreck(by.number, by.number, lost))
-            self.count_death(by, by)
+            self.deaths.count(by, by)
         victim.lose_health(victim.health)
         self._lost_things(victim)  # Nothing in a car, but the seat is free again.
         cause = victim if by is None else by
         self.broadcast(messages.killed_in_wreck(victim.number, cause.number))
-        self.count_death(by, victim)
+        self.deaths.count(by, victim)
 
     def _hit_by_shot(
         self,
@@ -473,7 +498,7 @@ class Fight:
                 self._lost_helmet(victim, hit, shot.direction),
             )
         )
-        self.count_death(shooter, victim)
+        self.deaths.count(shooter, victim)
 
     def _by_difficulty(self, shooter: Fighter, victim: Fighter, damage: float) -> float:
         """[CONFIRMED: static, 0x5AE520] Return what a bullet does in a cooperative mission."""
@@ -547,7 +572,7 @@ class Fight:
                 self._lost_things(shooter),
             )
         )
-        self.count_death(shooter, shooter)
+        self.deaths.count(shooter, shooter)
 
     def _lost_things(self, victim: Body) -> tuple[messages.Dropped, ...]:
         return () if victim.health else self.things.drop_at_death(victim)
@@ -561,84 +586,6 @@ class Fight:
         return self.things.drop_helmet(victim, direction)
 
     # --- Explosions --------------------------------------------------------
-
-    def throw(self, peer: Peer, throw: Throw) -> None:
-        """Let a grenade fly that the player really has."""
-        bagged = peer.bagged_grenades()
-        if throw.quick:
-            # Which one the client takes is not known, so none leaves the list: a wrong guess
-            # would make the server ignore the client's next move of that one.
-            left = bagged[: max(0, len(bagged) - peer.quick_throws)]
-            number = left[-1] if left else None
-        else:
-            number = peer.held if peer.held_item in explosions.GRENADES else None
-        start = Shot(throw.direction, throw.hand)
-        if (
-            number is None
-            or peer.flying >= _MAX_FLYING
-            or not combat.is_plausible(start, peer.position, _MAX_MUZZLE_DISTANCE)
-        ):
-            return
-        explosive = self.arms.grenades[peer.items[number]]
-        if throw.quick:
-            peer.quick_throws += 1
-        else:
-            peer.use_up(number)
-        peer.flying += 1
-        grenade = explosions.Grenade.thrown(explosive, throw.hand, throw.direction, throw.strength)
-        now = asyncio.get_running_loop().time()
-        self._fly_later(grenade, peer, self.restarts, now)
-
-    def _fly_later(
-        self, grenade: explosions.Grenade, thrower: Peer, restarts: int, now: float
-    ) -> None:
-        asyncio.get_running_loop().call_at(
-            now + explosions.THROW_STEP, self._fly, grenade, thrower, restarts, now
-        )
-
-    def _fly(
-        self, grenade: explosions.Grenade, thrower: Peer, restarts: int, before: float
-    ) -> None:
-        if (
-            restarts != self.restarts
-            or self.peers.get(thrower.number) is not thrower  # Nobody to name as the cause.
-            or grenade.is_lost
-        ):
-            thrower.flying -= 1
-            return
-        touched = grenade.explosive.fuse is None and self._touches_player(grenade, thrower)
-        if touched or grenade.advance(self.solids):
-            thrower.flying -= 1
-            self.explode(grenade.position, grenade.explosive, thrower)
-        else:
-            self._fly_later(grenade, thrower, restarts, before + explosions.THROW_STEP)
-
-    def _touches_player(self, grenade: explosions.Grenade, thrower: Peer) -> bool:
-        """Stop a grenade without a fuse at the first player in its next step.
-
-        [CONFIRMED: experiment] One that begins in the body of somebody else passes that body too.
-        """
-        is_new = grenade.age < explosions.LEAVES_THROWER_AFTER
-        direction, length = grenade.way(explosions.THROW_STEP)
-        start = Shot(direction, grenade.position)
-        surface = self.solids.first_surface(grenade.position, direction, length)
-        length = length if surface is None else surface.distance
-        reached = [
-            hit.reached
-            for other in self.everybody()
-            if other.health
-            and not self.wrecks.is_shielded(other)
-            and not (is_new and other is thrower)
-            and not (is_new and explosions.is_within(grenade.position, other.position, 0))
-            and (hit := self._trace(start, other)) is not None
-            and hit.reached <= length
-        ]
-        met = self.wrecks.meet(start)
-        if met is not None and met.distance <= length:
-            reached.append(met.distance)
-        if reached:
-            grenade.go(direction, min(reached))
-        return bool(reached)
 
     def explode(self, place: Vector, explosive: explosions.Explosive, by: Fighter | None) -> None:
         """Hurt everybody near an explosion, the one who caused it too, and what can explode.
@@ -737,13 +684,13 @@ class Fight:
             self.broadcast(
                 messages.blown_up(by.number, by.health, by.number, self._lost_things(by))
             )
-            self.count_death(by, by)
+            self.deaths.count(by, by)
         victim.lose_health(lost)
         cause = messages.NOBODY if is_of_the_map else (by or victim).number
         self.broadcast(
             messages.blown_up(victim.number, victim.health, cause, self._lost_things(victim))
         )
-        self.count_death(by, victim)
+        self.deaths.count(by, victim)
 
     def _damage_targets(self, hits: list[tuple[explosions.Target, float]], by: Peer | None) -> None:
         loop = asyncio.get_running_loop()
@@ -776,9 +723,6 @@ class Fight:
         if restarts == self.restarts:
             self.explode(target.bomb.position, target.explosive, None)
 
-    def car(self, entity: int) -> Car | None:
-        return self.vehicles.car(entity)
-
     @property
     def geometry(self) -> Geometry:
         return (self.points or AFRICA1).geometry
@@ -789,56 +733,4 @@ class Fight:
         self.broadcast(
             messages.blown_up(victim.number, 0, messages.NOBODY, self._lost_things(victim))
         )
-        self.count_death(None, victim)
-
-    def set_fuel(self, entity: int, litres: float) -> None:
-        self.vehicles.set_fuel(entity, litres)
-
-    def _count_soldier(self, shooter: Fighter | None, victim: MapBody) -> None:
-        """Count the death of a soldier of the map.
-
-        [CONFIRMED: experiment] An enemy is a point and a kill. What a comrade costs is [UNKNOWN], and
-        here it is nothing.
-        """
-        self.scripts.happen(victim.number, "ondeath")
-        if not isinstance(shooter, Peer) or not self._counts() or victim.side == shooter.side:
-            return
-        rank = shooter.score.rank
-        shooter.score.kills += 1
-        shooter.score.points += 1
-        if shooter.score.rank != rank:
-            self.broadcast(messages.promoted(shooter.number, shooter.score.rank))
-
-    def count_death(self, shooter: Fighter | None, victim: Fighter) -> None:
-        """Count a death; nobody gains from it when the one who caused it has left."""
-        if victim.health:
-            self.senses.wounded(victim, shooter)
-            return
-        if isinstance(victim, MapBody):
-            self._count_soldier(shooter, victim)
-            return
-        self.occupation.died(victim)
-        killer = shooter if isinstance(shooter, Peer) else None
-        if not self._counts():
-            return
-        is_friend = killer is not None and self.occupation.are_friends(killer, victim)
-        self.occupation.count_death(killer, victim)
-        if killer is None:
-            victim.score.deaths += 1
-        else:
-            rank = killer.score.rank
-            victim.score.deaths += 1
-            if killer is victim:
-                victim.score.points -= 1
-            elif is_friend:
-                killer.score.points -= FOR_FRIEND
-                killer.team_kills += 1
-                if killer.team_kills == _MAX_TEAM_KILLS:
-                    self.broadcast(messages.removed(killer.number, messages.TEAM_KILLS))
-            else:
-                killer.score.kills += 1
-                killer.score.points += 1
-            if killer.score.rank != rank:
-                self.broadcast(messages.promoted(killer.number, killer.score.rank))
-        by = None if shooter is None else shooter.number
-        _LOG.info("player killed", extra={"slot": victim.number, "by": by})
+        self.deaths.count(None, victim)

@@ -332,12 +332,13 @@ class Occupation:
         zone.owner = side if is_free else NOBODY
         zone.taken_since = None if is_free else now
         for peer in inside:
-            self._pay(peer, _FOR_TAKING if is_free else _FOR_FREEING)
+            self.pay(peer, _FOR_TAKING if is_free else _FOR_FREEING)
         yield ZoneNews.OWNER, zone.shown
         if not is_free:
             yield ZoneNews.TAKING, zone.shown
 
-    def _pay(self, peer: Peer, points: int) -> None:
+    def pay(self, peer: Peer, points: int) -> None:
+        """Change the points of a player and tell everybody of another rank."""
         rank = peer.score.rank
         peer.score.points += points
         if peer.score.rank != rank:

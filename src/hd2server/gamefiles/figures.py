@@ -32,7 +32,7 @@ from hd2server.gamefiles.scene import (
 STANDING, LYING, CROUCHING = 0, 1, 2  # As in player states.
 HELMET = 11  # The number of the helmet in the hit record; the other parts are 0 to 9.
 _ORDER = "cflmhistop"  # The bones of parts 0 to 9: trunk, head, two for each arm, two for each leg.
-_HEAD_BONE, _ROOT = "f", "a"
+_ROOT = "a"
 # The bones that soldiers look at, in this order: breast, head, both arms, a leg. [CONFIRMED: static, 0x48A580]
 _SEEN = "dzimq"
 # At which bones a soldier of the map aims when he sees one of these, in the same order; far away more of

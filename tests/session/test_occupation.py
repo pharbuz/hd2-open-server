@@ -584,10 +584,10 @@ def test_the_third_friend_killed_is_one_too_many() -> None:
             shooter, friend = host._peers[0], host._peers[2]
             friend.health = 0
             for _ in range(2):
-                host._fight.count_death(shooter, friend)
+                host._fight.deaths.count(shooter, friend)
             await anna.settle()
             assert not [body for body in anna.reliable if subtype_of(body) == 17]
-            host._fight.count_death(shooter, friend)
+            host._fight.deaths.count(shooter, friend)
             assert await anna.wait_for(17) == messages.removed(0, messages.TEAM_KILLS)
 
     run_exchange(exchange)
