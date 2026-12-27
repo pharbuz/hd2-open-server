@@ -27,17 +27,18 @@ class Gait(IntEnum):
     WALK = 1
     GUARD = 2
     RUN = 3
+    SPRINT = 4  # Of soldiers who attack or search far away, always upright.
 
 
 # Metres a second by gait, silent first. [CONFIRMED: experiment on Libya1 with scripts of our own]
 _SPEEDS = {
-    STANDING: (0.867, 1.8, 0.63, 3.87),
-    CROUCHING: (0.442, 0.896, 0.896, 2.757),
-    LYING: (0.274, 0.656, 0.656, 1.1),
+    STANDING: (0.867, 1.8, 0.63, 3.87, 5.67),
+    CROUCHING: (0.442, 0.896, 0.896, 2.757, 2.757),
+    LYING: (0.274, 0.656, 0.656, 1.1, 1.1),
 }
 # Seconds of half a turn. [CONFIRMED: experiment] The rest of ``_turning_time`` is a fit to some
 # seventy recorded turns from 60 degrees on; how long smaller ones take is [UNKNOWN].
-_HALF_TURNS = {STANDING: (0.5, 0.5, 1.15, 0.4), CROUCHING: (0.8,) * 4, LYING: (0.5,) * 4}
+_HALF_TURNS = {STANDING: (0.5, 0.5, 1.15, 0.4, 0.4), CROUCHING: (0.8,) * 5, LYING: (0.5,) * 5}
 _TURNS_OF_GUARDS = ((160, 1.15), (120, 0.65), (75, 0.45), (55, 0.2), (0, 0.0))
 
 

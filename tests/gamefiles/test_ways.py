@@ -74,10 +74,19 @@ def test_the_way_first_seen_is_taken_though_another_is_cheaper() -> None:
     assert ways.between(0, 3) == (0, 1, 3)
 
 
+def test_points_with_cover() -> None:
+    data = bytearray(
+        _file([((0.0, 0.0, 0.0), []), ((1.0, 0.0, 0.0), []), ((2.0, 0.0, 0.0), [])], [])
+    )
+    data[28 + 0x17] = 0x20  # Only for who lies.
+    data[28 + 2 * 32 + 0x19] = 0x01
+    assert read_ways(bytes(data)).covered == {0, 2}
+
+
 def test_points_within_reach() -> None:
     ways = read_ways(_SQUARE)
     assert ways.within(0, 0.5) == (0,)
-    assert set(ways.within(0, 1.0)) == {0, 1}
+    assert set(ways.within(0, 0.9)) == {0, 1}
     assert set(ways.within(0, 3.0)) == {0, 1, 2, 3}
 
 

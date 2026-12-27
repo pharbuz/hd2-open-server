@@ -210,7 +210,7 @@ beginning of the map with its objectives open again. What differs: chance (which
 
 Little-endian. Header of seven `u32`: mark `0x7ED00109`, length, number of points, of links, of names, and of the names of frames and of actors. Libya1 has 3427 points and 15263 links. Then:
 
-* **Points**, 32 bytes each: position (3 `f32`), 7 bytes [UNKNOWN], `u8` radius in 1/16 m (0x5692C0), `u16` flags whose low six bits count the links, 10 bytes [UNKNOWN]. The links follow at once: `u16` point, `u16` cost, 224 for a metre.
+* **Points**, 32 bytes each: position (3 `f32`), 7 bytes [UNKNOWN], `u8` radius in 1/16 m (0x5692C0), `u16` flags whose low six bits count the links, a byte [UNKNOWN], three bytes of cover, 6 bytes [UNKNOWN]. The bytes of cover (0x17 to 0x19) have a bit for each of eight directions (0x5125A0): something hides somebody there who lies, who crouches, who stands [CONFIRMED: static, 0x474F90; 97 to 99 % of the marked directions of 250 points are blocked within 20 m; who stands is only hidden where the other two are too]. The links follow at once: `u16` point, `u16` cost, about 224 for a metre. How far one can walk is the sum of the costs by 256 (0x50CD30).
 * **Names**, 18 bytes each: `u16` point and 16 characters. They are what `HUMAN_Move` names; the program compares 16 characters without regard to capitals (0x507F60). All of the more than 1300 such calls of the nine missions name a point of their map.
 * Then the names of frames (ladders, doors, machine guns) and actors with their points; not used here.
 

@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import KW_ONLY, dataclass, field, replace
 from enum import Enum
-from math import atan2, cos, sin
+from math import atan2, cos, dist, sin
 from struct import pack, unpack
 
 from hd2server.gamefiles.figures import CROUCHING, LYING, STANDING
@@ -55,6 +55,7 @@ _GAITS = {
     "human_setmode_guard": Gait.GUARD,
     "human_setmode_run": Gait.RUN,
 }
+_THERE = 0.1  # Metres from a place that are no way any more; local policy.
 _LONGEST_WAY = 1.0  # Seconds of walking at once when the server stood still; local policy.
 
 
@@ -94,6 +95,8 @@ class MapBody(Body):
     deeds: list[Deed] = field(default_factory=list)  # Since the last state.
     ignores: int = 0  # The types of alarm that its script does not want.
     alarm: int = 0  # The type of the last one.
+    is_raised: bool = False  # His weapon.
+    alarmed_by: tuple[Body, Vector] | None = None  # Whoever it was, and where.
     is_alarmed: bool = False  # Then nothing more alarms it until its script says so.
     told: Vector | None = None  # Where the clients see it; ``None``: tell them the whole place.
 
@@ -283,17 +286,35 @@ class Troops:
         body, points = self._by_name.get(name), self._points
         if body is None or points is None or not body.health:
             return None
-        body.walk = None
-        ways = points.ways
+        # From where it stands straight to the second point, so that nobody goes back.
+        self._set_out(body, self._route(body, end)[1:], body.mode)
+        return body.walk
+
+    def lead(self, body: MapBody, place: Vector, gait: Gait, *, to_the_place: bool) -> bool:
+        """Send a soldier who fights to the point nearest to a place; tell whether he goes.
+
+        He can go on to the place itself.
+        """
+        end = None if self._points is None else self._points.ways.nearest(place)
+        route = [] if end is None else self._route(body, end)[1:]
+        if to_the_place and dist(body.position, place) > _THERE:
+            route.append((place, 0.0))
+        self._set_out(body, route, gait)
+        return body.walk is not None
+
+    def _route(self, body: MapBody, end: int) -> list[tuple[Vector, float]]:
+        assert self._points is not None
+        ways = self._points.ways
         start = ways.nearest(body.position)
         way = () if start is None else ways.between(start, end)
-        if len(way) > 1:
-            # From where it stands straight to the second point, so that nobody goes back.
-            route = [(ways.points[point], ways.radii[point]) for point in way[1:]]
-            body.gait = body.mode
-            body.walk = Walk.begin(body.position, body.yaw, route, body.gait, body.stance)
+        return [(ways.points[point], ways.radii[point]) for point in way]
+
+    def _set_out(self, body: MapBody, route: list[tuple[Vector, float]], gait: Gait) -> None:
+        body.walk = None
+        if route:
+            body.gait = gait
+            body.walk = Walk.begin(body.position, body.yaw, route, gait, body.stance)
             body.yaw, body.told = body.walk.heading(body.position, body.yaw), None
-        return body.walk
 
     def turn(self, name: str, there: Vector | None) -> None:
         """Let a soldier who stands look at a place."""

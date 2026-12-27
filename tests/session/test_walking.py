@@ -194,7 +194,7 @@ def test_an_order_without_a_point_does_not_wait_for_the_walk_from_before(call: s
     stage.fight.scripts._machine.signal("guard", 1)  # type: ignore[union-attr]
     stage.play(0.5)
     assert stage.fight.troops.bodies[95].stance == CROUCHING
-    stage.play(9)
+    stage.play(7)  # He goes back later, when his fight ends.
     assert _place(stage) == (5.0, 0.0, 0.0)
     assert stage.fight.troops.bodies[95].stance == CROUCHING
 
