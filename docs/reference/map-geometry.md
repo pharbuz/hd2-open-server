@@ -55,7 +55,7 @@ and the victim (`captures/original-walls-*-2026-12-22.log`, local).
 | g + 72 | pairs of `u32` count and pointer: triangles, boxes, plain boxes, spheres, turned boxes, cylinders |
 | g + 164 | `f32` borders of the cells: columns + 1, rows + 1, layers + 1; 16 bytes |
 | next | triangles (32 bytes each), plain boxes (32), boxes (192), cylinders (32), turned boxes (160), spheres (32) |
-| next | 16 bytes, then the cells with references; this server builds its own grid |
+| next | 16 bytes, then the cells: `u32` count, pointer, `f32` highest, lowest, then for each thing a `u32`, the kind (0 for triangles, else the first byte of its record) << 24 and the offset in its table. Order: columns, then layers, then rows. Fits four maps to the last byte; this server builds its own grid |
 
 * Triangle: `u8` kind (main axis), `u8` [UNKNOWN], `u8` flags, `u8` material; three times `u16` vertex and
   `u16` link; plane `f32` ×4. **The normal points into the thing** [CONFIRMED: experiment]. Flag 4 means
@@ -63,7 +63,8 @@ and the victim (`captures/original-walls-*-2026-12-22.log`, local).
 * Box: `u8` 0x80, `u8` [UNKNOWN], `u8` flags, `u8` material, `u32` link; min and max at 32 and 48; matrix to the map at
   64 and its inverse at 128 (row vectors). Turned box: the same with 0x83, 8, 20, 32 and 96.
 * Plain box: 0x81 and the same first 8 bytes, then min and max on the map as six `f32`. Brest has 61, among them walls of buildings [CONFIRMED: game files; a real client was stopped by one of them, `Object334`].
-  Cylinder: 0x84, then `f32` x, z, radius (Burma1, 7). Sphere: 0x82, then `f32` radius, 0 and the centre (Sicily1, 73 bushes) [HYPOTHESIS, from the numbers]. This server passes over both.
+  Cylinder: 0x84 and the same 8 bytes, then `f32` x, z, radius (Burma1, 7). It has no ends: each lies in all layers of the grid. Sphere: 0x82, the 8 bytes, `f32` radius, 0 and the centre: bushes (Sicily1, material paper), street lamps (London), buffers of engines (Czech1). Columns of Libya1 are cylinders.
+  Both stop shots and looks like the rest, where the ray enters them and not from inside [CONFIRMED: static, 0x7422B0, 0x741A00; game files; not tried on the original].
 * The vertices are those of the finest mesh of the node with the link's name in `scene.4ds`. A name `a.b`
   is node `b` of the model of object `a` in `scene2.bin`.
 

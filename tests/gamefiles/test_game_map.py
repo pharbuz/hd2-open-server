@@ -113,7 +113,7 @@ def _collision(names: list[str], faces: list[bytes], box: bytes, turned: bytes) 
     for text in texts:
         offsets.append(at)
         at += len(text)
-    pairs = [len(faces), 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0]
+    pairs = [len(faces), 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0]
     grid = (
         pack("<6f2If", -50, -60, 50, 60, 0, 0, 1, 1, 30.0) + bytes(12) + pack("<I", 1) + bytes(20)
     )
@@ -121,7 +121,9 @@ def _collision(names: list[str], faces: list[bytes], box: bytes, turned: bytes) 
     head = b"GifC" + pack("<3I8x", 0x10005, at, len(names))
     links = pack(f"<{len(names)}I", *offsets) + b"".join(texts)
     plain = pack("<4BI6f", 0x81, 0, 0, 1, 0, 0, 0, -41, 1, 2, -40)
-    return head + links + grid + b"".join(faces) + plain + box + turned
+    pole = pack("<4BI3f12x", 0x84, 0, 0x10, 2, 0, -30, -20, 1)
+    bush = pack("<4BI6f", 0x82, 0, 0, 1, 0, 2, 0, -20, 1, -20, 1)
+    return head + links + grid + b"".join(faces) + plain + box + pole + turned + bush
 
 
 def _materials(*costs: int) -> bytes:
@@ -129,7 +131,7 @@ def _materials(*costs: int) -> bytes:
 
 
 def _write_game(directory: Path, scene_end: bytes = b"") -> None:
-    """A wall at x = 10, a canvas at x = 20, a hut's wall at z = 30 and three boxes."""
+    """A wall at x = 10, a canvas at x = 20, a hut's wall at z = 30 and three boxes, a pole and a bush."""
     turned = (0.0, _HALF, 0.0, _HALF)
     scene = _model(
         _node("group", (10, 0, 0)),
@@ -174,6 +176,7 @@ def _small(tmp_path: Path) -> GameMap:
 
 def test_map_is_read(small: GameMap) -> None:
     assert (len(small.triangles), len(small.boxes), small.lost) == (6, 3, 1)
+    assert len(small.rounds) == 2
     assert small.triangles[0].corner == (10, 0, 0)
     corners = [thing.corner for thing in small.triangles[4:]]
     assert corners == [pytest.approx((5, 0, 30))] * 2
@@ -197,6 +200,16 @@ def test_map_is_read(small: GameMap) -> None:
         ((0.5, 1, 0), (0, 0, -1), 39.9, 0),  # Before the straight box,
         ((0.5, 1, 0), (0, 0, -1), 50, 100),  # through it.
         ((1.5, 1, 0), (0, 0, -1), 50, 0),
+        ((-20, 1, -30), (0, 0, 1), 7.9, 0),  # The bush has a radius of two metres.
+        ((-20, 1, -30), (0, 0, 1), 8.1, 100),
+        ((-20, 2.9, -30), (0, 0, 1), 20, 100),
+        ((-20, 3.1, -30), (0, 0, 1), 20, 0),  # Over it.
+        ((-20, 1, -20), (0, 0, 1), 20, 0),  # From inside.
+        ((-20, 1, -10), (0, 0, 1), 20, 0),  # Away from it.
+        ((-30, 1, -30), (0, 0, 1), 20, 40),
+        ((-30, 90, -30), (0, 0, 1), 20, 40),  # The pole has no end,
+        ((-28.9, 1, -30), (0, 0, 1), 20, 0),
+        ((-30, 90, -20), (0, -1, 0), 200, 0),  # and none to fall on.
     ],
 )
 def test_way_of_a_shot(
@@ -215,12 +228,23 @@ def test_way_of_a_shot(
         ((15, 1, 0.5), (1, 0, 0), 26, False),  # The box behind it has not,
         ((0.5, 60, 0.5), (0, -1, 0), 20, True),  # the other one has.
         ((15, 1, 0.5), (-1, 0, 0), 14, True),  # Out of the wall.
+        ((-20, 1, -30), (0, 0, 1), 20, False),  # The bush hides,
+        ((-30, 1, -30), (0, 0, 1), 20, True),  # the pole has the flag.
     ],
 )
 def test_what_a_look_goes_through(
     small: GameMap, origin: Vector, direction: Vector, length: float, is_clear: bool
 ) -> None:
     assert small.is_clear(origin, direction, length) == is_clear
+
+
+def test_surface_of_round_things(small: GameMap) -> None:
+    bush = small.first_surface((-21, 1, -30), (0, 0, 1), 20)
+    assert bush is not None and bush.distance == pytest.approx(10 - sqrt(3))
+    assert bush.normal == pytest.approx((-0.5, 0, -sqrt(3) / 2))
+    pole = small.first_surface((-40, 5, -20), (0.6, 0.8, 0), 20)
+    assert pole is not None and pole.distance == pytest.approx(15)
+    assert pole.normal == pytest.approx((-1, 0, 0))
 
 
 def test_wall_of_an_object_with_its_own_model(small: GameMap) -> None:
