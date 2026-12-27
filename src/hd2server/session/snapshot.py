@@ -36,9 +36,11 @@ _TOP_VELOCITY, _HALF_VELOCITY = 7.35, 127.5
 _ABSOLUTE_DIRECTION = (10, 10, 10)
 _RELATIVE_DIRECTION = (5, 5, 5)
 _HALF_TURN = 511.5  # Of an absolute direction.
-_NO_VELOCITY, _NO_DIRECTION = (127, None, 127), (511, None, 511)  # The middle: zero.
+_NO_VELOCITY: tuple[int, None, int] = (127, None, 127)  # The middle: zero.
+_NO_DIRECTION = (511, None, 511)
 _APPEARED_MODE = 2
-_AT_REST = 2  # The mode of a car that stands.
+_AT_REST, _UNDER_WAY = 2, 1  # The mode of a car that stands and mostly of one that goes.
+_FULL_LOCK = 63  # The steering of a car to the end of one side; 0 is that of the other.
 _CAR_STEP_SHARES = (0.1, 0.05, 0.1)
 _CAR_STEP_PRECISION = (0.01, 0.013, 0.01)  # Metres.
 _CAR_VELOCITY = (8, 7, 8)
@@ -444,21 +446,67 @@ def car_at_rest(
     entity: int, position: Vector, axis: Vector, angle: float, geometry: Geometry
 ) -> bytes:
     """Build a server snapshot with a car that stands still."""
+    writer = BitWriter()
+    _write_car(writer, position, axis, angle, _NO_VELOCITY, geometry)
+    writer.add(_AT_REST, 2)
+    writer.add(0, 2)  # No events, and nothing about the engine.
+    return encode_snapshot(entity, writer.value, writer.width)
+
+
+class Engine(NamedTuple):
+    """What a state tells of a car that is driven."""
+
+    wheels: int  # How many it has.
+    gear: int  # -1 is backwards.
+    steering: float  # From -1 to 1, which is to the side to where the yaw grows.
+    speed: float  # From 0 to 1.
+
+
+def car_under_way(
+    entity: int,
+    place: tuple[Vector, Vector, float],
+    velocity: tuple[float, float],
+    engine: Engine,
+    geometry: Geometry,
+) -> bytes:
+    """Build a server snapshot with a car that a soldier of the map drives.
+
+    ``velocity`` is along x and z, in shares of the top speed. The original sends most of the time how far
+    the car came since the state before; here it is always the whole place, which no lost state can spoil.
+    """
+    x, z = (max(0, min(255, int((part + 1) * _HALF_VELOCITY))) for part in velocity)
+    writer = BitWriter()
+    _write_car(writer, *place, (x, None, z), geometry)
+    writer.add(_UNDER_WAY, 2)
+    writer.add(0, 1)  # No events.
+    writer.add(0b11, 2)
+    for _ in range(2):
+        writer.add(engine.wheels, engine.wheels.bit_length())  # Nothing about any wheel.
+    writer.add(engine.gear + 1, 4)
+    writer.add(round((1 - engine.steering) / 2 * _FULL_LOCK), 6)
+    writer.add(min(255, int(engine.speed * 255)), 8)
+    return encode_snapshot(entity, writer.value, writer.width)
+
+
+def _write_car(
+    writer: BitWriter,
+    position: Vector,
+    axis: Vector,
+    angle: float,
+    velocity: tuple[int, None, int],
+    geometry: Geometry,
+) -> None:
     x, y, z = axis
     turn = [
         int((value / pi + 1) * _HALF_TURN)
         for value in (atan2(z, x), asin(max(-1.0, min(1.0, y))), angle)
     ]
-    writer = BitWriter()
     writer.add(0b011, 3)  # It moved, to an absolute position.
     geometry.write(writer, *geometry.nearest(position))
     writer.add(1, 1)
-    _write_vector(writer, _NO_VELOCITY, _CAR_VELOCITY)
+    _write_vector(writer, velocity, _CAR_VELOCITY)
     writer.add(0b01, 2)
     _write_vector(writer, (turn[0], turn[1], turn[2]), _ABSOLUTE_DIRECTION)
-    writer.add(_AT_REST, 2)
-    writer.add(0, 2)  # No events, and nothing about the engine.
-    return encode_snapshot(entity, writer.value, writer.width)
 
 
 def empty_snapshot() -> bytes:

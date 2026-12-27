@@ -137,7 +137,7 @@ Libya3 65 until the recording ends, Sicily1 85, Sicily2 69); waking on Libya1 as
 A scripted player who stood 265 or 275 m from the zone where he had begun when the round started (10.4 s) died in that moment on the original, cause 12, by himself, twice on Burgundy3 (2026-12-27); at 233 m, and there later in the round, he lived. The cause is [UNKNOWN]; no script of the mission does it. Here he lives. A real player cannot
 get that far before the round.
 
-**What this server leaves out** until B43: after `EndScript` in `OnAlarm` a soldier fights, searches and comes back (`soldiers.md`) or gives up, and uses mounted machine guns and cannons. A script stops for good at a call that lets a soldier drive or attack. A question that it cannot answer makes the whole condition not hold:
+**What this server leaves out** until B43: after `EndScript` in `OnAlarm` a soldier fights, searches and comes back (`soldiers.md`) or gives up, and uses mounted machine guns and cannons. Soldiers drive, but nobody fires the guns of a car yet. A script stops for good at `HUMAN_Attack`. A question that it cannot answer makes the whole condition not hold:
 `_SPGetGameType` (in no condition). Also without effect:
 `CheckpointJoin` and `CheckpointSeparate` (they change the ways), `SetActorState` of a box, and everything that only a single player sees. Whether a hidden soldier can be hit is
 [UNKNOWN]; here it cannot. Knives, grenades and the explosion of a destroyed car hurt soldiers of the map here as they hurt players; that has not been recorded on the original [UNKNOWN].
@@ -213,6 +213,7 @@ Little-endian. Header of seven `u32`: mark `0x7ED00109`, length, number of point
 * **Points**, 32 bytes each: position (3 `f32`), 7 bytes [UNKNOWN], `u8` radius in 1/16 m (0x5692C0), `u16` flags whose low six bits count the links, a byte [UNKNOWN], three bytes of cover, 6 bytes [UNKNOWN]. The bytes of cover (0x17 to 0x19) have a bit for each of eight directions (0x5125A0): something hides somebody there who lies, who crouches, who stands [CONFIRMED: static, 0x474F90; 97 to 99 % of the marked directions of 250 points are blocked within 20 m; who stands is only hidden where the other two are too]. The links follow at once: `u16` point, `u16` cost, about 224 for a metre. How far one can walk is the sum of the costs by 256 (0x50CD30).
 * **Names**, 18 bytes each: `u16` point and 16 characters. They are what `HUMAN_Move` names; the program compares 16 characters without regard to capitals (0x507F60). All of the more than 1300 such calls of the nine missions name a point of their map.
 * Then the names of frames (ladders, doors, machine guns) and actors with their points; not used here.
+* **Roads:** behind the length of all this the same begins once more, for vehicles. All points that `HUMAN_Drive` names are there. Libya2 has 500, Libya1 8, Brest none.
 
 **Which way** (0x50E950) [CONFIRMED: static; experiment on Burgundy2]: the search always goes on from the point with the lowest cost so far plus a guess, 256 times the sum of the distances along the three axes. Links are
 looked at from the last to the first, of two equal points the later one comes first, and the search ends when it *sees* the last point. So it is not always the cheapest way.
@@ -250,6 +251,23 @@ looked at from the last to the first, of two equal points the later one comes fi
 This server does the same. On Libya1 the four guards on the walls were at most 0.6 m beside the recorded track, and half a second off after a minute. Of 89 recorded walks on four maps 82 stay within 0.3 m of
 the recorded places the whole time (59 without the radii); six are up to 0.9 m off. One, in the first second of the recording of Burgundy2, is 3.5 m off [UNKNOWN why]. Heights are at most 0.14 m beside the recorded ones on Brest, Libya1 and Libya3, and 0.74 m in that one walk of Burgundy2. **Left out:** the height of a point that is cut off (the soldier goes evenly to that of the next one; between points drawn at random that is up to 4.1 m beside the stretch he is on, on Libya3),
 the way that soldiers make for each other and for players (0.5 m beside the track on Libya1), five places on Libya3 and one on Libya1 where they stop already 0.25 to 0.5 m before the point [UNKNOWN], turns of less than 55 degrees [UNKNOWN], `HUMAN_LookAt`, `HUMAN_LookAround`, and heights other than those of the points: the original follows the ground between them.
+
+### Driving [CONFIRMED: static for the rules; experiment, 2026-12-27: 18 drives on six maps on the original, where scripts of our own let the drivers start at once]
+
+`session/drivers.py` and `session/driving.py`.
+
+* `HUMAN_BoardVehicle(car, 1, seat)` puts a soldier into a car as at a gun, from wherever he is: part 3 with action 3 to everybody, then the fuel. From then on his own states say nothing more: on the original they keep the place where he stood, and the yaw of the car's front at that moment. Here he looks along as the car turns [HYPOTHESIS].
+* `HUMAN_Drive(point, speed)` (0x443B50, 0x57ABF0) does something only for a driver. The speed is in km/h, times 0.28 m/s, below 0 backwards. The script goes on when he is there. A name that is no point of the roads stops the car with all brakes, and the script goes on at once.
+* `HUMAN_DriveNearPlayer(speed)` (0x444B6E): the point of the roads nearest to the nearest living player, at most 20 m from him; then one of the points at most 20 m of road from it, by chance. Libya2 calls it with 15.
+* **Way** (0x55C0B0): from the point nearest to the car, at most 10 m away, over the roads. At a bend the point moves to the inner side, at most by its radius. Between two points runs a cubic; its direction at each is half the way from the point before to the point behind.
+* **Aim** (0x57BCC0): he looks for the nearest of the next three pieces and aims at 1.3 times the share of it that he has done. A piece of which he does not come nearer to the end for 5 s is left out. Who stands (below 0.05 m/s) for 3 s goes backwards for 3 s. He is there within 2 m of the end, or when he is past it.
+* **Wheel and pedals** (0x57D090): within 3 m of the curve he looks more and more along it. The wheel is the angle by 90 degrees. He wants `speed * (0.3 + 0.7 * (1 - |wheel|))`, on the last piece within 4 m of the end times the square of the distance by 16. Throttle `(wanted - v) / wanted`, brake `(v - wanted) / v`; below 0.05 he leaves them.
+* **How the car answers** the original works out with springs, tyres and gears. Here it is one set of numbers for cars and one for tanks. How tight it turns is measured (1 / 0.29 m and 1 / 0.35 m at the full lock), the rest is fitted. Over drives of 90 to 480 m the place at each time is then on the average 2 to 7 m off for tanks, 3 to 13 m for the
+  cars of Libya, and up to 30 m, which is 3 s, on the roads of Burgundy, where they are faster than here. The track itself is within decimetres on straight roads. The ground under the car comes from the map's files.
+* **States** of such a car come every 0.1 s, about once a second with the whole place (`message-fields.md`). Here always with the whole place, and a car that stands without an order only once a second, like all others.
+* On this server the truck of Burgundy1 passed the sharp bend at (-56, 19) 29 s after it had begun to move, on the original after 26 s, with the same points and speeds. Turn, steering and velocity in the messages agree at the same places; it lies 0.14 m lower here, because on the original the springs lift it by that in the first seconds of the map.
+
+**[UNKNOWN] and left out:** what such a car does to people and things in its way (here it goes through them; on the original the truck stopped at the closed barrier of Burgundy1 and the driver was hurt, cause 5), what a passenger does who sees an enemy (here he stays), wheels that are shot off (here he drives on as before). Not seen with a real client.
 
 ## What is not known, and stops which task
 

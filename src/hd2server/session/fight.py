@@ -18,6 +18,7 @@ from hd2server.session import combat, explosions, messages, reports
 from hd2server.session.bodies import Body
 from hd2server.session.charges import Charges
 from hd2server.session.doors import Doors
+from hd2server.session.drivers import Drivers
 from hd2server.session.gunners import Guns
 from hd2server.session.map_scripts import MapScripts
 from hd2server.session.maps import AFRICA1, SpawnPoints
@@ -91,6 +92,7 @@ class Fight:
         self.senses = Senses(self)
         self.minds = Minds(self)
         self.guns = Guns(self)
+        self.drivers = Drivers(self)
         self.scripts = MapScripts(self)
 
     @property
@@ -138,6 +140,7 @@ class Fight:
         self.senses.clear()
         self.minds.clear()
         self.guns.clear()
+        self.drivers.clear()
         self.scripts.clear()
 
     def forget(self, peer: Peer) -> None:
@@ -401,7 +404,7 @@ class Fight:
         )
         self.count_death(by, victim)
 
-    def kill_in_wreck(self, victim: Peer, by: Peer | None) -> None:
+    def kill_in_wreck(self, victim: Fighter, by: Fighter | None) -> None:
         """Let somebody die in a car that is destroyed.
 
         [CONFIRMED: static, 0x5AE520; experiment] The damage is "whatever is left", and so is what comes

@@ -15,7 +15,7 @@ from math import asin, atan2, cos, pi, sin
 from hd2server.bits import BitWriter
 from hd2server.gamefiles.cars import CarModel
 from hd2server.gamefiles.map_objects import ZoneArea
-from hd2server.gamefiles.scene import Place
+from hd2server.gamefiles.scene import Place, rotate
 from hd2server.gamefiles.turrets import Mount
 from hd2server.session.explosions import Mine
 from hd2server.session.map_soldiers import MapSoldier
@@ -167,6 +167,12 @@ class Car:
         turn = -self.angle / 2  # The files store the inverse of a rotation.
         x, y, z = (part * sin(turn) for part in self.axis)
         return Place(self.position, (x, y, z, cos(turn)), (1.0, 1.0, 1.0))
+
+    @property
+    def heading(self) -> float:
+        """To where its front looks, as the yaw of soldiers."""
+        x, _, z = rotate(self.place.rotation, (0.0, 0.0, 1.0))
+        return atan2(z, x)
 
     def locate(self, place: Vector) -> Vector:
         """Return where a place in the car is on the map."""

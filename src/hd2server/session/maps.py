@@ -133,7 +133,8 @@ class SpawnPoints:
     stands: Mapping[str, Stand] = field(default_factory=dict)  # What a program can name,
     entities: Mapping[str, int] = field(default_factory=dict)  # and which of that are things.
     speeches: Mapping[int, float] = field(default_factory=dict)  # Seconds of the spoken lines.
-    ways: Ways = field(default_factory=Ways)  # Where the soldiers walk.
+    ways: Ways = field(default_factory=Ways)  # Where the soldiers walk
+    roads: Ways = field(default_factory=Ways)  # and drive.
 
     @property
     def objectives(self) -> frozenset[int]:
@@ -199,6 +200,7 @@ def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
         entities,
         objects.speeches,
         objects.ways,
+        objects.roads,
     )
 
 

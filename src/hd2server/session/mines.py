@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from hd2server.session import explosions, messages
 from hd2server.session.peer import Peer
+from hd2server.session.troops import MapBody
 from hd2server.session.vehicles import Vehicles
 from hd2server.session.world import Car
 from hd2server.session.wrecks import stands_on
@@ -87,7 +88,7 @@ class Mines:
                 self._set_off(mine, owner)
                 return
 
-    def drive_over(self, driver: Peer, car: Car) -> bool:
+    def drive_over(self, driver: Peer | MapBody, car: Car) -> bool:
         """Let a heavy mine go off under a wheel of a car that anybody but the owner drives.
 
         The car can be a moment older than where the driver has it now; it stays there then.

@@ -37,8 +37,10 @@ the map; the original server ignores a client with another number.
 * Deathmatch starts are those of kind 1 with team 0 or 2: 32 on every map. The original server chooses at random
   and tries again while the place is taken [CONFIRMED: static]; this server chooses a random free one.
 * **Cars** [CONFIRMED: static, experiment]. A car's data in `actors.bin` are its definition: `u32` 3, `u32` size, `COMP`,
-  `u32` size unpacked, `u32` packed, a mark, then bytes in which mark, value, count is a run. `f32` at 0x10 maximum rpm,
-  0x4C number of gears, from 0x5C three per gear (the first is the ratio), 0x154 fuel in litres. The parts are the wheels: nodes
+  `u32` size unpacked, `u32` packed, a mark, then bytes in which mark, value, count is a run. `f32` at 0 mass in kg, 4 power
+  (110 for the truck, 550 for the Tiger; unit [UNKNOWN]), 0x10 maximum rpm,
+  0x4C number of gears, 0x50 ratio of the reverse gear, from 0x5C three per gear: ratio, and at how many percent of the maximum rpm the
+  next and the one before is taken; 0x154 fuel in litres. The parts are the wheels: nodes
   `DWHLnn` and `DWHRnn` of the model. Top speed = circumference of the largest wheel x rpm / 60 / ratio of the last gear.
   What each kind of visible part does not feel of a hit is an `f32` in percent: body 0x776, bumper 0x792, glass 0x7AE, lamp 0x7F2,
   number plate 0x80E, mirror 0x82A, wing 0x846, door 0x862, roof 0x87E, spare wheel 0x89A (all cars: 30, 30, 0, then 20; the Kübelwagen's
