@@ -1,8 +1,8 @@
-"""Soldiers of the map at mounted machine guns.
+"""Soldiers of the map at mounted machine guns and cannons.
 
 A script puts a soldier behind a gun, or he goes there by himself when he defends his place. Then he fires
 bursts at what the gun can reach, and leaves when somebody comes too near. Evidence: docs/reference/soldiers.md,
-"At a mounted machine gun", with what was recorded on the original. Cannons are not in here yet.
+"At a mounted machine gun" and "At a cannon", with what was recorded on the original.
 """
 
 from __future__ import annotations
@@ -147,6 +147,7 @@ class Gunner:
         self._state = _State.CHOOSES
         self._left = self._ready = 0.0  # Seconds.
         self._target: Body | None = None
+        self._is_line_free = False  # As long as the target lived.
         self._idle = 0.0  # Seconds since the last round of the gun.
 
     @property
@@ -335,25 +336,32 @@ class Gunner:
             return
         if self._ready > PASS / 2:
             return
-        # [CONFIRMED: experiment, two recordings] Who sits at a Pak aims at people, but never fires.
+        # He goes on at who has just died, and at who is not seen for a moment [CONFIRMED: experiment].
+        if target.health:
+            sight = self._fight.senses.last_look(body, target)
+            self._is_line_free = sight is not None and sight.is_enough(self._tactics.temper)
+        x, y, z = (b - a for a, b in zip(gun.mount.origin, self._aim(target), strict=True))
         ammunition = self._fight.guns.ammunition(gun)
         if ammunition not in combat.MOUNTED and ammunition not in SHELLS:
+            # [CONFIRMED: experiment, two recordings] Who sits at a Pak aims at people, but never fires.
+            self._turn(gun.mount.held((x, y, z)))
             return
-        # He goes on at who has just died, and at who is not seen for a moment [CONFIRMED: experiment].
-        sight = self._fight.senses.last_look(body, target)
-        if sight is None or not sight.is_enough(self._tactics.temper):
+        if not self._is_line_free:
             return
         r = self._fight.random.random
-        x, y, z = (b - a for a, b in zip(gun.mount.origin, self._aim(target), strict=True))
         aside, up, down = _CANNON if firearm.kind == FirearmClass.CANNON else _MACHINE_GUN
         wide = (aside + _LESS_SKILLED * (1 - body.shooting / 100)) * hypot(x, y, z)
         x, z = x + wide * (2 * r() - 1), z + wide * (2 * r() - 1)
         y += wide * ((up + down) * r() - down)
         x, y, z = gun.mount.held((x, y, z))
-        body.yaw, body.pitch, body.told = atan2(z, x), asin(y), None
+        self._turn((x, y, z))
         self._ready = max(self._ready, -PASS) + firearm.interval + _FRAME
         self._fight.guns.fire(gun)
         self._fight.fire(body, Shot((x, y, z), gun.mount.muzzle((x, y, z))), ammunition, gun.weapon)
+
+    def _turn(self, way: Vector) -> None:
+        x, y, z = way
+        self._body.yaw, self._body.pitch, self._body.told = atan2(z, x), asin(y), None
 
 
 def sit_down(fight: Fight, body: MapBody, gun: Gun, seat: int) -> bool:

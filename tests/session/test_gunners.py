@@ -14,7 +14,7 @@ from conftest import GAME_DIR
 from hd2server.gamefiles.items import FirearmClass
 from hd2server.gamefiles.scene import Vector
 from hd2server.session import combat, messages, reports
-from hd2server.session.gunners import Gunner, sit_down
+from hd2server.session.gunners import Gunner, _State, sit_down
 from hd2server.session.senses import Sight
 from hd2server.session.snapshot import Shot, gun_state
 from hd2server.session.troops import MapBody
@@ -317,6 +317,28 @@ def test_the_state_of_a_gun() -> None:
     assert gun_state(0, 1, is_empty=True)[1] == 19
 
 
+@pytest.mark.parametrize("mode", ["Zombie", "Defensive", "Aggressive"])
+def test_he_ends_his_burst_when_the_target_dies(mode: str) -> None:
+    stage, body = _manned(mode=mode)
+    peer = stage.peers[0]
+    peer.position, peer.has_soldier = _AHEAD, True
+    assert _shots(stage, 6)
+    gunner = _gunner(stage, body)
+    _play(stage, 10, lambda: gunner._state is _State.FIRES)
+    gunner._left = 2.0
+    guns, gun = stage.fight.guns, stage.fight.vehicles.gun(_GUN)
+    assert gun is not None
+    peer.health, before = 0, guns.rounds(gun)
+
+    def go_on() -> None:
+        for _ in range(20):
+            stage.fight.scripts.advance(stage.now)
+            stage.now += 0.1
+
+    run_action(go_on)
+    assert before - guns.rounds(gun) >= 10
+
+
 # --- Cannons ---------------------------------------------------------------------
 
 _FLAK, _PAK = 111, 113
@@ -364,6 +386,7 @@ def test_a_shell_of_a_soldier_explodes_in_his_name() -> None:
     shot = Shot(direction, gun.mount.muzzle(direction))
     run_action(lambda: stage.fight.fire(body, shot, stage.fight.guns.ammunition(gun), gun.weapon))
     assert peer.health == 0
+
     told = messages.blown_up(0, 0, body.number, ())
     assert any(record[:6] == told[:6] for record in stage.sent)
 
@@ -371,6 +394,9 @@ def test_a_shell_of_a_soldier_explodes_in_his_name() -> None:
 def test_who_sits_at_a_pak_aims_but_never_fires() -> None:
     stage, body, gun = _at_a_cannon("it_10", _PAK, _BEFORE_PAK)
     _play(stage, 25)
+    x, _, z = body.position
+    way = atan2(_BEFORE_PAK[2] - z, _BEFORE_PAK[0] - x)
+    assert degrees(body.yaw) == pytest.approx(degrees(way), abs=2)
     assert body.seat == (_PAK, 0)
     assert stage.fight.guns.rounds(gun) == 1
 

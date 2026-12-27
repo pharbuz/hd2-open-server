@@ -377,7 +377,7 @@ Left out: that he leads a target that moves, that a wounded target and one whom 
 
 ## At a cannon [CONFIRMED: static, 0x545950, 0x547AB0; experiment, 2026-12-27]
 
-Only Sicily1 has cannons (`flak1`-`flak3`, `pak1`-`pak3`), all soldiers near them are `_Zombie`, and no script puts anybody there: they go by themselves, by the rules above. Three recordings there with three scripted players 2 m apart; `session/gunners.py`.
+Only the cannons of Sicily1 (`flak1`-`flak3`, `pak1`-`pak3`) have soldiers near them, the two Paks of Sicily2 have none. All these soldiers are `_Zombie`, and no script puts anybody there: they go by themselves, by the rules above. Three recordings there with three scripted players 2 m apart; `session/gunners.py`.
 
 * **Flak** (item 46). `it_23` sat down 4 s after the players had come 27 m before `flak3`, fired 0.3 s later, and the first shell killed two of them. Shots 0.3 to 0.4 s apart (0.3 in the table), 2.6 s between two bursts, 10 shots in all. Shells explode as those of players do.
 * *Aim*: as with a machine gun, but the scatter is (0.04 + 0.04 * (1 - shooting / 100)) * distance times -1 to 1 sideways and **-0.3 to 0.7 upwards**: most shells fly over the head of somebody who is alone on open ground.

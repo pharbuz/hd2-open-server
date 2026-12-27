@@ -84,7 +84,8 @@ def test_items_of_the_game(sabre: bool) -> None:
     assert {items[number].kind for number in loaded} == {Kind.OTHER}
     assert items[69] == Item(2.0, 2, Kind.HEAD_GEAR, model="B_US_HELMA")
     # Whoever shoots from the hands hurts somebody, but for the flare pistol.
-    armed = {n for n, i in items.items() if i.model and i.firearm and i.firearm.kind != 8}
+    fixed = {FirearmClass.MOUNTED, FirearmClass.CANNON}
+    armed = {n for n, i in items.items() if i.model and i.firearm and i.firearm.kind not in fixed}
     assert armed - {261} <= combat.WEAPONS.keys()
     pistols = {n for n, i in items.items() if i.firearm and i.firearm.kind == FirearmClass.PISTOL}
     assert pistols == combat.PISTOLS & items.keys()

@@ -230,6 +230,8 @@ def test_a_script_moves_the_barrier() -> None:
         writer = BitWriter()
         pole.write(writer, used)
         assert (writer.width, writer.to_bytes()) == (2, bytes([state]))
+    stage.fight.clear()
+    assert not stage.fight.used  # In a new round it is down again.
 
 
 def test_everybody_in_the_box_dies() -> None:
