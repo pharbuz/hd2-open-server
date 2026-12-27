@@ -10,11 +10,11 @@ from hd2server.gamefiles.items import Firearm, FirearmClass, Item, Kind
 from hd2server.session import fight
 from hd2server.session.loadout import IN_HANDS
 from hd2server.session.snapshot import NO_MAGAZINE, Load, Shot
-from scripted_players import aim_at, duel, hosting, run_exchange, shoot_record
+from scripted_players import aim_at, duel, hosting, round_again, run_exchange, shoot_record
 from stage import Stage
 
 _RIFLE, _CLIP, _BREN, _BOX, _FIST, _GRENADE = 4, 174, 29, 198, 38, 60
-# The numbers of the game's table.
+# The numbers of the game's table, but for the grenade.
 _TABLE = {
     _RIFLE: Item(
         4.0,
@@ -91,7 +91,9 @@ def test_rounds_stay_in_the_weapon() -> None:
 def test_weapon_without_known_ammunition_only_has_its_pause() -> None:
     stage = _stage(_FIST)
     assert _count(stage, 9, 2) == 0
-    assert _count(stage, 10, 2) == 1  # A Panzerfaust.
+    assert _count(stage, 10, 2) == 1  # A Panzerfaust,
+    stage.fight.magazines.load(stage.peers[0], Load(NO_MAGAZINE, 1))
+    assert _count(stage, 10, 2) == 0  # which cannot be loaded.
     stage = _stage(_GRENADE)
     assert _count(stage, 10, 2) == 2
     stage.fight.set_items({})
@@ -124,5 +126,12 @@ def test_host_asks_before_a_shot_counts(monkeypatch: pytest.MonkeyPatch) -> None
                 await shoot_record(anna, shot)
             await asyncio.sleep(0.05)
             assert victim.health == 583
+
+            # The next life has full weapons, also with numbers that were used before.
+            host._fight.magazines._left.update(dict.fromkeys(range(200), 0))
+            shooter.health = 0
+            await anna.say(round_again(0))
+            await anna.until(lambda: shooter.health > 0)
+            assert shooter.worn[IN_HANDS] not in host._fight.magazines._left
 
     run_exchange(exchange)

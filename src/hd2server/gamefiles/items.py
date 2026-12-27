@@ -124,7 +124,7 @@ def read_items(data: bytes, shots: Sequence[float] = ()) -> dict[int, Item]:
                 _heard(record, kind, shots),
                 _firearm(record, kind),
                 _rounds(record, kind),
-                _real(record, _INTERVAL) / 1000 if kind in _WEAPON_FORM else 0.0,
+                max(0.0, _real(record, _INTERVAL)) / 1000 if kind in _WEAPON_FORM else 0.0,
                 _damage(record, kind),
                 _blast(record, kind),
                 _launch(record, kind),

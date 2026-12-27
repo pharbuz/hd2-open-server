@@ -55,7 +55,8 @@ class Magazines:
         if body.held is None or body.held_item is None:
             return
         room = self._room(body.held_item)
-        if room is not None:
+        # Local policy: what has no ammunition, a Panzerfaust, cannot be loaded.
+        if room is not None and self._fight.things.table[body.held_item].ammunition is not None:
             self._left[body.held] = min(load.rounds, room)
 
     def _room(self, item: int) -> int | None:

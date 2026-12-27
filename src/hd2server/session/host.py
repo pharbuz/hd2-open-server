@@ -651,6 +651,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
             number = self._free_objects(1)
             if number is not None and self._fight.supplies.take(peer, report, number, monotonic()):
                 self.rounds.next_object = number + 1
+                self._fight.magazines.forget(range(number, number + 1))
         elif isinstance(report, reports.LostCar):
             self._fight.wrecks.lose(report.entity, peer)
         elif isinstance(report, reports.FuelLeft):

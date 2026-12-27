@@ -103,9 +103,13 @@ def test_items_of_the_game(sabre: bool) -> None:
         "w_bren",
         hold=4,
         firearm=_BREN,
+        pause=0.1,
         damage=(550, 75, 2),
     )
     kar98 = items[4]
+    # No shot of an honest client falls between two tenths of a second.
+    weapons = [item for item in items.values() if item.firearm or item.launch]
+    assert all(abs(item.pause * 10 - round(item.pause * 10)) < 1e-6 for item in weapons)
     assert kar98.firearm == Firearm(FirearmClass.RIFLE, *map(pytest.approx, (1.4, 3.8, 0.18)))
     assert kar98.ammunition is not None and items[kar98.ammunition].rounds == 5
     assert items[0].firearm is not None and items[0].firearm.kind == FirearmClass.PISTOL
