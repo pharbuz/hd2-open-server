@@ -509,8 +509,8 @@ capture: local only
   (`docs/reference/session-transport-31568.md`, "Wrecks"; `gamefiles/map_bombs.py`, `session/explosions.py`). Model and time come from the game files. Only parts within the radius count now, for whole things too.
   Compared with lists read from the running original on Arctic3 and Africa1. Two scripted games of Arctic3 played in full on both: the same tanks go, and who throws at a wreck dies; one thrower without a wreck
   near lost 345 there and nothing here. In two other recordings the second player at a wreck was hurt 2.9 s late or not at all there: an explosion works through a list (B45, below). Not seen with a real client: no message is new.
-- Voices, B30 (2026-12-27): not every wound is heard, by the rules of the program (`session/voices.py`); enemies say that they see somebody or that a shot just missed them (B56). The rules agree with 162 heard and 82 silent recorded wounds; the voice that a player gets is random, as five
-  recorded groups show. Not seen with a real client.
+- Voices, B30 (2026-12-27): not every wound is heard, by the rules of the program (`session/voices.py`); enemies say that they see somebody or that a shot just missed them (B56). The rules agree with 162 heard and 82 silent recorded wounds; the voice that a player gets is random by the program; the
+  recordings agree that the voices differ. Not seen with a real client.
 - An explosion is a front, B45 (2026-12-27): it hurts one thing after the other, as far as it has come, in the order in which the original finds them in the grid of `tree.klz` (`session/blasts.py`,
   `docs/reference/session-transport-31568.md`, "One after the other"). Who stood at a wreck before its pieces lay still is hurt up to seconds later. Of 52 lists read from the original before 49 agree (three of them in the
   tests), the other three are of one crowd, [UNKNOWN] why. Not checked with a new recording or a real client.

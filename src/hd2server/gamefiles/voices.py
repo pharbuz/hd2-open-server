@@ -21,6 +21,7 @@ type VoiceSets = tuple[dict[int, float], ...]  # By set: the metres of each line
 
 
 def read_voices(data: bytes) -> VoiceSets:
+    """Read the table; a damaged one makes the game copy unfit for the missions, like any other file."""
     with damage_reported(PATH):
         return tuple(
             dict(_lines(data[start:end])) for _, start, end in chunks(data, CHUNK_HEADER, len(data))

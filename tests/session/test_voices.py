@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import replace
 
 import pytest
@@ -11,11 +12,13 @@ from hd2server.gamefiles.stands import Stand
 from hd2server.session import combat, messages, voices
 from hd2server.session.map_soldiers import MapSoldier, Stationed
 from hd2server.session.maps import AFRICA1
+from hd2server.session.reports import Fall
 from hd2server.session.troops import MapBody
-from stage import Stage, run_action
+from stage import BREN, Stage, run_action
 
 _SOLDIERS = [MapSoldier(n, messages.AXIS, 0xFF, 400, ()) for n in (95, 96)]
 _SPOKEN = messages.spoken(95, messages.SEEN_VOICE)
+_KNIFE = 56
 _FIGHTS = "OnAlarm() { EndScript(); }"
 
 
@@ -176,7 +179,48 @@ def test_a_new_round_forgets_who_spoke(monkeypatch: pytest.MonkeyPatch) -> None:
     def action() -> None:
         stage = _stage(monkeypatch, 1, 1)
         assert _cries(stage, 0)
-        stage.fight.voices.clear()
+        stage.fight.clear()
         assert _cries(stage, 0)
+
+    run_action(action)
+
+
+def test_who_leaves_is_forgotten(monkeypatch: pytest.MonkeyPatch) -> None:
+    def action() -> None:
+        stage = _stage(monkeypatch, 1, 2)
+        assert _cries(stage, 0)
+        stage.fight.forget(stage.peers[0])
+        assert _cries(stage, 0, 0)  # The next one with this number.
+
+    run_action(action)
+
+
+def _is_hit(stage: Stage, item: int, *, stab: bool) -> None:
+    x, y, z = stage.peers[0].position
+    stage.shoot((x - 0.9, y + 1.4, z), (1.0, 0.0, 0.0), by=1, item=item, stab=stab)
+
+
+@pytest.mark.parametrize(
+    "wound",
+    [
+        lambda stage: _is_hit(stage, BREN, stab=False),
+        lambda stage: _is_hit(stage, _KNIFE, stab=True),
+        lambda stage: stage.fight.fall(stage.peers[0], Fall(100, 0)),
+        lambda stage: stage.fight.hurt_by_blast(stage.peers[0], 100, None),
+        lambda stage: stage.fight.kill(stage.peers[0]),
+    ],
+)
+def test_every_wound_asks_whether_it_is_heard(
+    monkeypatch: pytest.MonkeyPatch, wound: Callable[[Stage], None]
+) -> None:
+    def record(is_heard: bool) -> bytes:
+        stage = Stage(players=2)
+        monkeypatch.setattr(voices.Voices, "cries", lambda *_: is_heard)
+        wound(stage)
+        assert stage.peers[0].health < 585
+        return stage.sent[0]
+
+    def action() -> None:
+        assert len(record(True)) - len(record(False)) in (1, 2)  # 14 bits.
 
     run_action(action)
