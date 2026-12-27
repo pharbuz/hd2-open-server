@@ -718,8 +718,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
         The hands count in any case, but others only see what real clients are known to send.
         """
         bag = peer.worn.get(ON_BACK)
-        if bag is not None and bag in (move.item, move.other) and peer.packed:
-            return  # The original moves nothing to or from the back.
+        if peer.packed and (ON_BACK in (move.start, move.end) or bag in (move.item, move.other)):
+            return  # Local policy: what is inside would be left without a backpack.
         places = {peer.place_of(n) for n in (move.item, move.other) if n is not None}
         if IN_BACKPACK in {move.start, move.end, *places}:
             done = self._fight.things.moved(peer, move)

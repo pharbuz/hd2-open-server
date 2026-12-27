@@ -53,6 +53,7 @@ General desktop tools do not work: the game reads relative mouse movement and sc
 
 In the inventory the pointer goes 2.5 times as far as `at:` and `drag:` say: divide the pixels of the picture by 2.5. The first bag slots
 are at `77,38` and `77,55`; `drag:-60,0` takes the item into the hands. `at:18,40 drag:29,50` drops what is in the hands.
+Hands `17,40`, back `17,89`, "Odrzuć" `47,89`; holsters at x 76 and backpack at x 127, both y 40, 56, 73, 89: `at:17,89 drag:30,0` drops the backpack. Drop on flat ground looking straight down (`move:0,1500` before `key:i`) to take a thing again; it vanishes after 30 to 40 s.
 
 Using a car, a gun or a thing on the ground (`rclick` with its name under the cross) opens a menu: choose with the digit keys, such
 as `key:1` for the driver or "take". In a car `rclick` opens it again: leave, or another seat.

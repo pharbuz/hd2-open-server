@@ -376,7 +376,13 @@ def test_false_moves_change_nothing() -> None:
             peer = host._peers[anna.number]
             (kit,) = peer.packed
             bag, worn = peer.worn[ON_BACK], dict(peer.worn)
-            for item, start, end in ((kit, IN_BAGS, IN_HANDS), (bag, ON_BACK, IN_BAGS)):
+            uniform = peer.worn[IN_UNIFORM]
+            for item, start, end in (
+                (kit, IN_BAGS, IN_HANDS),
+                (bag, ON_BACK, IN_BAGS),
+                (uniform, IN_BAGS, ON_BACK),
+                (uniform, ON_BACK, IN_HANDS),
+            ):
                 move = reports.Handling(item, None, start, end, 0, None)
                 await anna.say(messages.handled(anna.number, move))
             await anna.settle()
