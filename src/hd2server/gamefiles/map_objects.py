@@ -46,6 +46,7 @@ from hd2server.gamefiles.scene import (
     stored_quaternion,
     text,
 )
+from hd2server.gamefiles.scenery import Scenery, load_scenery
 from hd2server.gamefiles.script_language import Code, read_code
 from hd2server.gamefiles.scripts import load_sources
 from hd2server.gamefiles.sounds import load_speech_lengths
@@ -163,7 +164,7 @@ class MapObjects:
     items: tuple[MapItem, ...]
     starts: tuple[Start, ...]
     places: dict[str, SceneObject]  # Of the things that have a model, by name.
-    groups: int  # Objects with parts that can be exchanged.
+    scenery: tuple[Scenery, ...]  # What breaks.
     can_fall: bool  # Whether there are objects that fall over.
     wires: int  # Wires that can be cut.
     bombs: tuple[MapBomb, ...] = ()  # What explodes when it is destroyed.
@@ -207,6 +208,7 @@ def load_objects(models: MapModels) -> MapObjects:
             _items(models),
             starts,
             places,
+            tuple(load_scenery(models, shapes, placed, places)),
             *_physics(models, places),
             bombs,
             tuple(load_doors(models, actors, places)),
@@ -264,18 +266,15 @@ def _ways(models: MapModels, actors: tuple[Actor, ...]) -> tuple[Ways, Ways]:
     return Ways(), Ways()
 
 
-def _physics(models: MapModels, places: dict[str, SceneObject]) -> tuple[int, bool, int]:
-    """Count what the properties of the nodes tell: groups, whether objects can fall, wires."""
-    groups = 0
+def _physics(models: MapModels, places: dict[str, SceneObject]) -> tuple[bool, int]:
+    """Read from the properties of the nodes whether objects can fall, and count the wires."""
     texts = [node.properties.lower() for node in models.scene.nodes]
     for thing in places.values():
         if model := models.model(thing.model.removesuffix(".i3d")):
-            own = [node.properties.lower() for node in model.nodes]
-            groups += any("version" in properties for properties in own)
-            texts += own
+            texts += (node.properties.lower() for node in model.nodes)
     falling = [properties for properties in texts if "phobj" in properties]
     wires = sum("break" in properties and "plotdir" in properties for properties in falling)
-    return groups, bool(falling), wires
+    return bool(falling), wires
 
 
 def _switches(

@@ -85,8 +85,8 @@ In this order [CONFIRMED: experiment, all eight maps; meaning of the parts: stat
    each, end `ffff`. Arctic1, Burma1, Czech3.
 2. Weather: `u1`; if 1, 13 values of 32 bits (`Weather` in `session/world.py`) and `u1` snow. Only Burma1.
 3. Sounds: `u16` count, each name, NUL, `u1` on. Only Burma1, 17 names.
-4. Objects with parts that can be exchanged ("version" in the properties of a node of their model): `u16`
-   `-32 - count`; before it, those that changed.
+4. Things that break ("Scenery that breaks" below): for each group that is broken, in the order of the groups, `s16` `-1 - group` if all of it is gone, else `u16` group, for each broken piece `u16` piece and
+   `u8` version, and `u16` ffff; at the end `s16` `-32 - count` of all groups.
 5. Things that change: `u16` count, each `u6` kind and its data, `u6` 0. At the start only wires that can be cut
    (kind 35: `u16` number, `u1` cut): nodes with `phobj`, `break` and `plotdir`; 114 on Arctic1, 59 on Czech3.
 6. `u1` 0 per player in the game, then the things of the table above in the order of their numbers, with objectives `u4` for each (`objectives.md`), `u5` 19.
@@ -124,6 +124,25 @@ already so, gets the action alone [CONFIRMED: experiment, Czech4, and Brest with
 **After a round** guns and cars are filled: per gun `u5` 13, `u10` number, `u2` 0, its magazines, per car
 `u5` 13, `u10` number, `u4` 7, its magazines, at the end `u5` 19 [CONFIRMED: experiment]; rebuilt exactly for Africa1,
 Burma1, Normandy and Africa5 (four cars).
+
+## Scenery that breaks
+
+`gamefiles/scenery.py`, `session/scenery.py` [CONFIRMED: experiment, original HD2DS of Sabre Squadron, scripted players, 2026-12-27; three recordings of Czech1, 2026-12-24; game files]. Windows, chairs, vases, cupboards
+and the like: a thing whose model has nodes with `version` in their properties is a *group*, each such node a *piece*.
+
+* **Versions.** The number after `version` is the health, 100 if there is none. The model with a `d` before its name holds a node of the same name, whose child follows it, and so on: versions 1, 2 and more. When a version has lost
+  its health the next one stands there, with a new health; what is over from a hit goes on to it. After the last one nothing is left (255 in the roster). Everybody gets type 7, `u16` group, `u8` piece, `u8` version (`message-fields.md`).
+* **Groups** are counted from 0, from the end of the scene's tree: depth first, the last child first. A record of `scene2.bin` with light on a node that is there makes it the last child of its parent. The pieces of a group are counted in the
+  same way within the model. All 16 groups of Libya1 and the first 14 things shot at on Sicily1 have the number, the pieces and the versions of the recordings.
+* **Bullets** pay the material of the piece and go on, and the piece loses what the bullet still has less the threshold of the material. A shell with a cost below its own passes, else it goes off [CONFIRMED: static, 0x4655A0].
+* **Explosions** hurt every piece of a group by the same, by the distance to its nearest part with a free line. The distance is in the units of the node, so a thing that the map makes larger counts as nearer: the toilet of
+  Czech1 (1.19) breaks after 1.1 s, 223 of the 200 m² per second of the front, not after 1.6. The line begins at the origin of the node, not in the middle of its box [CONFIRMED: static, 0x727640]; with the middle a wall would shelter that toilet.
+  The farthest part within the radius raises `R` (`session-transport-31568.md`, "Explosions"): a basket on Libya1 was the farthest and lost nothing.
+* **Czech1**: the rails (thing 85) explode at the origin of the map, (0, 0, 0), because the thing has no place of its own, and break group 166, a toilet in a house 18 m away. The rails themselves do not send type 7.
+* **Scripts.** The first break of a group is the `OnDeath` of its script: the radio of Libya1 reaches its objective so.
+* **A new round** makes everything whole without a message, and who joins then hears of no broken group [CONFIRMED: experiment, Libya1].
+* Not the same: this server breaks everything at once, not when the front arrives (B45). In one recording of a chair that was shot to pieces the roster left out one of its five pieces, which this server calls gone too [UNKNOWN] why.
+  Grenades fly through these things, and soldiers see through them [UNKNOWN] what the original does.
 
 ## Scripts [CONFIRMED: shipped files, 2026-12-22]
 

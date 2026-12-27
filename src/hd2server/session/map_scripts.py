@@ -106,6 +106,11 @@ class MapScripts:
             if number == entity:
                 self._machine.happen(name, event)
 
+    def break_down(self, thing: str) -> None:
+        """Let the script of a piece of scenery know that it breaks; it has no number."""
+        if self._machine is not None:
+            self._machine.happen(thing, "ondeath")
+
     # --- The calls ---------------------------------------------------------
 
     def call(self, script: Script, name: str, arguments: tuple[Value, ...]) -> Value | None:

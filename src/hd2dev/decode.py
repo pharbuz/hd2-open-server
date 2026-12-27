@@ -49,6 +49,7 @@ from hd2server.session.world import (
 _SLOTS = 32  # Entities below are players, the others are things on the map.
 _NOBODY = 0xFFFFFFFF
 _END, _PARTS_END, _NO_ITEM, _NO_OBJECT = 19, 24, 0xFFFF, 511
+_NO_MORE_PIECES = 0xFFFF
 _CAR_GLASS, _CAR_PIECE, _CAR_WHEEL_OFF, _CAR_TYRE, _CAR_WRECKED, _CAR_BURNS, _CAR_GONE = range(7)
 _CAR_MAGAZINES, _CAR_LOST, _CAR_FUEL = 7, 8, 10
 _CAR_PARTS = {
@@ -333,8 +334,7 @@ def _world(f: _Fields, soldiers: int) -> None:
     for _ in range(f.number("sounds", 16)):
         f.text("sound")
         f.flag("on")
-    if f.signed("versions_end", 16) > -_SLOTS:
-        raise NotUnderstoodError("versions_end")
+    _versions(f)
     _temporary(f)
     for _ in range(soldiers):
         _seat(f)
@@ -871,8 +871,15 @@ def _call(f: _Fields) -> None:
 
 def _version(f: _Fields) -> None:
     f.number("group", 16)
+    f.number("piece", 8)
     f.number("version", 8)
-    f.number("other", 8)
+
+
+def _versions(f: _Fields) -> None:
+    """Read what is broken of the scenery: a negative number is a group that is gone, or the end."""
+    while (group := f.signed("group", 16)) > -_SLOTS:
+        while group >= 0 and f.number("piece", 16) != _NO_MORE_PIECES:
+            f.number("version", 8)
 
 
 _TYPES: dict[int, _Layout] = {

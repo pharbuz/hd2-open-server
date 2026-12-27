@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from hd2server.gamefiles.game_map import GameMap, Surface
 from hd2server.gamefiles.obstacles import Obstacle, Skin
 from hd2server.session.explosions import Target
+from hd2server.session.scenery import Broken, Fragment
 from hd2server.session.snapshot import Vector
 
 
@@ -21,6 +22,7 @@ class Solids:
     walls: GameMap | None
     targets: Sequence[Target]
     obstacles: Sequence[Obstacle] = ()
+    scenery: Sequence[Broken] = ()  # Only bullets and shells pay for it.
 
     def first_surface(self, origin: Vector, direction: Vector, length: float) -> Surface | None:
         """Return what a grenade meets first; it touches the boxes around a thing."""
@@ -57,19 +59,31 @@ class Solids:
 
     def struck(
         self, origin: Vector, direction: Vector, length: float
-    ) -> list[tuple[float, Skin, Target]]:
+    ) -> list[tuple[float, Skin, Target | Fragment]]:
         """Return what a shot can destroy on its way, in order."""
         return sorted(self._struck(origin, direction, length), key=lambda found: found[0])
 
     def _struck(
         self, origin: Vector, direction: Vector, length: float
-    ) -> Iterator[tuple[float, Skin, Target]]:
+    ) -> Iterator[tuple[float, Skin, Target | Fragment]]:
         for target in self.targets:
             if target.is_gone:
                 continue
             found = _nearest(target.bomb.skins, origin, direction, length)
             if found is not None:
                 yield (*found, target)
+        yield from self.broken(origin, direction, length)
+
+    def broken(
+        self, origin: Vector, direction: Vector, length: float
+    ) -> Iterator[tuple[float, Skin, Fragment]]:
+        """Yield the scenery that a bullet or a shell meets, in any order."""
+        for thing in self.scenery:
+            if thing.is_near(origin, direction, length):
+                for fragment in thing.fragments:
+                    found = _nearest(fragment.skins, origin, direction, length)
+                    if found is not None:
+                        yield (*found, fragment)
 
 
 def _nearest(

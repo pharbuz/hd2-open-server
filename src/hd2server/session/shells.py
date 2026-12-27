@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from math import hypot, inf
 from typing import TYPE_CHECKING
 
+from hd2server.gamefiles.game_map import GameMap
 from hd2server.session.explosions import Explosive
 from hd2server.session.snapshot import Shot, Vector
 
@@ -94,8 +95,6 @@ class Shells:
     def _meets(self, shell: _Shell, shot: Shot, length: float) -> bool:
         """Let it go off at the first thing in its way that stops it."""
         fight, explosive = self._fight, shell.explosive
-        wall = self._wall(shell, shot, length)
-        nearest = inf if wall is None else wall[0]
         reached = [hit.reached for hit, _ in fight.traced(shot, shell.by)]
         thing = fight.in_the_way_of(shell.by).first_seen(shot.muzzle, shot.direction, length)
         if thing is not None:
@@ -104,6 +103,8 @@ class Shells:
         if met is not None:
             reached.append(met.distance)
         first = min(reached, default=inf)
+        wall = self._wall(shell, shot, length, first)
+        nearest = inf if wall is None else wall[0]
         if min(first, nearest) >= length:
             return False
         if wall is not None and nearest <= first:
@@ -116,15 +117,28 @@ class Shells:
         fight.explode(place, explosive, shell.by)
         return True
 
-    def _wall(self, shell: _Shell, shot: Shot, length: float) -> tuple[float, Vector] | None:
-        """Return how far it is to a wall that stops the shell, and where it goes off there."""
-        walls = self._fight.walls
-        if walls is None:
-            return None
+    def _wall(
+        self, shell: _Shell, shot: Shot, length: float, first: float
+    ) -> tuple[float, Vector] | None:
+        """Return how far it is to a wall that stops the shell, and where it goes off there.
+
+        [CONFIRMED: static, 0x4655A0] Scenery on the way stops it like a wall, and breaks in any case.
+        Nothing breaks behind ``first``, where the shell meets something else.
+        """
+        walls, solids = self._fight.walls or GameMap(), self._fight.solids
+        way = min(first, length)
+        pieces = sorted(solids.broken(shot.muzzle, shot.direction, way), key=lambda it: it[0])
         start = 0.0
         for _ in range(_MOST_SURFACES):
             at = _along(shot, start)
             surface = walls.first_surface(at, shot.direction, length - start)
+            wall = inf if surface is None else start + surface.distance
+            while pieces and pieces[0][0] <= wall:
+                distance, skin, piece = pieces.pop(0)
+                self._fight.scenery.hurt([(piece, shell.explosive.power)])
+                if skin.cost > shell.left:
+                    return distance, _along(shot, distance - _BEFORE_THING)
+                shell.left -= skin.cost
             if surface is None or start + surface.distance >= length:
                 return None  # Where this pass ends the next one begins.
             cost = walls.power_lost(at, shot.direction, surface.distance + _PAST)

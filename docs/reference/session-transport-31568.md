@@ -475,7 +475,7 @@ explosion. Clients work it out from the throw; the server sends only the damage:
   `mine_gone` below shows one. Every player killed gives the thrower a point and a kill. The own death takes one
   point and adds a death; points below zero are sent modulo 2048.
 * Doors whose origin is within the radius, height not counted, are on the list too and raise `R`, up to 234 in a house of
-  Normandy. Not on this server's list: dropped weapons, bodies, cupboards, tables and the like.
+  Normandy. Not on this server's list: dropped weapons, bodies, cupboards, tables and the like; those that break: `map-objects.md`, "Scenery that breaks".
 
 * An explosion of the map (kind 38, `map-objects.md`) hurts in the same way, but the hits have kind 4 and the slot -1. The dead get a death and nobody a point, the own side's count of deaths rises
   [CONFIRMED: static 0x726960; experiment, ten scripted players in a ring on Alps3, 2026-12-25].
@@ -626,8 +626,8 @@ are [UNKNOWN].
   the shots of a real client with a rifle (1.4 s) said 16 to 22. Like the original this server believes the time that the client gives [local policy: no clock of its own]. A weapon is full when a life begins, and the rounds stay in it when it changes hands. Four recordings with a TT-33 (8 rounds) and a Panzerfaust on
   Burma2, 2026-12-27: of nine shots eight hit; 0.1 s was too soon, 0.2 s was not (0.2 in the table); a Panzerfaust fired once. Loading (action 5) fills the weapon with what the client says,
   also when it names no magazine or one that is not there; the original believes 200 rounds, this server at most a magazine of the table, and
-  no Panzerfaust [local policy]. The other players still get the state with a shot that does not count [UNKNOWN] whether the original passes it on. All 181 shots in the recordings of real clients on both servers
-  (2026-12-22, eight weapons) count by these rules.
+  no Panzerfaust [local policy]. The other players still get the state with a shot that does not count [UNKNOWN] whether the original passes it on. All 166 shots of real clients in the recordings
+  on this server (2026-12-22, seven weapons) count by these rules; moves between hands and bags were not followed.
 * *Death* in a car: the hit without a dropped weapon. Here the seat is free afterwards.
 * An exploding tank on Africa5 also made the original call a start position 4.7 m away (entity 120) destroyed. [UNKNOWN] what that does; left out.
 * The game itself names 0xFFFF when a player gets out, and reports the shots of the gun in reliable states (HD2.exe on this server, 2026-12-23).
