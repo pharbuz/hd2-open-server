@@ -34,6 +34,7 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
+- A car that hits another one pushes it, B64 (2026-12-27, `session/wrecks.py`, `docs/reference/session-transport-31568.md`, "Collisions"): the report of one driver's client goes on to all, at most once a second for each car, as recorded on the original. Not seen with real clients.
 - Closed doors take from a bullet what their material costs, B63 (2026-12-27, `session/doors.py`, `docs/reference/session-transport-31568.md`, "Doors in the way"): recorded on both original servers with scripted players, unit tests with the same doors. Not matched: many open doors go on
   stopping bullets on the original, here none. Not with a real client.
 - Doors and calls for help alarm no soldier, B41 closed (2026-12-27, `docs/reference/soldiers.md`, "What alarms nobody"): recorded on the original, which is silent as this server was; no code changed.
@@ -634,7 +635,7 @@ capture: local only
 
 ## Next actions
 
-1. B64 (`PLAN.md`), then a session with real clients: the two corrections of B62, B63, a truck beyond the barrier, a launcher, the last objectives of Burgundy1 and Brest; then a release into `main` (the last one: 2026-12-27, pull request 79).
+1. A session with real clients: the two corrections of B62, B63, two cars that collide (B64), a truck beyond the barrier, a launcher, the last objectives of Burgundy1 and Brest; then a release into `main` (the last one: 2026-12-27, pull request 79).
    After that the known limitations below; with real clients: voices with sound (B30, B56), explosions with several people (B45), glass, falls.
 2. For the human, B49: start this server with its default `--master` and join it with a real client from the internet list; UDP ports 31567 to 31570 have to be reachable from outside.
 - For the human: `win_play/ServerList.bin` (2606 bytes, a list of community servers, used by no code) is in the public repository since b01c3d8. Removing it leaves it in

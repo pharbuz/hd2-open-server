@@ -53,6 +53,7 @@ _CHUTE_HEIGHT = 3.0  # Metres from a supply box up to its parachute.
 _ITEMS_PART, _STATE_PART = 0, 1
 # Parts of a message to a car.
 _CAR_GLASS, _CAR_PIECE, _CAR_WHEEL_OFF, _CAR_TYRE, _CAR_WRECKED, _CAR_BURNS = range(6)
+_CAR_PUSHED = 11
 _CAR_ITEMS_PART, _CAR_FUEL = 7, 10
 _FINE_HALF_TURN, _LEVEL = 127.5, 127  # Of an angle in 8 bits; a level pitch is not sent.
 _ANGLE_STEP = 6.29 / 255  # Radians, of an angle in 8 bits.
@@ -400,6 +401,17 @@ def car_tyre(entity: int, wheel: int) -> bytes:
     writer = BitWriter()
     _add_car_part(writer, entity, _CAR_TYRE)
     writer.add(wheel, 8)
+    return _finish(writer)
+
+
+def car_pushed(
+    entity: int, by: int, place: tuple[int, int | None, int], geometry: Geometry
+) -> bytes:
+    """Build the record with which the client of its driver lets a car be pushed by another one."""
+    writer = BitWriter()
+    _add_car_part(writer, entity, _CAR_PUSHED)
+    geometry.write(writer, *place)
+    writer.add(by, 10)
     return _finish(writer)
 
 
