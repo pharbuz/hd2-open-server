@@ -99,12 +99,15 @@ def test_he_takes_the_weapon_lies_down_and_shoots() -> None:
 
 
 def test_the_rifle_shoots_once_in_1_4_seconds_and_is_loaded_after_five() -> None:
-    deeds = _deeds(_stage(30.0), 25)
+    deeds = _deeds(_stage(50.0), 25)
     shots = _shots(deeds)
     assert min(b - a for a, b in zip(shots, shots[1:], strict=False)) >= 1.4 - 1e-6
     loaded = [at for at, action in deeds if action == LOADED]
     assert len([at for at in shots if at < loaded[0]]) == 5
-    assert next(at for at in shots if at > loaded[0]) - loaded[0] >= 3.8
+    before = max(at for at in shots if at < loaded[0])
+    after = min(at for at in shots if at > loaded[0])
+    assert loaded[0] - before == pytest.approx(1.4, abs=0.11)  # Without a breath.
+    assert after - before == pytest.approx(5.4, abs=0.21)  # The original: 5.34 to 5.44.
 
 
 def test_a_submachine_gun_shoots_in_bursts() -> None:

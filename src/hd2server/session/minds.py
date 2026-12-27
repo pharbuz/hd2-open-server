@@ -171,7 +171,10 @@ class Minds:
             return
         if not mind.is_raised:
             self._raise(mind)
-        if not mind.pause:
+        if mind.rounds == 0:  # [CONFIRMED: experiment] For that he does not wait for his breath.
+            if not mind.ready:
+                self._load(mind, firearm)
+        elif not mind.pause:
             self._shoot(mind, sight, firearm, weapon, away)
 
     def _weapon(self, body: MapBody) -> tuple[Firearm | None, combat.Weapon | None]:
@@ -280,9 +283,6 @@ class Minds:
     ) -> None:
         body = mind.body
         if mind.burst is None:
-            if mind.rounds == 0:
-                self._load(mind, firearm)
-                return
             self._begin_burst(mind, away if mind.has_shot_at_it else None, firearm)
         assert mind.burst is not None
         if mind.rounds is None:
