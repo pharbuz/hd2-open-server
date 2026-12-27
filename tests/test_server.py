@@ -105,6 +105,25 @@ def test_invalid_arguments_are_rejected(argv: list[str]) -> None:
     assert caught.value.code == 2
 
 
+@pytest.fixture
+def _all_playable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Let every map be one that the server can play, without its files."""
+    monkeypatch.setattr(rotation_module, "_read_map", lambda *_, **__: (AFRICA1, None))
+
+
+def test_map_that_cannot_be_played_is_refused(
+    map_list: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Players would load it and could not start."""
+    listed = ["--map-list", str(map_list), "--map", "Normandy"]
+    with pytest.raises(SystemExit):
+        _parse_args(listed)
+    assert "is read from --game-dir" in capsys.readouterr().err
+    # Among others it is left out.
+    assert _parse_args([*listed, "--map", "Africa1"])[1].map_name == "Africa1"
+
+
+@pytest.mark.usefixtures("_all_playable")
 def test_valid_arguments(map_list: Path) -> None:
     assert _parse_args([])[1].map_name == "Africa1"
     assert _parse_args(["--master", "none"])[0].master is None
@@ -160,6 +179,7 @@ def test_round_limit_reaches_the_settings(map_list: Path) -> None:
     assert SessionSettings().round_limit == 0
 
 
+@pytest.mark.usefixtures("_all_playable")
 def test_style_brings_its_maps_and_limits(tmp_path: Path) -> None:
     listing = tmp_path / "maps.txt"
     listing.write_text(
@@ -371,6 +391,7 @@ def test_server_takes_players_to_the_next_map(
     asyncio.run(exercise())
 
 
+@pytest.mark.usefixtures("_all_playable")
 def test_player_count_and_rotation(
     map_list: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:

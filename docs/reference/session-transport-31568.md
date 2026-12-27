@@ -273,7 +273,8 @@ behind the player's first state. The server picks a random free start position o
 * **Clients still loading** (record 0 received, no 9 yet) get nothing when the map changes. One that then reports the
   number of things of the old map never gets a roster; one that reports that of the new map does, with marker `40`
   [CONFIRMED: experiment, scripted clients]. That a real client reports the old map is a [HYPOTHESIS] (not tried); this server drops one that reports anything; what
-  the player sees then is [UNKNOWN]. A client that has not asked for record 0 yet gets that of the new map.
+  the player sees then is [UNKNOWN]. The states of the cars begin 0.4 s after "next map" for everybody who was in the game, before any client has loaded it
+  [CONFIRMED: experiment, two clients taken from Normandy to Africa5 on 2026-12-23], and so they do here. A client that has not asked for record 0 yet gets that of the new map.
 * What a client that finishes loading during the break gets is [UNKNOWN]; this server sends it no 13, so
   it sees the restart without the scoreboard.
 * This server ignores kills for the score between the round end and the next start; what the original

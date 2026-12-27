@@ -629,7 +629,6 @@ capture: local only
 - The weather of Normandy, which stays off, is not sent.
 - Without `--game-dir` Africa1 has room for 16 players and the other maps cannot be played.
 - Of the maps besides Africa1 only some were tried with a real client, among them Burma1, Africa5, Czech4 and Czech1 (objectives).
-- After a map change a client that still loads the next map can get the states of its cars; the effect is not known.
 - Damage to cars: a player who joins late sees no broken windows or parts (as on the original), and parked
   cars can stand up to 14 cm higher or lower than on the original. All differences: "Damage to cars" in the
   transport document.
@@ -638,8 +637,6 @@ capture: local only
   keep the server out of browsers meanwhile.
 - One address can hold all slots with handshakes for 30 s.
 - The ping on the scoreboard is measured with the game's probes, not by DirectPlay as on the original. More than two real clients at once were not tested.
-- A map that is refused (or any other than Africa1 without `--game-dir`) can be chosen with `--map`; clients then get the
-  world state of Africa1 and cannot start.
 - Who destroys a car with a friend in it dies too: recorded with scripted clients, not seen with a real one.
 - Cars that soldiers drive go through people and closed barriers (`docs/reference/cooperative.md`).
 - Differences with an entry of their own in `PLAN.md`: none open but B49, which needs a real client from the internet list.
