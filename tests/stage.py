@@ -84,10 +84,7 @@ class Stage:
 
     def set_points(self, points: SpawnPoints) -> None:
         """Go to another map."""
-        self.fight.points = points
-        self.vehicles.set_world(points.world)
-        self.fight.troops.set_points(points)
-        self.fight.clear()
+        self.fight.set_map(points, self.fight.walls)
 
     def play(self, seconds: float) -> None:
         """Let the scripts go on, two looks in each of their passes."""

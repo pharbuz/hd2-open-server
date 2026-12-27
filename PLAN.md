@@ -87,6 +87,7 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
 | B52 | DONE 2026-12-27 (`session/arms.py`). Damage of weapons from the item table of the game that is played (`items.sav`) instead of typed numbers of the base game: Sabre Squadron has others for the Side by Side (23), MP 44 (26), BAR (28) and the shell of the flak 38 (209). | — | both tables give their own numbers; `combat.WEAPONS` is only the fallback without game files |
 | B53 | DONE 2026-12-27 (`session/magazines.py`). Shots that come faster than the weapon can fire, or out of an empty one, do not count (`session-transport-31568.md`, "Shells and launchers"). | — | the table's pause and the rounds of the weapon decide; a real client loses no shot |
 | B54 | DONE 2026-12-27 (`session/scenery.py`). Scenery that breaks: windows, furniture, the radio of Libya1 (`docs/reference/map-objects.md`, "Scenery that breaks"). | — | the same groups, pieces and versions as in recordings of Libya1, Sicily1 and Czech1; a player who joins later is told |
+| B55 | DONE 2026-12-27. Structure review of 1fae4f3: `session/grenades.py` and `session/deaths.py` out of `session/fight.py`; `Fight.set_map`, `Fight.now` and `Fight.ground` instead of the host's own knowledge. `session/host.py` stays one module; `Fight.explode` is cut with B45. | structure review | same messages before and after |
 | B11 | ~~Normalize line endings~~ DONE 2026-12-21 (`.gitattributes`, `* text=auto`) | — | no CRLF-only diffs across Windows/macOS |
 
 ## Cross-cutting risks
