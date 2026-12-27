@@ -24,6 +24,7 @@ _LIMIT = re.compile(r"(?<![a-z])(up|down|left|right|hs|vs)(\d+)", re.IGNORECASE)
 _SPEED = 45.0  # Degrees a second, where the file names none.
 _STEEPEST = 1.5676548  # [CONFIRMED: static] Radians.
 _EXACT = 1e-3  # Local choice: Radians; a gun that is nearer to where its gunner looks stays.
+_MUZZLE = re.compile(r"shdum\d\d$", re.IGNORECASE)  # Where the bullets begin.
 _FORWARD: Vector = (0.0, 0.0, 1.0)
 
 
@@ -122,13 +123,15 @@ class Turret:
 class Mount:
     """A mounted gun on the map: where its barrel is, where it points, and how far it turns."""
 
-    origin: Vector
+    origin: Vector  # Of the barrel, where it turns.
     yaw: float  # Radians, as in the states: 0 is along x.
     pitch: float
     up: float
     down: float
     left: float
     right: float
+    ahead: float = 0.0  # Metres from there to the muzzle, along the barrel
+    above: float = 0.0  # and at a right angle to it.
 
     def _turns(self, way: Vector) -> tuple[float, float]:
         x, y, z = way
@@ -148,6 +151,17 @@ class Mount:
         pitch = self.pitch + max(-self.down, min(self.up, upwards))
         return cos(yaw) * cos(pitch), sin(pitch), sin(yaw) * cos(pitch)
 
+    def muzzle(self, way: Vector) -> Vector:
+        """Return where a bullet begins that flies in a direction of length one."""
+        x, y, z = way
+        level = hypot(x, z) or 1.0
+        up = -y * x / level, level, -y * z / level
+        a, b, c = (
+            start + self.ahead * along + self.above * over
+            for start, along, over in zip(self.origin, way, up, strict=True)
+        )
+        return a, b, c
+
 
 def read_mount(model: Model, place: Place) -> Mount | None:
     """Return how the gun of a mounted weapon stands on the map."""
@@ -161,7 +175,21 @@ def read_mount(model: Model, place: Place) -> Mount | None:
     x, y, z = (b - a for a, b in zip(pivot, end, strict=True))
     origin = place.apply(one.barrel.locate(barrel.place.position, ahead))
     limits = one.up, one.down, one.left, one.right
-    return Mount(origin, atan2(z, x), atan2(y, hypot(x, z)), *limits)
+    number = model.nodes.index(barrel) + 1
+    # The axes of the node are not those of the barrel in every model.
+    muzzle = next(
+        (
+            place.apply(one.barrel.locate(barrel.place.apply(node.place.position), ahead))
+            for node in model.nodes
+            if node.parent == number and _MUZZLE.match(node.name)
+        ),
+        origin,
+    )
+    level = hypot(x, z)
+    way = tuple(b - a for a, b in zip(origin, muzzle, strict=True))
+    along = sum(a * b for a, b in zip(way, (x, y, z), strict=True))
+    above = sum(a * b for a, b in zip(way, (-y * x / level, level, -y * z / level), strict=True))
+    return Mount(origin, atan2(z, x), atan2(y, hypot(x, z)), *limits, along, above)
 
 
 def joint_of(model: Model, node: Node) -> tuple[list[Place], Joint]:

@@ -53,7 +53,8 @@ the map; the original server ignores a client with another number.
   these; this server always sends these.
 * **Barrier.** Players cannot move it: the original answers action 27 with "stays" (parameters 0 to 4, and a player 1 m away on either side) and shows it unmoved
   to who joins later [CONFIRMED: experiment, Czech4, 2026-12-24]; HD2.exe offers no action at it. The two moves in the program (0 up, 1 down) are only for scripts
-  [CONFIRMED: static, 0x436AFA], and Czech4, the only map with a barrier, has none for it.
+  [CONFIRMED: static, 0x436AFA]. Czech4 has none for it; that of Burgundy1 (`la_zavora_.zavora`) goes up at signal 1, when the guard lets the car through, and down at signal 2, which no script sends.
+  `SetActorState(barrier, 1)` sends `u5` 13, `u10` barrier, **`u2`** 0 up, `SetActorState(barrier, 0)` `u2` 1 down, each time, also if it stands so already [CONFIRMED: experiment, 2026-12-27].
 
 ## Scale of the positions [CONFIRMED: experiment]
 

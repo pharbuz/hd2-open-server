@@ -225,7 +225,7 @@ and the script goes on from there. He looks for a target and shoots on his own o
 
 **While he has no goal** (0x53F0C0), the first of these that fits:
 
-1. at a mounted weapon or in a vehicle of kind 4, 0x14, 0x15 or 0x22 that he works: goal 6, see "At a mounted machine gun"; the part for cannons and vehicles is not built yet;
+1. at a mounted weapon or in a vehicle of kind 4, 0x14, 0x15 or 0x22 that he works: goal 6, see "At a mounted machine gun"; the part for vehicles is not built yet;
 2. somebody of the enemy is seen: **attack** (goal 3) in `_Aggressive`, otherwise **defence** (goal 1);
 3. nobody is seen: **search** (goal 2).
 
@@ -339,7 +339,7 @@ One soldier with a Kar 98 on Burgundy3 (`bur03_26`), a player put 45 m before hi
 
 **This server** (`session/tactics.py`) follows these rules. In the same `_Aggressive` run he shoots 1.9 s, sprints, stops 13.1 m from the player and goes home afterwards. Differences that are known: he goes about 5 m on after the kill, where the original went 2.
 Giving up is in `session/nerves.py`; the same three cases were played here with a scripted player: hands up 0.3 s after the weapon fell, the last stand after 3.5 s and up to 9.7 m from the player, the flight by the same rule.
-Left out: turning back for news on the way, a longer stay at a point with good cover, running instead of sprinting indoors [HYPOTHESIS], vehicles (the Tiger crew of Libya3 therefore searches on foot when it loses sight of the player) and cannons; and in the choice of the target the points for who fights him, for comrades and for shots just fired.
+Left out: turning back for news on the way, a longer stay at a point with good cover, running instead of sprinting indoors [HYPOTHESIS], vehicles (the Tiger crew of Libya3 therefore searches on foot when it loses sight of the player); and in the choice of the target the points for who fights him, for comrades and for shots just fired.
 
 ## At a mounted machine gun [CONFIRMED: static, 0x544E50, 0x5477E0, 0x545950, 0x546B00; experiment, 2026-12-27]
 
@@ -362,17 +362,28 @@ The clients get action 3 with the gun and the seat, and a state of the gun with 
 | he has to give up | he does not, this goal never asks |
 
 *Reach*: the feet of who stands, or half a metre above them, lie inside the limits in the names of the model's nodes (`up15 down5 left30 right30 hs180`). From 18 m, 7.6 degrees below him, he left at once.
-*Free points*: `_Aggressive` fires with one free point of the target, `_Defensive` with three, `_Zombie` never.
+*Free points*: as with his own weapon. If the point of the target that was looked at last was free he fires; otherwise `_Aggressive` with one free point, `_Defensive` with three, `_Zombie` not. A recorded `_Zombie` fired 1.7 s after the player came [CONFIRMED: experiment].
+*Muzzle*: the bullets begin at the node `SHDUM<nn>` below the barrel, not where the barrel turns; so fewer of them end in the sandbags.
 *Aim*: at the head, plus (0.06 + 0.04 * (1 - shooting / 100)) * distance times -1 to 1 sideways and -1 to 0.2 upwards. Recorded with a shooting of 1: 84 to 96 degrees, spread 3.5; here 84 to 96 and 3.5.
 *Loading*: every gun begins full (75 shots of an MG 42); the magazines of the map are spare. After the last shot the state says that he loads, then nothing for 6.9 s (4.5 s of loading and the wait), and he fires on.
 *Nothing left* (`kulas3` of Libya3, for which the map has no magazines): he fired exactly 75 shots, no state said anything about it, he sat there for 44 s and got up (one recording; why then is [UNKNOWN]). Here he does the same. That he does not choose such a gun again is local policy.
 
 **The same case here** (scripted player, 36 m, then 18 m): bursts of 2.6 to 3.3 s with 18 to 23 shots, waits of 2.4 to 3.2 s, action 5 0.1 s after the player came to 18 m.
 
-**[UNKNOWN]: how often he hits.** At 36 m the edge of the sandbags stops nearly all shots, there (1 hit in 68 shots) as here (none in 679). At 71 m the original hit a lone player with 6 of 106 shots, and this server with none of 448, although the soldier
+**[UNKNOWN]: how often he hits.** At 36 m it fits: 3 hits in 107 shots there, 7 in 573 here. At 71 m the original hit a lone player with 6 of 106 shots, and this server with none of 412, although the soldier
 looks about as widely to all sides. The barrel itself turns with 15 times the wanted turn a second, at most as fast as the model's name says, 45 degrees where it names nothing (0x4AB510, 0x4AA840) [CONFIRMED: static]; who gives it the wanted turn for a soldier was not found, and by a rough estimate this alone does not explain the difference. Until then a gunner is less dangerous here at a distance.
 He does not ask whether a comrade is in the way [CONFIRMED: static, 0x5461F0]. What he does when somebody blows up his gun is [UNKNOWN]; here he leaves it, and nobody chooses one.
 Left out: that he leads a target that moves, that a wounded target and one whom he only remembers can come first, that he looks around while he waits.
+
+## At a cannon [CONFIRMED: static, 0x545950, 0x547AB0; experiment, 2026-12-27]
+
+Only the cannons of Sicily1 (`flak1`-`flak3`, `pak1`-`pak3`) have soldiers near them, the two Paks of Sicily2 have none. All these soldiers are `_Zombie`, and no script puts anybody there: they go by themselves, by the rules above. Three recordings there with three scripted players 2 m apart; `session/gunners.py`.
+
+* **Flak** (item 46). `it_23` sat down 4 s after the players had come 27 m before `flak3`, fired 0.3 s later, and the first shell killed two of them. Shots 0.3 to 0.4 s apart (0.3 in the table), 2.6 s between two bursts, 10 shots in all. Shells explode as those of players do.
+* *Aim*: as with a machine gun, but the scatter is (0.04 + 0.04 * (1 - shooting / 100)) * distance times -1 to 1 sideways and **-0.3 to 0.7 upwards**: most shells fly over the head of somebody who is alone on open ground.
+* **Pak** (item 259). `it_12` at `pak3` and `it_10` at `pak2` sat down within seconds (at `pak2` a clear line to the players, 27 m) and turned the gun, but **neither fired a shot in 25 to 40 s**. Whether they fire at a car or a tank is [UNKNOWN]. This server lets them aim and not fire.
+* The program turns the barrel towards the aim and fires when it is within 1.15 degrees; how fast it turns for a soldier is [UNKNOWN] as above, here it is there at once.
+* The empty Flak is loaded in 3.5 s, a number of the table; not recorded.
 
 ## How an alarm is passed on [CONFIRMED: static, 0x5BDD30, 0x5BE280]
 
@@ -400,7 +411,7 @@ Who shoots at his own side and is no player does no harm.
 
 ## What is still [UNKNOWN]
 
-* The part of goal 6 for cannons and vehicles, how often a gunner hits far away, what kind 3 does, the events 0x20000004 and 0x10000003, what else sets the point `+0x190` besides the start, what makes a point a good one (0x54B1F0, 0x54CF80, 0x551FE0).
+* The part of goal 6 for vehicles, whether a Pak is fired at vehicles, how often a gunner hits far away, what kind 3 does, the events 0x20000004 and 0x10000003, what else sets the point `+0x190` besides the start, what makes a point a good one (0x54B1F0, 0x54CF80, 0x551FE0).
 * When a player who stops is lost.
 * When somebody who moves gets another factor than 1.6, and where the head of a soldier points while he stands.
 * Whether a hidden soldier can be hit, and what killing a comrade costs: not looked for in this search.

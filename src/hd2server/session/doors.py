@@ -12,7 +12,7 @@ from hd2server.session import reports
 from hd2server.session.peer import Peer
 from hd2server.session.script_machine import PASS
 from hd2server.session.snapshot import Vector
-from hd2server.session.world import NO_KEY, Door, World, door_locked, door_wrong_key
+from hd2server.session.world import NO_KEY, Barrier, Door, World, door_locked, door_wrong_key
 
 if TYPE_CHECKING:
     from hd2server.session.fight import Fight
@@ -123,7 +123,13 @@ class Doors:
         self._world = self.now(self._world)
 
     def move(self, entity: int, *, opening: bool) -> bool:
-        """Open or close a door [CONFIRMED: static, 0x624CC0]; False if it is none."""
+        """Open or close a door [CONFIRMED: static, 0x624CC0] or a barrier; False if it is neither."""
+        for thing in () if self._world is None else self._world.things:
+            if isinstance(thing, Barrier) and thing.entity == entity:
+                (self._fight.used.add if opening else self._fight.used.discard)(entity)
+                # Also if it stands so already [CONFIRMED: experiment].
+                self._fight.broadcast(thing.moved(is_up=opening))
+                return True
         if self._door(entity) is None or self._world is None:
             return False
         self._fight.broadcast(self._world.end_of_use(entity, opening=opening))

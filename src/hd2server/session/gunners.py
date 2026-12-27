@@ -1,24 +1,26 @@
-"""Soldiers of the map at mounted machine guns.
+"""Soldiers of the map at mounted machine guns and cannons.
 
 A script puts a soldier behind a gun, or he goes there by himself when he defends his place. Then he fires
 bursts at what the gun can reach, and leaves when somebody comes too near. Evidence: docs/reference/soldiers.md,
-"At a mounted machine gun", with what was recorded on the original. Cannons are not in here yet.
+"At a mounted machine gun" and "At a cannon", with what was recorded on the original.
 """
 
 from __future__ import annotations
 
 from enum import Enum, auto
-from math import asin, atan2, dist, hypot, inf
+from math import asin, atan2, dist, hypot
 from typing import TYPE_CHECKING
 
 from hd2server.gamefiles.figures import CROUCHING, STANDING
 from hd2server.gamefiles.items import FirearmClass
 from hd2server.gamefiles.scene import Vector
+from hd2server.session import combat
 from hd2server.session.bodies import Body
 from hd2server.session.charges import GUN_DESTROYED
+from hd2server.session.explosions import SHELLS
 from hd2server.session.script_machine import PASS
 from hd2server.session.snapshot import Shot, encode_snapshots, gun_state
-from hd2server.session.troops import MapBody, Temper
+from hd2server.session.troops import MapBody
 
 if TYPE_CHECKING:
     from hd2server.gamefiles.items import Firearm
@@ -45,11 +47,10 @@ _WITHOUT_ROUNDS = (
     44.0  # Seconds until he leaves an empty gun [CONFIRMED: experiment, once; UNKNOWN why].
 )
 _LOW = 0.3  # So much below the head he aims at who does not stand.
-_ASIDE, _ASIDE_MORE = (
-    0.06,
-    0.04,
-)  # For every metre of the way; the second for who does not shoot well.
-_FREE_POINTS = {Temper.DEFENSIVE: 3, Temper.AGGRESSIVE: 1}  # Of the target; a zombie never fires.
+# For every metre of the way [CONFIRMED: static, 0x545950]: aside, and how much of it up and down.
+_MACHINE_GUN, _CANNON = (0.06, 0.2, 1.0), (0.04, 0.7, 0.3)
+_LESS_SKILLED = 0.04  # More for who does not shoot well.
+_KINDS = {FirearmClass.MOUNTED, FirearmClass.CANNON}
 
 
 class _State(Enum):
@@ -146,6 +147,7 @@ class Gunner:
         self._state = _State.CHOOSES
         self._left = self._ready = 0.0  # Seconds.
         self._target: Body | None = None
+        self._is_line_free = False  # As long as the target lived.
         self._idle = 0.0  # Seconds since the last round of the gun.
 
     @property
@@ -177,15 +179,14 @@ class Gunner:
         return min(found, key=lambda one: one[0])[1] if found else None
 
     def is_usable(self, gun: Gun) -> bool:
-        """Tell whether it is a machine gun that nobody has blown up."""
+        """Tell whether nobody has blown it up."""
         is_whole = self._fight.charges.state(gun.entity) != GUN_DESTROYED
         return is_whole and self._firearm(gun) is not None
 
     def _firearm(self, gun: Gun) -> Firearm | None:
         known = None if gun.weapon is None else self._fight.things.table.get(gun.weapon)
         firearm = None if known is None else known.firearm
-        is_known = firearm is not None and firearm.kind == FirearmClass.MOUNTED
-        return firearm if is_known else None
+        return firearm if firearm is not None and firearm.kind in _KINDS else None
 
     def _is_of_use(self, gun: Gun, away: float, seen: list[Sight]) -> bool:
         """[CONFIRMED: static, 0x5467E0] Tell whether the enemies are where the gun helps."""
@@ -336,19 +337,31 @@ class Gunner:
         if self._ready > PASS / 2:
             return
         # He goes on at who has just died, and at who is not seen for a moment [CONFIRMED: experiment].
-        wanted = _FREE_POINTS.get(self._tactics.temper, inf)
-        if self._fight.senses.count_free(body, target) < wanted:
+        if target.health:
+            sight = self._fight.senses.last_look(body, target)
+            self._is_line_free = sight is not None and sight.is_enough(self._tactics.temper)
+        x, y, z = (b - a for a, b in zip(gun.mount.origin, self._aim(target), strict=True))
+        ammunition = self._fight.guns.ammunition(gun)
+        if ammunition not in combat.MOUNTED and ammunition not in SHELLS:
+            # [CONFIRMED: experiment, two recordings] Who sits at a Pak aims at people, but never fires.
+            self._turn(gun.mount.held((x, y, z)))
             return
-        muzzle, r = gun.mount.origin, self._fight.random.random
-        x, y, z = (b - a for a, b in zip(muzzle, self._aim(target), strict=True))
-        wide = (_ASIDE + _ASIDE_MORE * (1 - body.shooting / 100)) * hypot(x, y, z)
-        x, y, z = x + wide * (2 * r() - 1), y + wide * (1.2 * r() - 1), z + wide * (2 * r() - 1)
+        if not self._is_line_free:
+            return
+        r = self._fight.random.random
+        aside, up, down = _CANNON if firearm.kind == FirearmClass.CANNON else _MACHINE_GUN
+        wide = (aside + _LESS_SKILLED * (1 - body.shooting / 100)) * hypot(x, y, z)
+        x, z = x + wide * (2 * r() - 1), z + wide * (2 * r() - 1)
+        y += wide * ((up + down) * r() - down)
         x, y, z = gun.mount.held((x, y, z))
-        body.yaw, body.pitch, body.told = atan2(z, x), asin(y), None
+        self._turn((x, y, z))
         self._ready = max(self._ready, -PASS) + firearm.interval + _FRAME
         self._fight.guns.fire(gun)
-        ammunition = self._fight.guns.ammunition(gun)
-        self._fight.fire(body, Shot((x, y, z), muzzle), ammunition, gun.weapon)
+        self._fight.fire(body, Shot((x, y, z), gun.mount.muzzle((x, y, z))), ammunition, gun.weapon)
+
+    def _turn(self, way: Vector) -> None:
+        x, y, z = way
+        self._body.yaw, self._body.pitch, self._body.told = atan2(z, x), asin(y), None
 
 
 def sit_down(fight: Fight, body: MapBody, gun: Gun, seat: int) -> bool:
@@ -362,7 +375,7 @@ def sit_down(fight: Fight, body: MapBody, gun: Gun, seat: int) -> bool:
 def get_in(fight: Fight, body: MapBody, entity: int | None, seat: int) -> None:
     """[CONFIRMED: experiment] Let a script put a soldier at a gun, from wherever he is.
 
-    Cars and cannons are left out until soldiers can use them.
+    Cars are left out until soldiers can use them.
     """
     gun = None if entity is None else fight.vehicles.gun(entity)
     known = None if gun is None or gun.weapon is None else fight.things.table.get(gun.weapon)

@@ -26,7 +26,7 @@ from hd2server.session.nerves import DEAD, HIT, SHOT_PAST
 from hd2server.session.peer import Peer
 from hd2server.session.script_machine import PASS
 from hd2server.session.snapshot import Shot
-from hd2server.session.troops import MapBody
+from hd2server.session.troops import MapBody, Temper
 
 if TYPE_CHECKING:
     from hd2server.session.fight import Fight
@@ -73,6 +73,11 @@ class Sight(NamedTuple):
     body: Body
     points: tuple[int, ...]  # Of the five of the body.
     is_last_free: bool  # The one at which he looked last.
+
+    def is_enough(self, temper: Temper) -> bool:
+        """[CONFIRMED: static, 0x574B50, 0x5461F0] Tell whether he shoots at what he sees."""
+        wanted = {Temper.ZOMBIE: inf, Temper.DEFENSIVE: 3, Temper.AGGRESSIVE: 1}[temper]
+        return self.is_last_free or len(self.points) >= wanted
 
 
 class Senses:
@@ -202,6 +207,14 @@ class Senses:
     def eyes(self, body: Body) -> Vector:
         return self._points_of(body)[_EYES]
 
+    def last_look(self, body: MapBody, other: Body) -> Sight | None:
+        """Return what a soldier saw of somebody last, also if nothing is free or that one is dead."""
+        look = self._looks.get((body.number, other.number))
+        if look is None:
+            return None
+        points = tuple(n for n in range(_POINTS) if look.free >> n & 1)
+        return Sight(other, points, look.is_last_free)
+
     def seen_by(self, body: MapBody) -> list[Sight]:
         """Return whom a soldier sees now."""
         found = []
@@ -222,11 +235,6 @@ class Senses:
         """Tell whether a soldier would see some point of somebody in another stance."""
         eyes = self._points_of(body, stance)[_EYES]
         return any(self._is_clear(eyes, there) for there in self._points_of(other))
-
-    def count_free(self, body: MapBody, other: Body) -> int:
-        """Return how many points of somebody no wall hides from a soldier now."""
-        eyes = self.eyes(body)
-        return sum(self._is_clear(eyes, there) for there in self._points_of(other))
 
     def aims(self, other: Body, points: Collection[int], away: float) -> list[Vector]:
         """Return the places at which one can aim who sees these points of somebody."""

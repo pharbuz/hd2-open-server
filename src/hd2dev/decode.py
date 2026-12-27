@@ -740,7 +740,8 @@ def _entity(f: _Fields) -> None:
     elif isinstance(thing, Door):
         f.number("door", 3, _DOORS)
     elif isinstance(thing, Barrier):
-        f.number("barrier", 3, _DOORS)
+        # What a script does with it; the answer to a player's use has 3 bits, like that of a door.
+        f.number("barrier", 2, {0: "up", 1: "down"})
     elif isinstance(thing, Animation):
         f.number("destroyed", 1, {0: "yes"})
     elif isinstance(thing, Gun):

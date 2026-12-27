@@ -40,7 +40,7 @@ _CLOSED, _OPEN, _STAYS, _UNLOCKED, _LOCKED, _WRONG_KEY = 1, 0, 2, 3, 4, 5  # Wha
 _ACTION_BITS = 60  # Of a player's message with one action, to its end.
 NO_KEY = -1  # Everybody can lock and unlock the door.
 _GUN_READY, _GUN_DESTROYED = 1, 2  # [CONFIRMED: experiment]
-_BARRIER_READY = 1
+_BARRIER_UP, _BARRIER_DOWN = 0, 1
 _MOST_POSITIONS = 3  # Of a switch.
 _BOX_CONDITION, _NO_TIME = 6000, 0xFFFFFFFF
 _NOTHING_MOVES = 5  # Of a supply box.
@@ -191,12 +191,20 @@ class Car:
 
 @dataclass(frozen=True, slots=True)
 class Barrier:
-    """A turnpike. Only a script could move it; Czech4, the only map with one, has none."""
+    """A turnpike, which only scripts move: that of Burgundy1 has one, that of Czech4 none."""
 
     entity: int
 
     def write(self, writer: BitWriter, used: Collection[int]) -> None:
-        writer.add(_BARRIER_READY, 2)
+        writer.add(_BARRIER_UP if self.entity in used else _BARRIER_DOWN, 2)
+
+    def moved(self, *, is_up: bool) -> bytes:
+        """[CONFIRMED: experiment] Shorter than the answer to a player's use, ``World.end_of_use``."""
+        writer = BitWriter()
+        writer.add(_ENTITY_MESSAGE, 5)
+        writer.add(self.entity, 10)
+        writer.add(_BARRIER_UP if is_up else _BARRIER_DOWN, 2)
+        return _finish(writer)
 
 
 @dataclass(frozen=True, slots=True)
