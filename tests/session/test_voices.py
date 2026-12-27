@@ -166,7 +166,7 @@ def test_a_soldier_speaks_when_a_shot_just_misses_him(
             stage.fight.minds.begin(_soldier(stage))
         if state == "has surrendered":
             mind = stage.fight.minds._minds[95]
-            monkeypatch.setattr(type(mind.tactics.giving_up), "has_surrendered", True)
+            monkeypatch.setattr(type(mind.tactics.giving_up), "is_silent", True)
         for seconds in (0.0, 4.5, 1.0):
             _wait(stage, seconds)
             stage.shoot((30.0, 1.4, 0.5), (-1.0, 0.0, 0.0), by=0)
@@ -208,6 +208,7 @@ def _is_hit(stage: Stage, item: int, *, stab: bool) -> None:
         lambda stage: stage.fight.fall(stage.peers[0], Fall(100, 0)),
         lambda stage: stage.fight.hurt_by_blast(stage.peers[0], 100, None),
         lambda stage: stage.fight.kill(stage.peers[0]),
+        lambda stage: stage.fight.kill_in_wreck(stage.peers[0], None),
     ],
 )
 def test_every_wound_asks_whether_it_is_heard(

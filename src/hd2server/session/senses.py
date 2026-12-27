@@ -319,6 +319,7 @@ class Senses:
                     self._alarm(body, _SHOT_PAST, other)
                     self._fight.minds.notices(body, other, other.position, is_noise=False)
                     self._fight.minds.shakes(body, SHOT_PAST, is_shot=True)
+                    # [UNKNOWN] Whether who takes up the fight again because of this shot speaks.
                     self._fight.voices.says(body, messages.MISSED_VOICE)
 
     # --- Alarm -------------------------------------------------------------
