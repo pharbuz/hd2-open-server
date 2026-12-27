@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 from math import inf
 from random import Random
 from time import monotonic
@@ -30,6 +31,7 @@ from hd2server.session.minds import Minds
 from hd2server.session.mines import Mines
 from hd2server.session.occupation import FOR_FRIEND, Occupation
 from hd2server.session.peer import Peer
+from hd2server.session.scenery import Fragment, SceneryState
 from hd2server.session.senses import Senses
 from hd2server.session.settings import SessionSettings
 from hd2server.session.shells import Shells
@@ -103,13 +105,15 @@ class Fight:
         self.drivers = Drivers(self)
         vehicles.lay = self.drivers.lay
         self.scripts = MapScripts(self)
+        self.scenery = SceneryState(self)
 
     def set_items(self, table: Mapping[int, Item]) -> None:
         self.things.table, self.arms = table, Arms(table)
 
     @property
     def solids(self) -> Solids:
-        return Solids(self.walls, self.targets, self.points.obstacles if self.points else ())
+        obstacles = self.points.obstacles if self.points else ()
+        return Solids(self.walls, self.targets, obstacles, self.scenery.things)
 
     def in_the_way_of(self, shooter: Body, victim: Body | None = None) -> Solids:
         """Return what can stop the shots of a player.
@@ -122,7 +126,7 @@ class Fight:
         if not manned:
             return solids
         others = [obstacle for obstacle in solids.obstacles if obstacle.index not in manned]
-        return Solids(solids.walls, solids.targets, others)
+        return replace(solids, obstacles=others)
 
     def set_rules(self, rules: SessionSettings) -> None:
         """Let other rules count from now on."""
@@ -157,6 +161,7 @@ class Fight:
         self.attacks.clear()
         self.drivers.clear()
         self.scripts.clear()
+        self.scenery.clear()
 
     def forget(self, peer: Peer) -> None:
         """Take away what belongs to a player who left."""
@@ -230,14 +235,22 @@ class Fight:
         self.senses.shot_past(shooter, shot, weapon, hits, min(ends, default=_SHELL_REACH))
         # What flew apart in the meantime is not destroyed twice.
         cause = shooter if isinstance(shooter, Peer) else None
-        self._damage_targets([found for found in losses if not found[0].is_gone], cause)
+        self._damage_targets(
+            [
+                (thing, loss)
+                for thing, loss in losses
+                if isinstance(thing, explosions.Target) and not thing.is_gone
+            ],
+            cause,
+        )
+        self.scenery.hurt([(it, loss) for it, loss in losses if isinstance(it, Fragment)])
 
     def _losses_of_things(
         self, shooter: Fighter, shot: Shot, weapon: combat.Weapon, reach: float
-    ) -> list[tuple[explosions.Target, float]]:
+    ) -> list[tuple[explosions.Target | Fragment, float]]:
         """Return what a bullet does to the things that it meets [CONFIRMED: static, experiment]."""
         solids = self.in_the_way_of(shooter)
-        losses = []
+        losses: list[tuple[explosions.Target | Fragment, float]] = []
         taken = 0.0
         for distance, skin, target in solids.struck(shot.muzzle, shot.direction, reach):
             kept = solids.power_kept(shot.muzzle, shot.direction, distance)
@@ -651,12 +664,24 @@ class Fight:
             if not target.is_gone
             and (nearest := target.nearest(self.walls, place, parts)) is not None
         ]
+        scenery = self.scenery.near(place, explosive.radius)
+        fragile = [
+            (thing, found[0])
+            for thing, parts in scenery
+            if not all(fragment.is_gone for fragment in thing.fragments)
+            and (found := explosions.nearest(self.walls, place, parts)) is not None
+        ]
         doors = () if self.points is None else self.points.doors
         losses = explosions.damages(
             explosive,
-            [*(it[1] for it in near), *(it[1] for it in cars), *(it[1] for it in reached)],
             [
-                *(square for _, parts in things for square, _ in parts),
+                *(it[1] for it in near),
+                *(it[1] for it in cars),
+                *(it[1] for it in reached),
+                *(it[1] for it in fragile),
+            ],
+            [
+                *(square for _, parts in (*things, *scenery) for square, _ in parts),
                 *(
                     door.distance_squared(place)
                     for door in doors
@@ -668,10 +693,20 @@ class Fight:
             [
                 (target, loss - armour)
                 for (target, _, armour), loss in zip(
-                    reached, losses[len(near) + len(cars) :], strict=True
+                    reached, losses[len(near) + len(cars) :], strict=False
                 )
             ],
             by if isinstance(by, Peer) else None,
+        )
+        # [CONFIRMED: static, experiment] Every piece of a thing loses the same.
+        self.scenery.hurt(
+            [
+                (fragment, loss)
+                for (thing, _), loss in zip(
+                    fragile, losses[len(near) + len(cars) + len(reached) :], strict=True
+                )
+                for fragment in reversed(thing.fragments)
+            ]
         )
         for (car, _), loss in zip(cars, losses[len(near) :], strict=False):
             if self.wrecks.is_open(self.walls, car, place):

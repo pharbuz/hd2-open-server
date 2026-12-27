@@ -24,7 +24,8 @@ Every objective belongs to the Allies and is worth 3; there is no `<BALANCED>`. 
 | Burgundy2, `Co_Burgundy2` | 5 | 146 | 68 | 122 | 11043 |
 | Burgundy3, `Co_Burgundy3` | 7 | 73 | 46 | 67 | 3390 |
 
-This server loads all nine; what of them it plays is told under "Rules" and "How they run".
+This server loads all nine, and all nine have been won on it by scripted players from the first objective to "round over" (`tests/session/test_missions.py`, Brest in `test_map_scripts.py`; 2026-12-27). These players cannot be
+hurt, and the tests put soldiers and cars where a script waits for them: this shows that the scripts can be finished, not that the fights are like the original's. What this server plays is told under "Rules" and "How they run".
 Their sizes are those of the original, read from the running server (`0x9D63B0` in `HD2DS_SabreSquadron.exe`: low x, y, z, a zero, high x, y, z), on all nine, 2026-12-26. Two are not what the
 files give and stand in `map_objects.py` as measured: Burgundy1 reaches down to -158.30293, Burgundy2 up to 34.52779; what reaches so far is [UNKNOWN].
 One plate of the motorcycle `la_bmwr75` (Burgundy1, Burgundy2) has no settings. The program takes -1 for its health and its material [CONFIRMED: static `0x4D14C0`], so its threshold comes from

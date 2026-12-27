@@ -181,7 +181,7 @@ def is_clear(walls: GameMap, start: Vector, place: Vector, short: float = 0.0) -
     if length <= max(short, 1e-6):
         return True
     direction = (way[0] / length, way[1] / length, way[2] / length)
-    return not walls.power_lost(start, direction, length - short)
+    return walls.is_free(start, direction, length - short)
 
 
 @dataclass(slots=True)
@@ -245,14 +245,20 @@ class Target:
     def nearest(
         self, walls: GameMap | None, place: Vector, near: Sequence[tuple[float, Part]]
     ) -> tuple[float, float] | None:
-        """Return the smallest square of a part with nothing in between, and the armour of the part.
+        return nearest(walls, place, near)
 
-        Other things do not count as something in between [CONFIRMED: experiment].
-        """
-        for square, part in sorted(near, key=lambda found: found[0]):
-            if walls is None or is_clear(walls, part.middle, place):
-                return square, part.armour
-        return None
+
+def nearest(
+    walls: GameMap | None, place: Vector, near: Sequence[tuple[float, Part]]
+) -> tuple[float, float] | None:
+    """Return the smallest square of a part with nothing in between, and the armour of the part.
+
+    Other things do not count as something in between [CONFIRMED: experiment].
+    """
+    for square, part in sorted(near, key=lambda found: found[0]):
+        if walls is None or is_clear(walls, part.origin, place):
+            return square, part.armour
+    return None
 
 
 @dataclass(slots=True)

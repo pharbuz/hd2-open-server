@@ -45,7 +45,7 @@ modules:
 | 0, 1, 3, 5, 6, 8-11, 15 | tracks, items, sight, sound, light maps, animations, teams and others | none known | |
 | 2 | physics | part of the roster only | |
 | 4 | script | `u9` function and its arguments, see below | yes |
-| 7 | versions of things | `u16` group, `u8`, `u8` the version shown now | yes |
+| 7 | things that break | `u16` group, `u8` piece, `u8` version that is there now (`map-objects.md`, "Scenery that breaks") | yes |
 | 12 | things on the map | see below | yes |
 | 13 | entities | `u10` entity, then what its class reads, see below | yes |
 | 14 | shots | position, `u8` of an explosion; the first field's width is [UNKNOWN] | no |
