@@ -65,16 +65,14 @@ class Sight(NamedTuple):
 class Senses:
     def __init__(self, fight: Fight) -> None:
         self._fight = fight
-        self._looks: dict[tuple[int, int], _Look] = {}  # By the numbers of both.
+        self._looks: dict[tuple[int, int], _Look] = {}  # By the numbers of both, longest ago first.
         self._played = 0.0  # Seconds since the map began.
         self._due = 0.0  # Looks that are still to be made.
-        self._next = 0  # The pair whose turn it is.
 
     def clear(self) -> None:
         """Forget everything for a new round."""
         self._looks.clear()
         self._played = self._due = 0.0
-        self._next = 0
 
     def go_through(self) -> None:
         """Make the looks that belong to one pass of the scripts."""
@@ -82,14 +80,18 @@ class Senses:
         if self._played < _FIRST_LOOK:
             return
         pairs = self._pairs()
-        there = {(body.number, other.number) for body, other in pairs}
-        for gone in self._looks.keys() - there:
+        there = {(body.number, other.number): (body, other) for body, other in pairs}
+        for gone in self._looks.keys() - there.keys():
             del self._looks[gone]
+        for pair in there:
+            self._looks.setdefault(pair, _Look())
         self._due = min(self._due + len(pairs) * PASS / _BETWEEN_LOOKS, float(len(pairs)))
         while self._due >= 1:
             self._due -= 1
-            self._next = (self._next + 1) % len(pairs)
-            self._look(*pairs[self._next])
+            # Who has waited longest: soldiers who wake up do not make the others wait anew.
+            turn = next(iter(self._looks))
+            self._looks[turn] = self._looks.pop(turn)
+            self._look(*there[turn])
 
     def _pairs(self) -> list[tuple[MapBody, Body]]:
         """Return who can look at whom."""
@@ -114,7 +116,7 @@ class Senses:
     # --- Sight -------------------------------------------------------------
 
     def _look(self, body: MapBody, other: Body) -> None:
-        look = self._looks.setdefault((body.number, other.number), _Look())
+        look = self._looks[body.number, other.number]
         if not _is_noticeable(body, other):
             look.free = 0
             return
