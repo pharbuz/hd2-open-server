@@ -589,7 +589,7 @@ capture: local only
 
 ## In progress
 
-B60 — a player who still loads a map when the next one comes — in review.
+B61 — cars run people over and are hurt in crashes, whoever drives — in review.
 
 ## Blockers
 
@@ -642,7 +642,7 @@ capture: local only
 - One address can hold all slots with handshakes for 30 s.
 - The ping on the scoreboard is measured with the game's probes, not by DirectPlay as on the original. More than two real clients at once were not tested.
 - Who destroys a car with a friend in it dies too: recorded with scripted clients, not seen with a real one.
-- Cars that soldiers drive go through people and closed barriers (`docs/reference/cooperative.md`).
+- Cars that the server moves go through other cars, and a car that a player drives pushes no other one (`docs/reference/session-transport-31568.md`, "Collisions"). That a real client reports whom it runs over has not been seen.
 - Differences with an entry of their own in `PLAN.md`: none open but B49, which needs a real client from the internet list.
 - Locking and unlocking doors was not seen with a real client; HD2.exe did not offer it on Czech4. Picking a lock is only told to the others (`docs/reference/map-objects.md`, "Locks").
 - Public listing, GameSpy answers with players against a recording, ISD1 audio,

@@ -689,6 +689,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
                 self._take_objects(number, 1)
         elif isinstance(report, reports.LostCar):
             self._fight.wrecks.lose(report.entity, peer)
+        elif isinstance(report, reports.CarHurts):
+            self._fight.wrecks.crash(report, peer)
         elif isinstance(report, reports.FuelLeft):
             self._vehicles.use_fuel(peer, report)
         elif isinstance(report, reports.Defusing):

@@ -407,7 +407,7 @@ entity message about the victim. Field widths come from the client's readers `0x
 
 | Part | Fields |
 |---|---|
-| 1 hit | `u10` health left (0 = dead), `u4` kind (0 fall, 1 bullet, 3 knife), `u4` part of the body, `s16` attacker's slot, `u1` 1, place `7, flag + 7, 7`, yaw `u5`, flag + pitch `u5`, `u8` 1; falls and knives have `u1` 0 instead of the place |
+| 1 hit | `u10` health left (0 = dead), `u4` kind (0 fall, 1 bullet, 2 explosion, 3 knife, 5 car, 13 run over by a car of the server), `u4` part of the body, `s16` attacker's slot, `u1` 1, place `7, flag + 7, 7`, yaw `u5`, flag + pitch `u5`, `u8` 1; falls and knives have `u1` 0 instead of the place |
 | 10 item dropped | `s16` object, yaw `u8`, flag + pitch `u8`, `u4` force, flag + `u16` running number. The weapon at death (before part 1) or a hit helmet (after it) |
 | 19 sound | `u8` 117 with 187 of 235 wounds, 115 with 15 of 29 deaths; `u1` 0 |
 
@@ -632,9 +632,21 @@ are [UNKNOWN].
   | Panzer III (131) | 0.6 | | 2.0 | 0.6 | 0.5 | 1.3 | | 1.6 | | | | | |
 
   Slow ones brake less, which is [UNKNOWN] why. The states have mode 1 and no wheels, gear or steering. Here (`session/drivers.py`) the car goes straight on along the ground with
-  11.5 m/s² (tanks 18), below 5.5 m/s (tanks 4) with 3; the ways above differ from that by at most 1 m, but for the jeep at 14 m/s (2.4 m) and the Kuebelwagen at 5 m/s (3.6 m). A wall 2 m before its middle stops it (local policy).
+  11.5 m/s² (tanks 18), below 5.5 m/s (tanks 4) with 3; the ways above differ from that by at most 1 m, but for the jeep at 14 m/s (2.4 m) and the Kuebelwagen at 5 m/s (3.6 m). A wall stops it ("Collisions" below).
   One that is left in a jump comes down (local policy: by free fall to 0.13 m, as parked cars stand).
-  Not here: slopes that make it roll, cars on their side or roof and over a drop of more than 4 m, and what it does to people and to other cars and mounted guns in its way.
+  Not here: slopes that make it roll, cars on their side or roof and over a drop of more than 4 m, and what it does to other cars and mounted guns in its way.
+* *Collisions* [CONFIRMED: static 0x4C19B0, 0x4C2020, 0x4C97D0, 0x4CF5B0, 0x5ACAF0; experiment, 2026-12-27, scripted clients on Africa5 and Burgundy1 of the original in LAN mode; `session/wrecks.py`, `session/drivers.py`].
+  * *A player drives*: the client works it out and reports part 9 of the car (`message-fields.md`): whom, how much. The server does nothing by itself: a car whose states went through somebody hurt nobody. It takes the
+    damage from the victim, or from everybody inside, and tells the usual hit with cause 5, the trunk and the player in seat 0. By the program a client names 1000 from 4 m/s on for who is run over; for a crash 5 times
+    the speed that is lost (the push divided by the mass), nothing up to 20, 1000 for a car that lands on its roof. Recorded: 50 left 535 of 585; a friend's damage came back to the driver as with bullets, so 15 for a driver with
+    a friend beside cost the driver 30. Who has just begun a life is not hurt [static]. The original believes everybody: a passenger and an enemy outside were obeyed too. This server believes only who sits in seat 0, and only for victims within 5 m of
+    the box around the car, and tells nothing of a damage of 0 (local policy). Not seen from a real client yet.
+  * *A soldier of the map or nobody drives*: the server works it out. A car faster than 2 m/s kills who is in its way, whatever the side, with cause **13**: the truck of Burgundy1 at 11 and at 7 m/s killed two players when its middle was
+    3.4 to 3.8 m from theirs; the box around it ends at 3.1 m. Here who is inside of that box is hit [HYPOTHESIS for the exact shape]. For 3 s after somebody got out nobody is [static].
+  * *It hits a wall or a barrier*: it stands, and everybody inside loses 5 times the speed that is lost, nothing up to 20. In four crashes at 6.4 to 8.4 m/s drivers lost 27, 29, 30 and 30, so 0.7 to 0.85 of the speed counted; here 0.8.
+    The front of the car's box is what stops, also at the invisible borders of the map (`Camera_Border_00` of Burgundy1 at z = 185.5 stands across the road of `La_OpelE_03`: its middle stayed at z = 182.4 on the original).
+    A barrier is the box around its arm in the map's model, while it is down. On Burgundy1 the truck stood at x = -0.4, went back and drove round the barrier at z = 15 to 17; here it does the same from x = -0.3, and its driver loses 25.
+  * Not here: part 11, a push for the driver of another car [static], cars that a car of the server's runs into, and what becomes of a car that turns over.
 * *Guns.* The guns are the nodes `BARRELnn_mm`: nn is the seat that fires it and the number in the shot, mm the `u2` after it, always 0.
   Other numbers were ignored. A hit counts as with any gun; the weapon follows from the ammunition in `items.dat`, which the item table names at 0x148
   (firearms) or 0x150 (cannons). MG 42 took 239 from a leg and 145 from an arm (725), the Tiger's MG 34 450 from the trunk. A shell of the

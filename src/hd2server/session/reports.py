@@ -22,7 +22,10 @@ _MAX_COMMAND = 127  # Also of a password: the program has 128 bytes for each.
 # Parts of an entity message, u5 each.
 ACTION_PART, ITEM_MOVED, ITEMS_SWAPPED, _DAMAGE_REPORT = 3, 7, 8, 17
 TAKEN_PART, DROPPED_PART, SUPPLIES_PART, END_OF_PARTS = 9, 10, 11, 24
-_CAR_LOST_PART, _CAR_FUEL_PART = 8, 10  # The parts of cars have numbers of their own, in 4 bits.
+# The parts of cars have numbers of their own, in 4 bits.
+_CAR_LOST_PART, _CAR_HURTS_PART, _CAR_FUEL_PART = 8, 9, 10
+_EVERYBODY_INSIDE = 0xFFFF
+_WHATEVER_IS_LEFT = 0xFFFF  # As a damage.
 FALL = 0  # A kind of hit.
 USE = 3  # What it does depends on the target; a car is entered.
 GET_IN, CHANGE_SEAT, GET_OUT = USE, 4, 5  # Numbers of actions. The second one moves nobody.
@@ -160,6 +163,15 @@ class LostCar:
 
 
 @dataclass(frozen=True, slots=True)
+class CarHurts:
+    """A car has run into somebody, or into something hard."""
+
+    entity: int
+    victim: int | None  # None: everybody inside.
+    damage: int | None  # None: whatever is left.
+
+
+@dataclass(frozen=True, slots=True)
 class FuelLeft:
     """The driver's client says what is in the tank."""
 
@@ -186,6 +198,7 @@ type Report = (
     | Taking
     | TakingSupplies
     | LostCar
+    | CarHurts
     | FuelLeft
 )
 
@@ -240,6 +253,8 @@ def parse_reports(body: bytes, slot: int) -> tuple[Report, ...]:
                 part = reader.take(4)
                 if part == _CAR_LOST_PART:
                     found.append(LostCar(entity))
+                elif part == _CAR_HURTS_PART:
+                    found.append(_read_car_hurts(reader, entity))
                 elif part == _CAR_FUEL_PART:
                     found.append(FuelLeft(entity, reader.take(16) / FUEL_SCALE))
                 else:
@@ -258,6 +273,18 @@ def parse_reports(body: bytes, slot: int) -> tuple[Report, ...]:
     except EOFError:
         pass
     return tuple(reports)
+
+
+def _read_car_hurts(reader: BitReader, entity: int) -> CarHurts:
+    """[CONFIRMED: static, 0x4CF5B0; experiment]"""
+    victim, damage = reader.take(16), reader.take(16)
+    for _ in range(6):
+        reader.take(32)  # The place and the way of the push; nobody is told.
+    return CarHurts(
+        entity,
+        None if victim == _EVERYBODY_INSIDE else victim,
+        None if damage == _WHATEVER_IS_LEFT else damage,
+    )
 
 
 def _read_part(reader: BitReader, part: int, slot: int) -> Report | None:

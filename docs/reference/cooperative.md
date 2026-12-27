@@ -270,7 +270,9 @@ the way that soldiers make for each other and for players (0.5 m beside the trac
 * **Parked cars settle when the map begins** [CONFIRMED: experiment, 27 cars of seven maps]: the files have most of them level, also on slopes, but the states of the original lean as the ground does (within 0.03 of our own reckoning from the ground at four points) and their middles are 0.08 to 0.27 m above the
   ground, mostly 0.13 [UNKNOWN] what makes the difference; here always 0.13 (`Drivers.lay`). It matters: the second Panzer of Sicily2 leans back by 10 degrees and cannot get its cannon low enough for the targets of its script, on the original as here.
 
-**[UNKNOWN] and left out:** what such a car does to people and things in its way (here it goes through them; on the original the truck stopped at the closed barrier of Burgundy1 and the driver was hurt, cause 5), what a passenger does who sees an enemy (here he stays), wheels that are shot off (here he drives on as before). Not seen with a real client.
+* **People, walls and barriers in the way**: `session-transport-31568.md`, "Collisions".
+
+**[UNKNOWN] and left out:** what a passenger does who sees an enemy (here he stays), wheels that are shot off (here he drives on as before). Not seen with a real client.
 
 ## What is not known
 

@@ -33,13 +33,13 @@ def test_messages_match_the_recordings() -> None:
     assert car_wrecked(130, [0, 2]).hex() == "4d106a820800194d1011206302"
     # Recorded together with what followed; the last 5 bits only end the message.
     recorded = bytes.fromhex("0d8000404100803907")
-    assert messages.killed_in_wreck(0, 1)[: len(recorded)] == recorded
+    assert messages.hurt_by_car(0, 0, 1)[: len(recorded)] == recorded
     # Who destroyed a car with a friend in it, on Czech4 of the original server; the friend follows.
     recorded = bytes.fromhex("0d002500f0f773020004000a0000cc39b809100028000030e7e009")
     value = int.from_bytes(recorded, "little")
     weapon = messages.Dropped(2, value >> 36 & 255, value >> 45 & 255, value >> 53 & 15, 0)
     width = 74 + 5 + 10 + 4 + 4 + 16 + 1 + 5 + 8 + 1 + 5  # Without the end of all messages.
-    own = int.from_bytes(messages.killed_in_wreck(0, 0, (weapon,)), "little")
+    own = int.from_bytes(messages.hurt_by_car(0, 0, 0, (weapon,)), "little")
     assert (own ^ value) & (1 << width) - 1 == 0
     burns = int.from_bytes(car_burns(130, 0), "little")
     together = int.from_bytes(bytes.fromhex("4d90d000001b7ab03c86c02b8fc1f2d8042998"), "little")
@@ -140,7 +140,7 @@ def test_shell_destroys_a_car_and_keeps_a_tenth() -> None:
         stage.fight.fire(gunner, Shot((1.0, 0.0, 0.0), (-5.0, 1.0, 1.0)), _FLAK)
         assert stage.is_wrecked and driver.health == 0 and driver.seat is None
         assert (gunner.score.kills, gunner.score.points) == (1, 1)
-        assert stage.sent[0] == messages.killed_in_wreck(0, 3)
+        assert stage.sent[0] == messages.hurt_by_car(0, 0, 3)
         # Clients are told where it stands from now on, in the next round too.
         assert len(list(stage.vehicles.poses(1.0, AFRICA1.geometry))) == 1
         stage.vehicles.clear()
@@ -214,7 +214,7 @@ def test_death_without_a_known_cause_gives_nobody_a_point() -> None:
         stage = Stage()
         driver, by = stage.ride(0, 0), stage.peers.pop(3)
         stage.fight.wrecks._wreck(CAR, by)
-        assert driver.health == 0 and stage.sent[0] == messages.killed_in_wreck(0, 0)
+        assert driver.health == 0 and stage.sent[0] == messages.hurt_by_car(0, 0, 0)
         assert (driver.score.deaths, driver.score.points, by.score.kills) == (1, 0, 0)
 
     run_action(action)
@@ -243,7 +243,7 @@ def test_who_is_protected_survives_the_friend_in_the_car() -> None:
         by, friend = stage.peers[3], stage.ride(0, 0)
         by.protected_until = inf
         stage.fight.wrecks._wreck(CAR, by)
-        assert stage.sent[0] == messages.killed_in_wreck(0, 3)
+        assert stage.sent[0] == messages.hurt_by_car(0, 0, 3)
         assert (by.health, friend.health) == (585, 0)
         assert (by.score.deaths, by.score.points, friend.score.deaths) == (0, -10, 1)
 
@@ -264,7 +264,7 @@ def test_the_driver_answers_for_a_friend_on_deadly_ground(
         by, other = stage.ride(driver, 0), stage.ride(friend, 1)
         stage.fight.wrecks.lose(CAR.entity, by)
         assert sorted(stage.sent[:2]) == sorted(
-            messages.killed_in_wreck(slot, driver) for slot in (driver, friend)
+            messages.hurt_by_car(slot, 0, driver) for slot in (driver, friend)
         )
         assert by.health == other.health == 0
         assert (by.score.deaths, by.score.points, other.score.deaths) == (1, -11, 1)
@@ -288,15 +288,15 @@ def test_who_destroys_a_car_with_a_friend_dies_too(
             stage.ride(3, 1)
         by.health, by.items, by.worn = 100, {7: BREN}, {IN_HANDS: 7}
         stage.fight.wrecks._wreck(CAR, by)
-        own = messages.killed_in_wreck(3, 3)
+        own = messages.hurt_by_car(3, 0, 3)
         assert (stage.sent[0] == own) == killer_rides  # Otherwise the weapon is lost too.
         assert stage.sent[0][0] == own[0] and (by.held is None or killer_rides)
         assert stage.sent[1:3] == [
-            messages.killed_in_wreck(0, 3),
-            messages.killed_in_wreck(2, 3),
+            messages.hurt_by_car(0, 0, 3),
+            messages.hurt_by_car(2, 0, 3),
         ]
         assert not by.health and not friend.health and not enemy.health
-        assert messages.killed_in_wreck(3, 3) not in stage.sent[1:]
+        assert messages.hurt_by_car(3, 0, 3) not in stage.sent[1:]
         assert (by.score.deaths, by.score.kills, by.score.points) == (1, 1, -10)
 
     run_action(action)
@@ -329,7 +329,7 @@ def test_heavy_mine_destroys_a_car() -> None:
         stage.fight.mines.step_on(driver)
         assert stage.fight.things.mines  # Nobody sets it off on foot.
         _drive(stage, driver)
-        assert stage.sent[:2] == [messages.mine_gone(9), messages.killed_in_wreck(0, 2)]
+        assert stage.sent[:2] == [messages.mine_gone(9), messages.hurt_by_car(0, 0, 2)]
         assert stage.is_wrecked and not stage.fight.things.mines
         assert (driver.health, owner.score.kills) == (0, 1)
 

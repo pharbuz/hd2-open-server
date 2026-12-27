@@ -28,7 +28,7 @@ from hd2server.gamefiles.scripts import without_comments
 if TYPE_CHECKING:
     from hd2server.gamefiles.map_objects import Actor
 
-ANIMATION, _DOOR = 25, 6  # Kinds of things.
+ANIMATION, _DOOR, _BARRIER = 25, 6, 28  # Kinds of things.
 _WRECK_MODEL, _ANIMATION_HEALTH = 0, 1  # The fields of an animation that hold them.
 _BARREL_FIELDS, _BARREL_HEALTH = 12345, 9000  # A barrel has its fields inside another one.
 # The nodes that an explosion looks for are numbered from 0; what follows a gap is not found
@@ -216,6 +216,25 @@ def load_doors(
                 if node.vertices:
                     part = around(node, (*model.places(node), thing.place), in_metres=False)
                     yield replace(part, owner=name.lower())
+
+
+def load_barriers(
+    models: MapModels, actors: Sequence[Actor], objects: dict[str, SceneObject]
+) -> Iterator[Part]:
+    """Yield the boxes around the arms of the barriers as the map has them, which is down.
+
+    An arm is a node of a model and is called by both names, as in ``la_zavora_.zavora``.
+    """
+    for actor in actors:
+        name, _, arm = actor.name.partition(".")
+        if actor.kind != _BARRIER or (thing := objects.get(name)) is None:
+            continue
+        if (model := models.model(thing.model.removesuffix(".i3d"))) is None:
+            continue
+        for node in model.nodes:
+            if node.vertices and node.name.lower() == arm.lower():
+                part = around(node, (*model.places(node), thing.place), in_metres=False)
+                yield replace(part, owner=actor.name.lower())
 
 
 def around(node: Node, places: tuple[Place, ...], *, in_metres: bool) -> Part:

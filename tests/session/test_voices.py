@@ -211,7 +211,7 @@ def _is_hit(stage: Stage, item: int, *, stab: bool) -> None:
         lambda stage: stage.fight.fall(stage.peers[0], Fall(100, 0)),
         lambda stage: stage.fight.hurt_by_blast(stage.peers[0], 100, None),
         lambda stage: stage.fight.kill(stage.peers[0]),
-        lambda stage: stage.fight.kill_in_wreck(stage.peers[0], None),
+        lambda stage: stage.fight.hurt_by_car(stage.peers[0], None),
     ],
 )
 def test_every_wound_asks_whether_it_is_heard(
