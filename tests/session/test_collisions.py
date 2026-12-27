@@ -90,7 +90,11 @@ def test_reports_that_are_not_believed() -> None:
         _crash(stage, by, 2, 1000)
         _crash(stage, by, None, 1000)
     _crash(stage, 0, 3, 1000)  # He is 500 metres away.
+    stage.peers[3].position = (0.0, 0.0, 8.1)  # More than 5 metres from the bumper.
+    _crash(stage, 0, 3, 1000)
     _crash(stage, 0, 77, 1000)
+    _crash(stage, 0, 2, 0)
+    _crash(stage, 0, None, 0)
     stage.fight.wrecks.crash(reports.CarHurts(999, 2, 1000), stage.peers[0])
     stage.peers[2].protected_until = float("inf")
     _crash(stage, 0, 2, 1000)

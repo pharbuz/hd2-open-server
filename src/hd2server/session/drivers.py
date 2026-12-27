@@ -50,7 +50,7 @@ _TANKS = Handling(push=4.5, drag=0.6, scrub=1.2, brakes=5.0, bend=0.35, lock_tim
 # Why slow cars brake less is [UNKNOWN].
 _CAR_BRAKES, _TANK_BRAKES, _SLOW_BRAKES = 11.5, 18.0, 3.0
 _SLOW_CAR, _SLOW_TANK = 5.5, 4.0
-# Local policy: how far before its middle a wall stops such a car, and how high that is felt.
+# Local policy: how high walls are felt, and how far before the middle of a car of unknown size.
 _BUMPER, _BUMPER_HEIGHT = 2.0, 0.7
 _TANK = 15000  # Kilograms; half-tracks have 7000 and drive like cars.
 _USUAL_POWER = 110 / 4000  # Of a truck, for each of its kilograms.
@@ -240,13 +240,14 @@ class Drivers:
         level = back / hypot(1, pose.climb)
         way = pose.front[0] * level, pose.climb * level, pose.front[1] * level
         start = x, y + _BUMPER_HEIGHT, z
-        if walls is not None and walls.first_surface(start, way, _BUMPER) is not None:
+        length = _BUMPER
+        if car.model.armour is not None:
+            # [CONFIRMED: experiment on Burgundy1] The bumper stops at a wall and at a barrier.
+            low, high = car.model.armour.bodywork.outside
+            length = -low[2] if back < 0 else high[2]
+        if walls is not None and walls.first_surface(start, way, length) is not None:
             return True
-        if car.model.armour is None:
-            return False
-        low, high = car.model.armour.bodywork.outside
-        # [CONFIRMED: experiment on Burgundy1] A barrier stops the bumper.
-        return self._fight.doors.bars(start, way, -low[2] if back < 0 else high[2])
+        return self._fight.doors.bars(start, way, length)
 
     def _feel(self, pose: Pose) -> tuple[float, Vector] | None:
         """Return how high the ground is under a car, and what is up for it."""
