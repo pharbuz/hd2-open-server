@@ -548,10 +548,11 @@ capture: local only
 ```text
 INTEROP B43 2026-12-27 windows/native, two HD2_SabreSquadron.exe on this server at 120da29, --sabre-squadron, --style cooperative, Libya1, --master none; operated by the game-operator
 reached: hud-stable-90s; the mission from start to end on both screens (966 s), the next round, one client left and joined again
-seen on both: each other, a wound and what came back to the shooter, both deaths and the way back, 4 drawers shot out of the same cabinet (B54), the burnt radio, two wrecked lorries, all six objectives done with their texts, the scoreboard;
+seen on both: each other, a wound and what came back to the shooter, both deaths and the way back, 4 drawers shot out of the same cabinet (B54), the burnt radio, two wrecked lorries, all six objectives done on the scoreboard, four of them with their texts in the pictures;
   who joined again knew the objectives done meanwhile and saw the wrecks; the rounds in the HUD fitted the hits (B53)
-how: a helper on the server did the deeds of the mission (explosions, deaths of the officers, photographs, players beside the prisoners), nobody lost health for most of the time. So not shown: that players win it by play alone
-not judged: sound, so no voices (B30, B56); no text "won" in the pictures; falls, glass and chairs, a late player beside broken scenery
+how: a helper on the server did the deeds of the mission (explosions, deaths of the officers, the sniper and nearly all guards, photographs, players beside the prisoners); the players shot one guard; nobody lost health for most of the time. So not shown: that players win it by play alone
+not seen: the texts of the sniper and of the photographs. The server sends them (tried without clients): the first gave way to that of the officers after 0.6 s, the second came as the round ended
+not judged: sound, so no voices (B30, B56); whether an explosion hurts one thing after the other (B45); no text "won" in the pictures; falls, glass and chairs, a late player beside broken scenery
 warnings: none new
 
 INTEROP B35/B28/B31 2026-12-25 windows/native, HD2.exe 1.12.0 on this server at d2a669e and on the original HD2DS (LAN mode), Africa1 objectives, three scripted players; operated by the game-operator
@@ -605,7 +606,7 @@ capture: local only
 
 ## Next actions
 
-1. Release `develop` into `main`. Then the known limitations below; with real clients and sound: voices (B30, B56), glass, falls.
+1. Release `develop` into `main`. Then the known limitations below; with real clients: voices with sound (B30, B56), explosions with several people (B45), glass, falls.
 2. For the human, B49: start this server with its default `--master` and join it with a real client from the internet list; UDP ports 31567 to 31570 have to be reachable from outside.
 - For the human: `win_play/ServerList.bin` (2606 bytes, a list of community servers, used by no code) is in the public repository since b01c3d8. Removing it leaves it in
   the history; rewriting that needs the human's yes. Holds up nothing.
