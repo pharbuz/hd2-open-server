@@ -98,7 +98,7 @@ The door of Burgundy2 gives the same on both, as long as it is open. Left out he
 
 A noise has a near and a far distance, those of the first sound of its group in `Tables\IngameSounds.def` if the caller gives none ("The table of sounds"). Its strength is 1 up to the near one and falls evenly to 0
 at the far one; some noises (bit 0x20) are weakened further by walls between sectors [UNKNOWN how]. A soldier hears it when it is not further than the far distance and not further than his own hearing. In the
-0.25 s after a shot of his own he misses one that is weaker than a random number between 0 and 0.7. Noises of his own side are left out, except the calls below.
+0.25 s after a shot of his own he misses one that is weaker than a random number between 0 and 0.7. Noises of his own side are left out, except shots (below).
 
 | Kind | Event | Bit for `OnAlarm` |
 |---|---|---|
@@ -113,7 +113,7 @@ Three noises call something of their own:
 
 | Noise | Event | Bit for `OnAlarm` |
 |---|---|---|
-| 2 or 13 of the own side, a call for help [HYPOTHESIS] | 0x20000013 with the one whom the caller fights, or with nobody and the place 0, 0, 0 (0x5769E0) | 0x100 |
+| 2 or 13 of the own side: **a comrade shoots** [CONFIRMED: experiment, below] | 0x20000013 with the one whom he fights and where that one is, or with nobody and the place 0, 0, 0 (0x5769E0); it lasts 10 s | 0x100 |
 | 4 with a strength over 0.95, **not** of the own side: a shot that goes past [HYPOTHESIS] | 0x40000011 (0x576BB0) | 1 |
 | 9 whose source is dead | 0x20000012 (0x576920), then it is heard the normal way too | 0x80 |
 
@@ -136,7 +136,7 @@ Recorded on 2026-12-26 and 2026-12-27 with the original Sabre Squadron server on
 | type of the alarm of a shot | 2 |
 | runs, walks, crouched and lying motion at 6 to 24 m in front of him, alarm by sight off | never |
 | grenades that went off at 12, 24 and 45 m (each killed its thrower), all alarms but 16 off; ten more at 7 to 110 m; their throws | never |
-| the first shot of each recording from 20 m, his hearing 250 m, sight and shots off | one alarm of type 256 after 0.8 to 0.9 s, never for the later ones: a call of somebody else [HYPOTHESIS] |
+| the first shot of each recording from 20 m, his hearing 250 m, sight and shots off | one alarm of type 256 after 0.8 to 0.9 s, never for the later ones: a comrade who shot [HYPOTHESIS] |
 
 Whether the steps of a real client are heard is [UNKNOWN]: the scripted player sends no animation, and the program makes the noise of a step from the animation (0x7BEA10).
 Once in most recordings an alarm of type 512 followed after the two soldiers 76 and 77 near him had been killed by the explosion of the map: he saw them dead (below).
@@ -160,8 +160,16 @@ The same scripted player got the same twelve answers to shots past the soldier h
 * **The dead** (0x5B27C0, 0x5B1B00) [CONFIRMED: static]: the looks at others fall on the dead too, of any side, up to 50 m away. Each one is found once by each soldier, also when the alarm is off or he is alarmed already. The free line goes to the body in the stance in which he died [CONFIRMED: experiment]: lying, nobody would have been visible in these three cases.
   Whether a player's next death counts anew is [UNKNOWN]; here it does.
 
-**Here** these three and shots are noticed, of players' weapons, mounted guns and guns of cars. Left out until they are recorded: doors and other things that somebody handles, calls for help (all [UNKNOWN] on the original but for the rules above), the weakening by walls, and the misses right after a shot of his own.
+**Here** these three and shots are noticed, of players' weapons, mounted guns and guns of cars. Shots of comrades too (next section). Left out until they are recorded: doors and other things that somebody handles ([UNKNOWN] on the original but for the rules above), the weakening by walls, and the misses right after a shot of his own.
 Without `--game-dir` nobody hears anything.
+
+### A comrade shoots [CONFIRMED: static, 0x5B2A20, 0x5769E0; experiment, 2026-12-27]
+
+Three recordings on Sicily1, whose soldiers all hear 90 m but one (95). `it_24` saw the players, said line 121, and shot 0.1 s later (his Kar 98 is heard 200 m). 0.2 s after the shot eleven soldiers 23 to 88 m away stopped what they did, raised their weapons and
+turned to the players, though most could not see them; none did from 91 m on (nine were awake there). In the other two recordings it was the same: after the first shot, not after line 121, up to 82 m, and nobody from 97 m on. So a whole camp is alarmed by its first shot.
+
+Line 121 is said by who sees somebody in a fight, at most every 10 s, if a player is near enough to hear it (0x53EDF0, 0x58F960) [CONFIRMED: static]; how near was not read, and this server does not say it. What soldiers on the side of the players learn from a player's shot is [UNKNOWN]; that who fights already learns nothing new is a [HYPOTHESIS]
+(his mind hands the event on, 0x53EDF0).
 
 ## Aim [CONFIRMED: static, 0x573EF0, 0x5740F0]
 
@@ -391,7 +399,7 @@ Only the cannons of Sicily1 (`flak1`-`flak3`, `pak1`-`pak3`) have soldiers near 
 the fight begins (0x53EDF0, 0x53E0E0), 50 s for 0x10000016 (0x576CD0, when it comes is [UNKNOWN]). A new event replaces the old one of the same teller, or without a teller the one about the same person; the longer life stays, and the higher kind only at the beginning of a fight.
 A soldier takes the event with the largest `(life in s / distance in m) * first digit of the kind`: somebody lost weighs 30, a noise 60, a hit 40. Who has a script reacts to his alarm bits, who fights already looks into the memory.
 
-So a comrade learns of an alarm in two ways: he sees or hears the player himself, or he hears a call (noises 2 and 13, bit 0x100).
+So a comrade learns of an alarm in two ways: he sees or hears the player himself, or he hears a comrade shoot (bit 0x100).
 
 ## The difficulty [CONFIRMED: static, 0x5B6FC0, 0x5AE520, 0x5740F0]
 
