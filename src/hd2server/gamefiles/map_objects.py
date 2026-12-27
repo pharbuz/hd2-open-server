@@ -167,7 +167,7 @@ class MapObjects:
     starts: tuple[Start, ...]
     places: dict[str, SceneObject]  # Of the things that have a model, by name.
     scenery: tuple[Scenery, ...]  # What breaks.
-    can_fall: bool  # Whether there are objects that fall over.
+    falling: int  # Objects that can fall over, the wires among them.
     wires: int  # Wires that can be cut.
     bombs: tuple[MapBomb, ...] = ()  # What explodes when it is destroyed.
     doors: tuple[Part, ...] = ()
@@ -272,15 +272,15 @@ def _ways(models: MapModels, actors: tuple[Actor, ...]) -> tuple[Ways, Ways]:
     return Ways(), Ways()
 
 
-def _physics(models: MapModels, places: dict[str, SceneObject]) -> tuple[bool, int]:
-    """Read from the properties of the nodes whether objects can fall, and count the wires."""
+def _physics(models: MapModels, places: dict[str, SceneObject]) -> tuple[int, int]:
+    """Read from the properties of the nodes how many objects can fall, and how many are wires."""
     texts = [node.properties.lower() for node in models.scene.nodes]
     for thing in places.values():
         if model := models.model(thing.model.removesuffix(".i3d")):
             texts += (node.properties.lower() for node in model.nodes)
     falling = [properties for properties in texts if "phobj" in properties]
     wires = sum("break" in properties and "plotdir" in properties for properties in falling)
-    return bool(falling), wires
+    return len(falling), wires
 
 
 def _switches(

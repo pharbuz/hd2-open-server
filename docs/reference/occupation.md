@@ -92,6 +92,7 @@ Code: `session/supplies.py`, `session/maps.py`. Recorded on Burma1 with two scri
 * Every piece takes 1 of the supplies. **An empty box** (0x40BCB2, 0x621550) vanishes in 2.4 s, stays away for its seconds, falls on a parachute with 5 m/s, and can be used 4 s
   after it has landed. It begins 85 m above its place, or as many metres above it as the `y` of the map's upper corner less 0.1 if that is less (0x61DEB0; Burma1: 57.07 m, recorded). No message tells
   about it: every program works it out. Its clock goes in steps of 0.1 s, and was up to 0.3 s behind a real one after 40 s.
+* A box whose seconds are not above 0 never comes back; the roster then has flags 4, supplies 0, moves 5, phase 2, no time and 2400 ms moved for good [CONFIRMED: static, 0x40BCB2; experiment on Brest, 2026-12-27, where all but one have -1].
 * A new round fills the boxes and puts them back (0x620DE0).
 * **Roster**: `u6` flags (recorded: 1 usable or falling, 4 away; the other bits [UNKNOWN]), `u32` supplies left, `u32` 6000, `u1` 1 while the aeroplane is heard (from 5 s before the drop until the landing), 64 bits 0, `u4` what
   moves (1 it opens, 2 it vanishes, 3 the parachute folds, for 1.2 s, 5 nothing), `u4` phase (0 usable, 1 vanishes, 2 away, 3 falls, 4 parachute folds, 2 s, 5 parachute vanishes, 1 s, 6 opens, 1 s), `u32` ms left (-1 none), two

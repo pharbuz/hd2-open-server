@@ -33,6 +33,7 @@ LAY_CHARGE = CHANGE_SEAT  # The same number, at a place for a charge.
 LOCK_DOOR, UNLOCK_DOOR, PICK_LOCK, OPEN_DOOR, CLOSE_DOOR = 0, 1, 14, 27, 28
 _DOOR_ACTIONS = frozenset({LOCK_DOOR, UNLOCK_DOOR, PICK_LOCK, OPEN_DOOR, CLOSE_DOOR})
 LAY_MINE, PUT_DOWN, DEFUSE = 17, 34, 38
+DISARM, CUT_WIRE = 2, 16  # The target of both is the number of a thing on the map.
 _DOOR_REQUEST_SIZE = 8  # See session-transport-31568.md, "Player action requests".
 
 
@@ -142,6 +143,17 @@ class Riding:
 
 
 @dataclass(frozen=True, slots=True)
+class Disarming:
+    mine: int
+    parameter: int  # The real client sends 2; [UNKNOWN] what it says.
+
+
+@dataclass(frozen=True, slots=True)
+class CuttingWire:
+    wire: int
+
+
+@dataclass(frozen=True, slots=True)
 class Defusing:
     """The client's report that its player begins to take a charge away."""
 
@@ -199,6 +211,8 @@ class TakingSupplies:
 type Report = (
     Riding
     | Defusing
+    | Disarming
+    | CuttingWire
     | PuttingDown
     | Fall
     | Handling
@@ -340,6 +354,10 @@ def _read_part(reader: BitReader, part: int, slot: int) -> Report | None:
             return Riding(action, target, parameter)
         if (action, parameter) == (DEFUSE, 0):
             return Defusing(target)
+        if action == DISARM:
+            return Disarming(target, parameter)
+        if (action, parameter) == (CUT_WIRE, 0):
+            return CuttingWire(target)
         if (action, parameter) == (PUT_DOWN, 0):
             return PuttingDown(target)
         if (action, target, parameter) == (LAY_MINE, 0, 0):

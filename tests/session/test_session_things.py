@@ -476,7 +476,7 @@ def test_mines_wait_to_be_armed_and_leave_with_their_owner() -> None:
             assert (victim.health, len(host._fight.things.mines)) == (585, 1)
             host._remove([owner], "test")
             assert not host._fight.things.mines
-            await bert.until(lambda: messages.mine_gone(mine.number) in bert.reliable)
+            await bert.until(lambda: messages.mine_taken_away(mine.number) in bert.reliable)
 
     run_exchange(exchange)
 

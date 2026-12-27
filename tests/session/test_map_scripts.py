@@ -19,6 +19,7 @@ from hd2server.gamefiles.script_language import Value, read_code
 from hd2server.gamefiles.stands import Stand
 from hd2server.session import charges, doors, messages, reports, script_calls, world
 from hd2server.session.cooperative import Cooperative
+from hd2server.session.loadout import parse_loadout
 from hd2server.session.map_scripts import MapScripts
 from hd2server.session.map_soldiers import MapSoldier, Stationed
 from hd2server.session.maps import AFRICA1, playable
@@ -26,6 +27,7 @@ from hd2server.session.messages import ALLIES, DONE, OPEN
 from hd2server.session.peer import Allowance
 from hd2server.session.script_machine import Script
 from hd2server.session.world import Lying, World
+from scripted_players import CHOICE
 from stage import CAR, Stage, run_action
 
 _HERE = (0.0, 0.0, 0.0)
@@ -350,6 +352,46 @@ def test_door_without_a_key_is_locked_by_everybody() -> None:
         assert own.state(_LEFT) == own.state(_RIGHT) == 4
         own.use(player, messages.acted(0, 0, 99, 0))
         assert len(stage.sent) == 1
+
+    asyncio.run(use())
+
+
+def test_picking_a_lock_begins_the_script_of_the_door(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Recorded on Brest on 2026-12-27: only the script of a gate opens its lock."""
+    monkeypatch.setattr(doors, "_PICK_TIME", 0.02)
+    monkeypatch.setattr(doors, "_SLOWER", 0.0)
+    pick = messages.acted(0, 14, _LEFT, 0)
+
+    async def use() -> None:
+        opens = "frame me; FRM_GetMyFrame(me); OnUse() { DOOR_Lock(me, 0); }"
+        stage = _stage(left=opens)
+        own, player = stage.fight.doors, stage.peers[0]
+        stage.play(0.5)  # The script learns what it belongs to.
+        player.loadout = parse_loadout(CHOICE)
+        assert player.loadout is not None
+        player.message_allowance = Allowance(100.0, 100.0)
+
+        async def state(*actions: tuple[int, int]) -> int | None:
+            own.lock(_LEFT, is_locked=True)
+            for action, door in actions:
+                own.use(player, messages.acted(0, action, door, 0))
+            await asyncio.sleep(0.05)
+            stage.play(0.5)
+            return own.state(_LEFT)
+
+        assert await state((14, _LEFT)) == 0
+        assert stage.sent[-2:] == [pick, world.door_locked(_LEFT, is_locked=False)]
+        own.lock(_LEFT, is_locked=True)
+        own.move(_LEFT, opening=True)  # So does an attempt to open it.
+        stage.play(0.5)
+        assert own.state(_LEFT) == 0
+        assert await state((14, _RIGHT)) == 4  # It has no script.
+        assert await state((14, _LEFT), (0, _RIGHT)) == 4  # Something else ends the work.
+        own.use(player, pick)
+        player.health = 0
+        await asyncio.sleep(0.05)
+        stage.play(0.5)
+        assert own.state(_LEFT) == 4
 
     asyncio.run(use())
 

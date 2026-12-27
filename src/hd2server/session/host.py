@@ -699,6 +699,10 @@ class GameSessionHost(asyncio.DatagramProtocol):
             self._fight.wrecks.push(report, peer)
         elif isinstance(report, reports.FuelLeft):
             self._vehicles.use_fuel(peer, report)
+        elif isinstance(report, reports.Disarming):
+            self._fight.works.disarm(peer, report)
+        elif isinstance(report, reports.CuttingWire):
+            self._fight.works.cut_wire(peer, report.wire)
         elif isinstance(report, reports.Defusing):
             self._fight.charges.work(peer, reports.DEFUSE, report.target)
         elif isinstance(report, reports.PuttingDown):

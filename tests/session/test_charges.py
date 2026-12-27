@@ -121,7 +121,7 @@ def test_interrupted_work_lays_nothing(monkeypatch: pytest.MonkeyPatch, reason: 
                 peer.spawn = messages.Spawn(1, 1, 1, 1)
             elif reason == "other work":
                 host._fight.charges.work(peer, reports.DEFUSE, CHARGE)
-            await anna.until(lambda: not host._fight.charges._working)
+            await anna.until(lambda: not host._fight.works._now)
             assert not any(body[:2] == b"\x4d\x1a" and len(body) == 6 for body in anna.reliable)
             points = host._spawn_points
             assert points is not None
@@ -138,10 +138,10 @@ def test_a_restart_and_leaving_stop_everything(monkeypatch: pytest.MonkeyPatch) 
             await anna.say(work)
             await bert.until(lambda: work in bert.reliable)
             host._fight.clear()
-            assert not host._fight.charges._working
+            assert not host._fight.works._now
             host._fight.charges.work(host._peers[anna.number], reports.LAY_CHARGE, CHARGE)
             host._fight.forget(host._peers[anna.number])
-            assert not host._fight.charges._working
+            assert not host._fight.works._now
             assert not host._fight.charges.work(host._peers[0], reports.GET_IN, CHARGE)
             assert not host._fight.charges.work(host._peers[0], reports.LAY_CHARGE, TARGET)
 
@@ -169,13 +169,13 @@ def test_a_photograph(monkeypatch: pytest.MonkeyPatch, dies: bool) -> None:
             host.set_map(SETTINGS, points, objectives=(new_objective(), new_objective()))
             peer, scripts = host._peers[bert.number], host._fight.charges
             monkeypatch.setitem(charges._WORK_TIMES, reports.USE, 0.1)
-            assert scripts.act(peer, reports.USE, _PLACE) and not scripts._working
+            assert scripts.act(peer, reports.USE, _PLACE) and not host._fight.works._now
             peer.items[500] = _CAMERA
             work = messages.acted(bert.number, reports.USE, _PLACE, 0)
             assert scripts.act(peer, reports.USE, _PLACE)
-            assert scripts._working
+            assert host._fight.works._now
             peer.health = 0 if dies else 585
-            await anna.until(lambda: work in anna.reliable and not scripts._working)
+            await anna.until(lambda: work in anna.reliable and not host._fight.works._now)
             let_pass(host, 20)
             if not dies:
                 await anna.until(lambda: messages.objective(2, DONE) in anna.reliable)

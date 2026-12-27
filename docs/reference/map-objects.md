@@ -82,13 +82,16 @@ turned (`Africa1_obj`).
 In this order [CONFIRMED: experiment, all eight maps; meaning of the parts: static]:
 
 1. Fallen objects, only on maps that have a node with `phobj` in its properties: `u16` number, `u8` direction
-   each, end `ffff`. Arctic1, Burma1, Czech3.
+   each, end `ffff`. Arctic1, Burma1, Czech3, the mission Brest. A wire that a player cuts falls too: its number is the number of such nodes (100 on Brest) and one more for each cut one before it; the last one comes first
+   [CONFIRMED: experiment]. What else falls, such as trees and poles, was not recorded; here nothing does.
 2. Weather: `u1`; if 1, 13 values of 32 bits (`Weather` in `session/weather.py`) and `u1` snow. Only Burma1 and the mission Brest.
 3. Sounds: `u16` count, each name, NUL, `u1` on. Only Burma1, 17 names.
 4. Things that break ("Scenery that breaks" below): for each group that is broken, in the order of the groups, `s16` `-1 - group` if all of it is gone, else `u16` group, for each broken piece `u16` piece and
    `u8` version, and `u16` ffff; at the end `s16` `-32 - count` of all groups.
 5. Things that change: `u16` count, each `u6` kind and its data, `u6` 0. At the start only wires that can be cut
-   (kind 35: `u16` number, `u1` cut): nodes with `phobj`, `break` and `plotdir`; 114 on Arctic1, 59 on Czech3.
+   (kind 35: `u16` number, `u1` cut, then `u8` direction): nodes with `phobj`, `break` and `plotdir`; 114 on Arctic1, 59 on Czech3.
+   **Cutting** [CONFIRMED: experiment on Brest, 2026-12-27; static, 0x58D110, 0x5B6170]: action 16 with the number of the wire. Only who has pliers (item 59) is heard: everybody gets the action and 3.9 s later the
+   change of the thing (`message-fields.md`, type 12). A cut wire can be cut again, with the same messages. Another action of the player meanwhile ends the work. The place of the radio on Brest is behind such a fence.
 6. `u1` 0 per player in the game, then the things of the table above in the order of their numbers, with objectives `u4` for each (`objectives.md`), `u5` 19.
 
 Weather and sounds are set by scripts (`cooperative.md`, "What the scripts ask and do"). The sounds of Burma1 `session/maps.py` holds as values.
@@ -120,8 +123,10 @@ already so, gets the action alone [CONFIRMED: experiment, Czech4, and Brest with
 * The other doors of the maps in `mpmaplist.txt` name no key, so the server obeys whoever asks. HD2.exe had the entries of the menu grey at the doors of Czech4 that were tried.
 * From the program only, not recorded: that both wings of a double door get the lock of the one that was named. That a new round puts the locks back here without a message is the same as with doors that
   stood open; what the clients do with locks then was not looked at [UNKNOWN].
-* Action 14 picks a lock, for a time that depends on the player's ability, if `u8` at 33 allows it; the end is 3 [CONFIRMED: static, 0x624F30]. No door of these maps or of the three missions above can
-  be picked. On Brest the original only repeated the action, and so does this server.
+* Action 14 picks a lock. It takes 0.5 s and 5 s less the player's lock picking in hundredths of that: 4.5 s for the 20 of soldier 1 [CONFIRMED: static, 0x58D437]. At the end the door opens its lock
+  if `u8` at 33 allows it, which no door of these maps or of the three missions above does [CONFIRMED: static, 0x624F30; game files], and its script gets `OnUse`. On Brest that is how gates open: the scripts of nine doors, such as
+  `Object67` and `fencestake88`, unlock them then. Recorded: 4.72 and 4.66 s from the action to message 3; nothing at `mesh24`, whose script has no `OnUse`; nothing either when the player did something else meanwhile (opened a door, picked another lock)
+  [CONFIRMED: experiment, 2026-12-27]. To open such a locked gate (action 27, which HD2.exe does not send there) begins the script too: "stays as it is", 0.16 s later unlocked. The same here (`session/doors.py`). [UNKNOWN]: whether the script begins at a door that is not locked.
 
 **After a round** guns and cars are filled: per gun `u5` 13, `u10` number, `u2` 0, its magazines, per car
 `u5` 13, `u10` number, `u4` 7, its magazines, at the end `u5` 19 [CONFIRMED: experiment]; rebuilt exactly for Africa1,

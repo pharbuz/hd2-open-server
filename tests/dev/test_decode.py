@@ -97,10 +97,17 @@ def test_width_of_a_change_depends_on_the_thing() -> None:
     session = decode.Session()
     geometry = AFRICA1_POINTS.geometry
     laid = messages.mine_laid(Mine(5, 0, 70, (0.0, 1.0, 0.0), (0.0, 1.0, 0.0), 0.0), geometry)
-    for body in (laid, messages.mine_gone(5)):
+    wires = messages.round_restart(Ground(9, (), geometry, wires=2, cut={1}))
+    for body in (
+        wires,
+        messages.wire_cut(0),
+        laid,
+        messages.mine_taken_away(5),
+        messages.mine_gone(5),
+    ):
         _, text, understood = decode.describe(body, session, from_client=False, state=False)
         assert understood, text
-    assert text == "what=change number=5 change=gone"
+    assert text == "what=change number=5 change=goes off"
 
 
 @pytest.mark.parametrize(

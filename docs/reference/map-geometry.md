@@ -62,6 +62,8 @@ and the victim (`captures/original-walls-*-2026-12-22.log`, local).
   that both sides count; only tent canvas has it on Africa1. Flag 0x10: soldiers look through it (`soldiers.md`), as through barbed wire; boxes have it too.
 * Box: `u8` 0x80, `u8` [UNKNOWN], `u8` flags, `u8` material, `u32` link; min and max at 32 and 48; matrix to the map at
   64 and its inverse at 128 (row vectors). Turned box: the same with 0x83, 8, 20, 32 and 96.
+* Plain box: 0x81 and the same first 8 bytes, then min and max on the map as six `f32`. Brest has 61, among them walls of buildings [CONFIRMED: game files; a real client was stopped by one of them, `Object334`].
+  Cylinder: 0x84, then `f32` x, z, radius (Burma1, 7). Sphere: 0x82, then `f32` radius, 0 and the centre (Sicily1, 73 bushes) [HYPOTHESIS, from the numbers]. This server passes over both.
 * The vertices are those of the finest mesh of the node with the link's name in `scene.4ds`. A name `a.b`
   is node `b` of the model of object `a` in `scene2.bin`.
 

@@ -115,6 +115,7 @@ class Session:
     has_team_lives: bool = True  # The players of a cooperative game share their lives.
     objectives: int = 0  # Of the map.
     mines: set[int] = field(default_factory=set)  # Their numbers among the things on the map.
+    wires: set[int] = field(default_factory=set)
     birds: frozenset[int] = _AFRICA1_BIRDS  # Entities whose message has no fields.
     _known: dict[str, _Known] = field(default_factory=lambda: dict(_BUILT_IN))
 
@@ -293,13 +294,16 @@ def _map(f: _Fields) -> None:
 
 def _temporary(f: _Fields) -> None:
     f.session.mines.clear()
+    f.session.wires.clear()
     f.signed("next_number", 16)
     while kind := f.number("kind", 6, _THINGS):
         number = f.signed("number", 16)
         if kind == 2:
             f.session.mines.add(number)
         if kind == 35:
-            f.flag("cut")
+            f.session.wires.add(number)
+            if f.flag("cut"):
+                f.number("direction", 8)
         elif kind in (2, 11):
             # A mine names its owner, a dropped thing is an object.
             f.signed("owner" if kind == 2 else "item", 16)
@@ -320,8 +324,9 @@ def _magazines(f: _Fields) -> None:
 
 def _world(f: _Fields, soldiers: int) -> None:
     world = f.world
-    if world.can_fall:
-        f.constant("fallen", 16, 0xFFFF)
+    if world.falling:
+        while f.number("fallen", 16, {0xFFFF: "end"}) != 0xFFFF:
+            f.number("direction", 8)
     if f.flag("weather"):
         f.number("mode_1", 32)
         f.number("mode_2", 32)
@@ -801,10 +806,16 @@ def _thing(f: _Fields) -> None:
     else:
         number = f.number("number", 10)
         # The class of the thing reads what changed.
+        if number in f.session.wires:
+            if f.number("change", 2, {1: "taken away", 3: "cut"}) == 3:
+                f.number("direction_high", 6)
+            return
         width = 2 if number in f.session.mines else 3
+        if width == 2:
+            if (change := f.number("change", 2, {0: "goes off", 1: "taken away"})) > 1:
+                raise NotUnderstoodError(f"mine {change}")
+            return
         change = f.number("change", width, {0: "gone", 1: "lies", 3: "moved"})
-        if width == 2 and change:
-            raise NotUnderstoodError(f"mine {change}")
         if change == 1:
             f.position("position")
             f.turned("direction")
