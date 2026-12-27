@@ -269,7 +269,11 @@ def test_the_driver_answers_for_a_friend_on_deadly_ground(driver: int, friend: i
 
 
 @pytest.mark.parametrize("killer_rides", [False, True])
-def test_who_destroys_a_car_with_a_friend_dies_too(killer_rides: bool) -> None:
+def test_who_destroys_a_car_with_a_friend_dies_too(
+    monkeypatch: pytest.MonkeyPatch, killer_rides: bool
+) -> None:
+    monkeypatch.setattr("hd2server.session.voices._CRY_AGAIN", 0)  # Everybody is heard.
+
     def action() -> None:
         stage = Stage()
         stage.occupation.are_friends = (  # type: ignore[method-assign]

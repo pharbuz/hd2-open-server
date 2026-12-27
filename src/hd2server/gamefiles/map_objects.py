@@ -52,6 +52,8 @@ from hd2server.gamefiles.scripts import load_sources
 from hd2server.gamefiles.sounds import load_speech_lengths
 from hd2server.gamefiles.stands import Stand, load_stands
 from hd2server.gamefiles.turrets import Mount, read_mount
+from hd2server.gamefiles.voices import PATH as VOICES
+from hd2server.gamefiles.voices import VoiceSets, read_voices
 from hd2server.gamefiles.ways import Ways, read_roads, read_ways
 
 _ACTORS, _ACTOR, _ACTOR_TYPE, _ACTOR_NAME, _ACTOR_DATA = 0xAE20, 0xAE21, 0xAE22, 0xAE23, 0xAE24
@@ -179,6 +181,7 @@ class MapObjects:
     programs: dict[str, Code] = field(default_factory=dict)  # The scripts by their things,
     stands: dict[str, Stand] = field(default_factory=dict)  # where things are, and how many
     speeches: dict[int, float] = field(default_factory=dict)  # seconds the spoken lines take.
+    voices: VoiceSets = ()  # How far each line is heard; only on maps with programs.
     switches: dict[str, int] = field(default_factory=dict)  # How many positions each one has.
     ways: Ways = field(default_factory=Ways)  # Where soldiers walk; only on maps that have some.
     roads: Ways = field(default_factory=Ways)  # Where they drive.
@@ -221,6 +224,7 @@ def load_objects(models: MapModels) -> MapObjects:
             programs,
             load_stands(models, placed, sources.values()) if has_places else {},
             load_speech_lengths(models.files) if programs else {},
+            read_voices(models.files.read(VOICES)) if programs else (),
             dict(_switches(models, actors, places)),
             *_ways(models, actors),
             dict(_weapons(models, actors, places)),

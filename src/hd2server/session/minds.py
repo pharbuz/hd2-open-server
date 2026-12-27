@@ -19,6 +19,7 @@ from hd2server.session import combat, messages, reports
 from hd2server.session.bodies import Body
 from hd2server.session.loadout import IN_BAGS, IN_HANDS, ON_SHOULDER
 from hd2server.session.script_machine import PASS
+from hd2server.session.senses import SEEN
 from hd2server.session.snapshot import LOADED, LOWERS, NO_MAGAZINE, RAISES, SHOOTS, Deed, Shot
 from hd2server.session.tactics import Tactics
 from hd2server.session.troops import MapBody, Temper
@@ -127,6 +128,8 @@ class Minds:
             if body.is_alarmed and body.alarmed_by is not None and body.alarm in _FIRST_NEWS:
                 tactics.begins_with(*body.alarmed_by, _FIRST_NEWS[body.alarm])
             self._minds[body.number] = _Mind(body, tactics)
+            if body.is_alarmed and body.alarm == SEEN:
+                self._fight.voices.sees(body)
 
     def notices(self, body: MapBody, about: Body, place: Vector, *, is_noise: bool) -> None:
         """Let a soldier who fights already know what he heard, or who hit him or shot past him."""

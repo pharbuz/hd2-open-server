@@ -16,6 +16,7 @@ from hd2server.gamefiles.scene import Place, chunks, rotate, text
 from hd2server.gamefiles.scenery import Scenery
 from hd2server.gamefiles.script_language import Call, Code
 from hd2server.gamefiles.stands import Stand
+from hd2server.gamefiles.voices import VoiceSets
 from hd2server.gamefiles.ways import Ways
 from hd2server.session import messages
 from hd2server.session.loadout import IN_BACKPACK
@@ -77,7 +78,7 @@ _BLAST = Struct("<13x2f")
 # The data of a soldier: its party, 1, its health, eleven numbers and which one it is among those whom
 # players can choose, -1 for none.
 _SOLDIER = Struct("<x3I11II")
-_REACTIONS, _SHOOTING, _SIGHT, _HEARING = 4, 5, 10, 12  # After the party.
+_REACTIONS, _SHOOTING, _SIGHT, _VOICES, _HEARING = 4, 5, 10, 11, 12  # After the party.
 # [CONFIRMED: experiment] The sides of the parties in the rosters of the nine missions: the enemies,
 # people who take no part, comrades and prisoners. The last two are as the table of soldiers says.
 _SIDES = {2: AXIS, 3: AXIS, 4: ALLIES, 5: AXIS}
@@ -134,6 +135,7 @@ class SpawnPoints:
     stands: Mapping[str, Stand] = field(default_factory=dict)  # What a program can name,
     entities: Mapping[str, int] = field(default_factory=dict)  # and which of that are things.
     speeches: Mapping[int, float] = field(default_factory=dict)  # Seconds of the spoken lines.
+    voices: VoiceSets = ()  # How far each line of each voice is heard.
     ways: Ways = field(default_factory=Ways)  # Where the soldiers walk
     roads: Ways = field(default_factory=Ways)  # and drive.
     scenery: tuple[Scenery, ...] = ()  # What breaks.
@@ -201,6 +203,7 @@ def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
         objects.stands,
         entities,
         objects.speeches,
+        objects.voices,
         objects.ways,
         objects.roads,
         objects.scenery,
@@ -229,6 +232,7 @@ def _posts(objects: MapObjects, world: World) -> Iterator[Stationed]:
                 hearing,
                 numbers[_SHOOTING],
                 numbers[_REACTIONS],
+                numbers[_VOICES],
             )
 
 

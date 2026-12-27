@@ -423,6 +423,21 @@ A soldier takes the event with the largest `(life in s / distance in m) * first 
 
 So a comrade learns of an alarm in two ways: he sees or hears the player himself, or he hears a comrade shoot (bit 0x100).
 
+## Voices [CONFIRMED: static, 0x5AEC3B, 0x58F960, 0x5BFFD0 of `HD2DS_SabreSquadron.exe`; game files; recordings]
+
+Message part 19 lets a soldier speak: `u8` line, `u1` heard everywhere. `Tables\speech.set` has 16 sets of voices (0 empty, 1 to 4 English, 5 to 12 enemies, 13 to 15 others), each with the recordings of its lines.
+Two digits of the number of a recording are metres: 15 for the cries of the sets 1 to 4, 30 for those of the enemies and for line 121.
+
+* **After a wound:** line 117, after a deadly one 115. None when the deadly hit was in the neck (30 of 30 recorded), or when the damage is of kind 10. Line 116 (long death, kind 11) is not sent by this server; which deaths those are is [UNKNOWN].
+* **The same soldier** says nothing for 1000 ms after any line (52 of 52 recorded; 162 of 162 who were free to speak were heard).
+* **The same line of the same set** is silent for 200 ms after a cry, for 10 s after line 121, whoever has that set. A line that is silent for this reason does not start the 1000 ms.
+* **A soldier of the map** is told only if a living player is within twice the metres, so 60 m for an enemy; the pauses count also when nobody hears him. A player is told to everybody.
+* **Whose voice:** a soldier of the map has number 10 of the table above. A player gets the number that the program is given for him if that is 1 to 4, else any of the four, at each spawn (0x5AAC60). All recorded players had the same soldier (number 1),
+  and in five groups of players who were hurt in one moment two were heard with the same line, the others not: so theirs were random. This server always takes a random one; when the program gets a number is [UNKNOWN].
+  The table of soldiers has a number 1 to 4 for some of them too (0x26DE, 3 for this one), but the recordings do not agree with it.
+* **Line 121:** an enemy who fights sees somebody (event 0x30000001, 0x53EDF0). This server says it when the first point of somebody comes into his sight, or when he begins to fight because of what he saw. Not compared with the original in the same fight.
+* Lines 118 (every 8 s at most) and 122 (every 5 s) come with other events of a fight (0x10000003, 0x40000010, 0x40000011) and are not said by this server (B56).
+
 ## The difficulty [CONFIRMED: static, 0x5B6FC0, 0x5AE520, 0x5740F0]
 
 | `coopdifficulty` | 1 | 2 | 3 | 4 |

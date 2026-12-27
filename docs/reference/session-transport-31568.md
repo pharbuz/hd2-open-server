@@ -452,7 +452,7 @@ results; this one also hit at 1.05 m and at the ankle (0.3 m), and named another
 slot. The server multiplies by the factor of the part and tells everybody: `2d80c0236000805907cf` is slot 1 with 572 of
 585 left after 40 at part 8. A deadly fall costs a point and is a death, but in the warm-up it changes nothing
 (corrected 2026-12-24: the first recording fell in the warm-up). Its voice is that of any death. No voice comes if the same soldier
-was heard about a second before (0.6 s: none, 1.0 s: one), whatever the wound; this server always sends one (B30). Reports of dead or protected players
+was heard less than a second before, whatever the wound (`soldiers.md`, "Voices"). Reports of dead or protected players
 are ignored. The original also takes reports about other players; this server does not.
 
 **Explosions** [CONFIRMED: static and experiment; `original-explosions-2026-12-22.log`, `-numbers.txt` (what a

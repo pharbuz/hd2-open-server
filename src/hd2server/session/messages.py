@@ -70,9 +70,9 @@ _BULLET, _EXPLOSION, _KNIFE = 1, 2, 3  # Kinds of hits, after FALL.
 _WRECKED_CAR = 5  # Another one: the car around the player was destroyed.
 _SCENERY_MESSAGE = 7
 _ITEM_ON_MAP, _NEW_ITEM = 12, 1  # A message, and what it is about; 0 is an item already there.
-# Lines of the soldier's voice: "injury" and "short death" in the program's list. The original
-# server let them be heard at 187 of 235 and 15 of 29 recorded hits.
-_INJURY_VOICE, _DEATH_VOICE = 117, 115
+# Lines of the soldier's voice: "injury" and "short death" in the program's list, and what a soldier
+# of the map says who sees somebody.
+INJURY_VOICE, DEATH_VOICE, SEEN_VOICE = 117, 115, 121
 # The place of a hit: metres from the player's position, 7 bits each that wrap around.
 _OFFSET_BITS, _OFFSET_SCALE = 7, 63.5
 # Two angles in 5 bits each; the second only when it is not small.
@@ -476,12 +476,33 @@ def _add_dropped(writer: BitWriter, what: Dropped) -> None:
     writer.add(what.number, 16)
 
 
-def _finish_hit(writer: BitWriter, voice: int, helmet: Dropped | None = None) -> bytes:
+def _cry(health: int, *, is_heard: bool) -> int | None:
+    if not is_heard:
+        return None
+    return INJURY_VOICE if health else DEATH_VOICE
+
+
+def _finish_hit(writer: BitWriter, voice: int | None, helmet: Dropped | None = None) -> bytes:
     if helmet is not None:
         _add_dropped(writer, helmet)
+    if voice is not None:
+        _add_voice(writer, voice)
+    writer.add(END_OF_PARTS, 5)
+    return _finish(writer)
+
+
+def _add_voice(writer: BitWriter, line: int) -> None:
     writer.add(_VOICE_PART, 5)
-    writer.add(voice, 8)
+    writer.add(line, 8)
     writer.add(0, 1)  # Heard near the soldier only.
+
+
+def spoken(slot: int, line: int) -> bytes:
+    """Build the record of what a soldier says."""
+    writer = BitWriter()
+    writer.add(ENTITY_MESSAGE, 5)
+    writer.add(slot, 10)
+    _add_voice(writer, line)
     writer.add(END_OF_PARTS, 5)
     return _finish(writer)
 
@@ -495,6 +516,8 @@ def hurt(
     direction: Vector,
     lost: Sequence[Dropped] = (),
     helmet: Dropped | None = None,
+    *,
+    is_heard: bool = True,
 ) -> bytes:
     """Build the record of a shot: the health that is left (0: dead), the place and who shot.
 
@@ -514,7 +537,7 @@ def hurt(
     if abs(pitch) >= _SMALL_ANGLE:
         writer.add(_angle(pitch), _ANGLE_BITS)
     writer.add(1, 8)  # The length of the direction.
-    return _finish_hit(writer, _INJURY_VOICE if health else _DEATH_VOICE, helmet)
+    return _finish_hit(writer, _cry(health, is_heard=is_heard), helmet)
 
 
 def stabbed(
@@ -524,32 +547,40 @@ def stabbed(
     by: int,
     lost: Sequence[Dropped] = (),
     helmet: Dropped | None = None,
+    *,
+    is_heard: bool = True,
 ) -> bytes:
     """Build the record of a knife's blow; it does not tell the place."""
     writer = _hit(slot, health, _KNIFE, part, by, lost)
     writer.add(0, 1)
-    return _finish_hit(writer, _INJURY_VOICE if health else _DEATH_VOICE, helmet)
+    return _finish_hit(writer, _cry(health, is_heard=is_heard), helmet)
 
 
-def fallen(slot: int, health: int, part: int, lost: Sequence[Dropped] = ()) -> bytes:
+def fallen(
+    slot: int, health: int, part: int, lost: Sequence[Dropped] = (), *, is_heard: bool = True
+) -> bytes:
     """Build the record of a fall."""
     writer = _hit(slot, health, FALL, part, slot, lost)
     writer.add(0, 1)
-    return _finish_hit(writer, _INJURY_VOICE if health else _DEATH_VOICE)
+    return _finish_hit(writer, _cry(health, is_heard=is_heard))
 
 
-def blown_up(slot: int, health: int, by: int, lost: Sequence[Dropped] = ()) -> bytes:
+def blown_up(
+    slot: int, health: int, by: int, lost: Sequence[Dropped] = (), *, is_heard: bool = True
+) -> bytes:
     """Build the record of an explosion's damage."""
     writer = _hit(slot, health, _BLAST_OF_MAP if by == NOBODY else _EXPLOSION, 0, by, lost)
     writer.add(0, 1)
-    return _finish_hit(writer, _INJURY_VOICE if health else _DEATH_VOICE)
+    return _finish_hit(writer, _cry(health, is_heard=is_heard))
 
 
-def killed_in_wreck(slot: int, by: int, lost: Sequence[Dropped] = ()) -> bytes:
+def killed_in_wreck(
+    slot: int, by: int, lost: Sequence[Dropped] = (), *, is_heard: bool = True
+) -> bytes:
     """Build the record of who dies in a car that is destroyed, or because a friend did."""
     writer = _hit(slot, 0, _WRECKED_CAR, 0, by, lost)
     writer.add(0, 1)
-    return _finish_hit(writer, _DEATH_VOICE)
+    return _finish_hit(writer, _cry(0, is_heard=is_heard))
 
 
 def hidden(who: Mapping[int, bool]) -> bytes:

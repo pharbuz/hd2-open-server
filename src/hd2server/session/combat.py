@@ -135,14 +135,14 @@ class Hit:
 HEAD = HELMET  # A head without one is the part that the cylinders call the neck.
 _WIDEST = 1.5  # Metres; no part of a soldier is farther from the axis.
 _BELOW_TOP = 0.18  # Metres from the top of the body to the place of the head.
-TRUNK, _NECK, _ARM, _LEG = 0, 1, 2, 6  # Arms are 2-5 and legs 6-9; which one does not matter.
+TRUNK, NECK, _ARM, _LEG = 0, 1, 2, 6  # Arms are 2-5 and legs 6-9; which one does not matter.
 # The original server's places of hits are this far before the middle of the body.
 _BEFORE_AXIS = 0.55
 
 # The outer parts come last: a shot that also goes through the trunk counts for the trunk.
 _STANDING = (
     Part(HEAD, 1.63, 1.85, 0.15),
-    Part(_NECK, 1.5, 1.63, 0.15),
+    Part(NECK, 1.5, 1.63, 0.15),
     Part(TRUNK, 1.0, 1.5, 0.15),
     Part(_LEG, 0.0, 1.0, 0.18),
     Part(_ARM, 1.0, 1.5, 0.32),
@@ -160,7 +160,7 @@ _BODIES = {CROUCHING: _CROUCHING, LYING: _LYING}
 PART_FACTORS = {
     HEAD: 5.0,
     TRUNK: 1.0,
-    _NECK: 5.0,
+    NECK: 5.0,
     **dict.fromkeys(range(2, 6), 0.2),
     **dict.fromkeys(range(6, 10), 0.33),
 }

@@ -184,6 +184,8 @@ class Senses:
         look.point = (look.point + 1) % _POINTS
         if look.free and not was_seen:
             self._alarm(body, SEEN, other)
+            if self._fight.minds.fights(body):
+                self._fight.voices.sees(body)
 
     def _look_at_dead(self, body: MapBody, other: Body, look: _Look) -> None:
         """Find somebody dead once, in the stance in which he died [CONFIRMED: experiment]."""
