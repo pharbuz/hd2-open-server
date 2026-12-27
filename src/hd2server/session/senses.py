@@ -2,7 +2,8 @@
 
 They see and hear. Every soldier looks at everybody on the other side in turn, each time at one of five
 points of the body. The first point that is free raises the alarm. A shot is heard as far as
-the table of sounds says, but not farther than the soldier's own hearing. Evidence:
+the table of sounds says, but not farther than the soldier's own hearing. A wound, a bullet that only
+just misses and somebody dead in sight alarm as well. Evidence:
 docs/reference/soldiers.md, "Sight" and "Hearing", each with what was recorded on the original.
 
 [UNKNOWN] and left out: when the motion of somebody makes less than ``_IN_MOTION`` of the distance, and
@@ -14,14 +15,16 @@ from __future__ import annotations
 
 from collections.abc import Collection
 from dataclasses import dataclass
-from math import atan2, cos, degrees, dist, pi, sin
+from math import atan2, cos, degrees, dist, hypot, inf, pi, sin
 from typing import TYPE_CHECKING, NamedTuple
 
 from hd2server.gamefiles.figures import CROUCHING, LYING, STANDING
 from hd2server.gamefiles.scene import Vector
 from hd2server.session import combat
 from hd2server.session.bodies import Body
+from hd2server.session.peer import Peer
 from hd2server.session.script_machine import PASS
+from hd2server.session.snapshot import Shot
 from hd2server.session.troops import MapBody
 
 if TYPE_CHECKING:
@@ -29,6 +32,12 @@ if TYPE_CHECKING:
 
 SEEN = 0x20  # The type of alarm, as scripts name it [CONFIRMED: static, 0x599AF0].
 _SHOT = 2  # [CONFIRMED: static, 0x599E10; experiment]
+_SHOT_PAST = 1  # [CONFIRMED: static, 0x599EF0; experiment]
+_WOUND = 0x40  # [CONFIRMED: static, 0x599F90; experiment]
+_DEAD = 0x200  # [CONFIRMED: static, 0x5B27C0, 0x599A50; experiment]
+# A bullet goes past somebody who stands if it meets this and no part of the body: an upright cylinder with a
+# round top, in metres [CONFIRMED: experiment]. That of the other stances is [UNKNOWN].
+_ROUND, _ROUND_TOP = 0.5, 2.05
 _EARS = 0.25  # Metres above the place of a soldier [CONFIRMED: static, 0x45A8A0].
 _FIRST_LOOK = 4.0  # Seconds after the start of the map [CONFIRMED: static, 0x48ACA0].
 _BETWEEN_LOOKS = 0.95  # Seconds between two at the same one [CONFIRMED: experiment on Burgundy3].
@@ -36,6 +45,8 @@ _POINTS, _EYES = 5, 1  # Of a body, and which one is the head [CONFIRMED: static
 # How far somebody can be seen, in metres, and how much further in motion [CONFIRMED: experiment].
 _VISIBLE = {STANDING: 100.0, CROUCHING: 70.0, LYING: 50.0}
 _IN_MOTION = 1.6
+_TALLEST = 2.0  # Metres that a head can be above a place, and more.
+_DEAD_VISIBLE = 50.0  # [CONFIRMED: static, 0x571850]
 # Degrees to both sides of where the head looks [CONFIRMED: static, 0x571850], and how far it is turned to
 # the left [HYPOTHESIS]: that makes the -60 to +43 degrees that were measured.
 _HALF_VIEW, _HEAD_TURNED = 50.0, 6.0
@@ -67,6 +78,7 @@ class Senses:
         self._fight = fight
         self._looks: dict[tuple[int, int], _Look] = {}  # By the numbers of both, longest ago first.
         self._others: dict[int, list[Body]] = {}  # Whom a soldier can look at, by his number.
+        self._known_dead: set[tuple[int, int]] = set()  # A soldier, and whom he has found.
         self._played = 0.0  # Seconds since the map began.
         self._due = 0.0  # Looks that are still to be made.
 
@@ -74,6 +86,7 @@ class Senses:
         """Forget everything for a new round."""
         self._looks.clear()
         self._others.clear()
+        self._known_dead.clear()
         self._played = self._due = 0.0
 
     def go_through(self) -> None:
@@ -81,13 +94,15 @@ class Senses:
         self._played += PASS
         if self._played < _FIRST_LOOK:
             return
-        pairs = self._pairs()
+        pairs = self._pairs() + self._unknown_dead()
         there = {(body.number, other.number): (body, other) for body, other in pairs}
         for gone in self._looks.keys() - there.keys():
             del self._looks[gone]
         self._others.clear()
         for body, other in pairs:
-            self._looks.setdefault((body.number, other.number), _Look())
+            look = self._looks.setdefault((body.number, other.number), _Look())
+            if not other.health:
+                look.free = 0
             self._others.setdefault(body.number, []).append(other)
         self._due = min(self._due + len(pairs) * PASS / _BETWEEN_LOOKS, float(len(pairs)))
         while self._due >= 1:
@@ -117,10 +132,30 @@ class Senses:
             for other in others
         ]
 
+    def _unknown_dead(self) -> list[tuple[MapBody, Body]]:
+        """Return who can find whom dead, of any side."""
+        troops, peers = self._fight.troops, self._fight.peers.values()
+        # [UNKNOWN] Whether he is alarmed anew by the next death of a player.
+        living = {peer.number for peer in peers if peer.health}
+        self._known_dead = {pair for pair in self._known_dead if pair[1] not in living}
+        dead: list[Body] = [peer for peer in peers if _has_body(peer)]
+        dead += [one for one in troops.bodies.values() if not one.health and not one.is_hidden]
+        return [
+            (body, other)
+            for other in dead
+            for body in troops.awake()
+            if (body.number, other.number) not in self._known_dead
+            # Not quite the distance that counts, but without most of those who are too far away.
+            and dist(body.position, other.position) <= _DEAD_VISIBLE + _TALLEST
+        ]
+
     # --- Sight -------------------------------------------------------------
 
     def _look(self, body: MapBody, other: Body) -> None:
         look = self._looks[body.number, other.number]
+        if not other.health:
+            self._look_at_dead(body, other, look)
+            return
         if not _is_noticeable(body, other):
             look.free = 0
             return
@@ -134,6 +169,13 @@ class Senses:
         look.point = (look.point + 1) % _POINTS
         if look.free and not was_seen:
             self._alarm(body, SEEN)
+
+    def _look_at_dead(self, body: MapBody, other: Body, look: _Look) -> None:
+        """Find somebody dead once, in the stance in which he died [CONFIRMED: experiment]."""
+        point, look.point = look.point, (look.point + 1) % _POINTS
+        if _is_noticeable(body, other) and self._is_free(body, other, point):
+            self._known_dead.add((body.number, other.number))
+            self._alarm(body, _DEAD)
 
     def _is_free(self, body: MapBody, other: Body, point: int) -> bool:
         return self._is_clear(self.eyes(body), self._points_of(other)[point])
@@ -201,6 +243,31 @@ class Senses:
                 if dist((x, y + _EARS, z), place) <= min(weapon.heard, body.hearing):
                     self._alarm(body, _SHOT)
 
+    # --- What happens to him -----------------------------------------------
+
+    def wounded(self, body: Body, by: Body | None) -> None:
+        """Alarm a soldier whom somebody has hurt, of whatever side, in whatever way."""
+        if isinstance(body, MapBody) and body.health and by is not None and by is not body:
+            self._alarm(body, _WOUND)
+
+    def shot_past(
+        self,
+        shooter: Body,
+        shot: Shot,
+        weapon: combat.Weapon,
+        hits: Collection[tuple[combat.Hit, Body]],
+        reach: float,
+    ) -> None:
+        """Alarm the enemies whom a bullet only just misses before it ends."""
+        met = [body for _, body in hits]
+        for body, other in self._pairs():
+            if other is not shooter or body in met or body.stance != STANDING:
+                continue
+            away = _passes(shot, body.position)
+            if away is not None and away <= reach:
+                if self._fight.left_at(away, shooter, shot, weapon) > 0:
+                    self._alarm(body, _SHOT_PAST)
+
     # --- Alarm -------------------------------------------------------------
 
     def _alarm(self, body: MapBody, kind: int) -> None:
@@ -224,11 +291,44 @@ class Senses:
             self._alarm(body, SEEN)
 
 
+def _has_body(peer: Peer) -> bool:
+    """Tell whether a player lies dead on the map."""
+    only_watches = peer.loadout is not None and peer.loadout.only_watches
+    return peer.has_soldier and not peer.health and not only_watches
+
+
+def _passes(shot: Shot, place: Vector) -> float | None:
+    """Return after how many metres a bullet is nearest to somebody who stands, if that is near enough.
+
+    That a steep shot counts like the recorded level ones is a [HYPOTHESIS].
+    """
+    x, y, z = (a - b for a, b in zip(shot.muzzle, place, strict=True))
+    along, up, across = shot.direction
+    # Only the part of the way above the feet.
+    ground = -y / up if up else inf
+    first, last = (max(0.0, ground), inf) if up > 0 else (0.0, ground)
+    if last < 0 or (not up and y < 0):
+        return None
+    top, flat = _ROUND_TOP - _ROUND, along * along + across * across
+
+    def beside(at: float) -> float:
+        above = max(0.0, y + at * up - top)
+        return hypot(x + at * along, z + at * across, above)
+
+    # Nearest from above, nearest to the middle of the round top, and as high as that middle.
+    level = -(x * along + z * across)
+    ways = [level / flat if flat else 0.0, level - (y - top) * up, (top - y) / up if up else 0.0]
+    at = min((min(max(way, first), last) for way in ways), key=beside)
+    return at if beside(at) <= _ROUND else None
+
+
 def _is_noticeable(body: MapBody, other: Body) -> bool:
     """Tell whether somebody is near enough and in front, whatever stands between."""
     is_moving = other.walk is not None if isinstance(other, MapBody) else other.is_moving
     far = _VISIBLE.get(STANDING if other.seat else other.stance, _VISIBLE[STANDING])
     far *= _IN_MOTION if is_moving else 1.0
+    if not other.health:  # However he was going when he died.
+        far = _DEAD_VISIBLE
     eyes = combat.head(body.position, body.stance)
     there = combat.head(other.position, other.stance)
     if dist(eyes, there) > min(far, body.sight):
