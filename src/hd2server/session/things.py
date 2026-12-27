@@ -113,7 +113,7 @@ class Things:
         (never recorded with documents), but the seat is free again.
         """
         if body.seat is not None:
-            body.seat = None
+            body.seat, body.pitch = None, 0.0
             return ()
         lost = [] if body.held is None else [body.held]
         for number, item in reversed(body.items.items()):

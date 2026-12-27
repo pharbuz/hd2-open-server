@@ -182,10 +182,7 @@ def test_he_runs_on_when_somebody_comes_near() -> None:
     x, y, z = hidden = body.position
     body.yaw = 0.0
     stage.peers[0].position = x + 10.0, y, z
-    _play(stage, 4, lambda: body.walk is not None)
-    if body.walk is None:  # He faces away, so he has to hear of him.
-        run_action(lambda: stage.fight.minds.notices(body, stage.peers[0], stage.peers[0].position))
-        _play(stage, 4, lambda: body.walk is not None)
+    assert _play(stage, 4, lambda: body.walk is not None) < 4
     _play(stage, 15, lambda: body.walk is None)
     assert dist(body.position, hidden) > 5
 

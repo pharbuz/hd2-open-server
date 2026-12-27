@@ -84,8 +84,13 @@ WEAPONS = {
     263: Weapon(425, 80, 1.65),  # MAS 36
 }
 # Machine guns that are mounted, by the item number of what they fire [CONFIRMED: experiment for
-# 211 and 216]: Type 97, the Tiger's MG 34 and MG 42.
-MOUNTED = {199: Weapon(750, 200, 2), 211: Weapon(450, 75, 2), 216: Weapon(725, 75.4, 2)}
+# 211 and 216; the weapon 34 of ``items.sav`` for 202]: M1919, Type 97, the Tiger's MG 34 and MG 42.
+MOUNTED = {
+    202: Weapon(705, 85.3, 2),
+    199: Weapon(750, 200, 2),
+    211: Weapon(450, 75, 2),
+    216: Weapon(725, 75.4, 2),
+}
 # Head gear of the class that includes the helmet that was tested (69); the game's names of all
 # these items are helmets. Caps and berets are another class.
 HELMETS = frozenset({27, 32, 69, *range(73, 87), 227})

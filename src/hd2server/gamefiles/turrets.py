@@ -118,6 +118,52 @@ class Turret:
         return (sideways + pi) % (2 * pi) - pi, upwards
 
 
+@dataclass(frozen=True, slots=True)
+class Mount:
+    """A mounted gun on the map: where its barrel is, where it points, and how far it turns."""
+
+    origin: Vector
+    yaw: float  # Radians, as in the states: 0 is along x.
+    pitch: float
+    up: float
+    down: float
+    left: float
+    right: float
+
+    def _turns(self, way: Vector) -> tuple[float, float]:
+        x, y, z = way
+        aside = (atan2(z, x) - self.yaw + pi) % (2 * pi) - pi
+        return aside, atan2(y, hypot(x, z)) - self.pitch
+
+    def reaches(self, place: Vector) -> bool:
+        """[CONFIRMED: static, 0x4AE070, 0x4AD9F0; experiment] Tell whether it can point at a place."""
+        x, y, z = (a - b for a, b in zip(place, self.origin, strict=True))
+        aside, upwards = self._turns((x, y, z))
+        return -self.right < aside < self.left and -self.down < upwards < self.up
+
+    def held(self, way: Vector) -> Vector:
+        """Return the direction nearest to a way in which it can point, of length one."""
+        aside, upwards = self._turns(way)
+        yaw = self.yaw + max(-self.right, min(self.left, aside))
+        pitch = self.pitch + max(-self.down, min(self.up, upwards))
+        return cos(yaw) * cos(pitch), sin(pitch), sin(yaw) * cos(pitch)
+
+
+def read_mount(model: Model, place: Place) -> Mount | None:
+    """Return how the gun of a mounted weapon stands on the map."""
+    turret = next(iter(read_turrets(model).items()), None)
+    if turret is None:
+        return None
+    gun, one = turret
+    barrel = next(node for node in model.nodes if _BARREL.match(node.name))
+    ahead = {gun: (0.0, 0.0)}
+    pivot, end = (place.apply(one.barrel.locate(at, ahead)) for at in ((0.0, 0.0, 0.0), _FORWARD))
+    x, y, z = (b - a for a, b in zip(pivot, end, strict=True))
+    origin = place.apply(one.barrel.locate(barrel.place.position, ahead))
+    limits = one.up, one.down, one.left, one.right
+    return Mount(origin, atan2(z, x), atan2(y, hypot(x, z)), *limits)
+
+
 def joint_of(model: Model, node: Node) -> tuple[list[Place], Joint]:
     """Return the fixed steps up from a node, and the rest from the first one that turns."""
     fixed: list[Place] = []

@@ -406,8 +406,9 @@ class GameSessionHost(asyncio.DatagramProtocol):
         for peer in self._loaded_peers():
             self._send(peer, (self._next_update(peer),))
             self._resend_oldest(peer, now)
-        states = self._fight.troops.states()
-        if states is not None:
+        for states in (self._fight.troops.states(), self._fight.guns.states()):
+            if states is None:
+                continue
             for peer in self._loaded_peers():
                 self._send(peer, (self._next_update(peer, states),))
         if self._spawn_points is not None:
@@ -730,6 +731,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
             # Reliable states have counted against the allowance already.
             if not newest or peer.event_allowance.take():
                 ammunition = self._vehicles.ammunition(state)
+                if (gun := self._vehicles.gun(state.entity)) is not None:
+                    ammunition = self._fight.guns.ammunition(gun)
                 self._fight.fire(peer, shot, ammunition, self._vehicles.weapon(state))
         for car in steps:
             if self._fight.mines.drive_over(peer, car):

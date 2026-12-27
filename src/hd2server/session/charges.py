@@ -38,7 +38,7 @@ if TYPE_CHECKING:
 
 # From the request to the end of the work [CONFIRMED: experiment, both within 0.1 s].
 _WORK_TIMES = {LAY_CHARGE: 3.0, DEFUSE: 4.0, USE: 2.0}  # Seconds; the last one a picture.
-_GOES_OFF, _GUN_READY, _GUN_DESTROYED = 1, 1, 2  # What scripts say of an explosion and a gun.
+_GOES_OFF, _GUN_READY, GUN_DESTROYED = 1, 1, 2  # What scripts say of an explosion and a gun.
 _ONLY_BURNS = 666  # A thing with an animation; what follows is not known here.
 _CAMERA = 229  # [CONFIRMED: static, 0x58CBF0; experiment]
 
@@ -208,7 +208,7 @@ class Charges:
             case Blast(is_on=is_on):
                 return int(is_on)
             case Gun(is_destroyed=is_destroyed):
-                return _GUN_DESTROYED if is_destroyed else _GUN_READY
+                return GUN_DESTROYED if is_destroyed else _GUN_READY
             case Deposit(is_filled=is_filled):
                 return int(is_filled)
             case Switch(state=state):
@@ -222,7 +222,7 @@ class Charges:
                 self._fight.broadcast(world.charge_state(entity, ChargeState(state)))
                 self._change(charge, ChargeState(state))
         elif isinstance(other := self._others.get(entity), Gun):
-            if state == _GUN_DESTROYED and not other.is_destroyed:
+            if state == GUN_DESTROYED and not other.is_destroyed:
                 self._others[entity] = replace(other, is_destroyed=True)
                 self._fight.broadcast(world.gun_destroyed(entity))
         elif isinstance(other, Switch):  # No client is told [CONFIRMED: static, 0x63DAC0].

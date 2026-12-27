@@ -223,6 +223,11 @@ class Senses:
         eyes = self._points_of(body, stance)[_EYES]
         return any(self._is_clear(eyes, there) for there in self._points_of(other))
 
+    def count_free(self, body: MapBody, other: Body) -> int:
+        """Return how many points of somebody no wall hides from a soldier now."""
+        eyes = self.eyes(body)
+        return sum(self._is_clear(eyes, there) for there in self._points_of(other))
+
     def aims(self, other: Body, points: Collection[int], away: float) -> list[Vector]:
         """Return the places at which one can aim who sees these points of somebody."""
         figures = self._fight.figures

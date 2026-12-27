@@ -16,6 +16,7 @@ from hd2server.bits import BitWriter
 from hd2server.gamefiles.cars import CarModel
 from hd2server.gamefiles.map_objects import ZoneArea
 from hd2server.gamefiles.scene import Place
+from hd2server.gamefiles.turrets import Mount
 from hd2server.session.explosions import Mine
 from hd2server.session.map_soldiers import MapSoldier
 from hd2server.session.script_calls import (
@@ -87,6 +88,7 @@ class Gun:
     # How who fires it holds the body: the stance and the yaw.
     posture: tuple[int, float] | None = field(default=None, compare=False)
     weapon: int | None = field(default=None, compare=False)  # Which item it is.
+    mount: Mount | None = field(default=None, compare=False)
 
     def write(self, writer: BitWriter, used: Collection[int]) -> None:
         writer.add(_GUN_DESTROYED if self.is_destroyed else _GUN_READY, 2)
