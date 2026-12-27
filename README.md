@@ -159,5 +159,5 @@ publishers. It contains no original game code or assets; you need your own copy 
 game for interoperability testing.
 
 The code and documentation of this project are licensed under the
-[Apache License, Version 2.0](LICENSE). The license does not cover the original game, its
+[MIT License](LICENSE). The license does not cover the original game, its
 files or its trademarks, which belong to their owners.
