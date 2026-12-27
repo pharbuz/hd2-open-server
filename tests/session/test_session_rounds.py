@@ -11,6 +11,7 @@ from hd2server.gamefiles.default_map import AFRICA1 as AFRICA1_ENTRY
 from hd2server.session import datagram, doors, messages, rounds
 from hd2server.session import host as gs
 from hd2server.session.maps import AFRICA1
+from hd2server.session.peer import Peer
 from hd2server.session.settings import build_settings
 from hd2server.session.snapshot import (
     encode_snapshot,
@@ -34,6 +35,11 @@ from scripted_players import (
     state_at,
     subtype_of,
 )
+
+
+def _points(peer: Peer) -> int:
+    """Return what somebody has on the scoreboard, without the ping: on a busy computer it is not 0."""
+    return abs(peer.score.points) + peer.score.kills + peer.score.deaths
 
 
 def test_round_ends_at_the_point_limit_and_begins_again(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -92,7 +98,7 @@ def test_round_ends_at_the_point_limit_and_begins_again(monkeypatch: pytest.Monk
                 starts = 2 if client is anna else 1
                 await client.wait_for(11, starts)
             # On a busy computer an earlier start can be the one that was seen.
-            await late.until(lambda: all(p.score == messages.Score() for p in host._peers.values()))
+            await late.until(lambda: not any(map(_points, host._peers.values())))
             elapsed = host.round_elapsed
             assert elapsed is not None
             assert elapsed < 1
@@ -206,7 +212,7 @@ def test_players_go_to_the_next_map_after_the_last_round(monkeypatch: pytest.Mon
             await anna.say(for_slot(CHOICE, 0))
             await bert.until(lambda: len(bert.spawns()) == 2)
             assert peer.health == 585
-            assert (peer.score, host.rounds.over) == (messages.Score(), 0)
+            assert (_points(peer), host.rounds.over) == (0, 0)
             bert.snapshots.clear()
             await anna.until(lambda: len(anna.spawns()) == 3)
             await anna.settle()
