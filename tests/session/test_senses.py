@@ -285,6 +285,39 @@ def test_what_is_not_heard() -> None:
     assert not _guard(stage).is_alarmed
 
 
+@pytest.mark.parametrize(
+    ("distance", "party", "has_target", "alarm"),
+    # On Sicily1, where all hear 90 m: he from 88 m came, he from 91 m did not.
+    [(88.0, 2, True, 0x100), (91.0, 2, True, 0), (88.0, 4, True, 2), (88.0, 2, False, 0)],
+)
+def test_a_shot_of_a_comrade_tells_whom_he_fights(
+    distance: float,
+    party: int,
+    has_target: bool,
+    alarm: int,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    points, place = _points(_ONCE), (-distance, 0.0, 0.0)
+    posts = (
+        replace(points.posts[0], hearing=90.0),
+        Stationed("other", _OTHER, place, 0.0, party, 200.0, 90.0),
+    )
+    world = replace(points.world, things=(_GUARD, _OTHER))
+    stage = Stage(players=1)
+    stage.set_points(replace(points, world=world, posts=posts))
+    peer, fight = stage.peers[0], stage.fight
+    peer.position = (-300.0, 0.0, 0.0)
+    fight.things.table = {_THOMPSON: Item(1.0, 1, Kind.WEAPON, heard=200.0)}
+    monkeypatch.setattr(fight.minds, "target_of", lambda _: peer if has_target else None)
+    comrade = fight.troops.bodies[96]
+    run_action(lambda: fight.senses.hear_shot(comrade, _THOMPSON, place))
+    guard = _guard(stage)
+    assert guard.alarm == alarm
+    if alarm == 0x100:
+        assert guard.alarmed_by == (peer, peer.position)
+    assert not comrade.is_alarmed
+
+
 def test_a_client_cannot_invent_where_a_shot_is() -> None:
     stage = _stage()
     stage.fight.things.table = {_THOMPSON: Item(1.0, 1, Kind.WEAPON, heard=100.0)}

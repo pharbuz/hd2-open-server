@@ -151,6 +151,10 @@ class Gunner:
         self._idle = 0.0  # Seconds since the last round of the gun.
 
     @property
+    def target(self) -> Body | None:
+        return self._target
+
+    @property
     def is_on(self) -> bool:
         return self._body.seat is not None
 
