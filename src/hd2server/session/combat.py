@@ -78,6 +78,9 @@ WEAPONS = {
     28: Weapon(480, 75, 2),  # BAR
     29: Weapon(550, 75, 2),  # Bren
     31: Weapon(480, 84, 2),  # Degtyarev
+    260: Weapon(275, 15, 13),  # Parabellum P08 with silencer
+    262: Weapon(385, 82, 1.5),  # Gewehr 43
+    263: Weapon(425, 80, 1.65),  # MAS 36
 }
 # Machine guns that are mounted, by the item number of what they fire [CONFIRMED: experiment for
 # 211 and 216]: Type 97, the Tiger's MG 34 and MG 42.

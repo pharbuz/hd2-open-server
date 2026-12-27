@@ -183,7 +183,7 @@ The two horizontal axes of the map get a random number each, so the spread depen
 
 ### The first shot [CONFIRMED: experiment, 20 fights]
 
-After `OnAlarm` with `EndScript` the next message puts the weapon from the shoulder into the hands (0.2 to 0.3 s), 0.1 s later he lies down and raises it (action 1). The first shot (action 2) comes 1.0 s after that if the weapon was just taken, 0.4 s if he lies with it in the hands already, 0.2 s if he crouches. Loading is action 5 with the object of the magazine (65535 when he has none any more: he goes on without) and the number of shots. Half a second after the enemy is dead he lowers the weapon (action 0).
+After `OnAlarm` with `EndScript` the next message puts the weapon from the shoulder into the hands (0.2 to 0.3 s), 0.1 s later he lies down and raises it (action 1). The first shot (action 2) comes 1.0 s after that if the weapon was just taken, 0.4 s if he lies with it in the hands already, 0.2 s if he crouches. Loading is action 5 with the object of the magazine (65535 when he has none any more: he goes on without) and the number of shots. Half a second after the enemy is dead he lowers the weapon (action 0); here also when he only loses sight of him [HYPOTHESIS]. The first burst had 1 to 4 shots (8, 14, 7 and 7 of 36).
 
 **Stance** (0x54C050): he lies down for a target at least 20 m away and at most 10 degrees higher or lower, with class 3, 4, 5 or 12 and a free line; otherwise he crouches if the line is free then, or stands. After 6 s (3 s if the enemy is nearer than 10 m) he chooses again.
 
@@ -271,7 +271,7 @@ By these numbers class 2 is a pistol, 3 a submachine gun, 4 a rifle, 6 a weapon 
 **Posture** (0x54C050) while shooting: lying if the point of the map's network has a free line for it, the target is at least 20 m away and at most 10 degrees higher or lower, and the weapon is of class 3, 4, 5 or 0xC; otherwise crouching, if the point
 is free for that; otherwise standing.
 
-**Against somebody in a vehicle of kind 4 or 0x15** (0x554980) he shoots only with class 6: he takes such a weapon out, goes into its range and shoots for 4 s. Without one he prefers a target on foot, else he hides, or runs away from it.
+**Against somebody in a vehicle of kind 4 or 0x15** (0x554980) he shoots only with class 6: he takes such a weapon out, goes into its range and shoots for 4 s. Without one he prefers a target on foot, else he hides, or runs away from it. Not here yet: a soldier of this server shoots at people in tanks with any weapon.
 
 **Search** (0x5402C0, 0x540C40), from the events of his group (below):
 

@@ -30,19 +30,18 @@ if TYPE_CHECKING:
     from hd2server.session.senses import Sight
 
 _ENEMY = 2  # The party. The mind of comrades and prisoners was not read: they do not fight.
-_HANDED_OVER = 0.2  # Seconds until he does something, and those from raising the weapon to the
-_AIMS = {LYING: 0.4, CROUCHING: 0.2, STANDING: 0.2}  # first shot [CONFIRMED: experiment];
-_AIMS_WITH_NEW = 1.0  # so many if he has just taken it from the shoulder. Standing: like crouching.
-_BURST, _PAUSE = (0.1, 0.4), (
-    0.3,
-    0.7,
-)  # Seconds, before he has shot at this one for the first time.
-_LOWERS_AFTER = 0.5  # Seconds after the last enemy whom he saw is dead [CONFIRMED: experiment].
+_HANDED_OVER = 0.2  # Seconds until he does something.
+# Seconds from raising the weapon to the first shot [CONFIRMED: experiment]; that of standing is taken
+# from crouching. The second number: when he has just taken the weapon.
+_AIMS = {LYING: 0.4, CROUCHING: 0.2, STANDING: 0.2}
+_AIMS_WITH_NEW = 1.0
+_FIRST_BURST = 0.1, 0.4  # Seconds, before he has shot at this one [CONFIRMED: static].
+# Seconds after the last enemy whom he saw is dead [CONFIRMED: experiment]. That it is the same when he
+# only loses sight of him is a [HYPOTHESIS].
+_LOWERS_AFTER = 0.5
 _SPREAD = 0.1  # Of the limits below, to both sides.
-_LIES_FROM, _LIES_AT_MOST = (
-    20.0,
-    10.0,
-)  # Metres, and degrees up or down [CONFIRMED: static, 0x54C050].
+_LIES_FROM = 20.0  # Metres [CONFIRMED: static, 0x54C050],
+_LIES_AT_MOST = 10.0  # and degrees up or down.
 _SETTLES, _SETTLES_NEAR, _NEAR = 6.0, 3.0, 10.0  # Seconds in one stance, and metres to the enemy.
 _LIE_WITH = frozenset({3, 4, 5, 12})  # Classes of weapons.
 _TURNS_FROM = 2.0  # Degrees between two directions that the clients are told; local policy.
@@ -69,7 +68,7 @@ class _Rate:
 
 
 _MACHINE_GUN = _Rate((0.48, 0.38), (1.4, 2.52), (10, 100), (10, 100))
-_RATES = {
+_RATES: dict[int, _Rate] = {  # By the class of the weapon.
     FirearmClass.PISTOL: _Rate((0.11, 0.05), (0.48, 1.0), (5, 25), (5, 20)),
     FirearmClass.SUBMACHINE_GUN: _Rate((0.38, 0.095), (0.58, 1.48), (5, 50), (5, 50)),
     FirearmClass.RIFLE: _Rate((0.28, 0.093), (0.48, 1.78), (5, 50), (10, 100)),
@@ -152,8 +151,11 @@ class Minds:
                 body.deeds.append(Deed(LOWERS))
             return
         mind.alone = 0.0
-        if body.walk is not None:
+        if (walk := body.walk) is not None:
+            # [UNKNOWN] What the original does with a walk that a signal began in the fight. Here he stops
+            # and his script goes on as if he had arrived, so that it does not wait for good.
             body.walk = body.told = None
+            self._fight.scripts.go_on(body.post.name, walk)
         if body.held is None:
             self._take_weapon(mind)
             return
@@ -185,6 +187,8 @@ class Minds:
         item = body.held_item
         if item is None or (known := self._fight.things.table.get(item)) is None:
             return None, None
+        if not self._rounds(body):
+            return None, None
         return known.firearm, combat.WEAPONS.get(item)
 
     def _take_weapon(self, mind: _Mind) -> None:
@@ -201,24 +205,21 @@ class Minds:
         aims = max(mind.ready, _AIMS[mind.body.stance])
         mind.is_raised, mind.ready = True, aims
         mind.body.deeds.append(Deed(RAISES))
-        # [HYPOTHESIS] The first burst begins with the raising of the weapon: after lying down
-        # it was one shot in most recordings, after crouching one to four.
-        self._begin_burst(mind, away=None, firearm=None)
-        assert mind.burst is not None
-        mind.burst += _AIMS[CROUCHING]
 
     def _begin_burst(self, mind: _Mind, away: float | None, firearm: Firearm | None) -> None:
-        rate = None if firearm is None or away is None else _RATES.get(FirearmClass(firearm.kind))
+        rate = None if firearm is None or away is None else _RATES.get(firearm.kind)
         mind.burst_shots = 0
         if rate is None or away is None:
-            low, high = _BURST
-            mind.burst = low + (high - low) * self._random()
+            low, high = _FIRST_BURST
+            # It counts from the first shot, but for a part of a pass: 36 recorded ones had 1 to 4 shots,
+            # 8, 14, 7 and 7 times [CONFIRMED: experiment].
+            mind.burst = mind.ready + low + (high - low) * self._random() - PASS * self._random()
         else:
             mind.burst = self._about(_between(rate.burst, rate.burst_from, away))
 
     def _end_burst(self, mind: _Mind, away: float, firearm: Firearm) -> None:
         """Wait for the longer one of the pause between two bursts and of his breath."""
-        rate = _RATES.get(FirearmClass(firearm.kind))
+        rate = _RATES.get(firearm.kind)
         pause = 0.0 if rate is None else self._about(_between(rate.pause, rate.pause_from, away))
         mind.burst, mind.pause = None, max(pause, self._breath(away) + _AFTER_BREATH)
 

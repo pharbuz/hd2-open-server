@@ -83,6 +83,15 @@ def _deeds(stage: Stage, seconds: float) -> list[tuple[float, int]]:
     return done
 
 
+def _wall() -> GameMap:
+    """Return a wall 10 m before the soldier."""
+    wall = GameMap()
+    corners = [(10.0, -5.0, -20.0), (10.0, 9.0, -20.0), (10.0, 9.0, 20.0), (10.0, -5.0, 20.0)]
+    wall.add_face((corners[0], corners[1], corners[2]))
+    wall.add_face((corners[0], corners[2], corners[3]))
+    return wall
+
+
 def _shots(deeds: list[tuple[float, int]]) -> list[float]:
     return [at for at, action in deeds if action == SHOOTS]
 
@@ -147,12 +156,13 @@ def test_he_shoots_at_somebody_far_away_who_looks_at_him() -> None:
 def test_he_lowers_the_weapon_when_the_enemy_is_gone() -> None:
     stage = _stage(30.0)
     assert _shots(_deeds(stage, _READY + 4))
-    _player(stage).position = 500.0, 0.0, 0.0
-    ((at, action),) = _deeds(stage, 5)
-    assert action == LOWERS and 0.4 <= at <= 1.1  # He looks twice a second.
-    _player(stage).position = 30.0, 0.0, 0.0
-    again = _deeds(stage, 5)
-    assert [action for _, action in again][:2] == [RAISES, SHOOTS]
+    free, stage.fight.walls = stage.fight.walls, _wall()
+    after = _deeds(stage, 10)  # He looks at one point after the other.
+    assert [action for _, action in after if action != SHOOTS] == [LOWERS]
+    assert after[-1][1] == LOWERS and after[-1][0] - max([0.0, *_shots(after)]) >= 0.4
+    stage.fight.walls = free
+    again = _deeds(stage, 9)  # He may have to load.
+    assert again[0][1] == RAISES and _shots(again)
 
 
 def test_comrades_and_hidden_soldiers_do_not_fight() -> None:
@@ -165,10 +175,7 @@ def test_comrades_and_hidden_soldiers_do_not_fight() -> None:
 def test_he_does_not_shoot_at_who_is_behind_a_wall() -> None:
     stage = _stage(20.0)
     assert _shots(_deeds(stage, 8))
-    wall = GameMap()
-    corners = [(10.0, -5.0, -20.0), (10.0, 9.0, -20.0), (10.0, 9.0, 20.0), (10.0, -5.0, 20.0)]
-    wall.add_face((corners[0], corners[1], corners[2]))
-    wall.add_face((corners[0], corners[2], corners[3]))
+    wall = _wall()
     stage.fight.walls = wall
     _deeds(stage, 5)  # He looks at one point after the other.
     assert not _shots(_deeds(stage, 8))
@@ -200,3 +207,132 @@ def test_nobody_gains_when_a_soldier_kills_a_player() -> None:
     player.health = 0
     stage.fight.count_death(_guard(stage), player)
     assert (player.score.points, player.score.deaths) == (before[0], before[1] + 1)
+
+
+def test_a_walk_that_the_fight_ends_lets_the_script_go_on() -> None:
+    stage = _stage(30.0)
+    points = _points(_KAR98, 2, "")
+    source = """OnAlarm() { EndScript(); }
+        OnSignal(1) { HUMAN_MoveFromFrame(Post, 60); SaveGameValue(1, 7); }"""
+    stage.set_points(replace(points, programs={"guard": read_code(source)}))
+    _deeds(stage, _READY + 2)
+    scripts = stage.fight.scripts
+    machine = scripts._machine
+    assert machine is not None
+    machine.signal("guard", 1)
+    _deeds(stage, 3)
+    assert scripts._saved[1] == 7
+    assert _guard(stage).walk is None
+
+
+def test_the_nearer_player_is_the_target() -> None:
+    stage = _stage(30.0)
+    far = _player(stage)
+    near = stage.peers[1] = Peer(1, 1001, b"Bert", "127.0.0.1", 0.0)
+    near.health = 585
+    far.position, near.position = (30.0, 0.0, 0.0), (-500.0, 0.0, 0.0)
+    _deeds(stage, _READY + 1)
+    assert _guard(stage).yaw == pytest.approx(0.0, abs=0.05)
+    near.position = 10.0, 0.0, 5.0  # Far from the line to the other one.
+    _deeds(stage, 3)
+    assert near.health < 585
+
+
+def test_a_player_who_leaves_is_no_target_any_more() -> None:
+    stage = _stage(20.0, _MP40)
+    _deeds(stage, _READY + 2)
+    del stage.fight.peers[0]
+    run_action(lambda: [stage.fight.scripts.go_through() for _ in range(20)] and None)
+    assert SHOOTS not in [deed.action for deed in _guard(stage).deeds][1:]
+
+
+def test_a_new_round_ends_the_fight() -> None:
+    stage = _stage(20.0)
+    assert _deeds(stage, _READY + 2)
+    stage.fight.clear()
+    assert not _deeds(stage, 3)  # Nobody looks yet.
+    assert _guard(stage).shouldered == _WEAPON
+
+
+def _with_comrade(party: int, side: int) -> Stage:
+    stage = _stage(30.0)
+    points = _points(_KAR98, 2, "Human_SetAiMode_Aggressive();")
+    guard = points.world.things[0]
+    assert isinstance(guard, MapSoldier)
+    other = replace(guard, entity=96, side=side, items=())
+    post = Stationed("other", other, (10.0, 0.0, 0.0), 0.0, party, 1.0, 0.0, 100)
+    stage.set_points(
+        replace(
+            points,
+            world=replace(points.world, things=(guard, other)),
+            posts=(*points.posts, post),
+            entities={"guard": 95, "other": 96},
+        )
+    )
+    return stage
+
+
+def test_he_does_not_shoot_through_a_comrade() -> None:
+    stage = _with_comrade(2, messages.AXIS)
+    assert not _shots(_deeds(stage, _READY + 6))
+    stage.fight.troops.bodies[96].position = 10.0, 0.0, 10.0
+    assert _shots(_deeds(stage, 4))
+
+
+@pytest.mark.parametrize(("side", "is_hurt"), [(messages.AXIS, False), (messages.ALLIES, True)])
+def test_a_bullet_does_not_hurt_his_own_side(side: int, is_hurt: bool) -> None:
+    stage = _with_comrade(2 if side == messages.AXIS else 4, side)
+    other, guard = stage.fight.troops.bodies[96], _guard(stage)
+    before = other.health
+    shot = Shot((1.0, 0.0, 0.0), (0.0, 1.2, 0.0))
+    run_action(lambda: stage.fight.soldier_shoots(guard, shot, combat.WEAPONS[_MP40]))
+    assert (other.health < before) is is_hurt
+
+
+def test_he_loads_without_a_magazine_too() -> None:
+    stage = _stage(30.0)
+    magazines = []
+
+    def go_on() -> None:
+        for _ in range(400):
+            stage.fight.scripts.go_through()
+            deeds = _guard(stage).deeds
+            magazines.extend(deed.magazine for deed in deeds if deed.action == LOADED)
+            deeds.clear()
+            _player(stage).health = 585
+
+    run_action(go_on)
+    assert magazines[:3] == [_LOAD, 0xFFFF, 0xFFFF]
+
+
+def test_scatter_grows_with_a_lower_difficulty() -> None:
+    widest = []
+    for difficulty in (1, 2, 3):
+        stage = _stage(30.0)
+        stage.fight.troops.set_difficulty(difficulty)
+        stage.fight.clear()
+        minds, guard = stage.fight.minds, _guard(stage)
+        guard.shooting = 100.0
+        minds.begin(guard)
+        mind = minds._minds[95]
+        aims = [
+            minds._scattered(mind, (1.0, 0.0, 0.0), Firearm(4, 1.4, 3.8, 0.2)) for _ in range(3000)
+        ]
+        assert {y for _, y, _ in aims} == {0.0}
+        widest.append(max(abs(z) for _, _, z in aims))
+    # Standing: at most 1 m by the stance and 0.5 m more, at 100 m.
+    assert widest == [pytest.approx(0.015 * times, rel=0.12) for times in (2, 1.5, 1)]
+
+
+@pytest.mark.parametrize("kind", [8, 77])
+def test_a_weapon_of_an_unknown_class_does_not_stop_the_server(kind: int) -> None:
+    stage = _stage(20.0)
+    odd = replace(_ITEMS[_KAR98], firearm=Firearm(kind, 0.1, 2.0, 1.0))
+    stage.fight.things.table = _ITEMS | {_KAR98: odd}
+    assert _shots(_deeds(stage, 12))
+
+
+def test_a_weapon_without_known_rounds_is_not_used() -> None:
+    stage = _stage(20.0)
+    stage.fight.things.table = _ITEMS | {_CLIP: Item(0.1, 0, Kind.OTHER)}
+    assert not _deeds(stage, 12)

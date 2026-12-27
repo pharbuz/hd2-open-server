@@ -114,8 +114,9 @@ def test_health_of_soldiers() -> None:
 
 
 @pytest.mark.skipif(not (GAME_DIR / "Patch.dta").exists(), reason="game dir not present")
-def test_numbers_are_those_of_the_games_item_table() -> None:
-    with GameFiles(GAME_DIR) as files:
+@pytest.mark.parametrize("sabre", [False, True])
+def test_numbers_are_those_of_the_games_item_table(sabre: bool) -> None:
+    with GameFiles(GAME_DIR, sabre=sabre) as files:
         data = files.read("tables\\items.sav")
     items, at = [], 0
     while at < len(data):  # A flag, then 504 bytes for an item that exists.
@@ -127,7 +128,11 @@ def test_numbers_are_those_of_the_games_item_table() -> None:
     for number, power in combat.KNIVES.items():
         assert names[number].startswith("knife")
         assert power == unpack_from("<f", items[number], 0x94)[0]
+    # Three weapons differ in Sabre Squadron (B52); its own ones are only in its table.
+    others = {23, 26, 28} if sabre else {260, 262, 263}
     for number, weapon in combat.WEAPONS.items():
+        if number in others:
+            continue
         assert weapon.power == unpack_from("<f", items[number], 0x94)[0]
         assert (weapon.reach, weapon.falloff) == pytest.approx(
             unpack_from("<2f", items[number], 0xBC)
@@ -145,7 +150,8 @@ def test_numbers_are_those_of_the_games_item_table() -> None:
         gun = items[names.index(name)]
         assert unpack_from("<I", gun, 0x150)[0] == number
         shell = explosions.SHELLS[number]
-        assert (shell.power, shell.radius) == unpack_from("<2f", gun, 0xE0)
+        if not (sabre and number == 209):  # Another one of B52.
+            assert (shell.power, shell.radius) == unpack_from("<2f", gun, 0xE0)
 
 
 def _record(number: int) -> int:

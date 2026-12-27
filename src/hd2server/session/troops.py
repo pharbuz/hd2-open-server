@@ -330,4 +330,5 @@ class Troops:
             return
         body.is_hidden, body.told = is_hidden, None
         body.was_woken |= not is_hidden
+        body.deeds.clear()
         self._news[body.number] = is_hidden

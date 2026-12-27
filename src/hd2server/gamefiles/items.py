@@ -19,6 +19,7 @@ _WEIGHT, _SIZE, _KIND = 0x6C, 0x70, 0x84
 _MODEL, _MODEL_SIZE = 0x2C, 20
 _NOISE = 0x98  # Of a weapon: the group of its shot in the table of sounds.
 _INTERVAL, _LOADING, _SCATTER = 0x9C, 0xB4, 0xC4
+_MOST_ROUNDS = 255  # 8 bits in the messages.
 _ROUNDS = 0xAC  # Of ammunition: how many fit into the weapon at once.
 _CLASSES = {0: 0x130, 5: 0x140}  # Where the class of a firearm is, by the same number as below.
 _HOLD = 0x13C  # Of a weapon; pistols do not have it.
@@ -108,7 +109,7 @@ def read_items(data: bytes, shots: Sequence[float] = ()) -> dict[int, Item]:
                 _hold(record, kind),
                 _heard(record, kind, shots),
                 _firearm(record, kind),
-                int(_real(record, _ROUNDS)) if kind == Kind.OTHER else 0,
+                _rounds(record, kind),
             )
             at += _RECORD
         at += _FLAG
@@ -137,6 +138,12 @@ def _real(record: bytes, at: int) -> float:
     if not isfinite(number):
         raise ValueError("a number of an item is not finite")
     return number
+
+
+def _rounds(record: bytes, kind: int) -> int:
+    """Return the shots in one magazine; 0 for what is none and for what no message can tell."""
+    rounds = _real(record, _ROUNDS) if kind == Kind.OTHER else 0
+    return int(rounds) if 1 <= rounds <= _MOST_ROUNDS else 0
 
 
 def _firearm(record: bytes, kind: int) -> Firearm | None:

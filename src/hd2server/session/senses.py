@@ -66,12 +66,14 @@ class Senses:
     def __init__(self, fight: Fight) -> None:
         self._fight = fight
         self._looks: dict[tuple[int, int], _Look] = {}  # By the numbers of both, longest ago first.
+        self._others: dict[int, list[Body]] = {}  # Whom a soldier can look at, by his number.
         self._played = 0.0  # Seconds since the map began.
         self._due = 0.0  # Looks that are still to be made.
 
     def clear(self) -> None:
         """Forget everything for a new round."""
         self._looks.clear()
+        self._others.clear()
         self._played = self._due = 0.0
 
     def go_through(self) -> None:
@@ -83,8 +85,10 @@ class Senses:
         there = {(body.number, other.number): (body, other) for body, other in pairs}
         for gone in self._looks.keys() - there.keys():
             del self._looks[gone]
-        for pair in there:
-            self._looks.setdefault(pair, _Look())
+        self._others.clear()
+        for body, other in pairs:
+            self._looks.setdefault((body.number, other.number), _Look())
+            self._others.setdefault(body.number, []).append(other)
         self._due = min(self._due + len(pairs) * PASS / _BETWEEN_LOOKS, float(len(pairs)))
         while self._due >= 1:
             self._due -= 1
@@ -156,12 +160,18 @@ class Senses:
     def seen_by(self, body: MapBody) -> list[Sight]:
         """Return whom a soldier sees now."""
         found = []
-        for own, other in self._pairs():
-            look = self._looks.get((body.number, other.number)) if own is body else None
-            if look is not None and look.free:
+        for other in self._others.get(body.number, ()):
+            look = self._looks.get((body.number, other.number))
+            # Since the last pass he may have died or left.
+            if look is not None and look.free and other.health and self._is_there(other):
                 points = tuple(point for point in range(_POINTS) if look.free >> point & 1)
                 found.append(Sight(other, points, look.is_last_free))
         return found
+
+    def _is_there(self, other: Body) -> bool:
+        if isinstance(other, MapBody):
+            return not other.is_hidden
+        return self._fight.peers.get(other.number) is other
 
     def could_see(self, body: MapBody, stance: int, other: Body) -> bool:
         """Tell whether a soldier would see some point of somebody in another stance."""

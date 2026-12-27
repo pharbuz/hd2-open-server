@@ -55,6 +55,15 @@ def test_how_a_weapon_is_held(kind: int, stored: int, hold: int | None) -> None:
     assert read_items(bytes(record))[0].model == "w_kar98"
 
 
+@pytest.mark.parametrize(
+    ("stored", "rounds"), [(5.0, 5), (255.0, 255), (256.0, 0), (-1.0, 0), (0.5, 0)]
+)
+def test_rounds_that_a_message_can_tell(stored: float, rounds: int) -> None:
+    record = bytearray(_entry(0.1, 0, 0))
+    pack_into("<f", record, 4 + 0xAC, stored)
+    assert read_items(bytes(record))[0].rounds == rounds
+
+
 def test_volume_grows_with_the_size() -> None:
     assert [Item(1.0, size, 0).volume for size in range(3)] == [1, 2, 4]
 
@@ -73,6 +82,9 @@ def test_items_of_the_game() -> None:
     loaded = {item.ammunition for item in items.values() if item.ammunition is not None}
     assert {items[number].kind for number in loaded} == {Kind.OTHER}
     assert items[69] == Item(2.0, 2, Kind.HEAD_GEAR, model="B_US_HELMA")
+    # Whoever shoots from the hands hurts somebody, but for the flare pistol.
+    armed = {n for n, i in items.items() if i.model and i.firearm and i.firearm.kind != 8}
+    assert armed - {261} <= combat.WEAPONS.keys()
     kinds = {
         Kind.WEAPON: combat.WEAPONS,
         Kind.KNIFE: combat.KNIVES,
