@@ -134,6 +134,9 @@ class Minds:
         if (mind := self._minds.get(body.number)) is not None:
             mind.tactics.notices(about, place, is_noise=is_noise)
 
+    def fights(self, body: MapBody) -> bool:
+        return body.number in self._minds
+
     def target_of(self, body: MapBody) -> Body | None:
         """Return whom a soldier fights."""
         mind = self._minds.get(body.number)
@@ -166,7 +169,7 @@ class Minds:
         if mind.waits:
             return
         seen = self._fight.senses.seen_by(body)
-        if body.seat is not None and self._fight.vehicles.car(body.seat[0]) is not None:
+        if self._rides(body):
             # He does what his script says, and for him the alarm goes on until he is out of the car.
             return  # [UNKNOWN] Whether passengers fight, or get out for it.
         if self._is_on_errand(mind, seen):
@@ -210,6 +213,15 @@ class Minds:
                 self._load(mind, firearm)
         elif not mind.pause:
             self._shoot(mind, sight, firearm, weapon, away)
+
+    def _rides(self, body: MapBody) -> bool:
+        """Tell whether he sits in a car without a gun for him."""
+        vehicles = self._fight.vehicles
+        return (
+            body.seat is not None
+            and vehicles.car(body.seat[0]) is not None
+            and vehicles.gun_of(body.seat) is None
+        )
 
     def _is_on_errand(self, mind: _Mind, seen: list[Sight]) -> bool:
         """Tell whether he goes on with a walk that his script began.

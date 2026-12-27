@@ -612,10 +612,18 @@ def soldier_state(
     return writer.value, writer.width
 
 
-def gun_state(
-    seat: int, shots: int = 0, rounds: int | None = None, *, is_empty: bool = False
-) -> tuple[int, int]:
-    """Return the state of a mounted gun that a soldier of the map fires, and its width.
+@dataclass(frozen=True, slots=True)
+class GunEvents:
+    """What a gun did since the last state."""
+
+    seat: int = 0
+    shots: int = 0
+    rounds: int | None = None
+    is_empty: bool = False
+
+
+def gun_state(*guns: GunEvents, is_on_car: bool = False) -> tuple[int, int]:
+    """Return the state of a mounted gun, or of a car with guns, that soldiers of the map fire, and its width.
 
     [CONFIRMED: experiment] ``rounds`` is what is in the gun when he sits down. After the last shot it says
     that it is empty; that he loads it is not said.
@@ -623,18 +631,21 @@ def gun_state(
     writer = BitWriter()
     writer.add(0, 1)  # It stays where it is.
     writer.add(1, 1)
-    if rounds is not None:
-        writer.add(_GUN_VALUE, 3)
-        writer.add(seat, 3)
-        writer.add(rounds, 10)
-    for _ in range(shots):
-        writer.add(_GUN_SHOT, 3)
-        writer.add(seat, 3)
-        writer.add(0, 2)
-    if is_empty:
-        writer.add(_GUN_STOPS, 3)
-        writer.add(seat, 3)
+    for gun in guns:
+        if gun.rounds is not None:
+            writer.add(_GUN_VALUE, 3)
+            writer.add(gun.seat, 3)
+            writer.add(gun.rounds, 10)
+        for _ in range(gun.shots):
+            writer.add(_GUN_SHOT, 3)
+            writer.add(gun.seat, 3)
+            writer.add(0, 2)
+        if gun.is_empty:
+            writer.add(_GUN_STOPS, 3)
+            writer.add(gun.seat, 3)
     writer.add(_END_OF_GUN_EVENTS, 3)
+    if is_on_car:
+        writer.add(0, 1)  # Nothing about the engine.
     return writer.value, writer.width
 
 

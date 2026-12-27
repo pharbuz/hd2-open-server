@@ -86,13 +86,10 @@ class Vehicles:
         turns = self._turns.setdefault(
             car.entity, {gun: turret.rest for gun, turret in armour.turrets.items()}
         )
-        for peer in self._peers.values():
-            if peer.seat is None or peer.seat[0] != car.entity or not peer.health:
-                continue
-            gun = peer.seat[1]
+        for gun, who in self.riders(car.entity):
             if gun in turns and not car.is_wrecked:
                 turns[gun] = armour.turrets[gun].follow(
-                    turns[gun], gun, car.place, (peer.yaw, peer.pitch), time
+                    turns[gun], gun, car.place, (who.yaw, who.pitch), time
                 )
         return turns
 
@@ -323,11 +320,46 @@ class Vehicles:
         gun = self._guns.get(state.entity)
         if gun is not None:
             return gun.item
-        car = self._cars[state.entity]
+        return self._fires(self._cars[state.entity], state.seat)
+
+    @staticmethod
+    def _fires(car: Car, seat: int) -> int | None:
         kinds = sorted({item for _, item in car.items})
         if len(kinds) > 1:
-            return kinds[state.seat - 1] if 0 < state.seat <= len(kinds) else None
-        return kinds[0] if kinds and state.seat in car.model.barrels else None
+            return kinds[seat - 1] if 0 < seat <= len(kinds) else None
+        return kinds[0] if kinds and seat in car.model.barrels else None
+
+    def gun_of(self, seat: tuple[int, int]) -> Gun | None:
+        """Return the gun that who sits there fires, the one of a car as it stands now."""
+        entity, number = seat
+        car = self._cars.get(entity)
+        if car is None:
+            gun = self._guns.get(entity)
+            return gun if gun is not None and gun.seat == number else None
+        weapon = car.model.weapons.get(number)
+        turret = None if car.model.armour is None else car.model.armour.turrets.get(number)
+        if weapon is None or turret is None or car.is_wrecked:
+            return None
+        item = self._fires(car, number)
+        magazines = tuple(own for own, kind in car.items if kind == item)
+        mount = turret.mount(car.place)
+        return Gun(
+            entity, item or 0, magazines, weapon=weapon, mount=mount, seat=number, is_on_car=True
+        )
+
+    def points_at(self, gun: Gun, way: Vector) -> float:
+        """Return the cosine between where a gun points and a way of length one."""
+        car = self._cars.get(gun.entity)
+        if car is not None and car.model.armour is not None:
+            turret, turn = car.model.armour.turrets[gun.seat], self.turns(car)[gun.seat]
+            now = turret.way(turn, gun.seat, car.place)
+        elif gun.mount is not None:
+            now = gun.mount.held(
+                way
+            )  # [UNKNOWN] how fast a mounted gun turns; it is there at once.
+        else:
+            return -1.0
+        return sum(a * b for a, b in zip(now, way, strict=True))
 
     def weapon(self, state: VehicleState) -> int | None:
         """Return which item fires from the seat."""
