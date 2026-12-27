@@ -309,7 +309,8 @@ def _has_body(peer: Peer) -> bool:
 def _passes(shot: Shot, place: Vector) -> float | None:
     """Return after how many metres a bullet is nearest to somebody who stands, if that is near enough.
 
-    That a steep shot counts like the recorded level ones is a [HYPOTHESIS].
+    That a steep shot counts like the recorded level ones is a [HYPOTHESIS]; what a shot does that begins
+    inside the space is [UNKNOWN], here it counts.
     """
     x, y, z = (a - b for a, b in zip(shot.muzzle, place, strict=True))
     along, up, across = shot.direction

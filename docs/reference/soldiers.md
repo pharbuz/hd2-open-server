@@ -309,6 +309,25 @@ is free for that; otherwise standing.
 * `_Zombie`, or an enemy nearer than 15 m: he drops his things, stands up, raises his hands and stays so for 30 s [HYPOTHESIS for the hands: message 0x34];
 * otherwise he runs away, and does the same when he finds no way.
 
+### A fight on the original and here [CONFIRMED: experiment, 2026-12-27]
+
+One soldier with a Kar 98 on Burgundy3 (`bur03_26`), a player put 45 m before him and taken away or killed later. One run for each of the three modes on the original, so the times are examples and no medians:
+
+| | `_Aggressive` | `_Defensive` | `_Zombie` |
+|---|---|---|---|
+| First | lies and shoots for 2 s | lies and shoots, 27 s without a step | lies and shoots, 10 s |
+| Then | stands up, sprints straight for the player, stops 13 m from him, crouches and shoots | | |
+| Player gone | goes on slowly, crouched, for some metres | runs crouched to a point 26 m away | runs crouched to a point 9 to 11 m away |
+| There | weapon up, 16 s | weapon up, 22 s | weapon up, 18 to 19 s |
+| End | walks home upright; `OnAlarmDone` about 3 s after he is there | the same | the same |
+
+* **A fourth way to go**, after silent, walking, on guard and running: the **sprint**, 5.67 m a second standing. Only soldiers who attack were seen to use it.
+* **Where he searches**: `_Zombie` at points with some cover (`cooperative.md`, "Ways"), 7 to 12 m to walk from his place; both recorded points are such ones. `_Defensive` at any point 20 to 30 m away; the recorded one has no cover. Which of them he takes: the nearest to the place of the event [HYPOTHESIS, fits the three].
+* **Cover is never sought in an attack** [CONFIRMED: static, 0x50D380]: the two marks that a point has to have for it exclude each other, so he always goes straight for the target.
+
+**This server** (`session/tactics.py`) follows these rules. In the same `_Aggressive` run he shoots 1.9 s, sprints, stops 13.1 m from the player and goes home afterwards. Differences that are known: he goes about 5 m on after the kill, where the original went 2.
+Left out: giving up and the changing reactions, the memory of a group, turning back for news on the way, a longer stay at a point with good cover, running instead of sprinting indoors [HYPOTHESIS], vehicles and mounted weapons; and in the choice of the target the points for who fights him, for comrades and for shots just fired.
+
 ## How an alarm is passed on [CONFIRMED: static, 0x5BDD30, 0x5BE280]
 
 Soldiers of one group (`+0x40` of the mind) share **one memory of events**. An event has a kind, the one who told it, the one it is about, a place and a life: 30 s for somebody lost, 20 s for noises (0x3000000B, C, D, F), 10 s for hits, shots past him and what he brings along when
@@ -336,7 +355,7 @@ Who shoots at his own side and is no player does no harm.
 
 ## What is still [UNKNOWN]
 
-* Goal 6 (mounted weapons), what kind 3 does, the events 0x20000004 and 0x10000003, what else sets the point `+0x190` besides the start, how a place is judged covered (0x54B1F0, 0x54CF80, 0x551FE0).
+* Goal 6 (mounted weapons), what kind 3 does, the events 0x20000004 and 0x10000003, what else sets the point `+0x190` besides the start, what makes a point a good one (0x54B1F0, 0x54CF80, 0x551FE0).
 * When a player who stops is lost.
 * When somebody who moves gets another factor than 1.6, and where the head of a soldier points while he stands.
 * Whether a hidden soldier can be hit, and what killing a comrade costs: not looked for in this search.

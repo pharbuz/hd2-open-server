@@ -36,7 +36,7 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
 |---|---|---|---|
 | B1 | ~~Two-client LAN test: round timer, distinct spawns~~ DONE 2026-12-22 | — | INTEROP record in `STATUS.md` |
 | B2 | ~~Decode round start and player messages from the original server~~ DONE 2026-12-22 (scripted clients) | — | `docs/reference/session-transport-31568.md`, "Session messages" |
-| B3 | DONE 2026-12-27: the community master lists this server; it sends no challenge (`docs/protocol.md` §3) | — | listed while it runs, gone afterwards |
+| B3 | DONE 2026-12-27: the list of the community master had one entry more while this server ran, seen by its length in one start and stop; it sends no challenge (`docs/protocol.md` §3) | — | listed while it runs, gone afterwards |
 | B4 | GameSpy records. Live `numplayers` DONE 2026-12-22; players and teams DONE 2026-12-24 from the original's program; empty answers and heartbeats DONE 2026-12-26 against recordings. An answer with players stays unrecorded: the original declines scripted clients there, which have no CD key (`docs/protocol.md`, 2c) | — | byte-exact tests against the recorded answers |
 | B5 | Maps and styles. All deathmatch maps DONE 2026-12-22 (real client on Burma1 and Africa5); occupation 2026-12-24 (`docs/reference/occupation.md`); objectives on all ten maps 2026-12-25 (`docs/reference/objectives.md`); cooperative: B38 to B43 | original-server captures | client plays another style on our server |
 | B6 | ~~Decode join records~~ DONE 2026-12-22 | — | fields documented; tests build records from fields |

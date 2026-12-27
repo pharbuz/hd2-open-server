@@ -141,8 +141,8 @@ the original stops when the player has joined. No real client has joined it from
   `hd2.master`, `hd2.available` and `hd2.ms14`. An undated guide
   (<https://autoconfig.hidden-and-dangerous.net/articles/fixing-hidden-and-dangerous-2-multiplayer>)
   uses Qtracker, `65.112.87.186`, UDP 27900 instead; whether that one answers is [UNKNOWN].
-- **That master lists this server** [CONFIRMED: experiment, 2026-12-27]: the answer to a list request (TCP 28910, SDK server browser, no filter) had 282 bytes before, 289 while this server sent its heartbeats, and 282 again within a minute after it had stopped: one entry of flags, address and port.
-  It sends **no challenge** and does not answer the SDK's availability check, so a heartbeat without an answer is no fault. The entry itself was not decrypted, and no client has joined from that list yet.
+- **That master listed one more server while this one ran** [CONFIRMED: experiment, 2026-12-27, one start and one stop]: the answer to a list request (TCP 28910, SDK server browser, no filter) had 282 bytes before, 289 while this server sent its heartbeats, and 282 again within a minute after it had stopped: one entry of flags, address and port.
+  It sends **no challenge** and does not answer the SDK's availability check, so a heartbeat without an answer is no fault. The entry itself was not decrypted, so that it is this server follows only from the times; no client has joined from that list yet.
 - Challenge/response handshake confirmed by the string
   "No challenge value was received from the master server."
 
