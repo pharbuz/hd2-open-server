@@ -9,6 +9,7 @@ from dataclasses import replace
 import pytest
 
 from conftest import GAME_DIR
+from hd2server.bits import BitWriter
 from hd2server.gamefiles.game_map import GameFiles, MapModels
 from hd2server.gamefiles.items import ITEM_TABLE, Item, Kind, read_items
 from hd2server.gamefiles.map_objects import ZoneArea, load_objects
@@ -211,6 +212,24 @@ def test_what_happens_to_things() -> None:
     assert [wing.locked for wing in wings] == [True, True]
     stage.fight.clear()
     assert stage.fight.doors.state(_LEFT) == 0
+
+
+def test_a_script_moves_the_barrier() -> None:
+    """Recorded on Burgundy1: up, up again, down, and down again; who joins learns how it stands."""
+    moves = "; delay(100); ".join(f"SetActorState(p, {state})" for state in (1, 1, 0, 0, 1))
+    stage = _stage(lever=f'frame p; FRM_FindFrame(p, "pole"); {moves};')
+    points = stage.fight.points
+    assert points is not None
+    pole = world.Barrier(55)
+    things = replace(points.world, things=(*points.world.things, pole))
+    stage.set_points(replace(points, world=things, entities={**points.entities, "pole": 55}))
+    run_action(lambda: stage.play(1))
+    up, down = bytes.fromhex("ed0626"), bytes.fromhex("ed8626")
+    assert stage.sent == [up, up, down, down, up]
+    for used, state in ((stage.fight.used, 0), ((), 1)):
+        writer = BitWriter()
+        pole.write(writer, used)
+        assert (writer.width, writer.to_bytes()) == (2, bytes([state]))
 
 
 def test_everybody_in_the_box_dies() -> None:

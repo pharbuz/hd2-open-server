@@ -34,6 +34,8 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
+- Cannons and the barrier, B42 part (b) (2026-12-27, `session/gunners.py`, `docs/reference/soldiers.md`, "At a cannon"; `map-objects.md`, "Barrier"): defenders of Sicily1 go to the Flak and fire shells, whoever sits at a Pak only aims, as on the
+  original (three recordings). A `_Zombie` fires a mounted gun too: that he does not was a wrong reading, and all gunners of Sicily1 were silent here. Bullets begin at the muzzle. Scripts move the barrier of Burgundy1; its message and that of the original are equal byte for byte. Verified by recordings and unit tests, not with a real client.
 - Soldiers of the missions use mounted machine guns, B42 part (a) (2026-12-27, `session/gunners.py`, `docs/reference/soldiers.md`, "At a mounted machine gun"): by script or, when they defend themselves, by themselves; bursts, waits, loading and leaving as in
   six recordings of the original with scripted players; the same case played with one on this server. Not matched: at 71 m the original hits more often (6 of 106 shots, here none of 448). Cannons are not used yet. No real client was there yet.
 - B3 (2026-12-27, allowed by the human): the list of the community master had one entry more while this server ran (one start and stop, the entry was not decrypted). For that the list was asked for a few times over TCP, which goes beyond the heartbeat that was allowed; not to be repeated without the human's yes. Open: a real client that joins from the internet list (B49).
@@ -76,7 +78,7 @@ is unchanged (`docs/workflows/hermes.md`).
 - Cooperative games, B38 parts 2 and 3 (2026-12-26, `docs/reference/cooperative.md`): `--style cooperative`. The scripts of a mission run (`gamefiles/script_language.py`, `session/script_machine.py`) and
   decide who is hidden and who wakes, as in 14 recordings of the original; soldiers of the map are in the states and can be shot, for a point and a kill; common lives, the end of the round and the
   new beginning follow the program, the clock and the equipment message byte for byte. A real Sabre Squadron client played on this server (Libya1, 2026-12-26, Windows, 5 min 40 s on the map): it shot a soldier for 1 kill, used up 5 lives, lost the round and began the next one.
-  **Not yet:** the soldiers do not use cannons or drive (B42, B43).
+  **Not yet:** the soldiers do not drive (B42).
 - Cooperative games, B38 part 1 (2026-12-26, `docs/reference/cooperative.md`, "The roster"): the nine missions of Sabre Squadron load with their 735 soldiers, who are in the roster
   as on the original (recorded with scripted clients on all nine; Burgundy3 to the last bit but the objectives), and the decoder reads the roster, the clock and what is said about soldiers. The size of
   Burgundy1 and Burgundy2 was measured. Fixed on the way: on Czech2 with objectives the players' object numbers began at 0 instead of 12.
@@ -556,7 +558,7 @@ capture: local only
 
 ## In progress
 
-B42, `feature/b42-mounted-weapons`: mounted machine guns in the hands of soldiers. Then the cannons and the barrier of Burgundy1.
+B42, `feature/b42-cannons`: cannons and the barrier of Burgundy1. Then the vehicles that soldiers drive.
 
 ## Blockers
 

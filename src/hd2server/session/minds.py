@@ -315,13 +315,6 @@ class Minds:
                 return stance
         return STANDING
 
-    def _is_line_free(self, temper: Temper, sight: Sight) -> bool:
-        """[CONFIRMED: static, 0x574B50] Whether what he sees of the target is enough to shoot at it."""
-        if sight.is_last_free:
-            return True
-        wanted = {Temper.ZOMBIE: inf, Temper.DEFENSIVE: 3, Temper.AGGRESSIVE: 1}[temper]
-        return len(sight.points) >= wanted
-
     # --- Shots ----------------------------------------------------------------
 
     def _shoot(
@@ -338,7 +331,7 @@ class Minds:
         assert mind.burst is not None
         if mind.rounds is None:
             mind.rounds = self._rounds(body)
-        if not mind.ready and mind.rounds and self._is_line_free(mind.tactics.temper, sight):
+        if not mind.ready and mind.rounds and sight.is_enough(mind.tactics.temper):
             eyes = self._fight.senses.eyes(body)
             aim = self._aim(body, sight, away)
             if not self._is_comrade_in_the_way(body, eyes, aim):

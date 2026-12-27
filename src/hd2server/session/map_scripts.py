@@ -282,10 +282,12 @@ class MapScripts:
                 if (start_point := ways.nearest(here)) is not None:
                     end = self._random.choice(ways.within(start_point, metres))
         soldier = self._fight.troops.named(script.thing)
+        if end is None:
+            return
         if soldier is not None and soldier.seat is not None:
             # [CONFIRMED: experiment] At a gun he does not go, and his script never comes past this.
             script.errand = soldier.seat
-        elif end is not None:
+        else:
             script.errand = self._fight.troops.send(script.thing, end)
 
     def _tell(self, name: str, arguments: tuple[Value, ...]) -> bool:

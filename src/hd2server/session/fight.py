@@ -52,6 +52,9 @@ _TO_PLAYERS, _TO_SOLDIERS = {1: 0.2, 2: 0.4, 4: 1.2}, 1.2
 _LOG = logging.getLogger(__name__)
 
 
+type Fighter = Peer | MapBody
+
+
 class Fight:
     """The damage on one map; the host tells it what the players report."""
 
@@ -75,7 +78,7 @@ class Fight:
         self.inverse_damage = 100  # and the percentage of that which comes back.
         self.spawn_protection = _SPAWN_PROTECTION
         self.restarts = 0  # How often everything on the map was put back.
-        self.used: set[int] = set()  # Doors not as at the start and destroyed tanks, by entity.
+        self.used: set[int] = set()  # Doors and barriers not as at the start, destroyed tanks.
         self.targets: list[explosions.Target] = []
         self.random = Random()
         self.things = Things(broadcast, self.random)
@@ -172,7 +175,7 @@ class Fight:
         self._strike(shooter, shot, weapon, None)
 
     def fire(
-        self, gunner: Peer | MapBody, shot: Shot, ammunition: int | None, weapon: int | None = None
+        self, gunner: Fighter, shot: Shot, ammunition: int | None, weapon: int | None = None
     ) -> None:
         """Let a mounted gun or the gun of a car fire."""
         if ammunition is None or not combat.is_plausible(
@@ -182,10 +185,10 @@ class Fight:
         self.senses.hear_shot(gunner, weapon, shot.muzzle)
         if ammunition in combat.MOUNTED:
             self._strike(gunner, shot, combat.MOUNTED[ammunition], None)
-        elif ammunition in explosions.SHELLS and isinstance(gunner, Peer):
+        elif ammunition in explosions.SHELLS:
             self._hit_by_shell(gunner, shot, explosions.SHELLS[ammunition])
 
-    def _hit_by_shell(self, gunner: Peer, shot: Shot, shell: explosions.Explosive) -> None:
+    def _hit_by_shell(self, gunner: Fighter, shot: Shot, shell: explosions.Explosive) -> None:
         """Let a shell go off at the first thing in its way, without the time that it flies."""
         reached = [hit.reached for hit, _ in self.traced(shot, gunner)]
         met = self.wrecks.meet(shot, gunner)
@@ -208,7 +211,7 @@ class Fight:
             self.explode((x, y, z), shell, gunner)
 
     def _strike(
-        self, shooter: Peer | MapBody, shot: Shot, weapon: combat.Weapon | None, blow: float | None
+        self, shooter: Fighter, shot: Shot, weapon: combat.Weapon | None, blow: float | None
     ) -> None:
         hits = self.traced(shot, shooter)
         met = self.wrecks.meet(shot, shooter)
@@ -224,7 +227,7 @@ class Fight:
         self._damage_targets([found for found in losses if not found[0].is_gone], cause)
 
     def _losses_of_things(
-        self, shooter: Peer | MapBody, shot: Shot, weapon: combat.Weapon, reach: float
+        self, shooter: Fighter, shot: Shot, weapon: combat.Weapon, reach: float
     ) -> list[tuple[explosions.Target, float]]:
         """Return what a bullet does to the things that it meets [CONFIRMED: static, experiment]."""
         solids = self._in_the_way_of(shooter)
@@ -241,11 +244,11 @@ class Fight:
 
     def _strike_first(
         self,
-        shooter: Peer | MapBody,
+        shooter: Fighter,
         shot: Shot,
         weapon: combat.Weapon | None,
         blow: float | None,
-        hits: list[tuple[combat.Hit, Peer | MapBody]],
+        hits: list[tuple[combat.Hit, Fighter]],
         met: Met | None,
     ) -> None:
         if met is not None and all(met.distance < hit.reached for hit, _ in hits):
@@ -266,9 +269,9 @@ class Fight:
 
     def _strike_player(
         self,
-        shooter: Peer | MapBody,
+        shooter: Fighter,
         shot: Shot,
-        hits: list[tuple[combat.Hit, Peer | MapBody]],
+        hits: list[tuple[combat.Hit, Fighter]],
         weapon: combat.Weapon | None,
         blow: float | None,
     ) -> None:
@@ -313,7 +316,7 @@ class Fight:
             )
             self.count_death(shooter, victim)
 
-    def everybody(self) -> list[Peer | MapBody]:
+    def everybody(self) -> list[Fighter]:
         """Return the players and the soldiers of the map whom one can see."""
         return [*self.peers.values(), *self.troops.awake()]
 
@@ -336,10 +339,10 @@ class Fight:
         else:
             self.things.hand_over(other, peer, move)
 
-    def _everybody_at_all(self) -> list[Peer | MapBody]:
+    def _everybody_at_all(self) -> list[Fighter]:
         return [*self.peers.values(), *self.troops.bodies.values()]
 
-    def traced(self, shot: Shot, shooter: Body) -> list[tuple[combat.Hit, Peer | MapBody]]:
+    def traced(self, shot: Shot, shooter: Body) -> list[tuple[combat.Hit, Fighter]]:
         """Return everybody in the line of a shot, but not who sits behind the plates of a car."""
         return [
             (hit, other)
@@ -372,11 +375,11 @@ class Fight:
 
     def hurt_inside(
         self,
-        victim: Peer | MapBody,
+        victim: Fighter,
         damage: float,
         place: Vector,
         direction: Vector,
-        by: Peer | MapBody,
+        by: Fighter,
     ) -> None:
         """Let a bullet that came through a car hurt who sits there; it always hits the trunk."""
         lost = combat.truncated(self._by_difficulty(by, victim, damage))
@@ -418,8 +421,8 @@ class Fight:
 
     def _hit_by_shot(
         self,
-        shooter: Peer | MapBody,
-        victim: Peer | MapBody,
+        shooter: Fighter,
+        victim: Fighter,
         shot: Shot,
         hit: combat.Hit,
         damage: float,
@@ -453,9 +456,7 @@ class Fight:
         )
         self.count_death(shooter, victim)
 
-    def _by_difficulty(
-        self, shooter: Peer | MapBody, victim: Peer | MapBody, damage: float
-    ) -> float:
+    def _by_difficulty(self, shooter: Fighter, victim: Fighter, damage: float) -> float:
         """[CONFIRMED: static, 0x5AE520] Return what a bullet does in a cooperative mission."""
         if not self.troops.bodies:
             return damage
@@ -464,7 +465,7 @@ class Fight:
             return damage * _TO_PLAYERS.get(difficulty, 1.0)
         return damage * (_TO_SOLDIERS if difficulty == 1 and isinstance(shooter, Peer) else 1.0)
 
-    def _are_friends(self, shooter: Peer | MapBody, victim: Peer | MapBody) -> bool:
+    def _are_friends(self, shooter: Fighter, victim: Fighter) -> bool:
         """[UNKNOWN] What the rules for friends say when a player shoots at a comrade: here nothing."""
         return (
             isinstance(victim, Peer)
@@ -472,15 +473,13 @@ class Fight:
             and self.occupation.are_friends(shooter, victim)
         )
 
-    def _is_spared(self, shooter: Peer | MapBody, victim: Peer | MapBody) -> bool:
+    def _is_spared(self, shooter: Fighter, victim: Fighter) -> bool:
         """Tell whether the rules keep friends from hurting each other."""
         if isinstance(shooter, MapBody):  # [CONFIRMED: static, 0x5AE520] They never do.
             return shooter.side == victim.side
         return not self.friendly_fire and self._are_friends(shooter, victim)
 
-    def _comes_back(
-        self, shooter: Peer | MapBody, victim: Peer | MapBody, lost: int | None
-    ) -> bool:
+    def _comes_back(self, shooter: Fighter, victim: Fighter, lost: int | None) -> bool:
         """Take health from who hurts the own side; True when that happened.
 
         [CONFIRMED: experiment] It comes before the damage of the victim. Of 550 the original took
@@ -504,8 +503,8 @@ class Fight:
 
     def _shot_comes_back(
         self,
-        shooter: Peer | MapBody,
-        victim: Peer | MapBody,
+        shooter: Fighter,
+        victim: Fighter,
         lost: int,
         part: int,
         offset: Vector,
@@ -622,7 +621,7 @@ class Fight:
             grenade.go(direction, min(reached))
         return bool(reached)
 
-    def explode(self, place: Vector, explosive: explosions.Explosive, by: Peer | None) -> None:
+    def explode(self, place: Vector, explosive: explosions.Explosive, by: Fighter | None) -> None:
         """Hurt everybody near an explosion, the one who caused it too, and what can explode.
 
         When the one who caused it has left, only other things explode. None: it was the map.
@@ -666,12 +665,12 @@ class Fight:
                     reached, losses[len(near) + len(cars) :], strict=True
                 )
             ],
-            by,
+            by if isinstance(by, Peer) else None,
         )
         for (car, _), loss in zip(cars, losses[len(near) :], strict=False):
             if self.wrecks.is_open(self.walls, car, place):
                 self.wrecks.hit_by_blast(car, place, loss * explosive.to_people, by)
-        if by is not None and self.peers.get(by.number) is not by:
+        if isinstance(by, Peer) and self.peers.get(by.number) is not by:
             return
         for (victim, _), damage in zip(near, losses[: len(near)], strict=True):
             if explosions.is_open(self.walls, place, victim.position):
@@ -680,7 +679,12 @@ class Fight:
                 )
 
     def hurt_by_blast(
-        self, victim: Peer | MapBody, damage: float, by: Peer | None, *, is_of_the_map: bool = False
+        self,
+        victim: Fighter,
+        damage: float,
+        by: Fighter | None,
+        *,
+        is_of_the_map: bool = False,
     ) -> None:
         """Let an explosion hurt a player, who may have died of a wreck a moment before."""
         lost = combat.truncated(damage)
@@ -738,7 +742,7 @@ class Fight:
     def geometry(self) -> Geometry:
         return (self.points or AFRICA1).geometry
 
-    def kill(self, victim: Peer | MapBody) -> None:
+    def kill(self, victim: Fighter) -> None:
         """Let somebody die because a script says so [CONFIRMED: static, 0x435E50]."""
         victim.lose_health(victim.health)
         self.broadcast(
@@ -749,7 +753,7 @@ class Fight:
     def set_fuel(self, entity: int, litres: float) -> None:
         self.vehicles.set_fuel(entity, litres)
 
-    def _count_soldier(self, shooter: Peer | MapBody | None, victim: MapBody) -> None:
+    def _count_soldier(self, shooter: Fighter | None, victim: MapBody) -> None:
         """Count the death of a soldier of the map.
 
         [CONFIRMED: experiment] An enemy is a point and a kill. What a comrade costs is [UNKNOWN], and
@@ -764,7 +768,7 @@ class Fight:
         if shooter.score.rank != rank:
             self.broadcast(messages.promoted(shooter.number, shooter.score.rank))
 
-    def count_death(self, shooter: Peer | MapBody | None, victim: Peer | MapBody) -> None:
+    def count_death(self, shooter: Fighter | None, victim: Fighter) -> None:
         """Count a death; nobody gains from it when the one who caused it has left."""
         if victim.health:
             self.senses.wounded(victim, shooter)

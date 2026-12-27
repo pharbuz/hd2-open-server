@@ -38,18 +38,18 @@ OnAlarmDone() { SaveGameValue(1, _LoadGameValue(1) + 1); HUMAN_SetAlarm(false); 
 
 
 @cache
-def _burgundy3() -> tuple[SpawnPoints, GameMap, dict[int, Item], Figures]:
+def _load(name: str) -> tuple[SpawnPoints, GameMap, dict[int, Item], Figures]:
     with GameFiles(GAME_DIR, sabre=True) as files:
-        models = MapModels(files, "co_burgundy3")
+        models = MapModels(files, name)
         items = read_items(files.read(ITEM_TABLE))
-        points = playable(load_objects(models), "co_burgundy3")
+        points = playable(load_objects(models), name)
         assert points is not None
         return points, load_map(models), items, load_figures(files, items, combat.HELMETS)
 
 
 def _stage(mode: str, seed: int = 3, script: str = "") -> Stage:
     """Return Burgundy 3 with ``bur03_26`` alone, and a player far away."""
-    points, walls, items, figures = _burgundy3()
+    points, walls, items, figures = _load("co_burgundy3")
     stage = Stage(players=1)
     stage.fight.walls, stage.fight.figures = walls, figures
     stage.fight.random = random.Random(seed)
@@ -156,7 +156,7 @@ def _posts(mode: str, place: Vector) -> set[tuple[float, float]]:
         tactics = Tactics(stage.fight, _soldier(stage))
         point = tactics._post_near(place)
         assert point is not None
-        x, _, z = _burgundy3()[0].ways.points[point]
+        x, _, z = _load("co_burgundy3")[0].ways.points[point]
         found.add((round(x, 1), round(z, 1)))
     return found
 
@@ -196,11 +196,11 @@ def test_who_lost_half_of_his_health_defends_himself() -> None:
 
 def test_without_ways_he_shoots_from_where_he_is_and_the_fight_ends() -> None:
     stage = _stage("Aggressive")
-    points = _burgundy3()[0]
+    points = _load("co_burgundy3")[0]
     assert stage.fight.points is not None
     bare = replace(points, ways=type(points.ways)(), programs=stage.fight.points.programs)
     stage.set_points(bare)
-    stage.fight.things.table = _burgundy3()[2]
+    stage.fight.things.table = _load("co_burgundy3")[2]
     for body in stage.fight.troops.bodies.values():
         body.is_hidden = body.number != _NUMBER
     _alarm(stage)
@@ -255,7 +255,7 @@ def test_an_aggressive_one_goes_after_the_player_himself() -> None:
     tactics = Tactics(stage.fight, body)
     tactics.notices(stage.peers[0], (-60.0, 0.0, 12.0), is_noise=True)
     tactics._start_search()
-    points = _burgundy3()[0].ways.points
+    points = _load("co_burgundy3")[0].ways.points
     for _ in range(20):
         point = tactics._way_round()
         assert point is not None and dist(points[point], body.position) >= 10

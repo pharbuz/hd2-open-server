@@ -177,7 +177,7 @@ def _parse_args(argv: Sequence[str] | None = None) -> tuple[argparse.Namespace, 
         default=Style.DEATHMATCH.name.lower(),
         help="What the players fight for (default deathmatch); the others need --map-list and "
         "--game-dir, cooperative also --sabre-squadron. In a cooperative game the enemies walk "
-        "around, see and hear the players and fight them, but do not drive or use cannons yet",
+        "around, see and hear the players and fight them, but do not drive yet",
     )
     parser.add_argument(
         "--coop-lives",

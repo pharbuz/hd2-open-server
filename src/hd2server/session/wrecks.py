@@ -213,7 +213,9 @@ class Wrecks:
         if restarts == self._fight.restarts and car is not None:
             self._wreck(car, by)
 
-    def hit_by_shell(self, met: Met, shell: explosions.Explosive, by: Peer) -> explosions.Explosive:
+    def hit_by_shell(
+        self, met: Met, shell: explosions.Explosive, by: Peer | MapBody
+    ) -> explosions.Explosive:
         """Let a shell hit; return what explodes at that place afterwards."""
         if met.plate is None:
             return shell
@@ -268,7 +270,9 @@ class Wrecks:
     def is_open(self, walls: GameMap | None, car: Car, place: Vector) -> bool:
         return walls is None or explosions.is_clear(walls, car.position, place)
 
-    def hit_by_blast(self, car: Car, place: Vector, damage: float, by: Peer | None) -> None:
+    def hit_by_blast(
+        self, car: Car, place: Vector, damage: float, by: Peer | MapBody | None
+    ) -> None:
         """Let an explosion hurt the plate that is nearest to it, on whatever side that is."""
         armour = car.model.armour
         if armour is None or not armour.plates:

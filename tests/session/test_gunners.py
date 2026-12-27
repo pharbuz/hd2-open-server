@@ -2,19 +2,23 @@
 
 from __future__ import annotations
 
+import random
 from collections.abc import Callable
 from dataclasses import replace
-from math import degrees, dist, pi
+from math import atan2, degrees, dist, hypot, pi
 
 import pytest
-from test_tactics import _play, _soldier, _stage
+from test_tactics import _load, _play, _soldier, _stage
 
 from conftest import GAME_DIR
+from hd2server.gamefiles.items import FirearmClass
+from hd2server.gamefiles.scene import Vector
 from hd2server.session import combat, messages, reports
 from hd2server.session.gunners import Gunner, sit_down
 from hd2server.session.senses import Sight
 from hd2server.session.snapshot import Shot, gun_state
 from hd2server.session.troops import MapBody
+from hd2server.session.world import Gun
 from stage import Stage, run_action
 
 pytestmark = pytest.mark.skipif(
@@ -41,9 +45,11 @@ def _gunner(stage: Stage, body: MapBody) -> Gunner:
     return stage.fight.minds._minds[body.number].tactics.gunner
 
 
-def _shots(stage: Stage, seconds: float, until: Callable[[], bool] = lambda: False) -> list[float]:
+def _shots(
+    stage: Stage, seconds: float, until: Callable[[], bool] = lambda: False, entity: int = _GUN
+) -> list[float]:
     """Return when the gun fired, by what it had left."""
-    guns, gun = stage.fight.guns, stage.fight.vehicles.gun(_GUN)
+    guns, gun = stage.fight.guns, stage.fight.vehicles.gun(entity)
     assert gun is not None
     times, left = [], [guns.rounds(gun)]
 
@@ -240,10 +246,11 @@ def test_he_leaves_when_somebody_is_too_near(place: tuple[float, float, float]) 
     assert not _shots(stage, 0.1)
 
 
-def test_a_zombie_does_not_fire() -> None:
+def test_a_zombie_fires_too() -> None:
+    """Recorded: the first shot 1.7 seconds after the player came, although this kind never leaves."""
     stage, body = _manned(mode="Zombie")
     stage.peers[0].position = _AHEAD
-    assert not _shots(stage, 15)
+    assert _shots(stage, 6)
     assert body.seat is not None
 
 
@@ -308,3 +315,70 @@ def test_the_state_of_a_gun() -> None:
     assert value >> 8 & 1023 == 75
     assert gun_state(0, 1) == (0b100_00_000_000_10, 13)
     assert gun_state(0, 1, is_empty=True)[1] == 19
+
+
+# --- Cannons ---------------------------------------------------------------------
+
+_FLAK, _PAK = 111, 113
+_BEFORE_FLAK, _BEFORE_PAK = (55.1, 10.45, 44.1), (26.63, 4.87, 146.1)
+
+
+def _at_a_cannon(name: str, cannon: int, place: Vector) -> tuple[Stage, MapBody, Gun]:
+    """Return Sicily 1 with one soldier and his script, who goes to a cannon by himself, and a player before it."""
+    points, walls, items, figures = _load("co_sicily1")
+    stage = Stage(players=1)
+    stage.fight.walls, stage.fight.figures = walls, figures
+    stage.fight.random = random.Random(3)
+    stage.set_points(replace(points, programs={name: points.programs[name]}))
+    stage.fight.things.table = items
+    body = stage.fight.troops.named(name)
+    assert body is not None
+    for other in stage.fight.troops.bodies.values():
+        other.is_hidden = other is not body
+    stage.peers[0].position = place
+    # On the original he stood at the Flak with his back to them; the shots of others told him.
+    body.yaw = atan2(place[2] - body.position[2], place[0] - body.position[0])
+    gun = stage.fight.vehicles.gun(cannon)
+    assert gun is not None
+    _play(stage, 15, lambda: body.seat is not None)
+    assert body.seat == (cannon, 0)
+    return stage, body, gun
+
+
+def test_a_flak_fires_at_the_player() -> None:
+    stage, body, gun = _at_a_cannon("it_23", _FLAK, _BEFORE_FLAK)
+    assert stage.fight.guns.rounds(gun) == 20
+    assert len(_shots(stage, 5, entity=_FLAK)) > 5
+    assert body.seat == (_FLAK, 0)
+
+
+def test_a_shell_of_a_soldier_explodes_in_his_name() -> None:
+    stage, body, gun = _at_a_cannon("it_23", _FLAK, _BEFORE_FLAK)
+    peer = stage.peers[0]
+    peer.health, peer.protected_until = 585, 0.0
+    assert gun.mount is not None
+    x, y, z = gun.mount.origin
+    way = _BEFORE_FLAK[0] - x, _BEFORE_FLAK[1] + 1.2 - y, _BEFORE_FLAK[2] - z
+    stage.sent.clear()
+    direction = way[0] / hypot(*way), way[1] / hypot(*way), way[2] / hypot(*way)
+    shot = Shot(direction, gun.mount.muzzle(direction))
+    run_action(lambda: stage.fight.fire(body, shot, stage.fight.guns.ammunition(gun), gun.weapon))
+    assert peer.health == 0
+    told = messages.blown_up(0, 0, body.number, ())
+    assert any(record[:6] == told[:6] for record in stage.sent)
+
+
+def test_who_sits_at_a_pak_aims_but_never_fires() -> None:
+    stage, body, gun = _at_a_cannon("it_10", _PAK, _BEFORE_PAK)
+    _play(stage, 25)
+    assert body.seat == (_PAK, 0)
+    assert stage.fight.guns.rounds(gun) == 1
+
+
+def test_cannons_have_their_times_from_the_table() -> None:
+    items = _load("co_sicily1")[2]
+    flak, pak = items[46].firearm, items[259].firearm
+    assert flak is not None and pak is not None
+    assert (flak.kind, flak.interval, flak.loading) == (FirearmClass.CANNON, 0.3, 3.5)
+    assert (pak.kind, pak.interval, pak.loading) == (FirearmClass.CANNON, 3.0, 3.0)
+    assert all(items[number].firearm is None for number in (39, 62, 264))

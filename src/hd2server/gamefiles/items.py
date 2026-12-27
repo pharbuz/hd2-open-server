@@ -19,6 +19,8 @@ _WEIGHT, _SIZE, _KIND = 0x6C, 0x70, 0x84
 _MODEL, _MODEL_SIZE = 0x2C, 20
 _NOISE = 0x98  # Of a weapon: the group of its shot in the table of sounds.
 _INTERVAL, _LOADING, _SCATTER = 0x9C, 0xB4, 0xC4
+_CANNON_LOADING = 0xB8
+_FIXED = 4  # The size of what nobody carries.
 _MOST_ROUNDS = 255  # 8 bits in the messages.
 _ROUNDS = 0xAC  # Of ammunition: how many fit into the weapon at once.
 _CLASSES = {0: 0x130, 5: 0x140}  # Where the class of a firearm is, by the same number as below.
@@ -53,6 +55,7 @@ class FirearmClass(IntEnum):
     MACHINE_GUN = 5
     MOUNTED = 8  # A machine gun on a stand.
     AUTOMATIC_RIFLE = 12  # MP 44 and BAR.
+    CANNON = 0x100  # Our own number: the program tells them by the form of the item.
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,6 +151,10 @@ def _rounds(record: bytes, kind: int) -> int:
 
 
 def _firearm(record: bytes, kind: int) -> Firearm | None:
+    # Cannons, grenades and bazookas are of one kind.
+    if kind == Kind.GRENADE and unpack_from("<I", record, _SIZE)[0] == _FIXED:
+        interval, loading = (_real(record, at) / 1000 for at in (_INTERVAL, _CANNON_LOADING))
+        return Firearm(FirearmClass.CANNON, interval, loading, 0.0)
     if kind != Kind.WEAPON:
         return None
     after = _CLASSES.get(unpack_from("<I", record, _WEAPON_FORM[kind])[0])
