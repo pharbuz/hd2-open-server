@@ -196,6 +196,7 @@ def test_way_of_a_shot(
     small: GameMap, origin: Vector, direction: Vector, length: float, lost: float
 ) -> None:
     assert small.power_lost(origin, direction, length) == lost
+    assert small.is_free(origin, direction, length) == (not lost)
 
 
 @pytest.mark.parametrize(

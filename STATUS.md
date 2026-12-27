@@ -599,6 +599,7 @@ capture: local only
 
 ## Known limitations (honest scope)
 
+- An explosion of 20 m in the middle of much scenery holds the server up for 25 to 60 ms (measured on london_mp and africa1_mp, Windows), a shot beside it for 0.3 to 1.7 ms.
 - In one of the recorded lives the original gave two magazines for the Bren the object number 65535 and skipped their own (56 and 57). The cause is not known; this server always numbers them.
 - Bullets go through walls without `--game-dir`, and always through doors that players open or close: only
   the static shape of the map is known. The body for shots is the one of the game's files at rest: walking, turning slowly and

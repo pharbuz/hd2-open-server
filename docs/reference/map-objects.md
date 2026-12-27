@@ -138,6 +138,7 @@ and the like: a thing whose model has nodes with `version` in their properties i
 * **Explosions** hurt every piece of a group by the same, by the distance to its nearest part with a free line. The distance is in the units of the node, so a thing that the map makes larger counts as nearer: the toilet of
   Czech1 (1.19) breaks after 1.1 s, 223 of the 200 m² per second of the front, not after 1.6. The line begins at the origin of the node, not in the middle of its box [CONFIRMED: static, 0x727640]; with the middle a wall would shelter that toilet.
   The farthest part within the radius raises `R` (`session-transport-31568.md`, "Explosions"): a basket on Libya1 was the farthest and lost nothing.
+  Things that are gone count for `R` here too [UNKNOWN] on the original. A piece without a second version, one on all maps (London), breaks without a message (0x45ED20).
 * **Czech1**: the rails (thing 85) explode at the origin of the map, (0, 0, 0), because the thing has no place of its own, and break group 166, a toilet in a house 18 m away. The rails themselves do not send type 7.
 * **Scripts.** The first break of a group is the `OnDeath` of its script: the radio of Libya1 reaches its objective so.
 * **A new round** makes everything whole without a message, and who joins then hears of no broken group [CONFIRMED: experiment, Libya1].

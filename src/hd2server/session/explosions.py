@@ -181,7 +181,7 @@ def is_clear(walls: GameMap, start: Vector, place: Vector, short: float = 0.0) -
     if length <= max(short, 1e-6):
         return True
     direction = (way[0] / length, way[1] / length, way[2] / length)
-    return not walls.power_lost(start, direction, length - short)
+    return walls.is_free(start, direction, length - short)
 
 
 @dataclass(slots=True)

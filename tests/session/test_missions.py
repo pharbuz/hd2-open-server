@@ -1,4 +1,4 @@
-"""The missions of Sabre Squadron from their beginning to the last objective.
+"""The missions of Sabre Squadron from their beginning until the Allies have won.
 
 Players without a client do what the scripts ask for; nobody can hurt them, and the time goes on by itself.
 What they do goes the way of a client's reports, except that enemies fall down and cars are put somewhere.
@@ -19,12 +19,13 @@ from conftest import GAME_DIR
 from hd2server.gamefiles.game_map import GameFiles, MapModels, load_map
 from hd2server.gamefiles.items import ITEM_TABLE, read_items
 from hd2server.gamefiles.map_objects import load_objects
+from hd2server.gamefiles.maplist import MAP_LIST, parse_map_list
 from hd2server.gamefiles.scene import Vector
 from hd2server.session import vehicles
 from hd2server.session.cooperative import Cooperative
 from hd2server.session.explosions import Explosive
 from hd2server.session.maps import playable
-from hd2server.session.messages import ALLIES, DONE
+from hd2server.session.messages import ALLIES, FAILED
 from hd2server.session.peer import Peer
 from hd2server.session.reports import DEFUSE, LAY_CHARGE, USE
 from hd2server.session.world import ChargeState
@@ -60,6 +61,8 @@ class _Game:
             models = MapModels(files, directory)
             self.points, walls = playable(load_objects(models), directory), load_map(models)
             items = read_items(files.read(ITEM_TABLE))
+            maps = parse_map_list(files.read(MAP_LIST).decode("cp1250")).maps()
+        listed = next(it for it in maps if it.directory.lower() == directory)
         self.stage = Stage(players=2, style=Cooperative)
         self.fight, self.players = self.stage.fight, list(self.stage.peers.values())
         self.fight.walls, self.fight.random = walls, random.Random(1)
@@ -69,10 +72,10 @@ class _Game:
             player.team, player.position = ALLIES, _NOWHERE
         self.stage.set_points(self.points)
         self.fight.set_items(items)
-        self.statuses: dict[int, int] = {}
-        self.fight.occupation.set_objective = (  # type: ignore[method-assign]
-            self.statuses.__setitem__
-        )
+        rules = self.fight.occupation
+        assert isinstance(rules, Cooperative)
+        self.rules = rules
+        rules.set_objectives(listed.objectives)
 
     def place(self, name: str) -> Vector:
         soldier = self.fight.troops.named(name)
@@ -227,23 +230,21 @@ async def _burgundy3(game: _Game) -> None:
 
 @pytest.mark.skipif(not (GAME_DIR / "SabreSquadron.dta").exists(), reason="game dir not present")
 @pytest.mark.parametrize(
-    ("directory", "play", "objectives"),
+    ("directory", "play"),
     [
-        ("co_sicily1", _sicily1, range(1, 8)),
-        ("co_libye1", _libya1, range(1, 7)),
-        ("co_libye2", _libya2, range(1, 4)),
-        ("co_libye3", _libya3, range(1, 9)),
-        ("co_sicily2", _sicily2, range(1, 6)),
-        ("co_burgundy1", _burgundy1, range(1, 6)),
-        ("co_burgundy2", _burgundy2, range(1, 6)),
-        # The first one is hidden by the scripts.
-        ("co_burgundy3", _burgundy3, range(2, 8)),
+        ("co_sicily1", _sicily1),
+        ("co_libye1", _libya1),
+        ("co_libye2", _libya2),
+        ("co_libye3", _libya3),
+        ("co_sicily2", _sicily2),
+        ("co_burgundy1", _burgundy1),
+        ("co_burgundy2", _burgundy2),
+        ("co_burgundy3", _burgundy3),
     ],
 )
 def test_mission_can_be_won(
     directory: str,
     play: Callable[[_Game], Awaitable[None]],
-    objectives: range,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     game = _Game(directory, monkeypatch)
@@ -257,4 +258,5 @@ def test_mission_can_be_won(
         loop.run_until_complete(whole())
     finally:
         loop.close()
-    assert [game.statuses.get(number) for number in objectives] == [DONE] * len(objectives)
+    assert FAILED not in game.rules._statuses
+    assert game.rules.end_round() == ALLIES
