@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from hd2server.session.snapshot import NO_MAGAZINE
-
 if TYPE_CHECKING:
     from hd2server.session.fight import Fight
     from hd2server.session.peer import Peer
@@ -47,10 +45,12 @@ class Magazines:
         return left > 0
 
     def load(self, body: Peer, load: Load) -> None:
-        """Load the weapon in the hands with something from the bags, if it is there."""
-        if load.magazine != NO_MAGAZINE:
-            if load.magazine not in body.items or load.magazine in body.worn.values():
-                return
+        """Load the weapon in the hands; what is used up for it is gone from the bags.
+
+        [CONFIRMED: experiment] The weapon is loaded too when the client names something that is not there.
+        That it takes no more than a magazine of the table is local policy: the original believes 200.
+        """
+        if load.magazine in body.items and load.magazine not in body.worn.values():
             body.use_up(load.magazine)
         if body.held is None or body.held_item is None:
             return
@@ -61,6 +61,11 @@ class Magazines:
     def _room(self, item: int) -> int | None:
         """Return how many rounds go into a weapon, if the table tells."""
         table = self._fight.things.table
-        ammunition = table[item].ammunition if item in table else None
+        known = table.get(item)
+        if known is None:
+            return None
+        ammunition = known.ammunition
+        if ammunition is None and known.launch is not None:
+            return 1  # [CONFIRMED: experiment] A Panzerfaust fires once.
         magazine = None if ammunition is None else table.get(ammunition)
         return None if magazine is None else magazine.rounds or None

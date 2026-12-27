@@ -622,7 +622,10 @@ are [UNKNOWN].
   plate takes all of it. A gun that somebody sits at sends its shell the first 0.1 s at once. A player 15 m ahead died 0.20 s after the shot of a bazooka and 0.41 s after that of a
   Panzerfaust; here after 0.25 and 0.43 s.
 * The original ignores a shot (action 2) if the time that the client gives since its last one is shorter than the pause of the weapon (0x9C), or if the weapon is empty [CONFIRMED: static
-  0x53A120; experiment: a bazooka with 0.2 s did nothing]. This server does not check that yet.
+  0x53A120; experiment: a bazooka with 0.2 s did nothing]. Here too (`session/magazines.py`). The time counts in whole tenths, `tenths * 100 >= pause in ms`; every pause in the table is a multiple of 0.1 s, and
+  the shots of a real client with a rifle (1.4 s) said 16 to 22. Like the original this server believes the time that the client gives [local policy: no clock of its own]. A weapon is full when a life begins, and the rounds stay in it when it changes hands. Four recordings with a TT-33 (8 rounds) and a Panzerfaust on
+  Burma2, 2026-12-27: of nine shots eight hit; 0.1 s was too soon, 0.2 s was not (0.2 in the table); a Panzerfaust fired once. Loading (action 5) fills the weapon with what the client says,
+  also when it names no magazine or one that is not there; the original believes 200 rounds, this server at most a magazine of the table [local policy].
 * *Death* in a car: the hit without a dropped weapon. Here the seat is free afterwards.
 * An exploding tank on Africa5 also made the original call a start position 4.7 m away (entity 120) destroyed. [UNKNOWN] what that does; left out.
 * The game itself names 0xFFFF when a player gets out, and reports the shots of the gun in reliable states (HD2.exe on this server, 2026-12-23).
