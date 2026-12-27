@@ -8,6 +8,7 @@ import pytest
 
 from hd2server.bits import BitReader, BitWriter
 from hd2server.session.maps import AFRICA1
+from hd2server.session.peer import Peer
 from hd2server.session.snapshot import PlayerState, encode_snapshot, parse_client_snapshot
 from replay_records import RECORD_SIX_UPDATE
 
@@ -79,6 +80,28 @@ def test_where_a_player_looks() -> None:
     up, down = _state(looking(511, 767)), _state(looking(511, 255))
     assert up.yaw == pytest.approx(0, abs=0.01)
     assert (up.pitch, down.pitch) == pytest.approx((pi / 2, -pi / 2), abs=0.01)
+
+
+@pytest.mark.parametrize(
+    ("velocity", "is_moving"), [((127, 127), False), ((127, 140), True), ((90, 127), True)]
+)
+def test_who_is_in_motion(velocity: tuple[int, int], is_moving: bool) -> None:
+    writer = BitWriter()
+    writer.add(BitReader(_IDLE).take(10), 10)
+    for bit in (1, 0, 1):  # Something moved: not the place, but the speed.
+        writer.add(bit, 1)
+    writer.add(velocity[0], 8)
+    writer.add(0, 1)
+    writer.add(velocity[1], 8)
+    writer.add(0, 5)
+    writer.add(511, 9)
+    state = _state(writer.to_bytes())
+    peer = Peer(0, 1000, b"Anna", "127.0.0.1", 0.0)
+    peer.is_moving = not is_moving
+    peer.follow(state)
+    assert (state.is_moving, peer.is_moving) == (is_moving, is_moving)
+    peer.follow(_state(_IDLE))
+    assert not peer.is_moving
 
 
 def test_aimed_action_keeps_its_fields() -> None:

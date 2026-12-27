@@ -76,7 +76,7 @@ _BLAST = Struct("<13x2f")
 # The data of a soldier: its party, 1, its health, eleven numbers and which one it is among those whom
 # players can choose, -1 for none.
 _SOLDIER = Struct("<x3I11II")
-_SIGHT = 10  # After the party.
+_SIGHT, _HEARING = 10, 12  # After the party.
 # [CONFIRMED: experiment] The sides of the parties in the rosters of the nine missions: the enemies,
 # people who take no part, comrades and prisoners. The last two are as the table of soldiers says.
 _SIDES = {2: AXIS, 3: AXIS, 4: ALLIES, 5: AXIS}
@@ -212,8 +212,9 @@ def _posts(objects: MapObjects, world: World) -> Iterator[Stationed]:
                 raise ValueError(f"the soldier {name} has no place")
             x, _, z = rotate(places[name].rotation, (0.0, 0.0, 1.0))
             party, *numbers = _SOLDIER.unpack_from(objects.actors[thing.entity - FIRST_ENTITY].data)
-            sight = float(numbers[_SIGHT])
-            yield Stationed(name, thing, places[name].position, atan2(z, x), party, sight)
+            sight, hearing = float(numbers[_SIGHT]), float(numbers[_HEARING])
+            place = places[name].position
+            yield Stationed(name, thing, place, atan2(z, x), party, sight, hearing)
 
 
 def _lying(objects: MapObjects) -> Iterator[Lying]:
@@ -270,7 +271,9 @@ def _things(objects: MapObjects, geometry: Geometry) -> Iterator[Thing]:
             numbers = tuple(item.number for item in own)
             seats = objects.gunners.get(actor.name, ())
             posture = objects.postures.get(actor.name)
-            yield Gun(entity, own[0].item if own else 0, numbers, seats, posture=posture)
+            weapon = objects.weapons.get(actor.name)
+            item = own[0].item if own else 0
+            yield Gun(entity, item, numbers, seats, posture=posture, weapon=weapon)
         elif actor.kind == ActorType.ANIMATION:
             yield Animation(entity)
         elif actor.kind == ActorType.BLAST:

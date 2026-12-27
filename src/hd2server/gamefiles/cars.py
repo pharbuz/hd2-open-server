@@ -35,6 +35,7 @@ _RESISTANCES = {
 }
 _SEAT = re.compile(r"seat(\d\d)$", re.IGNORECASE)
 _BARREL = re.compile(r"barrel(\d\d)_\d\d$", re.IGNORECASE)  # The number of the seat.
+_WEAPON = re.compile(r"itemid(\d+)", re.IGNORECASE)  # In the properties of a barrel.
 _WHEELS = ("dwhl", "dwhr")  # Starts of the names of the nodes around the left and right wheels.
 
 
@@ -47,6 +48,8 @@ class CarModel:
     barrels: frozenset[int] = frozenset()  # Seats with a gun.
     armour: Armour | None = field(default=None, compare=False)  # Without it nothing hurts the car.
     resistances: Mapping[PartKind, float] = field(default_factory=dict, compare=False)
+    # What fires from the seats, by number: the items of the weapons.
+    weapons: Mapping[int, int] = field(default_factory=dict, compare=False)
 
 
 def read_car(data: bytes, nodes: Sequence[Node], armour: Armour | None = None) -> CarModel:
@@ -72,7 +75,17 @@ def read_car(data: bytes, nodes: Sequence[Node], armour: Armour | None = None) -
         frozenset(int(found[1]) for node in nodes if (found := _BARREL.match(node.name))),
         armour,
         {kind: _percent(definition, place) for kind, place in _RESISTANCES.items()},
+        read_weapons(nodes),
     )
+
+
+def read_weapons(nodes: Sequence[Node]) -> dict[int, int]:
+    """Return which item the weapon of each seat of a car or mounted gun is."""
+    return {
+        int(barrel[1]): int(weapon[1])
+        for node in nodes
+        if (barrel := _BARREL.match(node.name)) and (weapon := _WEAPON.search(node.properties))
+    }
 
 
 def read_seats(nodes: Sequence[Node]) -> tuple[tuple[int, Vector], ...]:

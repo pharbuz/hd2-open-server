@@ -73,7 +73,8 @@ class MapBody(Body):
     walk: Walk | None = None
     face: str = ""  # Only who joins later is told.
     animation: tuple[str, int] = ("", 0)  # One that goes on.
-    sight: float = 0.0  # Metres.
+    sight: float = 0.0  # Metres, and so is
+    hearing: float = 0.0
     ignores: int = 0  # The types of alarm that its script does not want.
     alarm: int = 0  # The type of the last one.
     is_alarmed: bool = False  # Then nothing more alarms it until its script says so.
@@ -116,6 +117,7 @@ class MapBody(Body):
             health=health,
             face=soldier.face,
             sight=post.sight,
+            hearing=post.hearing,
         )
 
 

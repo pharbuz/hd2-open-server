@@ -251,6 +251,13 @@ class Vehicles:
             return kinds[state.seat - 1] if 0 < state.seat <= len(kinds) else None
         return kinds[0] if kinds and state.seat in car.model.barrels else None
 
+    def weapon(self, state: VehicleState) -> int | None:
+        """Return which item fires from the seat."""
+        if (gun := self._guns.get(state.entity)) is not None:
+            return gun.weapon
+        car = self._cars.get(state.entity)
+        return None if car is None else car.model.weapons.get(state.seat)
+
     def poses(self, now: float, geometry: Geometry) -> Iterable[bytes]:
         """Say once a second where the cars are that nobody drives, also those that never moved.
 

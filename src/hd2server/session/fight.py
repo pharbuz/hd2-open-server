@@ -148,6 +148,8 @@ class Fight:
     def shoot(self, shooter: Peer, shot: Shot) -> None:
         """Let a shot or a knife hurt the first living player in its way."""
         item = shooter.held_item
+        if not shot.stab and combat.is_plausible(shot, shooter.position, _MAX_MUZZLE_DISTANCE):
+            self.senses.hear_shot(shooter, item, shot.muzzle)
         weapon = None if item is None or shot.stab else combat.WEAPONS.get(item)
         blow = combat.KNIVES.get(item) if item is not None and shot.stab else None
         if (weapon is not None or blow is not None) and combat.is_plausible(
@@ -155,12 +157,15 @@ class Fight:
         ):
             self._strike(shooter, shot, weapon, blow)
 
-    def fire(self, gunner: Peer, shot: Shot, ammunition: int | None) -> None:
+    def fire(
+        self, gunner: Peer, shot: Shot, ammunition: int | None, weapon: int | None = None
+    ) -> None:
         """Let a mounted gun or the gun of a car fire."""
         if ammunition is None or not combat.is_plausible(
             shot, gunner.position, _MAX_BARREL_DISTANCE
         ):
             return
+        self.senses.hear_shot(gunner, weapon, shot.muzzle)
         if ammunition in combat.MOUNTED:
             self._strike(gunner, shot, combat.MOUNTED[ammunition], None)
         elif ammunition in explosions.SHELLS:

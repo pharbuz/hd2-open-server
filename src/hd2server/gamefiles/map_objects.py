@@ -20,7 +20,7 @@ from math import atan2
 from struct import Struct, unpack, unpack_from
 
 from hd2server.gamefiles.armour import read_armour
-from hd2server.gamefiles.cars import CarModel, read_car, read_seats
+from hd2server.gamefiles.cars import CarModel, read_car, read_seats, read_weapons
 from hd2server.gamefiles.figures import CROUCHING, STANDING
 from hd2server.gamefiles.game_map import MapModels, damage_reported
 from hd2server.gamefiles.human_store import PATH as PEOPLE
@@ -48,7 +48,8 @@ from hd2server.gamefiles.scene import (
 )
 from hd2server.gamefiles.script_language import Code, read_code
 from hd2server.gamefiles.scripts import load_sources
-from hd2server.gamefiles.stands import Stand, load_speech_lengths, load_stands
+from hd2server.gamefiles.sounds import load_speech_lengths
+from hd2server.gamefiles.stands import Stand, load_stands
 from hd2server.gamefiles.ways import Ways, read_ways
 
 _ACTORS, _ACTOR, _ACTOR_TYPE, _ACTOR_NAME, _ACTOR_DATA = 0xAE20, 0xAE21, 0xAE22, 0xAE23, 0xAE24
@@ -178,6 +179,7 @@ class MapObjects:
     speeches: dict[int, float] = field(default_factory=dict)  # seconds the spoken lines take.
     switches: dict[str, int] = field(default_factory=dict)  # How many positions each one has.
     ways: Ways = field(default_factory=Ways)  # Where soldiers walk; only on maps that have some.
+    weapons: dict[str, int] = field(default_factory=dict)  # Which item a mounted gun is, by name.
 
 
 def load_objects(models: MapModels) -> MapObjects:
@@ -213,9 +215,10 @@ def load_objects(models: MapModels) -> MapObjects:
             _people(models, actors),
             programs,
             load_stands(models, placed, sources.values()) if has_places else {},
-            load_speech_lengths(models) if programs else {},
+            load_speech_lengths(models.files) if programs else {},
             dict(_switches(models, actors, places)),
             _ways(models, actors),
+            dict(_weapons(models, actors, places)),
         )
 
 
@@ -301,6 +304,16 @@ def _gunners(
             if model is not None:
                 seats = read_seats(model.nodes)
                 yield actor.name, tuple((n, gun.place.apply(place)) for n, place in seats)
+
+
+def _weapons(
+    models: MapModels, actors: tuple[Actor, ...], places: dict[str, SceneObject]
+) -> Iterator[tuple[str, int]]:
+    for actor in actors:
+        if actor.kind == ActorType.GUN and actor.name in places:
+            model = models.model(places[actor.name].model.removesuffix(".i3d"))
+            for weapon in read_weapons(model.nodes).values() if model is not None else ():
+                yield actor.name, weapon
 
 
 def _postures(

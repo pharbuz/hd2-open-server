@@ -1,11 +1,13 @@
 """What the soldiers of a map notice, and the alarm that it raises in their scripts.
 
-So far they see. Every soldier looks at everybody on the other side in turn, each time at one of five
-points of the body. The first point that is free raises the alarm. Evidence: docs/reference/soldiers.md,
-"Sight" and "Sight on the original".
+They see and hear. Every soldier looks at everybody on the other side in turn, each time at one of five
+points of the body. The first point that is free raises the alarm. A shot is heard as far as
+the table of sounds says, but not farther than the soldier's own hearing. Evidence:
+docs/reference/soldiers.md, "Sight" and "Hearing", each with what was recorded on the original.
 
 [UNKNOWN] and left out: when the motion of somebody makes less than ``_IN_MOTION`` of the distance, and
-which side a player in the clothes of the enemy counts for.
+which side a player in the clothes of the enemy counts for. Not here either: noises without a recording that
+has them alarm somebody, such as doors, and those that the original kept silent about (steps, grenades).
 """
 
 from __future__ import annotations
@@ -25,6 +27,8 @@ if TYPE_CHECKING:
     from hd2server.session.fight import Fight
 
 SEEN = 0x20  # The type of alarm, as scripts name it [CONFIRMED: static, 0x599AF0].
+_SHOT = 2  # [CONFIRMED: static, 0x599E10; experiment]
+_EARS = 0.25  # Metres above the place of a soldier [CONFIRMED: static, 0x45A8A0].
 _FIRST_LOOK = 4.0  # Seconds after the start of the map [CONFIRMED: static, 0x48ACA0].
 _BETWEEN_LOOKS = 0.95  # Seconds between two at the same one [CONFIRMED: experiment on Burgundy3].
 _POINTS, _EYES = 5, 1  # Of a body, and which one is the head [CONFIRMED: static, 0x48A580].
@@ -139,6 +143,19 @@ class Senses:
 
     def _sees_somebody(self, body: MapBody) -> bool:
         return any(look.free for (own, _), look in self._looks.items() if own == body.number)
+
+    # --- Hearing -----------------------------------------------------------
+
+    def hear_shot(self, shooter: Body, item: int | None, place: Vector) -> None:
+        """Let the other side hear a weapon."""
+        weapon = None if item is None else self._fight.things.table.get(item)
+        if weapon is None or not weapon.heard:
+            return
+        for body, other in self._pairs():
+            if other is shooter:
+                x, y, z = body.position
+                if dist((x, y + _EARS, z), place) <= min(weapon.heard, body.hearing):
+                    self._alarm(body, _SHOT)
 
     # --- Alarm -------------------------------------------------------------
 

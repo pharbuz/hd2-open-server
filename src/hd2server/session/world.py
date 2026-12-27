@@ -86,6 +86,7 @@ class Gun:
     is_destroyed: bool = False
     # How who fires it holds the body: the stance and the yaw.
     posture: tuple[int, float] | None = field(default=None, compare=False)
+    weapon: int | None = field(default=None, compare=False)  # Which item it is.
 
     def write(self, writer: BitWriter, used: Collection[int]) -> None:
         writer.add(_GUN_DESTROYED if self.is_destroyed else _GUN_READY, 2)

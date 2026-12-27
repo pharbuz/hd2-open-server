@@ -34,8 +34,10 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
+- Soldiers of the missions hear shots, B41 part (b) (2026-12-27, `gamefiles/sounds.py`, `session/senses.py`, `docs/reference/soldiers.md`): how far each weapon is heard comes from the game's table of sounds, also for mounted guns and cars. Ten shots each at 60, 95 and 105 m
+  on the original and here gave the same 30 answers, median times 0.4 s there, 0.3 s here. Steps of a scripted player and grenades alarmed nobody on the original, so they do not here. Not seen with a real client.
 - Soldiers of the missions see the players and raise the alarm, B41 part (a) (2026-12-26, `session/senses.py`, `docs/reference/soldiers.md`): ten runs at each of three distances on the original and here gave the same 30 answers, median times 0.8 s there, 0.5 and 0.7 s here. A closed door hides a player, on both. All nine missions
-  ran with players who jump about, 400 s of game time each. The soldiers do not hear and do not shoot yet. Not seen with a real client.
+  ran with players who jump about, 400 s of game time each. The soldiers do not shoot yet. Not seen with a real client.
 - Doors close by themselves after 15 s where the map's file says so, on every map and in every style (2026-12-26, `docs/reference/map-objects.md`): the same as five recordings of the original in LAN mode, with a scripted player. Not seen with a real client.
 - A script goes on behind an event instead of ending there (2026-12-26, `docs/reference/objectives.md`): recorded on the original; nobody on Sicily1 could be alarmed before.
 - B41, the search in the program (2026-12-26, `docs/reference/soldiers.md`): how soldiers see and hear, their aim, bursts and pauses, what the difficulty changes, and the numbers for it in `actors.bin`. The same in both programs. Sight was then recorded on the original (LAN) with a scripted player: 100, 70 and 50 m, 1.6 times that lying in motion (the other postures fit), the soldier's own sight, the angle and how often he looks; neither the range of the map in `scene2.bin` nor a player's shot nor the light on him counts there. The rest is static only. Part (c): `EndScript` in `OnAlarm` hands a soldier over to the game's own fight, which chooses target, place and posture, searches and gives him back with `OnAlarmDone`.
@@ -571,7 +573,7 @@ capture: local only
 
 ## Next actions
 
-1. The cooperative style: B41 (`PLAN.md`; the rules: `docs/reference/soldiers.md`): part (a) is done; (b) hearing, then (d) the fight, then B42 and B43; B30, B29; B45 last.
+1. The cooperative style: B41 (`PLAN.md`; the rules: `docs/reference/soldiers.md`): parts (a), (b) and (c) are done; (d) the fight, split into tasks first, then B42 and B43; B30, B29; B45 last.
 2. For the human, B3 and B49: start this server with its default `--master` and join it with a real client from the internet list; UDP ports 31567 to 31570 have to be reachable from outside.
 - For the human: `win_play/ServerList.bin` (2606 bytes, a list of community servers, used by no code) is in the public repository since b01c3d8. Removing it leaves it in
   the history; rewriting that needs the human's yes. Holds up nothing.

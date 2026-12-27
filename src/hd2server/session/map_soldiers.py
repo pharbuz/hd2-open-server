@@ -97,4 +97,5 @@ class Stationed:
     position: Vector
     yaw: float  # Radians.
     party: int = 2  # 2: an enemy.
-    sight: float = 0.0  # Metres.
+    sight: float = 0.0  # Metres, and so is
+    hearing: float = 0.0

@@ -6,6 +6,7 @@ messages is its place in the table. Bytes 0xCD fill the rest of the file. Fields
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import IntEnum
 from struct import unpack_from
@@ -15,6 +16,7 @@ _FLAG, _RECORD = 4, 504
 _FILLING = 0xCDCDCDCD
 _WEIGHT, _SIZE, _KIND = 0x6C, 0x70, 0x84
 _MODEL, _MODEL_SIZE = 0x2C, 20
+_NOISE = 0x98  # Of a weapon: the group of its shot in the table of sounds.
 _HOLD = 0x13C  # Of a weapon; pistols do not have it.
 _HOLDS = range(1, 7)  # The classes; there is a table 0 too, for grenades.
 # A weapon's record: a number that tells where the item is with which it is loaded.
@@ -45,6 +47,7 @@ class Item:
     ammunition: int | None = None  # The number of the item with which it is loaded.
     model: str = ""  # The name of the model that others see.
     hold: int | None = None  # The class of a weapon by which the arms hold it.
+    heard: float = 0.0  # Metres at which soldiers of the map still hear a shot of it.
 
     @property
     def volume(self) -> int:
@@ -52,8 +55,11 @@ class Item:
         return 2 * self.size or 1
 
 
-def read_items(data: bytes) -> dict[int, Item]:
-    """Read the table; the numbers that are not used are left out."""
+def read_items(data: bytes, shots: Sequence[float] = ()) -> dict[int, Item]:
+    """Read the table; the numbers that are not used are left out.
+
+    ``shots`` has how far each group of the table of sounds is heard; without it nobody hears anything.
+    """
     items = {}
     at = number = 0
     while at < len(data):
@@ -74,6 +80,7 @@ def read_items(data: bytes) -> dict[int, Item]:
                 _ammunition(record, kind),
                 record[_MODEL : _MODEL + _MODEL_SIZE].split(b"\0")[0].decode("cp1250", "replace"),
                 _hold(record, kind),
+                _heard(record, kind, shots),
             )
             at += _RECORD
         at += _FLAG
@@ -95,3 +102,10 @@ def _ammunition(record: bytes, kind: int) -> int | None:
 def _hold(record: bytes, kind: int) -> int | None:
     number = int(unpack_from("<I", record, _HOLD)[0])
     return number if kind == Kind.WEAPON and number in _HOLDS else None
+
+
+def _heard(record: bytes, kind: int, shots: Sequence[float]) -> float:
+    if kind not in _WEAPON_FORM:
+        return 0.0
+    group = int(unpack_from("<i", record, _NOISE)[0])
+    return shots[group] if 0 <= group < len(shots) else 0.0
