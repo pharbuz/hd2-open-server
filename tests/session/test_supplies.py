@@ -171,6 +171,19 @@ def test_an_empty_box_comes_back() -> None:
     assert game.shown(37.9).supplies == 19
 
 
+def test_a_box_that_never_comes_back() -> None:
+    """Recorded on Brest on 2026-12-27: box 283, whose time is -1."""
+    game = _Game(replace(_AMMUNITION, seconds=-1))
+    game.emptied()
+    assert not game.take(game.player(0, AXIS), 94, 0, 9999.0)
+    writer = BitWriter()
+    game.shown(9999.0).write(writer, ())
+    reader = BitReader(writer.to_bytes())
+    fields = [reader.take(width) for width in (6, 32, 32, 1, 64, 8, 32)]
+    assert fields == [4, 0, 6000, 0, 0, 37, 0xFFFFFFFF]
+    assert writer.value >> writer.width - 32 == 2400
+
+
 def test_a_new_round_fills_the_boxes() -> None:
     game = _Game(_AMMUNITION)
     game.emptied()

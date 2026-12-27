@@ -391,6 +391,26 @@ def test_false_moves_change_nothing() -> None:
     run_exchange(exchange)
 
 
+def test_things_come_out_of_a_backpack_that_is_not_worn() -> None:
+    """Only a server without the game's files believes a client that puts them there."""
+
+    async def exchange() -> None:
+        async with hosting() as host:
+            anna = ScriptedClient(host, "Anna", 1001)
+            await anna.join()
+            await anna.settle()
+            peer = host._peers[anna.number]
+            assert ON_BACK not in peer.worn
+            thing = next(n for n in peer.items if peer.place_of(n) == IN_BAGS)
+            for start, end in ((IN_BAGS, IN_BACKPACK), (IN_BACKPACK, IN_BAGS)):
+                move = reports.Handling(thing, None, start, end, 0, None)
+                await anna.say(messages.handled(anna.number, move))
+                await anna.settle()
+                assert peer.place_of(thing) == end
+
+    run_exchange(exchange)
+
+
 def test_a_thrown_grenade_that_is_worn_does_not_break_the_roster() -> None:
     def check(_stage: Stage, peer: Peer, _: Peer) -> None:
         peer.items[600] = _GRENADE

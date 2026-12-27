@@ -57,7 +57,6 @@ class Charges:
         self._animations: frozenset[int] = frozenset()
         self._breakable: frozenset[int] = frozenset()  # Also barrels.
         self._destroyed: set[int] = set()
-        self._working: dict[int, object] = {}  # What each player, by number, is doing now.
 
     def clear(self) -> None:
         """Put everything back as the map begins; what was timed before does nothing."""
@@ -76,16 +75,12 @@ class Charges:
         bombs = () if points is None else points.bombs
         self._breakable = self._animations | {bomb.index + FIRST_ENTITY for bomb in bombs}
         self._destroyed.clear()
-        self._working.clear()
 
     def now(self, present: World) -> World:
         """Return the map with the charges as they are, for a player who joins."""
         changed = self._charges | self._others
         things = tuple(changed.get(thing.entity, thing) for thing in present.things)
         return replace(present, things=things)
-
-    def forget(self, peer: Peer) -> None:
-        self._working.pop(peer.number, None)
 
     # --- Players -----------------------------------------------------------
 
@@ -126,7 +121,7 @@ class Charges:
         has_item = place.item is None or place.item in peer.items.values()
         return has_item and (place.side is None or peer.team == place.side)
 
-    def work(self, peer: Peer, action: int, entity: int) -> bool:
+    def work(self, peer: Peer, action: int, entity: int, parameter: int = 0) -> bool:
         """Begin to lay or to defuse a charge; False if there is no place for one.
 
         The original server shows the work also when nothing can come of it, and looks at the
@@ -134,30 +129,16 @@ class Charges:
         """
         if entity not in self._charges or action not in (LAY_CHARGE, DEFUSE):
             return False
-        self._begin(peer, action, entity, 0)
+        self._begin(peer, action, entity, parameter)
         return True
 
     def _begin(self, peer: Peer, action: int, entity: int, parameter: int) -> None:
-        work = self._working[peer.number] = object()
         self._fight.broadcast(messages.acted(peer.number, action, entity, parameter))
-        asyncio.get_running_loop().call_later(
-            _WORK_TIMES[action], self._finish, peer, peer.spawn, work, action, entity
+        self._fight.works.begin(
+            peer, _WORK_TIMES[action], lambda: self._finish(peer, action, entity)
         )
 
-    def _finish(
-        self,
-        peer: Peer,
-        life: messages.Spawn | None,
-        work: object,
-        action: int,
-        entity: int,
-    ) -> None:
-        # A restart, another work and leaving take the work away; another life has another start.
-        if self._working.get(peer.number) is not work:
-            return
-        del self._working[peer.number]
-        if not peer.health or peer.spawn is not life:
-            return
+    def _finish(self, peer: Peer, action: int, entity: int) -> None:
         if action == USE:
             self._states[entity] = PHOTOGRAPHED
             return

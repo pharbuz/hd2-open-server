@@ -30,15 +30,17 @@ class Mines:
     def forget(self, peer: Peer) -> None:
         """Take away the mines of a player who left.
 
-        Local policy: the next player with this number must not own these.
+        Local policy: the next player with this number must not own these. The message is that of
+        a mine that somebody has disarmed; what the original does was not recorded.
         """
         for entry in [entry for entry in self._fight.things.mines if entry[1] is peer]:
             self._fight.things.mines.remove(entry)
-            self._fight.broadcast(messages.mine_gone(entry[0].number))
+            self._fight.broadcast(messages.mine_taken_away(entry[0].number))
 
     def begin(self, peer: Peer) -> None:
         if peer.held_item in explosions.MINES and peer.laying is None and peer.seat is None:
             peer.laying = peer.held
+            self._fight.works.stop(peer)
             self._fight.broadcast(messages.laying_mine(peer.number))
             asyncio.get_running_loop().call_later(
                 explosions.MINE_LAID_AFTER, self.lay, peer, peer.held, self._fight.restarts

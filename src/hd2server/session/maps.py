@@ -71,8 +71,8 @@ _CHARGE_ITEM, _CHARGE_FUSE, _CHARGE_EFFECT, _CHARGE_LAID = 101, 102, 103, 104
 _DELIVERY_ITEM, _DELIVERY_SIDE, _BOTH_SIDES = 100, 101, 2
 _DEPOSIT_ITEM = 100  # A text, then the item [CONFIRMED: experiment].
 # The data of a box: whether it has lists of items, flags, unknown, supplies, seconds until the next
-# box, and what the Axis and the Allies find there, -1 for nothing.
-_BOX, _BOX_LIST = Struct("<x5I10i10i"), 10
+# box, below 1 if none comes, and what the Axis and the Allies find there, -1 for nothing.
+_BOX, _BOX_LIST = Struct("<x4Ii10i10i"), 10
 # The data of an explosion: unknown, radius, power [CONFIRMED: experiment]; then what it looks like.
 _BLAST = Struct("<13x2f")
 # The data of a soldier: its party, 1, its health, eleven numbers and which one it is among those whom
@@ -159,7 +159,7 @@ def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
             tuple(_things(objects, geometry)),
             first_start,
             len(objects.scenery),
-            objects.can_fall,
+            objects.falling,
             objects.wires,
             read_weather(objects.programs.values()),
             _SOUNDS.get(directory.lower(), ()),

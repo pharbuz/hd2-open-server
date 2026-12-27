@@ -192,7 +192,7 @@ def test_small_map(tmp_path: Path) -> None:
         ),
         first_start=36,
         groups=2,
-        can_fall=True,
+        falling=2,
         wires=1,
         object_count=3,
     )

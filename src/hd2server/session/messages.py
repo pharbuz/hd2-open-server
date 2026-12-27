@@ -41,7 +41,7 @@ from hd2server.session.reports import (
 from hd2server.session.script_calls import write_name
 from hd2server.session.settings import MAP_PART, RULES_BITS, MapSettings
 from hd2server.session.snapshot import Geometry, Vector
-from hd2server.session.world import DELIVERED, Ground, World, write_mine
+from hd2server.session.world import DELIVERED, HOW_WIRES_FALL, Ground, World, write_mine
 
 AXIS, ALLIES = maplist.AXIS, maplist.ALLIES  # AUTO_TEAM, the next number, stands for no side.
 # Places of the equipment. The original server moved a gun that was to go anywhere to the shoulder.
@@ -758,6 +758,26 @@ def mine_gone(number: int) -> bytes:
     writer.add(0, 2)
     writer.add(number, 10)
     writer.add(0, 2)
+    return _finish(writer)
+
+
+def mine_taken_away(number: int) -> bytes:
+    """Build the record of a mine that is harmless now and gone [CONFIRMED: experiment on Brest]."""
+    writer = BitWriter()
+    writer.add(_ITEM_ON_MAP, 5)
+    writer.add(0, 2)
+    writer.add(number, 10)
+    writer.add(1, 2)
+    return _finish(writer)
+
+
+def wire_cut(number: int) -> bytes:
+    """Build the record of a wire that a player has cut."""
+    writer = BitWriter()
+    writer.add(_ITEM_ON_MAP, 5)
+    writer.add(0, 2)
+    writer.add(number, 10)
+    writer.add(HOW_WIRES_FALL, 8)
     return _finish(writer)
 
 

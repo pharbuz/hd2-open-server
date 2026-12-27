@@ -699,8 +699,12 @@ class GameSessionHost(asyncio.DatagramProtocol):
             self._fight.wrecks.push(report, peer)
         elif isinstance(report, reports.FuelLeft):
             self._vehicles.use_fuel(peer, report)
+        elif isinstance(report, reports.Disarming):
+            self._fight.works.disarm(peer, report)
+        elif isinstance(report, reports.CuttingWire):
+            self._fight.works.cut_wire(peer, report.wire)
         elif isinstance(report, reports.Defusing):
-            self._fight.charges.work(peer, reports.DEFUSE, report.target)
+            self._fight.charges.work(peer, reports.DEFUSE, report.target, report.parameter)
         elif isinstance(report, reports.PuttingDown):
             self._fight.charges.put_down(peer, report.target)
         elif isinstance(report, reports.Riding):
@@ -718,7 +722,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
         The hands count in any case, but others only see what real clients are known to send.
         """
         bag = peer.worn.get(ON_BACK)
-        if peer.packed and (ON_BACK in (move.start, move.end) or bag in (move.item, move.other)):
+        is_of_back = ON_BACK in (move.start, move.end) or bag in (move.item, move.other)
+        if peer.packed and bag is not None and is_of_back:
             return  # Local policy: what is inside would be left without a backpack.
         places = {peer.place_of(n) for n in (move.item, move.other) if n is not None}
         if IN_BACKPACK in {move.start, move.end, *places}:

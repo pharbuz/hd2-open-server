@@ -113,14 +113,15 @@ def _collision(names: list[str], faces: list[bytes], box: bytes, turned: bytes) 
     for text in texts:
         offsets.append(at)
         at += len(text)
-    pairs = [len(faces), 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0]
+    pairs = [len(faces), 0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0]
     grid = (
         pack("<6f2If", -50, -60, 50, 60, 0, 0, 1, 1, 30.0) + bytes(12) + pack("<I", 1) + bytes(20)
     )
     grid += pack("<12I", *pairs) + bytes(44) + bytes(4 * 6) + bytes(16)
     head = b"GifC" + pack("<3I8x", 0x10005, at, len(names))
     links = pack(f"<{len(names)}I", *offsets) + b"".join(texts)
-    return head + links + grid + b"".join(faces) + box + turned
+    plain = pack("<4BI6f", 0x81, 0, 0, 1, 0, 0, 0, -41, 1, 2, -40)
+    return head + links + grid + b"".join(faces) + plain + box + turned
 
 
 def _materials(*costs: int) -> bytes:
@@ -128,7 +129,7 @@ def _materials(*costs: int) -> bytes:
 
 
 def _write_game(directory: Path, scene_end: bytes = b"") -> None:
-    """A wall at x = 10, a canvas at x = 20, a hut's wall at z = 30 and two boxes."""
+    """A wall at x = 10, a canvas at x = 20, a hut's wall at z = 30 and three boxes."""
     turned = (0.0, _HALF, 0.0, _HALF)
     scene = _model(
         _node("group", (10, 0, 0)),
@@ -172,7 +173,7 @@ def _small(tmp_path: Path) -> GameMap:
 
 
 def test_map_is_read(small: GameMap) -> None:
-    assert (len(small.triangles), len(small.boxes), small.lost) == (6, 2, 1)
+    assert (len(small.triangles), len(small.boxes), small.lost) == (6, 3, 1)
     assert small.triangles[0].corner == (10, 0, 0)
     corners = [thing.corner for thing in small.triangles[4:]]
     assert corners == [pytest.approx((5, 0, 30))] * 2
@@ -193,6 +194,9 @@ def test_map_is_read(small: GameMap) -> None:
         ((50, 1, 0.5), (-1, 0, 0), 5, 0),  # The box is behind the target.
         ((0.5, 60, 0.5), (0, -1, 0), 20, 40),  # Straight down on the other box.
         ((1.5, 60, 0.5), (0, -1, 0), 20, 0),  # Beside it.
+        ((0.5, 1, 0), (0, 0, -1), 39.9, 0),  # Before the straight box,
+        ((0.5, 1, 0), (0, 0, -1), 50, 100),  # through it.
+        ((1.5, 1, 0), (0, 0, -1), 50, 0),
     ],
 )
 def test_way_of_a_shot(
