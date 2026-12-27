@@ -443,7 +443,7 @@ def test_steep_bullets(start: Vector, end: Vector, is_near: bool) -> None:
     away = dist(start, end)
     way = tuple((b - a) / away for a, b in zip(start, end, strict=True))
     shot = Shot((way[0], way[1], way[2]), start)
-    assert (_passes(shot, (0.0, 0.0, 0.0)) is not None) == is_near
+    assert (_passes(shot, (0.0, 0.0, 0.0), STANDING) is not None) == is_near
 
 
 def test_a_wound_by_a_grenade_alarms() -> None:

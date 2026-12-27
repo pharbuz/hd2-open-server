@@ -133,6 +133,11 @@ class Minds:
         if (mind := self._minds.get(body.number)) is not None:
             mind.tactics.notices(about, place, is_noise=is_noise)
 
+    def shakes(self, body: MapBody, by: int, *, is_shot: bool) -> None:
+        """Wear out the nerves of a soldier who fights."""
+        if (mind := self._minds.get(body.number)) is not None:
+            mind.tactics.shaken(by, is_shot=is_shot)
+
     def go_through(self) -> None:
         """Let everybody think once in a pass of the scripts."""
         for number, mind in list(self._minds.items()):
@@ -154,12 +159,14 @@ class Minds:
         seen = self._fight.senses.seen_by(body)
         if self._is_on_errand(mind, seen):
             return
-        if seen and body.held is None:
-            self._take_weapon(mind)
-            return
+        if seen and body.held is None and not mind.tactics.giving_up.has_surrendered:
+            if self._take_weapon(mind):
+                return
         firearm, weapon = self._weapon(body)
         if seen and (firearm is None or weapon is None):
-            return  # [UNKNOWN] What who has nothing to shoot with does.
+            # [UNKNOWN] What he does with a weapon that is not known here, or who never had one.
+            if body.held is not None or not mind.tactics.giving_up.is_possible:
+                return
         sight = mind.tactics.go(seen, _NO_WEAPON if firearm is None else firearm.kind)
         if seen:
             mind.alone = 0.0
@@ -178,7 +185,7 @@ class Minds:
         if mind.tactics.is_new:
             body.stance = self._posture(body, target, firearm, away)
         self._turn(body, target)
-        if not self._is_free_to_shoot(mind, seen, away):
+        if not mind.tactics.giving_up.is_on and not self._is_free_to_shoot(mind, seen, away):
             mind.burst = None
             return
         if not body.is_raised:
@@ -212,7 +219,7 @@ class Minds:
             return None, None
         return known.firearm, combat.WEAPONS.get(item)
 
-    def _take_weapon(self, mind: _Mind) -> None:
+    def _take_weapon(self, mind: _Mind) -> bool:
         """[CONFIRMED: experiment] He takes the weapon from the shoulder first, or a pistol out of the
         holsters. That he does not prefer the pistol when he has both is a [HYPOTHESIS]."""
         body = mind.body
@@ -220,11 +227,12 @@ class Minds:
         if number is None:
             place, number = IN_BAGS, self._holstered(body)
         if number is None:
-            return
+            return False
         move = reports.Handling(number, None, place, IN_HANDS, 0, None)
         body.move_item(move)
         self._fight.broadcast(messages.handled(body.number, move))
-        mind.waits, mind.ready = PASS, PASS + _AIMS_WITH_NEW
+        mind.waits, mind.ready, mind.rounds = PASS, PASS + _AIMS_WITH_NEW, None
+        return True
 
     def _holstered(self, body: MapBody) -> int | None:
         """Return the first firearm in the holsters."""

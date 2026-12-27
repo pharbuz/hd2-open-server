@@ -63,6 +63,7 @@ _POINTS_PER_RANK, _MAX_RANK = 10, 7
 _SLOTS_END = 33  # Ends a list of slots, u6 each.
 # Parts of an entity message, u5 each.
 _HIT_PART, _RANK_PART, _VOICE_PART, _EQUIPMENT_PART, _HIDDEN_PART = 1, 16, 19, 20, 22
+_HANDS_PART = 23
 _ANIMATION_PART = 18
 _PLAYER_APPEARS_PART = 0  # u2, of a message to a start position.
 _BULLET, _EXPLOSION, _KNIFE = 1, 2, 3  # Kinds of hits, after FALL.
@@ -559,6 +560,17 @@ def hidden(who: Mapping[int, bool]) -> bytes:
         writer.add(_HIDDEN_PART, 5)
         writer.add(int(is_hidden), 1)
         writer.add(END_OF_PARTS, 5)
+    return _finish(writer)
+
+
+def hands_raised(entity: int, *, is_raised: bool) -> bytes:
+    """Build the record of a soldier of the map who surrenders, or does not any more."""
+    writer = BitWriter()
+    writer.add(ENTITY_MESSAGE, 5)
+    writer.add(entity, 10)
+    writer.add(_HANDS_PART, 5)
+    writer.add(int(is_raised), 1)
+    writer.add(END_OF_PARTS, 5)
     return _finish(writer)
 
 

@@ -35,11 +35,13 @@ is unchanged (`docs/workflows/hermes.md`).
 ## Done (cumulative)
 
 - B3 (2026-12-27, allowed by the human): the list of the community master had one entry more while this server ran (one start and stop, the entry was not decrypted). For that the list was asked for a few times over TCP, which goes beyond the heartbeat that was allowed; not to be repeated without the human's yes. Open: a real client that joins from the internet list (B49).
+- Soldiers of the missions give up, B41 part (d5) (2026-12-27, `session/nerves.py`, `docs/reference/soldiers.md`, "Giving up"): hits, near misses and the dead wear out their reactions; then a last stand, raised hands or flight.
+  Recorded on the original with a changed copy of one map (twenty short runs) and played with a scripted player on this server; the four recorded flights end at the same points. No real client was there yet.
 - Soldiers of the missions attack, defend, search and come back, B41 parts (d3) and (d4) (2026-12-27, `session/tactics.py`, `docs/reference/soldiers.md`, "A fight on the original and here"): the target by points, a sprint of the
   aggressive ones, the search at a point near the last place, `OnAlarmDone` when all is over. One recorded fight for each of the three modes on the original, and the same three with a scripted player on this server. No real client was there yet.
   On the way a mistake of B40 was found: the reach of ways is the cost by 256, not by 224, so soldiers now find points up to an eighth farther away, as in the program.
 - Wounds, near misses and the dead alarm soldiers of the missions, B41 part (d2) (2026-12-27, `session/senses.py`, `docs/reference/soldiers.md`, "What happens to him or beside him"): recorded on the original with a scripted player on
-  Burgundy3. Not here: doors, calls for help; the space around a soldier who crouches or lies. Not seen with a real client.
+  Burgundy3. Not here: doors, calls for help. Not seen with a real client.
 - Soldiers of the missions shoot, B41 part (d1) (2026-12-27, `session/minds.py`, `docs/reference/soldiers.md`): whom his script hands over with `EndScript` takes the weapon into the hands, lies down or crouches, holds his fire as his mode says, shoots in bursts by class of
   weapon and distance, loads, and lowers the weapon when nobody is left. Compared with about 45 fights of two soldiers (Kar 98, MP 40) on the original at 20 to 93 m with a scripted player, six of them with `coopdifficulty` 1. The share of hits comes from a simulation with the game's files beside those recordings.
   He stays in his place, does not search, and his script does not get him back (`OnAlarmDone`): d3 to d5.
@@ -552,7 +554,7 @@ capture: local only
 
 ## In progress
 
-B41 (d3) and (d4), `feature/b41-tactics`: target, posture, attack, search, `OnAlarmDone`. Then the rest of (d5): giving up, memory of the group.
+B41 (d5), `feature/b41-gives-up`: giving up. Then B42, mounted weapons.
 
 ## Blockers
 
@@ -574,7 +576,7 @@ capture: local only
 
 ## Next actions
 
-1. The cooperative style: B41 (`PLAN.md`; the rules: `docs/reference/soldiers.md`): parts (a), (b), (c), (d1) and (d2) are done; then (d3) to (d5), then B42 and B43; B30, B29; B45 last.
+1. The cooperative style: B41 (`PLAN.md`; the rules: `docs/reference/soldiers.md`): B41 is done but for a real client; then B42 and B43; B30, B29; B45 last.
 2. For the human, B3 and B49: start this server with its default `--master` and join it with a real client from the internet list; UDP ports 31567 to 31570 have to be reachable from outside.
 - For the human: `win_play/ServerList.bin` (2606 bytes, a list of community servers, used by no code) is in the public repository since b01c3d8. Removing it leaves it in
   the history; rewriting that needs the human's yes. Holds up nothing.

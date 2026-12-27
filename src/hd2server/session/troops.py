@@ -36,6 +36,7 @@ from hd2server.session.world import World
 
 # The part of the health that is left for ``coopdifficulty`` 1 and 2; 3 and 4 leave all of it.
 _HEALTH = {1: 0.7, 2: 0.85}
+_REACTIONS = {1: 0.9, 2: 0.95, 3: 1.0}  # [CONFIRMED: static, 0x5B6FC0] The same for these.
 _SHOOTING = {1: 0.7, 2: 0.85, 3: 1.0}  # [CONFIRMED: static, 0x5B6FC0] With 4 everybody has 100.
 # [CONFIRMED: experiment] About how many degrees between the way and the direction that was told last
 # are left as they are: up to here only the velocity tells of a bend, and even the whole place
@@ -91,6 +92,7 @@ class MapBody(Body):
     sight: float = 0.0  # Metres, and so is
     hearing: float = 0.0
     shooting: float = 0.0  # Per cent.
+    reactions: int = 0  # What he bears in a fight.
     temper: Temper = Temper.DEFENSIVE
     deeds: list[Deed] = field(default_factory=list)  # Since the last state.
     ignores: int = 0  # The types of alarm that its script does not want.
@@ -139,6 +141,7 @@ class MapBody(Body):
             sight=post.sight,
             hearing=post.hearing,
             shooting=min(100, post.shooting) * _SHOOTING[difficulty] if difficulty < 4 else 100,
+            reactions=int(post.reactions * _REACTIONS[difficulty]) if difficulty < 4 else 100,
         )
 
 

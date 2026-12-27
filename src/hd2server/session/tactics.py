@@ -7,7 +7,7 @@ docs/reference/soldiers.md, "The goals of a soldier who fights", with what was r
 He never goes to a place because it gives cover: the program asks there for a point that hides
 somebody who stands but not somebody who crouches, and no map has one.
 
-Not here yet: mounted weapons, giving up, what the comrades of a soldier tell him, and that he turns
+What he does when he has had enough is in ``nerves``. Not here yet: mounted weapons, and that he turns
 round for something new while he is on his way.
 """
 
@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING
 from hd2server.gamefiles.figures import CROUCHING, LYING, STANDING
 from hd2server.gamefiles.scene import Vector
 from hd2server.session.bodies import Body
+from hd2server.session.nerves import GivingUp, Nerves
 from hd2server.session.script_machine import PASS
 from hd2server.session.snapshot import LOWERS, RAISES, Deed
 from hd2server.session.troops import MapBody, Temper
@@ -112,6 +113,8 @@ class Tactics:
         self._body = body
         self._home = body.position
         self._is_weakened = False
+        self._nerves = Nerves(body.reactions)
+        self.giving_up = GivingUp(fight, body, self, self._nerves)
         self.is_new = False  # Whether he has just begun to shoot from where he is.
         self._state = _State.CHOOSES
         self._left = 0.0  # Seconds until the state may end,
@@ -137,6 +140,12 @@ class Tactics:
     def begins_with(self, about: Body, place: Vector, weight: int) -> None:
         """Remember for a while what alarmed him."""
         self._learn(_News(about, place, weight, _HURT))
+
+    def shaken(self, by: int, *, is_shot: bool) -> None:
+        """Wear out his nerves, with a shot or without one."""
+        self._nerves.lose(by)
+        if is_shot:
+            self.giving_up.shot_at()
 
     def _learn(self, news: _News) -> None:
         old = self._news.get(news.about.number)
@@ -168,6 +177,12 @@ class Tactics:
         self._since += PASS
         self._remember(seen)
         self._seen_for = self._seen_for + PASS if seen else 0.0
+        self._nerves.recover(len(seen))
+        if self.giving_up.begins_or_ends() and not self.giving_up.is_on:
+            self.stop()
+            self._begin(_State.LOOKS_AGAIN)
+        if self.giving_up.is_on:
+            return self.giving_up.go(seen)
         if seen and self._state not in _IN_FIGHT:
             self._begin(_State.CHOOSES)
         if self._state in _IN_FIGHT:
@@ -226,19 +241,19 @@ class Tactics:
     def _choose(self, seen: list[Sight], kind: int) -> None:
         body = self._body
         self._is_weakened |= body.health < body.post.soldier.health * _WEAKENED
-        self.target = self._best(seen)
+        self.target = self.best(seen)
         if self.target is None:
             self._begin(_State.LOOKS_AGAIN, _LOOKS_AGAIN)
             return
         away = dist(self.target.position, body.position)
         if not self._is_aggressive:
-            self._stop()
+            self.stop()
             self._begin(_State.SHOOTS, _DEFENDS_NEAR if away < _NEAR else _DEFENDS)
         elif self._seen_for < _FIRST_SHOTS:
-            self._stop()
+            self.stop()
             self._begin(_State.FIRST_SHOTS)
         elif away <= _by_class(_TOO_FAR, kind) or not self._charge_at(self.target):
-            self._stop()
+            self.stop()
             self._begin(_State.SHOOTS, _SHOOTS)
         else:
             self._begin(_State.CHARGES, _STEP)
@@ -252,9 +267,9 @@ class Tactics:
 
         [UNKNOWN] and left out: indoors the program lets him run slower; which rooms count as that.
         """
-        self._lowers()
+        self.lowers()
         self._body.stance = STANDING
-        return self._go_to(target.position, Gait.SPRINT)
+        return self.go_to(target.position, Gait.SPRINT)
 
     def _charge(self, seen: list[Sight], kind: int) -> None:
         if self.target is None:
@@ -272,11 +287,11 @@ class Tactics:
                 self._stop_at_next()
                 self._begin(_State.SHOOTS, _STEP)
             else:
-                if self._best(seen) is self.target:
+                if self.best(seen) is self.target:
                     self._charge_at(self.target)
                 self._left = _STEP
 
-    def _best(self, seen: list[Sight]) -> Body | None:
+    def best(self, seen: list[Sight]) -> Body | None:
         """[CONFIRMED: static, 0x572A30] Return whom he fights.
 
         Left out: who fights him, who has just shot, and that one is worth less whom comrades fight.
@@ -297,7 +312,7 @@ class Tactics:
 
     def _start_search(self) -> None:
         self.target = None
-        self._stop()
+        self.stop()
         self._current = self._next_news()
         if self._current is None:
             self._begin(_State.STAYS, _NOTHING_KNOWN)
@@ -332,9 +347,9 @@ class Tactics:
                 else:
                     self._begin(_State.STAYS, self._between(_STAYS))
             case _State.STAYS if not self._left:
-                self._lowers()
+                self.lowers()
                 self._body.stance = STANDING
-                self._go_to(self._home, Gait.WALK, to_the_place=True)
+                self.go_to(self._home, Gait.WALK, to_the_place=True)
                 self._begin(_State.GOES_BACK)
             case _State.GOES_BACK if has_arrived:
                 self._begin(_State.ENDS, self._between(_ENDS))
@@ -355,10 +370,10 @@ class Tactics:
             elif away <= self._between(_RUNS_FROM):
                 gait = Gait.WALK
         if gait != Gait.WALK:
-            self._lowers()
+            self.lowers()
             if self._is_aggressive:
                 body.stance = STANDING
-        self._go_to(self._points[point], gait)
+        self.go_to(self._points[point], gait)
         self._begin(_State.GOES_THERE)
 
     def _slow_down(self) -> None:
@@ -405,13 +420,13 @@ class Tactics:
             self._begin(_State.STAYS, self._between(_STAYS))
         elif dist(place, body.position) < _CLOSE:
             body.stance = CROUCHING
-            self._go_to(place, Gait.SILENT)
+            self.go_to(place, Gait.SILENT)
             self._begin(_State.CLOSES_IN)
         elif (point := self._way_round()) is None:
             self._begin(_State.STAYS, self._between(_STAYS))
         else:
             body.stance = STANDING
-            self._go_to(self._points[point], Gait.WALK)
+            self.go_to(self._points[point], Gait.WALK)
             self._begin(_State.HUNTS)
 
     # --- Points of the map -----------------------------------------------------
@@ -467,14 +482,14 @@ class Tactics:
             ]
         )
 
-    def _go_to(self, place: Vector, gait: Gait, *, to_the_place: bool = False) -> bool:
+    def go_to(self, place: Vector, gait: Gait, *, to_the_place: bool = False) -> bool:
         goes = self._fight.troops.lead(self._body, place, gait, to_the_place=to_the_place)
         self.walk = self._body.walk
         return goes
 
     # --- What he does with himself -------------------------------------------
 
-    def _stop(self) -> None:
+    def stop(self) -> None:
         if self._body.walk is not None:
             self._body.walk = self._body.told = None
 
@@ -495,7 +510,7 @@ class Tactics:
             self._body.is_raised = True
             self._body.deeds.append(Deed(RAISES))
 
-    def _lowers(self) -> None:
+    def lowers(self) -> None:
         if self._body.is_raised:
             self._body.is_raised = False
             self._body.deeds.append(Deed(LOWERS))
