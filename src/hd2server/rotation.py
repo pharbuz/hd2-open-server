@@ -145,7 +145,7 @@ class MapRotation:
         )
         if style is Style.COOPERATIVE:
             _LOG.warning(
-                "the soldiers of the map see the players but do not hear and do not shoot yet"
+                "the soldiers of the map see the players and hear their shots but do not shoot yet"
             )
         seed = randrange(1 << 32)
         self.style = style

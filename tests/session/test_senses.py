@@ -15,6 +15,7 @@ from hd2server.gamefiles.map_objects import load_objects
 from hd2server.gamefiles.script_language import read_code
 from hd2server.gamefiles.stands import Stand
 from hd2server.session import messages
+from hd2server.session.loadout import IN_HANDS
 from hd2server.session.map_soldiers import MapSoldier, Stationed
 from hd2server.session.maps import AFRICA1, SpawnPoints, playable
 from hd2server.session.peer import Peer
@@ -252,6 +253,18 @@ def test_what_is_not_heard() -> None:
     assert not _guard(stage).is_alarmed
 
 
+def test_a_client_cannot_invent_where_a_shot_is() -> None:
+    stage = _stage()
+    stage.fight.things.table = {_THOMPSON: Item(1.0, 1, Kind.WEAPON, heard=100.0)}
+    shooter = stage.peers[0]
+    shooter.position = (-300.0, 0.0, 0.0)
+    shooter.items, shooter.worn = {7: _THOMPSON}, {IN_HANDS: 7}
+    beside = Shot((0.0, 1.0, 0.0), (-2.0, 0.25, 0.0))
+    run_action(lambda: stage.fight.shoot(shooter, beside))
+    run_action(lambda: stage.fight.fire(shooter, beside, 216, _THOMPSON))
+    assert not _guard(stage).is_alarmed
+
+
 def test_a_mounted_gun_is_heard_by_its_weapon() -> None:
     stage = _stage()
     stage.fight.things.table = {33: Item(1.0, 1, Kind.WEAPON, heard=150.0)}
@@ -302,9 +315,14 @@ def test_weapons_of_seats_from_the_files() -> None:
         points = playable(load_objects(MapModels(files, "africa5_mp")), "africa5_mp")
     vehicles = Stage(players=1).vehicles
     vehicles.set_world(points.world)
-    tiger, *_ = (t.entity for t in points.world.things if isinstance(t, Car) and t.model.armour)
+    tigers = [
+        t.entity for t in points.world.things if isinstance(t, Car) and len(t.model.weapons) == 2
+    ]
     flak, *_ = (t.entity for t in points.world.things if isinstance(t, Gun))
     guns = {thing.entity: thing.weapon for thing in points.world.things if isinstance(thing, Gun)}
     assert set(guns.values()) == {46}
     assert vehicles.weapon(VehicleState(flak, 0, 0, 0)) == 46
-    assert vehicles.weapon(VehicleState(tiger, 0, 0, 0)) is None  # The driver.
+    assert len(tigers) == 3
+    for tiger in tigers:  # The driver, the machine gun and the cannon.
+        seats = [vehicles.weapon(VehicleState(tiger, seat, 0, 0)) for seat in range(3)]
+        assert seats == [None, 48, 50]

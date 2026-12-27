@@ -256,7 +256,7 @@ the way that soldiers make for each other and for players (0.5 m beside the trac
 | Question | Task | How to find it |
 |---|---|---|
 | The 3 bits at the end of the roster entry; whether a hidden soldier can be hit; what killing a comrade costs | B41 | recordings; static |
-| Sight, hearing, aim, rate of fire, effect of the difficulty | B41 | found in the program on 2026-12-26: `soldiers.md`; sight and hearing are recorded, the rest is not |
+| Sight, hearing, aim, rate of fire, effect of the difficulty | B41 | found in the program on 2026-12-26: `soldiers.md`; sight and the hearing of shots are recorded, the rest is not |
 | Alarm types; what a soldier does once he is alarmed | B41 | found in the program on 2026-12-26: `soldiers.md`; recordings are missing |
 
 If the last row cannot be found, the soldiers must not get a made-up mind (`AGENTS.md`, "Never invent"): then B41 stops, B42 and B43 with it, and the human decides.
