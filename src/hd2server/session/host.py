@@ -700,7 +700,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         elif isinstance(report, reports.FuelLeft):
             self._vehicles.use_fuel(peer, report)
         elif isinstance(report, reports.Disarming):
-            self._fight.works.disarm(peer, report.mine)
+            self._fight.works.disarm(peer, report)
         elif isinstance(report, reports.CuttingWire):
             self._fight.works.cut_wire(peer, report.wire)
         elif isinstance(report, reports.Defusing):

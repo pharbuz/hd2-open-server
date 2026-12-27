@@ -67,16 +67,18 @@ class Works:
             self.cut.append(number)
         self._fight.broadcast(messages.wire_cut(number))
 
-    def disarm(self, peer: Peer, number: int) -> None:
+    def disarm(self, peer: Peer, wish: reports.Disarming) -> None:
         """Begin to make a mine harmless, also an own one; nobody gets it [CONFIRMED: experiment].
 
         The original takes away wires and dropped things in this way too, which no real client
         asks for; not here.
         """
-        if not self._mine(number):
+        if not self._mine(wish.mine):
             return
-        self._fight.broadcast(messages.acted(peer.number, reports.DISARM, number, 0))
-        self.begin(peer, _DISARMING_TIME, lambda: self._disarm(number))
+        self._fight.broadcast(
+            messages.acted(peer.number, reports.DISARM, wish.mine, wish.parameter)
+        )
+        self.begin(peer, _DISARMING_TIME, lambda: self._disarm(wish.mine))
 
     def _mine(self, number: int) -> list[tuple[Mine, Peer]]:
         return [entry for entry in self._fight.things.mines if entry[0].number == number]

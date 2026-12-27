@@ -608,7 +608,7 @@ Examples: `2c000002008c00b4f5623402f9fefe4e` is mine 0 of player 1 on level grou
 leaving owner's mines go. Who joins later finds the mines among the things on the map in the roster, in the order of their numbers (or
 of their making, the same until the numbers wrap) with what others dropped, and gets no message of its own [CONFIRMED: experiment, two late joiners on the original server, 2026-12-24]. One of three
 mines stood 0.12 m higher there than in its message ([UNKNOWN] why; the place of the message is used).
-**Disarming** [CONFIRMED: experiment, 2026-12-27; static, 0x58D110]: action 2 with the number of the mine, everybody gets it, and 4.0 s later the mine is gone without going off, an own one or somebody else's.
+**Disarming** [CONFIRMED: experiment, 2026-12-27; static, 0x58D110]: action 2 with the number of the mine; HD2.exe sends the parameter 2 [UNKNOWN what it says], and 0 and 1 did the same. Everybody gets the action as it was sent, and 4.0 s later the mine is gone without going off, an own one or somebody else's.
 Nobody gets the mine. A number without a mine is not answered. The same here (`session/works.py`), and so for the mines of who leaves.
 
 **Dropped things** [CONFIRMED: static and experiment, scripted clients on both servers 2026-12-23; `session/things.py`]. Messages:

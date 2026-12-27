@@ -111,12 +111,12 @@ def test_a_mine_is_made_harmless(later: _Later) -> None:
     stage, player = _stage()
     _mine(stage)
     before = dict(player.items)
-    stage.fight.works.disarm(player, 94)
+    stage.fight.works.disarm(player, reports.Disarming(94, 2))
     later.pass_by()
     assert later.seconds == [4.0]
-    assert stage.sent == [messages.acted(0, reports.DISARM, 94, 0), bytes.fromhex("0c2f9a")]
+    assert stage.sent == [messages.acted(0, reports.DISARM, 94, 2), bytes.fromhex("0c2f9a")]
     assert not stage.fight.things.mines and player.items == before
-    stage.fight.works.disarm(player, 94)  # As there, nobody is told of it.
+    stage.fight.works.disarm(player, reports.Disarming(94, 2))  # As there, nobody is told of it.
     assert len(stage.sent) == 2
 
 
@@ -125,7 +125,7 @@ def test_a_work_that_comes_to_nothing(later: _Later, why: str) -> None:
     stage, player = _stage()
     _mine(stage)
     own = stage.fight.works
-    own.disarm(player, 94)
+    own.disarm(player, reports.Disarming(94, 2))
     if why == "dead":
         player.health = 0
     elif why == "other work":
@@ -143,7 +143,7 @@ def test_a_work_that_comes_to_nothing(later: _Later, why: str) -> None:
 
 def test_requests_for_wires_and_mines() -> None:
     cut = messages.acted(1, 16, 46, 0)
-    disarm = messages.acted(1, 2, 94, 0)
+    disarm = messages.acted(1, 2, 94, 2)
     assert reports.parse_reports(cut, 1) == (reports.CuttingWire(46),)
-    assert reports.parse_reports(disarm, 1) == (reports.Disarming(94),)
+    assert reports.parse_reports(disarm, 1) == (reports.Disarming(94, 2),)
     assert not reports.parse_reports(messages.acted(1, 16, 46, 1), 1)

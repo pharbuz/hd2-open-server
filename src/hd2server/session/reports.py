@@ -145,6 +145,7 @@ class Riding:
 @dataclass(frozen=True, slots=True)
 class Disarming:
     mine: int
+    parameter: int  # The real client sends 2; [UNKNOWN] what it says.
 
 
 @dataclass(frozen=True, slots=True)
@@ -353,8 +354,8 @@ def _read_part(reader: BitReader, part: int, slot: int) -> Report | None:
             return Riding(action, target, parameter)
         if (action, parameter) == (DEFUSE, 0):
             return Defusing(target)
-        if (action, parameter) == (DISARM, 0):
-            return Disarming(target)
+        if action == DISARM:
+            return Disarming(target, parameter)
         if (action, parameter) == (CUT_WIRE, 0):
             return CuttingWire(target)
         if (action, parameter) == (PUT_DOWN, 0):
