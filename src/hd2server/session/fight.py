@@ -99,6 +99,7 @@ class Fight:
         self.shells = Shells(self)
         self.attacks = Attacks(self)
         self.drivers = Drivers(self)
+        vehicles.lay = self.drivers.lay
         self.scripts = MapScripts(self)
 
     def set_items(self, table: Mapping[int, Item]) -> None:

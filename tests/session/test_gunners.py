@@ -16,7 +16,7 @@ from hd2server.gamefiles.scene import Vector
 from hd2server.session import combat, messages, reports
 from hd2server.session.gunners import Gunner, _State, sit_down
 from hd2server.session.senses import Sight
-from hd2server.session.snapshot import Shot, gun_state
+from hd2server.session.snapshot import GunEvents, Shot, gun_state
 from hd2server.session.troops import MapBody
 from hd2server.session.world import Gun
 from stage import Stage, run_action
@@ -136,7 +136,7 @@ def test_a_gun_without_magazines_begins_full_and_he_leaves_it_when_it_is_spent()
     assert sit_down(stage.fight, body, bare, 0)
     assert guns.rounds(bare) == 75
     run_action(lambda: stage.fight.minds.begin(body))
-    guns._rounds[_GUN] = 3
+    guns._rounds[_GUN, 0] = 3
     stage.peers[0].position = _FAR_AHEAD
     assert len(_shots(stage, 20)) == 3
     took = _play(stage, 60, lambda: body.seat is None)
@@ -310,11 +310,13 @@ def test_a_player_who_joins_is_told_of_his_seat() -> None:
 
 def test_the_state_of_a_gun() -> None:
     """The bits of recorded states: how full it is, one shot, and the last one."""
-    value, width = gun_state(0, rounds=75)
+    value, width = gun_state(GunEvents(rounds=75))
     assert width == 2 + 3 + 3 + 10 + 3
     assert value >> 8 & 1023 == 75
-    assert gun_state(0, 1) == (0b100_00_000_000_10, 13)
-    assert gun_state(0, 1, is_empty=True)[1] == 19
+    assert gun_state(GunEvents(0, 1)) == (0b100_00_000_000_10, 13)
+    assert gun_state(GunEvents(0, 1, is_empty=True))[1] == 19
+    crew = GunEvents(1, 1), GunEvents(2, rounds=1)
+    assert gun_state(*crew, is_on_car=True)[1] == 2 + 8 + 16 + 3 + 1
 
 
 @pytest.mark.parametrize("mode", ["Zombie", "Defensive", "Aggressive"])

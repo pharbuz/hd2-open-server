@@ -35,6 +35,7 @@ class Vehicles:
         self._peers = peers
         self._broadcast = broadcast
         self._world: World | None = None
+        self.lay: Callable[[Car], Car] = lambda car: car  # How it stands when the map begins.
         self._guns: dict[int, Gun] = {}
         self._cars: dict[int, Car] = {}  # As they stand now.
         self._next_poses_at = 0.0
@@ -53,7 +54,7 @@ class Vehicles:
         """Put the cars back to where they stood when the map began."""
         things = () if self._world is None else self._world.things
         self._guns = {thing.entity: thing for thing in things if isinstance(thing, Gun)}
-        self._cars = {thing.entity: thing for thing in things if isinstance(thing, Car)}
+        self._cars = {thing.entity: self.lay(thing) for thing in things if isinstance(thing, Car)}
         self._turns.clear()
         self._turned_at.clear()
         self._followed_at.clear()

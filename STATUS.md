@@ -36,6 +36,8 @@ is unchanged (`docs/workflows/hermes.md`).
 
 - What weapons do comes from the item table of the played game, B52, and launchers work (2026-12-27, `session/arms.py`, `session/shells.py`, `docs/reference/session-transport-31568.md`, "Shells and launchers"): Sabre Squadron has its own numbers for four
   weapons; the cannon of the Panzer and the Pak hurt now, and so do Panzerfaust, bazooka and Panzerschreck, which did nothing here. Shells need time and fall. Two launchers fired by scripted players on the original and here kill at the same time (0.05 s apart). No real client yet.
+- Soldiers fire the guns of tanks and cars, `HUMAN_Attack`, parked cars settle on the ground, B42 part (d) (2026-12-27, `session/gunners.py`, `session/attacks.py`, `docs/reference/soldiers.md`, "At the gun of a car"): verified with recordings of the original and the same scripts on this
+  server (scripted players). Not with a real client.
 - Soldiers of the missions drive cars and tanks, B42 part (c) (2026-12-27, `session/drivers.py`, `session/driving.py`, `docs/reference/cooperative.md`, "Driving"): the way over the roads of the map, wheel, pedals and the end of an order as in the program; how a car answers
   is fitted to 18 recorded drives on six maps. The truck of Burgundy1 drove the same points on this server with a scripted player: 29 s to the sharp bend, 26 s on the original. Not here: collisions, and soldiers who fire from cars. Not seen with a real client.
 - The first shot of a soldier alarms his comrades within hearing, B41 (2026-12-27, `docs/reference/soldiers.md`, "A comrade shoots"): three recordings on Sicily1; before that the others stayed at their work here. Not with a real client.
@@ -563,7 +565,7 @@ capture: local only
 
 ## In progress
 
-B42, `feature/b42-cannons`: cannons and the barrier of Burgundy1. Then the vehicles that soldiers drive.
+B42 part (d), `feature/b42-gunners`: soldiers at the guns of cars. Then B53, and the nine missions with scripted players.
 
 ## Blockers
 
@@ -608,8 +610,8 @@ capture: local only
 - Without `--game-dir` Africa1 has room for 16 players and the other maps cannot be played.
 - Of the maps besides Africa1 only some were tried with a real client, among them Burma1, Africa5, Czech4 and Czech1 (objectives).
 - After a map change a client that still loads the next map can get the states of its cars; the effect is not known.
-- Damage to cars: a player who joins late sees no broken windows or parts (as on the original), and a parked truck
-  stands 13 cm lower than on the original, so shots just above its side pass. All differences: "Damage to cars" in the
+- Damage to cars: a player who joins late sees no broken windows or parts (as on the original), and parked
+  cars can stand up to 14 cm higher or lower than on the original. All differences: "Damage to cars" in the
   transport document.
 - Cars, mounted guns and taking things need `--game-dir`. A car without a driver stands still at once; the original lets it roll. The rate of fire of mounted guns is not checked. Things do not go into a backpack, whose limits are unknown.
 - GameSpy requests are answered at most 5 times a second per address and 50 times in all, because their sender can be forged; a flood can

@@ -327,6 +327,10 @@ class Gunner:
 
         if seen:
             return max(seen, key=points).body
+        firearm = self._fight.guns.firearm(gun)
+        is_cannon = firearm is not None and firearm.kind == FirearmClass.CANNON
+        if is_cannon:
+            return None  # [CONFIRMED: static, 0x5477E0]
         known = [one for one in self._tactics.remembered() if self._reaches(gun, one)]
         return min(known, key=lambda one: dist(one.position, self._body.position), default=None)
 

@@ -69,6 +69,12 @@ class _Look:
     is_last_free: bool = False
 
 
+# [CONFIRMED: experiment, 12 places from 20 to 70 m before a Panzer; static, 0x4896C0] The own car can hide
+# others from a soldier. Who sits at the cannon of the Panzer sees nobody; its machine gunner and the gunner of
+# the Tiger do. [UNKNOWN] why the first one fired in one of the recordings, at 30 m.
+_BLIND_AT = {51}
+
+
 class Sight(NamedTuple):
     """What a soldier sees of somebody."""
 
@@ -188,6 +194,10 @@ class Senses:
             self._fight.minds.shakes(body, DEAD, is_shot=False)
 
     def _is_free(self, body: MapBody, other: Body, point: int) -> bool:
+        seat = body.seat
+        if seat is not None and (gun := self._fight.vehicles.gun_of(seat)) is not None:
+            if gun.weapon in _BLIND_AT:
+                return False
         return self._is_clear(self.eyes(body), self._points_of(other)[point])
 
     def _is_clear(self, eyes: Vector, there: Vector) -> bool:

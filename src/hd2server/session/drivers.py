@@ -32,6 +32,12 @@ _STANDS = 0.05  # Metres a second.
 # Local policy: where the ground is felt, in metres from the middle, and how far up and down.
 _FELT = ((1.5, 0.0), (-1.5, 0.0), (0.0, 0.8), (0.0, -0.8))
 _ABOVE, _BELOW = 1.5, 4.0
+# Metres of the middle of a parked car above the ground [CONFIRMED: experiment, 27 cars of seven maps: 0.08 to
+# 0.27, no rule found for the difference],
+_PARKED = 0.13
+_NOT_ITS_GROUND = (
+    1.0  # and from its place in the file to the ground from which on that stays as it is.
+)
 
 # [CONFIRMED: experiment] The bend is measured; the rest is fitted to 18 drives of 90 to 480 m on six maps.
 # Tanks are then on the average 2 to 7 m from where they were at each time, cars 3 to 30 m: on the roads of
@@ -122,6 +128,21 @@ class Drivers:
         if car.entity not in self._heights and (ground := self._feel(pose)) is not None:
             self._heights[car.entity] = car.position[1] - ground[0]
         return _Trip(pose, handling(car.model), body)
+
+    def lay(self, car: Car) -> Car:
+        """Let a car settle on the ground, as it does when a map begins.
+
+        [CONFIRMED: experiment] The files have most cars level, also on slopes. On the original they lean as
+        the ground does, and so a tank on a hill may not get its cannon low enough.
+        """
+        ground = self._feel(Pose(car.position, car.heading))
+        if ground is None:
+            return car
+        x, y, z = car.position
+        if abs(ground[0] - y) < _NOT_ITS_GROUND:
+            y = ground[0] + _PARKED
+        axis, angle = _lying(car.heading, ground[1])
+        return replace(car, position=(x, y, z), axis=axis, angle=angle)
 
     # --- Under way ---------------------------------------------------------
 
