@@ -25,7 +25,7 @@ Early development. Implemented and covered by tests:
 - An administrator who sends players away, changes the map, begins it again and changes the rules during the game.
 - All eight deathmatch maps and all twelve occupation maps with their own start positions, doors, guns, cars and weather, read from your copy of the game.
 - Driving cars and firing mounted guns, cars that can be shot and blown up, also by heavy mines (with `--game-dir`); weapons that players drop, lose and take up.
-- Cooperative missions of Sabre Squadron with soldiers who walk where their scripts send them, and shoot from their place, but do not move in a fight yet (`--style cooperative`).
+- Cooperative missions of Sabre Squadron with soldiers who walk where their scripts send them, who fight, search for the players and go back to their work, but never give up yet (`--style cooperative`).
 - Doors that are locked and unlocked with a key, and things taken from the dead (tried with scripted clients only).
 - Rounds that end by time or points and begin again after a warm-up; the next map after some rounds.
 
@@ -88,7 +88,7 @@ uv run python -m hd2server.server --game-dir "game" --sabre-squadron --style obj
 ```
 
 `--style cooperative` plays the nine missions of the add-on for up to 6 players. The scripts of a mission run: objectives, start zones,
-subtitles, doors, explosions; Brest was won by scripted players as on the original. **Not finished:** the enemies walk where their scripts send them and can be shot, and they see the players and hear their shots, which starts the alarm of their script. Whom his script then lets fight shoots at them from his place; he does not go to a better one, does not look for them and does not go back to his work. A script stops where a soldier should drive or attack, so some missions may not be finishable yet; only Brest was won. `--coop-lives LIVES` (default 30, -1: no limit) are for all players together,
+subtitles, doors, explosions; Brest was won by scripted players as on the original. **Not finished:** the enemies walk where their scripts send them and can be shot, and they see the players and hear their shots, which starts the alarm of their script. Whom his script then lets fight attacks or defends himself, looks for them when he does not see them any more, and goes back to his work. He never gives up, does not share what he knows with the others of his group, and uses no mounted weapon. A script stops where a soldier should drive or attack, so some missions may not be finishable yet; only Brest was won. `--coop-lives LIVES` (default 30, -1: no limit) are for all players together,
 besides the first one of each; `--coop-difficulty 1` to `4` (default 3).
 
 ```bash

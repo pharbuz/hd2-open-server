@@ -293,11 +293,13 @@ class Troops:
     def lead(self, body: MapBody, place: Vector, gait: Gait, *, to_the_place: bool) -> bool:
         """Send a soldier who fights to the point nearest to a place; tell whether he goes.
 
-        He can go on to the place itself.
+        He can go on to the place itself. Without a way he stays [UNKNOWN what the original does]: a
+        straight line would lead through walls.
         """
         end = None if self._points is None else self._points.ways.nearest(place)
-        route = [] if end is None else self._route(body, end)[1:]
-        if to_the_place and dist(body.position, place) > _THERE:
+        way = [] if end is None else self._route(body, end)
+        route = way[1:]
+        if way and to_the_place and dist(body.position, place) > _THERE:
             route.append((place, 0.0))
         self._set_out(body, route, gait)
         return body.walk is not None

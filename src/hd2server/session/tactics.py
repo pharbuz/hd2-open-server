@@ -111,7 +111,7 @@ class Tactics:
         self._fight = fight
         self._body = body
         self._home = body.position
-        self.temper = body.temper
+        self._is_weakened = False
         self.is_new = False  # Whether he has just begun to shoot from where he is.
         self._state = _State.CHOOSES
         self._left = 0.0  # Seconds until the state may end,
@@ -152,6 +152,12 @@ class Tactics:
             key=lambda one: one.life / max(dist(one.place, here), 0.001) * one.weight,
             default=None,
         )
+
+    @property
+    def temper(self) -> Temper:
+        """How he fights now. That his script can still change it in a fight is a [HYPOTHESIS]."""
+        temper = self._body.temper
+        return Temper.DEFENSIVE if self._is_weakened and temper is Temper.AGGRESSIVE else temper
 
     # --- One pass --------------------------------------------------------------
 
@@ -219,8 +225,7 @@ class Tactics:
 
     def _choose(self, seen: list[Sight], kind: int) -> None:
         body = self._body
-        if body.health < body.post.soldier.health * _WEAKENED and self._is_aggressive:
-            self.temper = Temper.DEFENSIVE
+        self._is_weakened |= body.health < body.post.soldier.health * _WEAKENED
         self.target = self._best(seen)
         if self.target is None:
             self._begin(_State.LOOKS_AGAIN, _LOOKS_AGAIN)

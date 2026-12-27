@@ -322,7 +322,8 @@ One soldier with a Kar 98 on Burgundy3 (`bur03_26`), a player put 45 m before hi
 | End | walks home upright; `OnAlarmDone` about 3 s after he is there | the same | the same |
 
 * **A fourth way to go**, after silent, walking, on guard and running: the **sprint**, 5.67 m a second standing. Only soldiers who attack were seen to use it.
-* **Where he searches**: `_Zombie` at points with some cover (`cooperative.md`, "Ways"), 7 to 12 m to walk from his place; both recorded points are such ones. `_Defensive` at any point 20 to 30 m away; the recorded one has no cover. Which of them he takes: the nearest to the place of the event [HYPOTHESIS, fits the three].
+* **Where he searches**: `_Zombie` at points with some cover (`cooperative.md`, "Ways"), 7 to 12 m to walk from his place; both recorded points are such ones. `_Defensive` at any point 20 to 30 m away; the recorded one has no cover. He takes the one nearest to the place of the event [CONFIRMED: static, 0x5529B0; fits the three].
+  Few points of Burgundy1 have cover (16 of 7042): there most soldiers of this kind have no place to search, wait 15 to 25 s and are through. What the original does there was not recorded.
 * **Cover is never sought in an attack** [CONFIRMED: static, 0x50D380]: the two marks that a point has to have for it exclude each other, so he always goes straight for the target.
 
 **This server** (`session/tactics.py`) follows these rules. In the same `_Aggressive` run he shoots 1.9 s, sprints, stops 13.1 m from the player and goes home afterwards. Differences that are known: he goes about 5 m on after the kill, where the original went 2.

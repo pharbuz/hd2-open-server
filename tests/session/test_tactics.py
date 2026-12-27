@@ -47,13 +47,13 @@ def _burgundy3() -> tuple[SpawnPoints, GameMap, dict[int, Item], Figures]:
         return points, load_map(models), items, load_figures(files, items, combat.HELMETS)
 
 
-def _stage(mode: str, seed: int = 3) -> Stage:
+def _stage(mode: str, seed: int = 3, script: str = "") -> Stage:
     """Return Burgundy 3 with ``bur03_26`` alone, and a player far away."""
     points, walls, items, figures = _burgundy3()
     stage = Stage(players=1)
     stage.fight.walls, stage.fight.figures = walls, figures
     stage.fight.random = random.Random(seed)
-    stage.set_points(replace(points, programs={"bur03_26": read_code(_SCRIPT % mode)}))
+    stage.set_points(replace(points, programs={"bur03_26": read_code(_SCRIPT % mode + script)}))
     stage.fight.things.table = items
     for body in stage.fight.troops.bodies.values():
         body.is_hidden = body.number != _NUMBER
@@ -74,7 +74,8 @@ def _play(stage: Stage, seconds: float, until: Callable[[], bool] = lambda: Fals
                 return
             stage.fight.scripts.advance(stage.now)
             stage.now += 0.1
-            stage.peers[0].health = 585
+            for peer in stage.peers.values():
+                peer.health = 585
 
     begin = stage.now
     run_action(go_on)
@@ -207,3 +208,92 @@ def test_without_ways_he_shoots_from_where_he_is_and_the_fight_ends() -> None:
     assert dist(_soldier(stage).position, _HOME) < 0.1
     stage.peers[0].position = _FAR
     assert _play(stage, 60, lambda: _is_done(stage)) < 40
+
+
+def test_without_a_way_back_he_stays_there() -> None:
+    """A straight line would lead him through walls."""
+    stage = _stage("Defensive")
+    _alarm(stage)
+    stage.peers[0].position = _FAR
+    body = _soldier(stage)
+    _play(stage, 6, lambda: body.walk is not None)
+    _play(stage, 20, lambda: body.walk is None)
+    there = body.position
+    points = stage.fight.points
+    assert points is not None
+    alone = replace(points.ways, links=((),) * len(points.ways.points))
+    stage.fight.troops._points = replace(points, ways=alone)
+    assert _play(stage, 45, lambda: _is_done(stage)) < 40
+    assert body.position == there
+
+
+def test_orders_of_the_script_do_not_stop_the_search_for_good() -> None:
+    for order in ('HUMAN_Move("nowhere");', "HUMAN_Stop();"):
+        for seconds in (1, 5, 15, 35):  # He waits, goes there, stays, goes back.
+            stage = _stage("Defensive", script=f"OnSignal(1) {{ {order} SaveGameValue(2, 1); }}")
+            _alarm(stage)
+            stage.peers[0].position = _FAR
+            _play(stage, seconds)
+            stage.fight.scripts._machine.signal("bur03_26", 1)  # type: ignore[union-attr]
+            assert _play(stage, 90, lambda stage=stage: _is_done(stage)) < 85
+            assert stage.fight.scripts._saved.get(2) == 1
+
+
+def test_a_player_who_leaves_ends_the_search() -> None:
+    stage = _stage("Aggressive")
+    _alarm(stage)
+    _play(stage, 4)
+    gone = stage.peers.pop(0)
+    stage.peers[1] = Stage(players=2).peers[1]
+    stage.peers[1].position = _FAR
+    gone.health = 0
+    assert _play(stage, 150, lambda: _is_done(stage)) < 149
+
+
+def test_an_aggressive_one_goes_after_the_player_himself() -> None:
+    stage = _stage("Aggressive")
+    body = _soldier(stage)
+    tactics = Tactics(stage.fight, body)
+    tactics.notices(stage.peers[0], (-60.0, 0.0, 12.0), is_noise=True)
+    tactics._start_search()
+    points = _burgundy3()[0].ways.points
+    for _ in range(20):
+        point = tactics._way_round()
+        assert point is not None and dist(points[point], body.position) >= 10
+    stage.peers[0].position = (-66.0, -0.3, 20.0)  # So near that he goes for him quietly.
+    tactics._hunt()
+    assert (body.stance, body.gait) == (CROUCHING, Gait.SILENT)
+    stage.peers[0].position = _BEFORE_HIM
+    tactics._hunt()
+    assert (body.stance, body.gait) == (STANDING, Gait.WALK)
+
+
+def test_the_script_can_change_how_he_fights() -> None:
+    stage = _stage("Defensive", script="OnSignal(1) { HUMAN_SETAIMODE_Aggressive(); }")
+    _alarm(stage)
+    stage.fight.scripts._machine.signal("bur03_26", 1)  # type: ignore[union-attr]
+    _play(stage, 12)
+    assert dist(_soldier(stage).position, _HOME) > 5
+
+
+def test_hidden_on_the_way_he_goes_on_afterwards() -> None:
+    stage = _stage("Zombie")
+    _alarm(stage)
+    stage.peers[0].position = _FAR
+    body = _soldier(stage)
+    _play(stage, 6, lambda: body.walk is not None)
+    stage.fight.troops.do("bur03_26", "human_suspend", 1)
+    _play(stage, 10)
+    stage.fight.troops.do("bur03_26", "human_suspend", 0)
+    assert _play(stage, 90, lambda: _is_done(stage)) < 85
+
+
+def test_a_new_round_forgets_the_fight() -> None:
+    stage = _stage("Aggressive")
+    _alarm(stage)
+    _play(stage, 3)
+    assert stage.fight.points is not None
+    stage.set_points(stage.fight.points)
+    body = _soldier(stage)
+    assert (stage.fight.minds._minds, body.is_raised, body.walk) == ({}, False, None)
+    assert dist(body.position, _HOME) < 0.1
