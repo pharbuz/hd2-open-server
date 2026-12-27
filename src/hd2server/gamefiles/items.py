@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import IntEnum
+from math import isfinite
 from struct import unpack_from
 
 ITEM_TABLE = "tables\\items.sav"
@@ -17,6 +18,10 @@ _FILLING = 0xCDCDCDCD
 _WEIGHT, _SIZE, _KIND = 0x6C, 0x70, 0x84
 _MODEL, _MODEL_SIZE = 0x2C, 20
 _NOISE = 0x98  # Of a weapon: the group of its shot in the table of sounds.
+_INTERVAL, _LOADING, _SCATTER = 0x9C, 0xB4, 0xC4
+_MOST_ROUNDS = 255  # 8 bits in the messages.
+_ROUNDS = 0xAC  # Of ammunition: how many fit into the weapon at once.
+_CLASSES = {0: 0x130, 5: 0x140}  # Where the class of a firearm is, by the same number as below.
 _HOLD = 0x13C  # Of a weapon; pistols do not have it.
 _HOLDS = range(1, 7)  # The classes; there is a table 0 too, for grenades.
 # A weapon's record: a number that tells where the item is with which it is loaded.
@@ -39,6 +44,26 @@ class Kind(IntEnum):
     MISSION = 10  # What objectives are about: charges, documents.
 
 
+class FirearmClass(IntEnum):
+    """How soldiers of the map use a firearm; the names are ours."""
+
+    PISTOL = 2
+    SUBMACHINE_GUN = 3  # The shotgun too.
+    RIFLE = 4
+    MACHINE_GUN = 5
+    AUTOMATIC_RIFLE = 12  # MP 44 and BAR.
+
+
+@dataclass(frozen=True, slots=True)
+class Firearm:
+    """What the table says about a weapon that somebody shoots from the hands."""
+
+    kind: int  # A ``FirearmClass``, or that of a mounted one.
+    interval: float  # Seconds between two shots, and those that it takes
+    loading: float  # to load it.
+    scatter: float  # Degrees.
+
+
 @dataclass(frozen=True, slots=True)
 class Item:
     weight: float  # Kilograms.
@@ -48,6 +73,8 @@ class Item:
     model: str = ""  # The name of the model that others see.
     hold: int | None = None  # The class of a weapon by which the arms hold it.
     heard: float = 0.0  # Metres at which soldiers of the map still hear a shot of it.
+    firearm: Firearm | None = None
+    rounds: int = 0  # Of ammunition: how many there are in one magazine or clip.
 
     @property
     def volume(self) -> int:
@@ -81,6 +108,8 @@ def read_items(data: bytes, shots: Sequence[float] = ()) -> dict[int, Item]:
                 record[_MODEL : _MODEL + _MODEL_SIZE].split(b"\0")[0].decode("cp1250", "replace"),
                 _hold(record, kind),
                 _heard(record, kind, shots),
+                _firearm(record, kind),
+                _rounds(record, kind),
             )
             at += _RECORD
         at += _FLAG
@@ -102,6 +131,30 @@ def _ammunition(record: bytes, kind: int) -> int | None:
 def _hold(record: bytes, kind: int) -> int | None:
     number = int(unpack_from("<I", record, _HOLD)[0])
     return number if kind == Kind.WEAPON and number in _HOLDS else None
+
+
+def _real(record: bytes, at: int) -> float:
+    number = float(unpack_from("<f", record, at)[0])
+    if not isfinite(number):
+        raise ValueError("a number of an item is not finite")
+    return number
+
+
+def _rounds(record: bytes, kind: int) -> int:
+    """Return the shots in one magazine; 0 for what is none and for what no message can tell."""
+    rounds = _real(record, _ROUNDS) if kind == Kind.OTHER else 0
+    return int(rounds) if 1 <= rounds <= _MOST_ROUNDS else 0
+
+
+def _firearm(record: bytes, kind: int) -> Firearm | None:
+    if kind != Kind.WEAPON:
+        return None
+    after = _CLASSES.get(unpack_from("<I", record, _WEAPON_FORM[kind])[0])
+    if after is None:
+        return None
+    interval, loading = (_real(record, at) / 1000 for at in (_INTERVAL, _LOADING))
+    kind = unpack_from("<I", record, after)[0]
+    return Firearm(kind, interval, loading, _real(record, _SCATTER))
 
 
 def _heard(record: bytes, kind: int, shots: Sequence[float]) -> float:

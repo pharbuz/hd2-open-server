@@ -217,6 +217,17 @@ def test_points_that_others_look_at(figures: Figures, stance: int, height: float
 
 
 @_NEEDS_GAME
+def test_where_a_soldier_aims(figures: Figures) -> None:
+    head = figures.seen_at(STANDING)[1]
+    assert figures.aims(STANDING, None, [1], 50.0) == [head]
+    legs = [figures.aims(STANDING, None, [4], away) for away in (9.0, 11.0, 16.0)]
+    assert [len(points) for points in legs] == [2, 4, 6]
+    # Farther away the lower parts of the legs too.
+    assert [round(min(y for _, y, _ in points), 1) for points in legs] == [0.9, 0.5, 0.1]
+    assert len(figures.aims(STANDING, 29, range(5), 9.0)) == 9
+
+
+@_NEEDS_GAME
 def test_every_helmet_has_a_shape(figures: Figures) -> None:
     assert set(figures.helmets) == combat.HELMETS
     assert all(figures.helmets.values())

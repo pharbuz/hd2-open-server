@@ -29,7 +29,8 @@ from hd2server.gamefiles.figures import CROUCHING, HELMET, LYING, STANDING, Figu
 from hd2server.session.snapshot import Shot, Vector
 
 HELMET_CHANCE = 0.7  # [CONFIRMED: static] That a helmet stops a shot.
-PISTOLS = frozenset({0, 1, 2, 3, 5})  # They do not fit on the shoulder.
+# The class of pistols in `items.sav` [CONFIRMED: game files]. They do not fit on the shoulder.
+PISTOLS = frozenset({0, 1, 2, 3, 5, 260, 261})
 KNIVES = {56: 500, 57: 500}  # Power by item number: the German and the British one.
 STAB_REACH = 1.2  # Metres [CONFIRMED: static].
 _HELMET_FACTOR, _HELMET_ABSORBS = 0.2, 30
@@ -78,6 +79,9 @@ WEAPONS = {
     28: Weapon(480, 75, 2),  # BAR
     29: Weapon(550, 75, 2),  # Bren
     31: Weapon(480, 84, 2),  # Degtyarev
+    260: Weapon(275, 15, 13),  # Parabellum P08 with silencer
+    262: Weapon(385, 82, 1.5),  # Gewehr 43
+    263: Weapon(425, 80, 1.65),  # MAS 36
 }
 # Machine guns that are mounted, by the item number of what they fire [CONFIRMED: experiment for
 # 211 and 216]: Type 97, the Tiger's MG 34 and MG 42.

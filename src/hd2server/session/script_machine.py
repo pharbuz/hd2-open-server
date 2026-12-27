@@ -280,6 +280,7 @@ class Machine:
         match name:
             case "endscript":
                 script.at = None  # What it waits for still counts.
+                self._game.call(script, name, ())
             case "disablewhenevers":
                 script.without_whenevers = bool(first)
             case "disablesignals":

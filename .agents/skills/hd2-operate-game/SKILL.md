@@ -15,7 +15,7 @@ All positions are pixels of the 1024x768 window, with the Polish menus.
 1. `uv run python -m hd2dev doctor`: game folder found, ports free. If the game lies deeper than `game/`, set `HD2_GAME_DIR`.
 2. Server first, in the background: `uv run python -m hd2server.server --host <lan-ip> --name testgame --master none`
    (`--game-dir`, `--map-list`, `--map` as the task needs).
-3. `uv run python -m hd2dev launch client --check-alive 14`: the output holds the PID.
+3. `uv run python -m hd2dev launch client --sabre --check-alive 14`: the output holds the PID. Without `--sabre` the base game starts.
 4. Every action: `uv run python tools/game_input.py PID COMMAND...` (run it without arguments for the commands). Put a whole
    sequence into one call and end it with `shot:FILE`; then look at the picture.
 

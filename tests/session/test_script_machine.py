@@ -14,11 +14,15 @@ class Notes:
     def __init__(self) -> None:
         self.done: list[tuple[int, str, tuple[Value, ...]]] = []
         self.answers: dict[str, Value] = {}
+        self.ended: list[str] = []
         self.passes = 0
 
     def call(self, script: Script, name: str, arguments: tuple[Value, ...]) -> Value | None:
         if name.startswith("_"):
             return self.answers.get(name)
+        if name == "endscript":
+            self.ended.append(script.thing)
+            return None
         self.done.append((self.passes, name, arguments))
         return None
 
@@ -101,6 +105,7 @@ def test_signals() -> None:
     machine.signal("nobody", 1)
     machine.signal("b", 2)
     assert game.run(machine, 7) == [(18, "two")]  # EndScript did not end the waiting.
+    assert game.ended == ["b"]
     assert machine.scripts["b"].received == set()
     assert machine.scripts["a"].values == {"b": "b"}
 

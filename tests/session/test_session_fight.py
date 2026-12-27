@@ -442,6 +442,25 @@ def test_guns_go_to_the_shoulder_and_back() -> None:
     run_exchange(exchange)
 
 
+def test_a_pistol_that_is_put_away_leaves_the_shoulder_alone() -> None:
+    async def exchange() -> None:
+        async with hosting() as host:
+            anna, bert = await duel(host)
+            peer = host._peers[0]
+            gun = peer.held
+            assert gun is not None
+            await anna.say(messages.handled(0, reports.Handling(gun, None, 3, 2, 0, None)))
+            peer.items[900] = 260  # The silenced one of Sabre Squadron.
+            for start, end in ((1, 3), (3, messages.ANYWHERE)):
+                move = reports.Handling(900, None, start, end, 0, None)
+                await anna.say(messages.handled(0, move))
+                await anna.settle()
+            await bert.settle()
+            assert (peer.held, peer.shouldered) == (None, gun)
+
+    run_exchange(exchange)
+
+
 def test_unknown_moves_count_but_are_not_shown() -> None:
     async def exchange() -> None:
         async with hosting() as host:

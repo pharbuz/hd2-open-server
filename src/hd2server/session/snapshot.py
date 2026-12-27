@@ -12,7 +12,7 @@ Evidence: docs/reference/session-transport-31568.md, "Player states".
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from math import asin, atan2, floor, isfinite, log2, pi
 from struct import pack, unpack
@@ -47,7 +47,8 @@ _NO_MAGAZINE = 0xFFFF
 _ITEM_BITS = 9
 _STANCE_BITS = 2  # The lowest bits of the item.
 _ACTION_EVENT, _PLAIN_EVENT, _FLAG_EVENT, _END_OF_EVENTS = range(4)
-_RELOAD = 5
+LOWERS, RAISES, SHOOTS, LOADED = 0, 1, 2, 5  # Actions of the hands.
+_RELOAD = LOADED
 _SHOT = 2  # The only action that recorded clients sent for firing a gun.
 _QUICK_THROW, _THROW = 4, 6  # Of a grenade out of the bags, and of the one in the hands.
 _STAB = 8  # A knife's blow, a quarter of a second after action 1, its start.
@@ -487,6 +488,14 @@ def appeared(place: tuple[int, int | None, int], geometry: Geometry) -> tuple[in
     return writer.value, writer.width
 
 
+class Deed(NamedTuple):
+    """Something that a soldier of the map does with the weapon in the hands."""
+
+    action: int
+    magazine: int = _NO_MAGAZINE  # The object that is used up when the weapon is loaded,
+    rounds: int = 0  # and how many shots it has then.
+
+
 class Motion(NamedTuple):
     """What a state tells of a soldier's way: a step, or the whole place with the yaw in radians."""
 
@@ -511,7 +520,9 @@ def _velocity(metres_a_second: float) -> int:
     return max(0, min(255, int((metres_a_second / _TOP_VELOCITY + 1) * _HALF_VELOCITY)))
 
 
-def soldier_state(stance: int, gait: int = 3, motion: Motion | None = None) -> tuple[int, int]:
+def soldier_state(
+    stance: int, gait: int = 3, motion: Motion | None = None, deeds: Sequence[Deed] = ()
+) -> tuple[int, int]:
     """Return the state of a soldier of the map, and its width.
 
     The gait stays in it when somebody stands; before the first walk it is that of running.
@@ -537,7 +548,15 @@ def soldier_state(stance: int, gait: int = 3, motion: Motion | None = None) -> t
             angle = int((motion.place[2] / pi + 1) * _HALF_TURN)
             _write_vector(writer, (angle, None, _NO_DIRECTION[2]), _ABSOLUTE_DIRECTION)
     writer.add(_APPEARED_MODE, 2)
-    writer.add(0, 1)  # No events.
+    writer.add(int(bool(deeds)), 1)
+    for deed in deeds:
+        writer.add(_ACTION_EVENT, 2)
+        writer.add(deed.action, 5)
+        if deed.action == LOADED:
+            writer.add(deed.magazine, 16)
+            writer.add(deed.rounds, 8)
+    if deeds:
+        writer.add(_END_OF_EVENTS, 2)
     writer.add(1, 1)
     writer.add(gait << _STANCE_BITS | stance, _ITEM_BITS)
     return writer.value, writer.width

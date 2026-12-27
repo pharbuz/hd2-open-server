@@ -28,6 +28,7 @@ from stage import Stage, run_action
 _GUARD, _OTHER = (MapSoldier(n, messages.AXIS, 0xFF, 400, ()) for n in (95, 96))
 _THOMPSON = 20
 _READY = 4.2  # Seconds until everybody looks.
+_AT_THE_START = (0.0, 0.0, 0.0), 0.0  # The place and the yaw.
 _ONCE = "OnAlarm() { SaveGameValue(1, _LoadGameValue(1) + 1); }"
 
 
@@ -142,6 +143,36 @@ def test_a_script_chooses_the_types_of_alarm() -> None:
     assert not _guard(stage).is_alarmed and stage.fight.scripts._saved.get(1) is None
     stage.play(3)  # Whom he sees counts as soon as the type does.
     assert _guard(stage).is_alarmed and stage.fight.scripts._saved[1] == SEEN
+
+
+@pytest.mark.parametrize("phase", range(10))
+def test_nobody_waits_longer_because_others_wake_up(phase: int) -> None:
+    stage = Stage(players=1)
+    soldiers = [replace(_GUARD, entity=number) for number in range(95, 103)]
+    points = _points("")
+    posts = [Stationed(f"s{one.entity}", one, *_AT_THE_START, 2, 200.0, 0.0) for one in soldiers]
+    stage.set_points(
+        replace(
+            points,
+            world=replace(points.world, things=tuple(soldiers)),
+            posts=tuple(posts),
+            programs={},
+            stands={},
+            entities={one.name: one.soldier.entity for one in posts},
+        )
+    )
+    others = [stage.fight.troops.bodies[number] for number in range(95, 102)]
+    last = stage.fight.troops.bodies[102]
+    for body in others:
+        body.is_hidden = True
+    _put(stage, 500.0)
+    stage.play(_READY + 2 + phase / 10)
+    _put(stage, 20.0)
+    stage.play(0.5)
+    for body in others:
+        body.is_hidden = False
+    stage.play(0.7)
+    assert last.is_alarmed
 
 
 def test_a_soldier_who_is_hidden_or_dead_sees_nobody() -> None:

@@ -8,8 +8,10 @@ import pytest
 
 from conftest import GAME_DIR
 from hd2server.gamefiles.game_map import GameFiles
-from hd2server.gamefiles.items import ITEM_TABLE, Item, Kind, read_items
+from hd2server.gamefiles.items import ITEM_TABLE, Firearm, FirearmClass, Item, Kind, read_items
 from hd2server.session import combat, explosions
+
+_BREN = Firearm(FirearmClass.MACHINE_GUN, 0.1, 2.4, 2.0)
 
 
 def _entry(weight: float, size: int, kind: int) -> bytes:
@@ -53,18 +55,39 @@ def test_how_a_weapon_is_held(kind: int, stored: int, hold: int | None) -> None:
     assert read_items(bytes(record))[0].model == "w_kar98"
 
 
+@pytest.mark.parametrize(
+    ("stored", "rounds"), [(5.0, 5), (255.0, 255), (256.0, 0), (-1.0, 0), (0.5, 0)]
+)
+def test_rounds_that_a_message_can_tell(stored: float, rounds: int) -> None:
+    record = bytearray(_entry(0.1, 0, 0))
+    pack_into("<f", record, 4 + 0xAC, stored)
+    assert read_items(bytes(record))[0].rounds == rounds
+
+
 def test_volume_grows_with_the_size() -> None:
     assert [Item(1.0, size, 0).volume for size in range(3)] == [1, 2, 4]
 
 
 @pytest.mark.skipif(not (GAME_DIR / "Patch.dta").exists(), reason="game dir not present")
-def test_items_of_the_game() -> None:
-    with GameFiles(GAME_DIR) as files:
+@pytest.mark.parametrize("sabre", [False, True])
+def test_items_of_the_game(sabre: bool) -> None:
+    with GameFiles(GAME_DIR, sabre=sabre) as files:
         items = read_items(files.read(ITEM_TABLE))
-    assert items[29] == Item(pytest.approx(10.13), 2, Kind.WEAPON, 198, "w_bren", hold=4)
+    assert items[29] == Item(
+        pytest.approx(10.13), 2, Kind.WEAPON, 198, "w_bren", hold=4, firearm=_BREN
+    )
+    kar98 = items[4]
+    assert kar98.firearm == Firearm(FirearmClass.RIFLE, *map(pytest.approx, (1.4, 3.8, 0.18)))
+    assert kar98.ammunition is not None and items[kar98.ammunition].rounds == 5
+    assert items[0].firearm is not None and items[0].firearm.kind == FirearmClass.PISTOL
     loaded = {item.ammunition for item in items.values() if item.ammunition is not None}
     assert {items[number].kind for number in loaded} == {Kind.OTHER}
     assert items[69] == Item(2.0, 2, Kind.HEAD_GEAR, model="B_US_HELMA")
+    # Whoever shoots from the hands hurts somebody, but for the flare pistol.
+    armed = {n for n, i in items.items() if i.model and i.firearm and i.firearm.kind != 8}
+    assert armed - {261} <= combat.WEAPONS.keys()
+    pistols = {n for n, i in items.items() if i.firearm and i.firearm.kind == FirearmClass.PISTOL}
+    assert pistols == combat.PISTOLS & items.keys()
     kinds = {
         Kind.WEAPON: combat.WEAPONS,
         Kind.KNIFE: combat.KNIVES,

@@ -76,7 +76,7 @@ _BLAST = Struct("<13x2f")
 # The data of a soldier: its party, 1, its health, eleven numbers and which one it is among those whom
 # players can choose, -1 for none.
 _SOLDIER = Struct("<x3I11II")
-_SIGHT, _HEARING = 10, 12  # After the party.
+_SHOOTING, _SIGHT, _HEARING = 5, 10, 12  # After the party.
 # [CONFIRMED: experiment] The sides of the parties in the rosters of the nine missions: the enemies,
 # people who take no part, comrades and prisoners. The last two are as the table of soldiers says.
 _SIDES = {2: AXIS, 3: AXIS, 4: ALLIES, 5: AXIS}
@@ -214,7 +214,9 @@ def _posts(objects: MapObjects, world: World) -> Iterator[Stationed]:
             party, *numbers = _SOLDIER.unpack_from(objects.actors[thing.entity - FIRST_ENTITY].data)
             sight, hearing = float(numbers[_SIGHT]), float(numbers[_HEARING])
             place = places[name].position
-            yield Stationed(name, thing, place, atan2(z, x), party, sight, hearing)
+            yield Stationed(
+                name, thing, place, atan2(z, x), party, sight, hearing, numbers[_SHOOTING]
+            )
 
 
 def _lying(objects: MapObjects) -> Iterator[Lying]:

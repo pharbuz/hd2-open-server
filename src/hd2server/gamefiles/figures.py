@@ -11,7 +11,7 @@ A resting soldier sways a little. This server keeps the frame in the middle of t
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from math import inf, isfinite
 from struct import unpack_from
@@ -35,6 +35,11 @@ _ORDER = "cflmhistop"  # The bones of parts 0 to 9: trunk, head, two for each ar
 _HEAD_BONE, _ROOT = "f", "a"
 # The bones that soldiers look at, in this order: breast, head, both arms, a leg. [CONFIRMED: static, 0x48A580]
 _SEEN = "dzimq"
+# At which bones a soldier of the map aims when he sees one of these, in the same order; far away more of
+# the legs than near by. [CONFIRMED: static, 0x5B0800] Which bones the numbers in the program mean follows
+# from their order there [HYPOTHESIS]: hips, shoulders and breast, head, elbows, then hip, knee and foot.
+_AIMED_AT = ("bdgk", "z", "i", "m", "os")
+_AT_LEGS = {10.0: "pt", 15.0: "qu"}  # These too beyond so many metres.
 _WHOLE: Vector = (1.0, 1.0, 1.0)
 _UNTURNED: Quaternion = (0.0, 0.0, 0.0, 1.0)
 # Where the program puts the helmet in the coordinates of the head's bone [CONFIRMED: static].
@@ -92,11 +97,24 @@ class Figures:
     helmets: Mapping[int, Triangles] = field(default_factory=dict)  # By item.
     # The five points that others look at, in the soldier's coordinates.
     points: Mapping[tuple[int, int | None], Sequence[Vector]] = field(default_factory=dict)
+    # Every bone at which somebody can aim, in the same way.
+    bones: Mapping[tuple[int, int | None], Mapping[str, Vector]] = field(default_factory=dict)
 
     def seen_at(self, stance: int, item: int | None = None) -> Sequence[Vector]:
         """Return the points that others look at; the second one is the head."""
         hold = None if item is None else self.holds.get(item)
         return self.points.get((stance, hold)) or self.points[stance, None]
+
+    def aims(
+        self, stance: int, item: int | None, seen: Collection[int], away: float
+    ) -> Sequence[Vector]:
+        """Return at what a soldier aims who sees these of the five points so many metres away."""
+        hold = None if item is None else self.holds.get(item)
+        bones = self.bones.get((stance, hold)) or self.bones[stance, None]
+        wanted = "".join(_AIMED_AT[point] for point in seen)
+        if _SEEN.index("q") in seen:
+            wanted += "".join(more for limit, more in _AT_LEGS.items() if away > limit)
+        return [bones[name] for name in wanted if name in bones]
 
     def meet(
         self,
@@ -269,4 +287,5 @@ def load_figures(files: GameFiles, items: Mapping[int, Item], helmets: frozenset
             holds,
             meshes,
             {how: [places[bone].position for bone in _SEEN] for how, places in poses.items()},
+            {how: {name: one.position for name, one in p.items()} for how, p in poses.items()},
         )
