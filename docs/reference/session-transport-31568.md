@@ -674,7 +674,7 @@ are [UNKNOWN].
     | 128, its driver got out 1.6 s before | | 0.8 m | |
     | 119 | | 0.45 m | 1.1 m |
     | 129 | | | 2.0 m |
-    | 127, 131 (tracked, heavy) | 0 | 0.01 m | 0.01 m |
+    | 127, 131 (began with less than 0.3 m/s, so much heavier) | 0 (127) | 0.01 m | 0.01 m (127) |
 
     Why 128 moved so little is [UNKNOWN], so there is no rule yet and an empty car stays where it is here.
   * Not here: cars that a car of the server's runs into, and what becomes of a car that turns over.
