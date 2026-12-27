@@ -704,7 +704,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         elif isinstance(report, reports.CuttingWire):
             self._fight.works.cut_wire(peer, report.wire)
         elif isinstance(report, reports.Defusing):
-            self._fight.charges.work(peer, reports.DEFUSE, report.target)
+            self._fight.charges.work(peer, reports.DEFUSE, report.target, report.parameter)
         elif isinstance(report, reports.PuttingDown):
             self._fight.charges.put_down(peer, report.target)
         elif isinstance(report, reports.Riding):

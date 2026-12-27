@@ -34,9 +34,11 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
-- Two missions won by real clients, Burgundy1 and Brest, B68 (2026-12-27, INTEROP B68). A helper set start places and loss of health; the players did every deed. What stood in their way on Brest, each recorded on the original with scripted players first:
+- Arctic1, Africa3 and Africa4 with objectives played to the end by real clients, B69 (2026-12-28, INTEROP B69). HD2.exe sends the parameter 22 when somebody takes a charge away; only 0 was accepted, so that nobody could win Arctic1 nor save a radio. The original takes any
+  parameter and repeats it, as recorded with scripted players. Disarming a mine was seen to its end. A work of some seconds now ends with the life of its player also when the next one begins at the same start (`session/works.py`).
+- Two missions won by real clients, Burgundy1 and Brest, B68 (2026-12-27, INTEROP B68). A helper set start places and loss of health; the players did every deed. What stood in their way on Brest, recorded on the original with scripted players first, but for the walls, which come from the map's file:
   no locked gate opened, because a picked lock did not begin the script of the door (`session/doors.py`); once a box that never refills was empty nobody could join (`session/supplies.py`); nobody could cut the fence around the place of the radio, nor disarm
-  a player's mine (`session/works.py`); walls that stand along the axes of a map were not read (`gamefiles/game_map.py`, 61 on Brest). All seen with real clients but the disarming of a mine to its end and those walls.
+  a player's mine (`session/works.py`); walls that stand along the axes of a map were not read (`gamefiles/game_map.py`, 61 on Brest). All seen with real clients but those walls; the disarming of a mine to its end came with B69.
 - Backpacks, B65 (2026-12-27, `session/loadout.py`, `session/things.py`, `docs/reference/session-transport-31568.md`, "Equipment"): a real client with rockets in the backpack never started, because the server refused every such choice.
   Numbers, what does not fit, moves, dropping and taking are as recorded on the original with scripted players: all 15 answers to the last bit, unit tests with three of them. Seen with two real clients (INTEROP B65, second record).
 - Two real clients on Africa5 and Burgundy1, B65 (2026-12-27, INTEROP B65): cars that collide, closed and open doors, the same objective for both, cars that hide a player from soldiers. The truck that stayed at the open barrier did
@@ -625,6 +627,18 @@ Nothing.
 ## Blockers
 
 ```text
+INTEROP B69 2026-12-28 windows/native, two HD2_SabreSquadron.exe 1.12.0 on this server at cc9c975 and f900115, --sabre-squadron, LAN, --master none, --max-inactivity 0; Africa1 deathmatch, Arctic1, Africa3 and Africa4 objectives, --round-limit 25; operated by the game-operator. A helper set start places, respawn time and loss of health; it did no deed of an objective
+reached: a mine disarmed by another player and by its owner (4.0 s, gone without going off, nobody hurt afterwards; for the owner's one on the other screen by the log only)
+  Arctic1: five charges taken away by the menu, 4.0 s each, one by an Axis player (it counts for the Allies); flags, texts, 15 points, won, table, next round with the charges back (two looked at, three by the state and the maps); fence cut with pliers; also won by the Axis when the only attacker died
+  Africa3 won by the Allies and Africa4 by the Axis: wall blown open, zone, radio blown up, 6 points, table, next round; on Africa4 a fresh charge at the radio defused in time, no explosion, laid again
+  a client that joins after an objective sees the same flags, the open wall (Africa3) and no charge where one was taken away (Arctic1)
+wrong at cc9c975, corrected in f900115 and seen: taking a charge away was not answered, because the client sends the parameter 22
+warnings: "part of the map was not found" (Arctic1 8 triangles, Africa3 6, Africa4 2)
+not tried: defusing interrupted; a client that joins while a charge burns; the owner defusing its own charge; the change to another map
+capture: local only
+```
+
+```text
 INTEROP B68 2026-12-27 windows/native, two HD2_SabreSquadron.exe 1.12.0 on this server, --sabre-squadron, LAN, --master none, --max-inactivity 0; Burgundy1 (at a3717a2) and Brest (at a3717a2, cef8ce6, 4660e81) cooperative, Africa1 deathmatch (4660e81); operated by the game-operator. A helper set start places (on Brest also into the end area), respawn time and loss of health; every deed of the missions was done by a client
 reached, Burgundy1: objectives 1 to 4 with their texts, the hidden charges, mission won, table of results, new round after 5.3 s with objective 1 open; a client that joins in the middle has the same objectives
 reached, Brest: locks of object67 and object42 picked in 2.2 s (lock picking 70), the other client sees the gate open; mesh24 unlocked with its key; the fence cut with pliers in 3.9 s, down on both screens, passed crouched; radio put down; two charges at the tanks, four at the submarines; the last objective; mission won, table on both screens, new round after 5.3 s with open objectives, the fence whole and object67 locked
@@ -670,7 +684,7 @@ capture: local only
 
 ## Next actions
 
-1. A session with real clients: disarming a mine, then maps with objectives that none has seen (Africa3, Africa4, Arctic1). The last release into `main`: 2026-12-27, pull request 88.
+1. A release to `main` with B68 and B69. The last release into `main`: 2026-12-27, pull request 88.
    After that the known limitations below; with real clients: voices with sound (B30, B56), explosions with several people (B45), glass, falls.
 2. For the human, B49: start this server with its default `--master` and join it with a real client from the internet list; UDP ports 31567 to 31570 have to be reachable from outside.
 - For the human: `win_play/ServerList.bin` (2606 bytes, a list of community servers, used by no code) is in the public repository since b01c3d8. Removing it leaves it in

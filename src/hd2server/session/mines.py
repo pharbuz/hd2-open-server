@@ -30,7 +30,8 @@ class Mines:
     def forget(self, peer: Peer) -> None:
         """Take away the mines of a player who left.
 
-        Local policy: the next player with this number must not own these.
+        Local policy: the next player with this number must not own these. The message is that of
+        a mine that somebody has disarmed; what the original does was not recorded.
         """
         for entry in [entry for entry in self._fight.things.mines if entry[1] is peer]:
             self._fight.things.mines.remove(entry)

@@ -99,6 +99,7 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
 | B64 | DONE 2026-12-27. A car that hits another one: the report of the driver's client goes on to everybody, so that the other driver's client moves its car. Empty cars went 0 to 2 m on the original by no rule that was found, here they stay | B61 | recordings of the original with scripted players; the recorded message, bit for bit; seen with two real clients (INTEROP B65) |
 | B65 | DONE 2026-12-27. Two real clients on Africa5 and Burgundy1 (INTEROP B65); a player with something in the backpack can start: numbers, limits, moves, dropping and taking of backpacks as recorded on the original | B62, B63, B64 |
 | B68 | DONE 2026-12-27. Burgundy1 and Brest won by real clients (INTEROP B68); picking locks, boxes that never refill, cutting fences, disarming mines, plain boxes of a map | B65 | recordings of the original with scripted players; unit tests with the recorded bytes; real clients, but for the end of disarming |
+| B69 | DONE 2026-12-28. Arctic1, Africa3 and Africa4 with objectives played to the end by real clients (INTEROP B69); charges can be taken away with the parameter that HD2.exe sends | B68 | recording of the original; unit tests; real clients |
 | B11 | ~~Normalize line endings~~ DONE 2026-12-21 (`.gitattributes`, `* text=auto`) | — | no CRLF-only diffs across Windows/macOS |
 
 ## Cross-cutting risks

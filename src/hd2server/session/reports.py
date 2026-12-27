@@ -158,6 +158,7 @@ class Defusing:
     """The client's report that its player begins to take a charge away."""
 
     target: int  # The entity of the place.
+    parameter: int  # The real client sends 22; [UNKNOWN] what it says.
 
 
 @dataclass(frozen=True, slots=True)
@@ -352,8 +353,8 @@ def _read_part(reader: BitReader, part: int, slot: int) -> Report | None:
         action, target, parameter = reader.take(6), reader.take(16), reader.take(8)
         if action in (GET_IN, CHANGE_SEAT, GET_OUT):
             return Riding(action, target, parameter)
-        if (action, parameter) == (DEFUSE, 0):
-            return Defusing(target)
+        if action == DEFUSE:
+            return Defusing(target, parameter)
         if action == DISARM:
             return Disarming(target, parameter)
         if (action, parameter) == (CUT_WIRE, 0):

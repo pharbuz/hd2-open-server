@@ -121,7 +121,7 @@ class Charges:
         has_item = place.item is None or place.item in peer.items.values()
         return has_item and (place.side is None or peer.team == place.side)
 
-    def work(self, peer: Peer, action: int, entity: int) -> bool:
+    def work(self, peer: Peer, action: int, entity: int, parameter: int = 0) -> bool:
         """Begin to lay or to defuse a charge; False if there is no place for one.
 
         The original server shows the work also when nothing can come of it, and looks at the
@@ -129,7 +129,7 @@ class Charges:
         """
         if entity not in self._charges or action not in (LAY_CHARGE, DEFUSE):
             return False
-        self._begin(peer, action, entity, 0)
+        self._begin(peer, action, entity, parameter)
         return True
 
     def _begin(self, peer: Peer, action: int, entity: int, parameter: int) -> None:

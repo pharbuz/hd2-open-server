@@ -9,9 +9,11 @@ import pytest
 
 from hd2server.bits import BitReader, BitWriter
 from hd2server.session import explosions, messages, reports, works
+from hd2server.session.loadout import parse_loadout
 from hd2server.session.maps import AFRICA1
 from hd2server.session.peer import Peer
 from hd2server.session.world import World
+from scripted_players import CHOICE
 from stage import Stage
 
 _PLIERS = 59
@@ -120,7 +122,9 @@ def test_a_mine_is_made_harmless(later: _Later) -> None:
     assert len(stage.sent) == 2
 
 
-@pytest.mark.parametrize("why", ["dead", "other work", "left", "gone off", "new round"])
+@pytest.mark.parametrize(
+    "why", ["dead", "same start", "other work", "left", "gone off", "new round"]
+)
 def test_a_work_that_comes_to_nothing(later: _Later, why: str) -> None:
     stage, player = _stage()
     _mine(stage)
@@ -128,6 +132,10 @@ def test_a_work_that_comes_to_nothing(later: _Later, why: str) -> None:
     own.disarm(player, reports.Disarming(94, 2))
     if why == "dead":
         player.health = 0
+    elif why == "same start":
+        loadout = parse_loadout(CHOICE)
+        assert loadout is not None
+        player.begin_life(AFRICA1.spawns[0], player.position, loadout, 700)
     elif why == "other work":
         own.cut_wire(player, 5)
     elif why == "left":

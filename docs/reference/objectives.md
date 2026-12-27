@@ -118,7 +118,7 @@ in metres), 104 `u8` laid from the start (only Arctic1), 105 hidden model. State
 
 * **Laying.** The client sends action 4 with the entity (`message-fields.md`, "Entity messages"); everybody gets it back. 3.0 s later, if the place is free and the player lives and has the
   item, the charge is laid and the player has one object less, the last one of its kind (0x6367F0). Otherwise nothing follows. The fuse is 15 or 20 s.
-* **Defusing.** Action 38; 4.0 s later the charge is taken away (0x636BA0). Both sides can do it. On Arctic1 this reaches the objective, whoever does it.
+* **Defusing.** Action 38; 4.0 s later the charge is taken away (0x636BA0). HD2.exe sends the parameter 22 [UNKNOWN what it says]; 0 and 7 did the same, and everybody gets the action as it was sent [CONFIRMED: experiment, Arctic1, 2026-12-27]. Both sides can do it. On Arctic1 this reaches the objective, whoever does it.
 * **Explosion.** `u2` 0, then an explosion like any other (`session-transport-31568.md`, "Explosions"). What it destroys has a health in its fields. On Czech1, Africa3 and Africa4 each
   charge reaches exactly the thing that belongs to it. Fuse 0, on Arctic1: it never goes off. A charge that a script lays burns like that of a player (0x6363A0), but one of a script, or of a player who has left, explodes without hurting
   anything [CONFIRMED: static, 0x6369E0].

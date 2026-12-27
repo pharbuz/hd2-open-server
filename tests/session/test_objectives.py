@@ -88,7 +88,7 @@ def test_records_match_recordings() -> None:
 def test_reports_of_the_work() -> None:
     laying, defusing = bytes.fromhex("2d80414c0100e099"), bytes.fromhex("2d8061c20000e019")
     assert reports.parse_reports(laying, 1) == (reports.Riding(reports.LAY_CHARGE, 83, 0),)
-    assert reports.parse_reports(defusing, 1) == (reports.Defusing(48),)
+    assert reports.parse_reports(defusing, 1) == (reports.Defusing(48, 0),)
     assert reports.parse_reports(defusing, 2) == ()
 
 
