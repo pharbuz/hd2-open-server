@@ -640,7 +640,6 @@ capture: local only
 - The ping on the scoreboard is measured with the game's probes, not by DirectPlay as on the original. More than two real clients at once were not tested.
 - A map that is refused (or any other than Africa1 without `--game-dir`) can be chosen with `--map`; clients then get the
   world state of Africa1 and cannot start.
-- When a script changes the weather during a round, nobody is told: the weather is the one of the beginning.
 - Who destroys a car with a friend in it dies too: recorded with scripted clients, not seen with a real one.
 - Cars that soldiers drive go through people and closed barriers (`docs/reference/cooperative.md`).
 - Differences with an entry of their own in `PLAN.md`: none open but B49, which needs a real client from the internet list.

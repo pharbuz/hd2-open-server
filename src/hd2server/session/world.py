@@ -21,12 +21,12 @@ from hd2server.session.explosions import Mine
 from hd2server.session.map_soldiers import MapSoldier
 from hd2server.session.script_calls import (
     Function,
-    Weather,
     write_call,
     write_float,
     write_name,
 )
 from hd2server.session.snapshot import Geometry, Vector
+from hd2server.session.weather import Weather
 
 FIRST_ENTITY = 32  # Smaller numbers are the players' slots.
 _ENTITY_MESSAGE, _END_OF_MESSAGES = 13, 19

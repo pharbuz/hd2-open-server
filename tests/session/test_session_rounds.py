@@ -11,11 +11,11 @@ from hd2server.gamefiles.default_map import AFRICA1 as AFRICA1_ENTRY
 from hd2server.session import datagram, doors, messages, rounds
 from hd2server.session import host as gs
 from hd2server.session.maps import AFRICA1
-from hd2server.session.script_calls import Weather
 from hd2server.session.settings import build_settings
 from hd2server.session.snapshot import (
     encode_snapshot,
 )
+from hd2server.session.weather import Weather
 from scripted_players import (
     CHOICE,
     IDLE,
@@ -135,7 +135,7 @@ def test_round_bit_changes_back_with_every_round(monkeypatch: pytest.MonkeyPatch
     run_exchange(exchange)
 
 
-_RAIN = Weather((2, 4), (1, 2, 3, 4), (5, 6, 7, 8), 20.0, (1.0, 0.5), (25.0, 12.0), 9, (0, -1, 0))
+_RAIN = Weather(9, (5, 6, 7, 8), (1, 2, 3, 4), 20.0, (1.0, 0.5))
 
 
 def test_players_go_to_the_next_map_after_the_last_round(monkeypatch: pytest.MonkeyPatch) -> None:

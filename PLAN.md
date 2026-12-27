@@ -89,6 +89,7 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
 | B54 | DONE 2026-12-27 (`session/scenery.py`). Scenery that breaks: windows, furniture, the radio of Libya1 (`docs/reference/map-objects.md`, "Scenery that breaks"). | — | the same groups, pieces and versions as in recordings of Libya1, Sicily1 and Czech1; a player who joins later is told |
 | B55 | DONE 2026-12-27. Structure review of 1fae4f3: `session/grenades.py` and `session/deaths.py` out of `session/fight.py`; `Fight.set_map`, `Fight.now` and `Fight.ground` instead of the host's own knowledge. `session/host.py` stays one module; `Fight.explode` is cut with B45. | structure review | same messages before and after |
 | B56 | DONE 2026-12-27 (`docs/reference/soldiers.md`, "Voices"). What the enemies say in a fight but line 121: 122 when a shot just misses them; 118 is only for a game played alone, and the long death (116) belongs to a stab that the program never makes. Line 122 was not compared with the recordings moment by moment | B30 | the events are found in the program; seen at the same moments as in the recordings |
+| B57 | DONE 2026-12-27 (`docs/reference/map-objects.md`, "Weather"). It rains on the mission Brest as on the original: the weather comes from the scripts of the map |
 | B11 | ~~Normalize line endings~~ DONE 2026-12-21 (`.gitattributes`, `* text=auto`) | — | no CRLF-only diffs across Windows/macOS |
 
 ## Cross-cutting risks
