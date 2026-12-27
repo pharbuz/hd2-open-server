@@ -617,7 +617,8 @@ are [UNKNOWN].
   ammunition, the smaller number belongs to seat 1 and the other to seat 2; only the Tiger has two.
 * *Shells and launchers* [CONFIRMED: static 0x4670C0, 0x4655A0, 0x53A120; experiment, two scripted players on Burma2, 2026-12-27; `session/shells.py`]. Panzerfaust, M1 Bazooka and
   Panzerschreck (items 38, 39, 264) are fired with action 2 like a rifle, and fly like the shells of cannons: with the speed at 0xBC of the item, straight for one pass, then falling with
-  9.8 m/s². They go through what costs less than the `f32` at 0x94 (99; Flak 450), go off 0.2 m before a wall, and are gone after 600 m. Half the power counts, a tenth beside a car, whose
+  9.8 m/s². They go through what costs less than the `f32` at 0x94 (99; Flak 450), go off 0.2 m before a wall, and are gone after 600 m. Local policy: at most 8 of one shooter are in the air,
+  and one whose shooter has left is gone. Half the power counts, a tenth beside a car, whose
   plate takes all of it. A gun that somebody sits at sends its shell the first 0.1 s at once. A player 15 m ahead died 0.20 s after the shot of a bazooka and 0.41 s after that of a
   Panzerfaust; here after 0.25 and 0.43 s.
 * The original ignores a shot (action 2) if the time that the client gives since its last one is shorter than the pause of the weapon (0x9C), or if the weapon is empty [CONFIRMED: static

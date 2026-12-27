@@ -47,9 +47,10 @@ class Arms:
         """Return what a mounted gun or the gun of a car does: with bullets, or with shells."""
         there = None if weapon is None else self._table.get(weapon)
         if there is not None and there.firearm is not None:
-            if there.firearm.kind == FirearmClass.CANNON:
-                return _shell(there)
-            if there.damage is not None:
+            is_cannon = there.firearm.kind == FirearmClass.CANNON
+            if is_cannon and (shell := _shell(there)) is not None:
+                return shell
+            if not is_cannon and there.damage is not None:
                 return Weapon(*there.damage)
         if ammunition is None:
             return None

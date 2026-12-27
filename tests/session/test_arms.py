@@ -34,6 +34,7 @@ def test_table_comes_first() -> None:
             70: Item(1, 0, Kind.MINE, blast=(5, 6, 0)),
             46: Item(420, 4, Kind.GRENADE, firearm=_CANNON, blast=(1400, 3, 0), launch=(800, 450)),
             45: Item(420, 4, Kind.GRENADE, firearm=_CANNON, blast=(2500, 8, 0), launch=(700, 90)),
+            44: Item(420, 4, Kind.GRENADE, firearm=_CANNON),  # Without its numbers.
             99: Item(1, 1, Kind.WEAPON, damage=(1, 1, 1)),  # Nobody knows that it shoots.
         }
     )
@@ -43,6 +44,7 @@ def test_table_comes_first() -> None:
     assert arms.grenades[60] == Explosive(8, 9) and arms.grenades[61] == Explosive(8, 9, 2.5)
     # Two guns fire the same shells, but do not do the same.
     assert arms.of_gun(46, 209) == Explosive(1400, 3, to_people=0.5, speed=800, passes=450)
+    assert arms.of_gun(44, 209) == explosions.SHELLS[209]
     assert arms.of_gun(45, 209) == Explosive(2500, 8, to_people=0.5, speed=700, passes=90)
 
 

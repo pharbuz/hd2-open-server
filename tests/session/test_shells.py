@@ -106,17 +106,43 @@ def test_shell_ends_with_the_round_and_with_its_owner(
     place.stage.fight.walls = _walls((52.0, inf))
     place.fire()
     if end == "restart":
-        place.stage.fight.restarts += 1
+        place.stage.fight.clear()
     else:
         del place.stage.peers[3]
     assert place.passes() == 1 and not place.explosions
 
 
-def test_only_so_many_shells_fly_at_once(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_who_has_too_many_in_the_air_holds_up_nobody_else(monkeypatch: pytest.MonkeyPatch) -> None:
     place = _Range(monkeypatch)
     for _ in range(70):
         place.fire()
-    assert len(place.waiting) == 64
+    assert len(place.waiting) == 8
+    place.stage.fight.shells.fire(place.stage.peers[1], Shot(_AHEAD, (0.0, 1.0, 200.0)), _ROCKET)
+    assert len(place.waiting) == 9
+
+
+def test_shell_that_goes_wrong_does_not_count_for_good(monkeypatch: pytest.MonkeyPatch) -> None:
+    place = _Range(monkeypatch)
+    place.stage.fight.walls = _walls((2.0, inf))
+
+    def explode(*_: object) -> None:
+        raise RuntimeError
+
+    monkeypatch.setattr(place.stage.fight, "explode", explode)
+    for _ in range(10):
+        place.fire()
+        with pytest.raises(RuntimeError):
+            place.passes()
+
+
+@pytest.mark.parametrize("off", [-0.001, 0.0, 0.0005, 0.001, 0.002])
+def test_wall_between_two_passes_stops_it(monkeypatch: pytest.MonkeyPatch, off: float) -> None:
+    place = _Range(monkeypatch)
+    place.stage.fight.walls = _walls((5.0 + off, inf))
+    place.fire()
+    assert place.passes() == (1 if off < 0 else 2)
+    ((at, _),) = place.explosions
+    assert at[0] == pytest.approx(4.8 + off, abs=0.01)
 
 
 def test_launcher_kills_with_what_it_fires(monkeypatch: pytest.MonkeyPatch) -> None:

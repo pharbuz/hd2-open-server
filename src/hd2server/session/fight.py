@@ -147,6 +147,7 @@ class Fight:
         self.senses.clear()
         self.minds.clear()
         self.guns.clear()
+        self.shells.clear()
         self.drivers.clear()
         self.scripts.clear()
 

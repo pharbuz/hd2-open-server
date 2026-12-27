@@ -9,7 +9,6 @@ wheels or on the ground flies the first tenth of a second at once.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
 from dataclasses import dataclass
 from math import hypot, inf
 from typing import TYPE_CHECKING
@@ -28,14 +27,13 @@ _FROM_SURFACE = 0.2  # Metres, along the normal of a wall.
 _BEFORE_THING = 0.01  # Metres.
 _PAST = 0.001  # Metres behind a surface that it went through.
 _MOST_SURFACES = 32  # In one pass; local policy.
-_MOST_SHELLS = 64  # In the air at once; local policy.
+_MOST_SHELLS = 8  # Of one shooter in the air at once; local policy.
 
 
-@dataclass(slots=True)
+@dataclass(slots=True, eq=False)
 class _Shell:
     explosive: Explosive
     by: Fighter
-    is_there: Callable[[], bool]  # Whether the round goes on in which it was fired.
     position: Vector
     velocity: Vector
     left: float  # Of the power with which it goes through things.
@@ -45,22 +43,24 @@ class _Shell:
 class Shells:
     def __init__(self, fight: Fight) -> None:
         self._fight = fight
-        self._flying = 0
+        self._flying: set[_Shell] = set()
+
+    def clear(self) -> None:
+        """Take all of them out of the air for a new round."""
+        self._flying.clear()
 
     def fire(self, by: Fighter, shot: Shot, explosive: Explosive) -> None:
-        if self._flying >= _MOST_SHELLS:
+        if sum(shell.by is by for shell in self._flying) >= _MOST_SHELLS:
             return
-        round_, fight = self._fight.restarts, self._fight
         x, y, z = (part * explosive.speed for part in shot.direction)
         shell = _Shell(
             explosive,
             by,
-            lambda: round_ == fight.restarts and fight.is_here(by),
             shot.muzzle,
             (x, y, z),
             explosive.passes,
         )
-        self._flying += 1
+        self._flying.add(shell)
         if by.seat is None or not self._move(shell, _AT_ONCE):
             self._later(shell)
 
@@ -68,8 +68,10 @@ class Shells:
         asyncio.get_running_loop().call_later(_PASS, self._go_on, shell)
 
     def _go_on(self, shell: _Shell) -> None:
-        if not shell.is_there():
-            self._flying -= 1
+        if shell not in self._flying:
+            return  # Of a round that is over.
+        if not self._fight.is_here(shell.by):
+            self._flying.discard(shell)  # Local policy; [UNKNOWN] what the original does.
         elif not self._move(shell, _PASS):
             self._later(shell)
 
@@ -79,9 +81,10 @@ class Shells:
         length = speed * time
         x, y, z = (part / speed for part in shell.velocity)
         shot = Shot((x, y, z), shell.position)
+        self._flying.discard(shell)  # Also if something goes wrong at its end.
         if self._meets(shell, shot, length) or shell.flown + length > _FARTHEST:
-            self._flying -= 1
             return True
+        self._flying.add(shell)
         shell.flown += length
         shell.position = _along(shot, length)
         x, y, z = shell.velocity
