@@ -237,7 +237,7 @@ def test_the_nearer_player_is_the_target() -> None:
     _deeds(stage, _READY + 1)
     assert _guard(stage).yaw == pytest.approx(0.0, abs=0.05)
     near.position = 10.0, 0.0, 5.0  # Far from the line to the other one.
-    _deeds(stage, 3)
+    _deeds(stage, 9)  # He takes a new target when he is through with shooting at the old one.
     assert near.health < 585
 
 

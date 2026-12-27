@@ -1,11 +1,8 @@
 """How a soldier of the map fights by himself, once ``EndScript`` has handed him over.
 
-He stays where he is, takes the weapon into the hands, lies down or crouches, turns to the nearest
-enemy whom he sees and shoots in bursts. Evidence: docs/reference/soldiers.md, "Aim", "Rate of fire"
-and "When he holds his fire", with what was recorded on the original.
-
-Not here yet: which of several enemies he prefers, ways to better places, the search for somebody who
-is out of sight, and the end of the fight (``OnAlarmDone``).
+He takes the weapon into the hands, lies down or crouches, turns to his target and shoots in bursts.
+Whom he fights and where he goes is in ``tactics``. Evidence: docs/reference/soldiers.md, "Aim", "Rate
+of fire" and "When he holds his fire", with what was recorded on the original.
 """
 
 from __future__ import annotations
@@ -23,12 +20,16 @@ from hd2server.session.bodies import Body
 from hd2server.session.loadout import IN_BAGS, IN_HANDS, ON_SHOULDER
 from hd2server.session.script_machine import PASS
 from hd2server.session.snapshot import LOADED, LOWERS, RAISES, SHOOTS, Deed, Shot
+from hd2server.session.tactics import Tactics
 from hd2server.session.troops import MapBody, Temper
 
 if TYPE_CHECKING:
     from hd2server.session.fight import Fight
     from hd2server.session.senses import Sight
 
+# The first digit of what he knows, by the type of the alarm. [HYPOTHESIS for the first one.]
+_FIRST_NEWS = {0x20: 1, 0x2: 3, 0x40: 4, 0x1: 4}
+_NO_WEAPON = -1  # Instead of the class of one.
 _ENEMY = 2  # The party. The mind of comrades and prisoners was not read: they do not fight.
 _HANDED_OVER = 0.2  # Seconds until he does something.
 # Seconds from raising the weapon to the first shot [CONFIRMED: experiment]; that of standing is taken
@@ -42,7 +43,6 @@ _LOWERS_AFTER = 0.5
 _SPREAD = 0.1  # Of the limits below, to both sides.
 _LIES_FROM = 20.0  # Metres [CONFIRMED: static, 0x54C050],
 _LIES_AT_MOST = 10.0  # and degrees up or down.
-_SETTLES, _SETTLES_NEAR, _NEAR = 6.0, 3.0, 10.0  # Seconds in one stance, and metres to the enemy.
 _LIE_WITH = frozenset({3, 4, 5, 12})  # Classes of weapons.
 _TURNS_FROM = 2.0  # Degrees between two directions that the clients are told; local policy.
 _SHOT_BEFORE = 2.5  # For so many seconds the last shot makes the next one worse.
@@ -87,10 +87,10 @@ def _between(values: tuple[float, float], limits: tuple[float, float], away: flo
 @dataclass(slots=True, eq=False)
 class _Mind:
     body: MapBody
+    tactics: Tactics
     rounds: int | None = None  # In the weapon; None before he has had it in the hands.
     target: Body | None = None
     has_shot_at_it: bool = False
-    is_raised: bool = False
     # Seconds until he does the next thing, can shoot again and has breathed enough.
     waits: float = _HANDED_OVER
     ready: float = 0.0
@@ -98,7 +98,6 @@ class _Mind:
     burst: float | None = None  # Seconds that are left of it.
     burst_shots: int = 0
     may_shoot: float = 0.0  # Seconds in which he does not hold his fire.
-    settled: float = 0.0  # Seconds until he chooses his stance again.
     last_shot: float = inf  # Seconds ago.
     alone: float = 0.0  # Seconds since he saw an enemy.
 
@@ -107,7 +106,6 @@ class _Mind:
         self.ready = max(0.0, self.ready - PASS)
         self.pause = max(0.0, self.pause - PASS)
         self.may_shoot = max(0.0, self.may_shoot - PASS)
-        self.settled = max(0.0, self.settled - PASS)
         self.last_shot += PASS
 
 
@@ -125,7 +123,15 @@ class Minds:
     def begin(self, body: MapBody) -> None:
         """[CONFIRMED: static, 0x598E30] Let a soldier fight by himself from now on."""
         if body.post.party == _ENEMY and body.number not in self._minds:
-            self._minds[body.number] = _Mind(body)
+            tactics = Tactics(self._fight, body)
+            if body.is_alarmed and body.alarmed_by is not None and body.alarm in _FIRST_NEWS:
+                tactics.begins_with(*body.alarmed_by, _FIRST_NEWS[body.alarm])
+            self._minds[body.number] = _Mind(body, tactics)
+
+    def notices(self, body: MapBody, about: Body, place: Vector, *, is_noise: bool) -> None:
+        """Let a soldier who fights already know what he heard, or who hit him or shot past him."""
+        if (mind := self._minds.get(body.number)) is not None:
+            mind.tactics.notices(about, place, is_noise=is_noise)
 
     def go_through(self) -> None:
         """Let everybody think once in a pass of the scripts."""
@@ -135,6 +141,9 @@ class Minds:
             elif not mind.body.is_hidden:
                 mind.pass_by()
                 self._think(mind)
+                if mind.tactics.is_over:
+                    del self._minds[number]
+                    self._fight.scripts.happen(number, "onalarmdone")
 
     # -----------------------------------------------------------------------
 
@@ -143,44 +152,56 @@ class Minds:
         if mind.waits:
             return
         seen = self._fight.senses.seen_by(body)
-        if not seen:  # [UNKNOWN] Whether the original ends a walk then; here he goes on with it.
-            mind.target = mind.burst = None
-            mind.alone += PASS
-            if mind.is_raised and mind.alone >= _LOWERS_AFTER:
-                mind.is_raised = False
-                body.deeds.append(Deed(LOWERS))
+        if self._is_on_errand(mind, seen):
             return
-        mind.alone = 0.0
-        if body.held is None:
+        if seen and body.held is None:
             self._take_weapon(mind)
             return
         firearm, weapon = self._weapon(body)
-        if firearm is None or weapon is None:
+        if seen and (firearm is None or weapon is None):
+            return  # [UNKNOWN] What who has nothing to shoot with does.
+        sight = mind.tactics.go(seen, _NO_WEAPON if firearm is None else firearm.kind)
+        if seen:
+            mind.alone = 0.0
+        else:
+            mind.alone += PASS
+            if body.is_raised and abs(mind.alone - _LOWERS_AFTER) < PASS / 2:
+                body.is_raised = False
+                body.deeds.append(Deed(LOWERS))
+        if sight is None or firearm is None or weapon is None:
+            mind.target = mind.burst = None
             return
-        if (walk := body.walk) is not None:
-            # [UNKNOWN] What the original does with a walk that a signal began in the fight. Here he stops
-            # and his script goes on as if he had arrived, so that it does not wait for good.
-            body.walk = body.told = None
-            self._fight.scripts.go_on(body.post.name, walk)
-        sight = min(seen, key=lambda one: dist(one.body.position, body.position))
         target = sight.body
         away = dist(target.position, body.position)
         if target is not mind.target:
-            mind.target, mind.has_shot_at_it, mind.burst, mind.settled = target, False, None, 0.0
-        if not mind.settled:
+            mind.target, mind.has_shot_at_it, mind.burst = target, False, None
+        if mind.tactics.is_new:
             body.stance = self._posture(body, target, firearm, away)
-            mind.settled = _SETTLES_NEAR if away < _NEAR else _SETTLES
         self._turn(body, target)
         if not self._is_free_to_shoot(mind, seen, away):
             mind.burst = None
             return
-        if not mind.is_raised:
+        if not body.is_raised:
             self._raise(mind)
         if mind.rounds == 0:  # [CONFIRMED: experiment] For that he does not wait for his breath.
             if not mind.ready:
                 self._load(mind, firearm)
         elif not mind.pause:
             self._shoot(mind, sight, firearm, weapon, away)
+
+    def _is_on_errand(self, mind: _Mind, seen: list[Sight]) -> bool:
+        """Tell whether he goes on with a walk that his script began.
+
+        [UNKNOWN] What the original does with one. Here he goes on with it until he sees somebody. Then he
+        stops, and his script goes on as if he had arrived, so that it does not wait for good.
+        """
+        walk = mind.body.walk
+        if walk is None or walk is mind.tactics.walk:
+            return False
+        if seen:
+            mind.body.walk = mind.body.told = None
+            self._fight.scripts.go_on(mind.body.post.name, walk)
+        return not seen
 
     def _weapon(self, body: MapBody) -> tuple[Firearm | None, combat.Weapon | None]:
         """Return how the weapon in the hands shoots and what a hit does; ``None`` for no firearm."""
@@ -217,7 +238,7 @@ class Minds:
 
     def _raise(self, mind: _Mind) -> None:
         aims = max(mind.ready, _AIMS[mind.body.stance])
-        mind.is_raised, mind.ready = True, aims
+        mind.body.is_raised, mind.ready = True, aims
         mind.body.deeds.append(Deed(RAISES))
 
     def _begin_burst(self, mind: _Mind, away: float | None, firearm: Firearm | None) -> None:
@@ -260,9 +281,10 @@ class Minds:
         He begins when the nearest enemy comes near enough, or when one whom he sees looks at him.
         """
         body = mind.body
-        if body.temper is Temper.AGGRESSIVE:
+        temper = mind.tactics.temper
+        if temper is Temper.AGGRESSIVE:
             return True
-        is_zombie = body.temper is Temper.ZOMBIE
+        is_zombie = temper is Temper.ZOMBIE
         # The program cuts it to whole metres.
         limit = int(max(25.0, body.sight / 3) if is_zombie else max(50.0, body.sight / 2))
         if mind.may_shoot < 1 and (away < limit or any(_looks_at(one.body, body) for one in seen)):
@@ -282,11 +304,11 @@ class Minds:
                 return stance
         return STANDING
 
-    def _is_line_free(self, body: MapBody, sight: Sight) -> bool:
+    def _is_line_free(self, temper: Temper, sight: Sight) -> bool:
         """[CONFIRMED: static, 0x574B50] Whether what he sees of the target is enough to shoot at it."""
         if sight.is_last_free:
             return True
-        wanted = {Temper.ZOMBIE: inf, Temper.DEFENSIVE: 3, Temper.AGGRESSIVE: 1}[body.temper]
+        wanted = {Temper.ZOMBIE: inf, Temper.DEFENSIVE: 3, Temper.AGGRESSIVE: 1}[temper]
         return len(sight.points) >= wanted
 
     # --- Shots ----------------------------------------------------------------
@@ -305,7 +327,7 @@ class Minds:
         assert mind.burst is not None
         if mind.rounds is None:
             mind.rounds = self._rounds(body)
-        if not mind.ready and mind.rounds and self._is_line_free(body, sight):
+        if not mind.ready and mind.rounds and self._is_line_free(mind.tactics.temper, sight):
             eyes = self._fight.senses.eyes(body)
             aim = self._aim(body, sight, away)
             if not self._is_comrade_in_the_way(body, eyes, aim):

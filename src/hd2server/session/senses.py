@@ -168,14 +168,14 @@ class Senses:
         look.is_last_free = bool(look.free & point)
         look.point = (look.point + 1) % _POINTS
         if look.free and not was_seen:
-            self._alarm(body, SEEN)
+            self._alarm(body, SEEN, other)
 
     def _look_at_dead(self, body: MapBody, other: Body, look: _Look) -> None:
         """Find somebody dead once, in the stance in which he died [CONFIRMED: experiment]."""
         point, look.point = look.point, (look.point + 1) % _POINTS
         if _is_noticeable(body, other) and self._is_free(body, other, point):
             self._known_dead.add((body.number, other.number))
-            self._alarm(body, _DEAD)
+            self._alarm(body, _DEAD, other)
 
     def _is_free(self, body: MapBody, other: Body, point: int) -> bool:
         return self._is_clear(self.eyes(body), self._points_of(other)[point])
@@ -227,8 +227,13 @@ class Senses:
             return [combat.head(other.position, other.stance)]
         return _on_map(other, figures.aims(other.stance, other.held_item, points, away))
 
-    def _sees_somebody(self, body: MapBody) -> bool:
-        return any(look.free for (own, _), look in self._looks.items() if own == body.number)
+    def _whom_he_sees(self, body: MapBody) -> Body | None:
+        """Return the first one whom a soldier saw at the last look, dead by now or not."""
+        for other in self._others.get(body.number, ()):
+            look = self._looks.get((body.number, other.number))
+            if look is not None and look.free:
+                return other
+        return None
 
     # --- Hearing -----------------------------------------------------------
 
@@ -241,14 +246,16 @@ class Senses:
             if other is shooter:
                 x, y, z = body.position
                 if dist((x, y + _EARS, z), place) <= min(weapon.heard, body.hearing):
-                    self._alarm(body, _SHOT)
+                    self._alarm(body, _SHOT, other, place)
+                    self._fight.minds.notices(body, other, place, is_noise=True)
 
     # --- What happens to him -----------------------------------------------
 
     def wounded(self, body: Body, by: Body | None) -> None:
         """Alarm a soldier whom somebody has hurt, of whatever side, in whatever way."""
         if isinstance(body, MapBody) and body.health and by is not None and by is not body:
-            self._alarm(body, _WOUND)
+            self._alarm(body, _WOUND, by)
+            self._fight.minds.notices(body, by, by.position, is_noise=False)
 
     def shot_past(
         self,
@@ -266,29 +273,31 @@ class Senses:
             away = _passes(shot, body.position)
             if away is not None and away <= reach:
                 if self._fight.left_at(away, shooter, shot, weapon) > 0:
-                    self._alarm(body, _SHOT_PAST)
+                    self._alarm(body, _SHOT_PAST, other)
+                    self._fight.minds.notices(body, other, other.position, is_noise=False)
 
     # --- Alarm -------------------------------------------------------------
 
-    def _alarm(self, body: MapBody, kind: int) -> None:
+    def _alarm(self, body: MapBody, kind: int, by: Body, place: Vector | None = None) -> None:
         """[CONFIRMED: static, 0x599AF0] Begin ``OnAlarm``, once until the script lets the next one in."""
         if body.is_alarmed or kind & body.ignores:
             return
         body.is_alarmed, body.alarm = True, kind
+        body.alarmed_by = by, by.position if place is None else place
         self._fight.scripts.happen(body.number, "onalarm")
 
     def end_alarm(self, body: MapBody) -> None:
         """[CONFIRMED: static, 0x597A20; experiment] Who still sees somebody is alarmed again at once."""
         body.is_alarmed = False
-        if self._sees_somebody(body):
-            self._alarm(body, SEEN)
+        if (other := self._whom_he_sees(body)) is not None:
+            self._alarm(body, SEEN, other)
 
     def heed(self, body: MapBody, kinds: int, *, is_on: bool) -> None:
         """[CONFIRMED: static, 0x597920] Let these types of alarm count for a soldier, or not."""
         sees_again = is_on and bool(kinds & body.ignores & SEEN)
         body.ignores = body.ignores & ~kinds if is_on else body.ignores | kinds
-        if sees_again and self._sees_somebody(body):
-            self._alarm(body, SEEN)
+        if sees_again and (other := self._whom_he_sees(body)) is not None:
+            self._alarm(body, SEEN, other)
 
 
 def _has_body(peer: Peer) -> bool:
@@ -300,7 +309,8 @@ def _has_body(peer: Peer) -> bool:
 def _passes(shot: Shot, place: Vector) -> float | None:
     """Return after how many metres a bullet is nearest to somebody who stands, if that is near enough.
 
-    That a steep shot counts like the recorded level ones is a [HYPOTHESIS].
+    That a steep shot counts like the recorded level ones is a [HYPOTHESIS]; what a shot does that begins
+    inside the space is [UNKNOWN], here it counts.
     """
     x, y, z = (a - b for a, b in zip(shot.muzzle, place, strict=True))
     along, up, across = shot.direction

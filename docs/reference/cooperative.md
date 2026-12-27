@@ -137,7 +137,7 @@ Libya3 65 until the recording ends, Sicily1 85, Sicily2 69); waking on Libya1 as
 A scripted player who stood 265 or 275 m from the zone where he had begun when the round started (10.4 s) died in that moment on the original, cause 12, by himself, twice on Burgundy3 (2026-12-27); at 233 m, and there later in the round, he lived. The cause is [UNKNOWN]; no script of the mission does it. Here he lives. A real player cannot
 get that far before the round.
 
-**What this server leaves out** until the end of B41: after `EndScript` in `OnAlarm` a soldier shoots from the place where he is (`soldiers.md`), but he does not move or search, and `OnAlarmDone` never comes. A script stops for good at a call that lets a soldier drive or attack. A question that it cannot answer makes the whole condition not hold:
+**What this server leaves out** until the end of B41: after `EndScript` in `OnAlarm` a soldier fights, searches and comes back (`soldiers.md`), but he never gives up and does not share what he knows with his group. A script stops for good at a call that lets a soldier drive or attack. A question that it cannot answer makes the whole condition not hold:
 `_SPGetGameType` (in no condition). Also without effect:
 `CheckpointJoin` and `CheckpointSeparate` (they change the ways), `SetActorState` of a box and of the barrier `la_zavora_.zavora` on Burgundy1, and everything that only a single player sees. Whether a hidden soldier can be hit is
 [UNKNOWN]; here it cannot. Knives, grenades and the explosion of a destroyed car hurt soldiers of the map here as they hurt players; that has not been recorded on the original [UNKNOWN].
@@ -210,7 +210,7 @@ beginning of the map with its objectives open again. What differs: chance (which
 
 Little-endian. Header of seven `u32`: mark `0x7ED00109`, length, number of points, of links, of names, and of the names of frames and of actors. Libya1 has 3427 points and 15263 links. Then:
 
-* **Points**, 32 bytes each: position (3 `f32`), 7 bytes [UNKNOWN], `u8` radius in 1/16 m (0x5692C0), `u16` flags whose low six bits count the links, 10 bytes [UNKNOWN]. The links follow at once: `u16` point, `u16` cost, 224 for a metre.
+* **Points**, 32 bytes each: position (3 `f32`), 7 bytes [UNKNOWN], `u8` radius in 1/16 m (0x5692C0), `u16` flags whose low six bits count the links, a byte [UNKNOWN], three bytes of cover, 6 bytes [UNKNOWN]. The bytes of cover (0x17 to 0x19) have a bit for each of eight directions (0x5125A0): something hides somebody there who lies, who crouches, who stands [CONFIRMED: static, 0x474F90; 97 to 99 % of the marked directions of 250 points are blocked within 20 m; who stands is only hidden where the other two are too]. The links follow at once: `u16` point, `u16` cost, about 224 for a metre. How far one can walk is the sum of the costs by 256 (0x50CD30).
 * **Names**, 18 bytes each: `u16` point and 16 characters. They are what `HUMAN_Move` names; the program compares 16 characters without regard to capitals (0x507F60). All of the more than 1300 such calls of the nine missions name a point of their map.
 * Then the names of frames (ladders, doors, machine guns) and actors with their points; not used here.
 

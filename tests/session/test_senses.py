@@ -232,10 +232,10 @@ def test_somebody_is_lost_when_no_point_is_free_any_more() -> None:
     stage = _stage(_ONCE + " Delay(10000); HUMAN_SetAlarm(false);")
     _put(stage, 10.0)
     stage.play(_READY + 1)
-    assert stage.fight.senses._sees_somebody(_guard(stage))
+    assert stage.fight.senses._whom_he_sees(_guard(stage))
     stage.fight.walls = _wall(low=0.0, high=3.0)
     stage.play(6)
-    assert not stage.fight.senses._sees_somebody(_guard(stage))
+    assert not stage.fight.senses._whom_he_sees(_guard(stage))
 
 
 def test_soldiers_see_through_some_things() -> None:
