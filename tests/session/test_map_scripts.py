@@ -378,6 +378,14 @@ def test_doors_that_close_by_themselves() -> None:
     stage.play(20)
     assert len(sent) == 6  # The map does not say that these close.
 
+    stage.set_points(replace(points, world=replace(points.world, things=(*others, *pair))))
+    own.move(_LEFT, opening=True)
+    stage.play(5)
+    stage.fight.clear()  # A new round has its doors as the map begins.
+    sent.clear()
+    stage.play(20)
+    assert sent == []
+
 
 def test_a_charge_without_a_fuse_stays(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(charges, "_WORK_TIMES", {reports.LAY_CHARGE: 0.0})
