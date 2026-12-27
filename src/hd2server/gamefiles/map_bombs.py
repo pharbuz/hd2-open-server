@@ -53,6 +53,7 @@ class Part:
     in_metres: bool  # Otherwise the distance is in the units of the node, as in the program.
     armour: float = 0.0  # What its material takes from every explosion.
     owner: str = ""  # The door that it is around, in lower case.
+    cost: float = 0.0  # What a bullet loses to that door.
 
     @property
     def middle(self) -> Vector:
@@ -202,20 +203,24 @@ def _wreck(models: MapModels, actor: Actor, thing: SceneObject, materials: Mater
 
 
 def load_doors(
-    models: MapModels, actors: Sequence[Actor], objects: dict[str, SceneObject]
+    models: MapModels,
+    materials: Materials,
+    actors: Sequence[Actor],
+    objects: dict[str, SceneObject],
 ) -> Iterator[Part]:
     """Yield the boxes around the doors; most are nodes of the scene, some have a model."""
     names = {actor.name.lower() for actor in actors if actor.kind == _DOOR}
     for node in models.scene.nodes:
         if node.vertices and node.name.lower() in names:
             part = around(node, tuple(models.scene.places(node)), in_metres=False)
-            yield replace(part, owner=node.name.lower())
+            yield replace(part, owner=node.name.lower(), cost=materials.of_door(node))
     for name, thing in objects.items():
         if name.lower() in names and (model := models.model(thing.model.removesuffix(".i3d"))):
             for node in model.nodes:
                 if node.vertices:
                     part = around(node, (*model.places(node), thing.place), in_metres=False)
-                    yield replace(part, owner=name.lower())
+                    cost = materials.of_door(node)
+                    yield replace(part, owner=name.lower(), cost=cost)
 
 
 def load_barriers(

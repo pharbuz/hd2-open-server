@@ -561,6 +561,22 @@ Fuel tanks, a plane and barrels, all read from the map files by `map_bombs.py`:
   of that changes what they stop, and they give no shelter.
 * The body of a gunner is that of the pose of the seat: a shot at the knees behind a low MG 42 hits the trunk ("The body" above).
 
+**Doors in the way** [CONFIRMED: experiment, both original servers, scripted players with a Bren or a Thompson, 2026-12-27; `session/doors.py`]. A closed door takes from a bullet what its own node names as material (`matid<n>`, costs in `hdmaterials.def`); without a name nothing, unlike the things above:
+
+| Material | A bullet loses | Doors, closed |
+|---|---|---|
+| 25 | 90 | `mu_dv09`, `mu_dv11`, `mu_dv14` (Africa5), `m_b_budv_02` (Burma1) |
+| 26 | 260 | `f_door_wood06` (Burgundy3) |
+| 12 | 300 | `f_dvere_hang03`, `f_dvere_hang06` (Africa5) |
+| 13, 14 | more than the weapon had (costs 600, 900) | `vrata40`, `vrata44` (Africa5), `f_b_door_00` (Burgundy3) |
+| none | 0 | `h_dvere85`, `h_dvere86`, `h_dvere88` (Africa5) |
+
+* Odd: `vrata86` (13) took 300, the gate `box03` (12) stopped the bullet [UNKNOWN] why; here they take what their material says.
+* *Open* doors: on Burgundy3 (cooperative) two took nothing any more. On Africa5 and Burma1 (occupation) ten others went on taking the same at the place where they had stood closed, up to 2.7 s after the message (`mu_dv14` 90 once and 270 once [UNKNOWN] why). Only `m_b_budv_05` let shots pass, two of two 2.7 s after the message; 0.4 s after it one lost 90, and its open leaf took 90 once from one side and nothing from the other. Two shots at `vrata86` after opening hit nobody [UNKNOWN] why. Africa5 was the same on
+  the Sabre Squadron server. The program stops a door whose leaf touches something and tries again every 0.2 s (0x625AB0, 0x624F80) [CONFIRMED: static]; that this keeps those doors closed on the server while the clients see them open is a [HYPOTHESIS]. Here an open door takes nothing, and its leaf neither.
+* Here a door is the box around its node, also a fence with gaps [HYPOTHESIS]: nearly all recorded shots went through the middle.
+* Shells of launchers and cannons, grenades and explosions at doors were not recorded; here doors do not stop them.
+
 **Laid explosives 66 to 68** [CONFIRMED: experiment, `original-explosives-*-2026-12-23.log`]. The action that lays a mine does
 nothing with them; places for them exist only in the missions. Twice the original server even stopped answering
 afterwards. This server ignores them.

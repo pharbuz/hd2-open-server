@@ -148,7 +148,7 @@ class Fight:
         [CONFIRMED: experiment] A mounted gun takes nothing from them when the shooter or the one
         who is hit sits at it.
         """
-        solids = self.solids
+        solids = replace(self.solids, doors=self.doors.closed())
         manned = {peer.seat[0] - FIRST_ENTITY for peer in (shooter, victim) if peer and peer.seat}
         if not manned:
             return solids

@@ -161,8 +161,20 @@ The same scripted player got the same twelve answers to shots past the soldier h
 * **The dead** (0x5B27C0, 0x5B1B00) [CONFIRMED: static]: the looks at others fall on the dead too, of any side, up to 50 m away. Each one is found once by each soldier, also when the alarm is off or he is alarmed already. The free line goes to the body in the stance in which he died [CONFIRMED: experiment]: lying, nobody would have been visible in these three cases.
   Whether a player's next death counts anew is [UNKNOWN]; here it does.
 
-**Here** these three and shots are noticed, of players' weapons, mounted guns and guns of cars. Shots of comrades too (next section). Left out until they are recorded: doors and other things that somebody handles ([UNKNOWN] on the original but for the rules above), the weakening by walls, and the misses right after a shot of his own.
+**Here** these three and shots are noticed, of players' weapons, mounted guns and guns of cars. Shots of comrades too (next section). Left out until they are recorded: the weakening by walls, and the misses right after a shot of his own.
 Without `--game-dir` nobody hears anything.
+
+### What alarms nobody [CONFIRMED: experiment, 2026-12-27]
+
+Original Sabre Squadron server, Burgundy3, soldier `bur03_33` with a script of our own, all others asleep but the victims, alarm by sight and shots off. A shot at the end with that alarm on alarmed him at once.
+
+| What | How often | Alarm |
+|---|---|---|
+| a player opens or closes a door, 1.7 and 4.6 m from him; the player far away or 2 m beside him | 8, three doors | none |
+| a comrade is killed out of his sight, 4.9 to 12.4 m away | 4 | none |
+| a comrade is wounded and cries out (`line=injury`), 4.9 and 5.4 m away | 4 | none |
+
+So nobody hears a door or a call for help here either.
 
 ### A comrade shoots [CONFIRMED: static, 0x5B2A20, 0x5769E0; experiment, 2026-12-27]
 
