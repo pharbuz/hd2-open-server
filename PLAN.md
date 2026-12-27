@@ -16,8 +16,8 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
 
 ## M3 — GameSpy query / master (PARTIAL)
 - Done: query responder (byte-exact), QR2 heartbeat + challenge (`gs_encrypt`/`gs_encode`).
-- Open acceptance: server visible in a patched client's internet list via the community
-  master. Blocked on a responding master (78.47.255.224 did not answer, 2026-12-18).
+- The community master listed one server more while this one ran (B3, 2026-12-27).
+- Open acceptance: a real client sees this server in its internet list and joins it (B49, needs the human).
 
 ## M4 — Game-session protocol (PARTIAL)
 - Done: base+1 transport codec, record 0 built from the map list, all join records built from named fields, repetition of lost records, ticks, `febb` heartbeat; per-peer DPNID/spawn. Two real clients in one round, round timer, chat, leave/rejoin (2026-12-22).
