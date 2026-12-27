@@ -182,7 +182,7 @@ class Charges:
         # What it hurts counts for who laid it; the scripts come later [CONFIRMED: experiment].
         # One that a script laid, or whose player has left, hurts nothing [CONFIRMED: static, 0x6369E0].
         if by is not None and self._fight.is_here(by):
-            self._fight.explode(laid.position, Explosive(laid.power, laid.radius), by)
+            self._fight.blasts.explode(laid.position, Explosive(laid.power, laid.radius), by)
         self._change(laid, ChargeState.EXPLODED)
 
     # --- Scripts -----------------------------------------------------------
@@ -248,4 +248,4 @@ class Charges:
             self._others[entity] = replace(blast, is_on=True)
             self._fight.broadcast(world.blast_goes_off(entity))
             # [CONFIRMED: experiment] It hurts people; nobody gains or loses a point.
-            self._fight.explode(blast.position, Explosive(blast.power, blast.radius), None)
+            self._fight.blasts.explode(blast.position, Explosive(blast.power, blast.radius), None)

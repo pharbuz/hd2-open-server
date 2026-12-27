@@ -396,6 +396,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
             self._drop(silent, "player timed out")
         if self.rounds.started_at is not None:
             self._fight.scripts.advance(now)
+            self._fight.blasts.advance()
         self.rounds.advance(now)
         self._ask_for_answers(now)
         self.administration.look(now)

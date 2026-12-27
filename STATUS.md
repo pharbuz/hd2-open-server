@@ -508,7 +508,10 @@ capture: local only
 - Wrecks of tanks count for explosions, B37 (2026-12-26): once the pieces lie still, their boxes from the wreck's model widen the reach, so that players on its edge die, and stop grenades
   (`docs/reference/session-transport-31568.md`, "Wrecks"; `gamefiles/map_bombs.py`, `session/explosions.py`). Model and time come from the game files. Only parts within the radius count now, for whole things too.
   Compared with lists read from the running original on Arctic3 and Africa1. Two scripted games of Arctic3 played in full on both: the same tanks go, and who throws at a wreck dies; one thrower without a wreck
-  near lost 345 there and nothing here. In two other recordings the second player at a wreck was hurt 2.9 s late or not at all there: an explosion works through a list (B45). Not seen with a real client: no message is new.
+  near lost 345 there and nothing here. In two other recordings the second player at a wreck was hurt 2.9 s late or not at all there: an explosion works through a list (B45, below). Not seen with a real client: no message is new.
+- An explosion is a front, B45 (2026-12-27): it hurts one thing after the other, as far as it has come, in the order in which the original finds them in the grid of `tree.klz` (`session/blasts.py`,
+  `docs/reference/session-transport-31568.md`, "One after the other"). Who stood at a wreck before its pieces lay still is hurt up to seconds later. Of 52 lists read from the original before 49 agree (three of them in the
+  tests), the other three are of one crowd, [UNKNOWN] why. Not checked with a new recording or a real client.
 - Barrels, mounted guns, supply boxes, ladders and places of charges stand in the way, B36 (2026-12-25): shots and grenades went through them before (`docs/reference/session-transport-31568.md`, "Things in the
   way"; `gamefiles/obstacles.py`). Bullets destroy barrels, whose explosion now counts for nobody. Materials from the program, recorded on Normandy, Africa1 and Africa5; 49 of the same shots and the games of B31
   played again here. The same loss wherever both servers hit the victim. Shots between the shins hit here and not there, also without a box; behind low guns the part differs (both B44).
@@ -592,14 +595,14 @@ capture: local only
 
 ## Next actions
 
-1. The cooperative style with real clients: B43. Then B45 and B30.
+1. The cooperative style with real clients: B43. Then B30.
 2. For the human, B3 and B49: start this server with its default `--master` and join it with a real client from the internet list; UDP ports 31567 to 31570 have to be reachable from outside.
 - For the human: `win_play/ServerList.bin` (2606 bytes, a list of community servers, used by no code) is in the public repository since b01c3d8. Removing it leaves it in
   the history; rewriting that needs the human's yes. Holds up nothing.
 
 ## Known limitations (honest scope)
 
-- An explosion of 20 m in the middle of much scenery holds the server up for 25 to 60 ms (measured on london_mp and africa1_mp, Windows), a shot beside it for 0.3 to 1.7 ms.
+- An explosion of 20 m in the middle of much scenery holds the server up for 5 to 13 ms (measured on london_mp, africa1_mp and africa5_mp, Windows), a shot beside it for 0.3 to 1.7 ms.
 - In one of the recorded lives the original gave two magazines for the Bren the object number 65535 and skipped their own (56 and 57). The cause is not known; this server always numbers them.
 - Bullets go through walls without `--game-dir`, and always through doors that players open or close: only
   the static shape of the map is known. The body for shots is the one of the game's files at rest: walking, turning slowly and
@@ -628,7 +631,7 @@ capture: local only
   world state of Africa1 and cannot start.
 - When a script changes the weather during a round, nobody is told: the weather is the one of the beginning.
 - Who destroys a car with a friend in it dies too: recorded with scripted clients, not seen with a real one.
-- Differences with an entry of their own in `PLAN.md`: voices of the wounded (B30), who is hurt late at a wreck (B45).
+- Differences with an entry of their own in `PLAN.md`: voices of the wounded (B30).
 - Locking and unlocking doors was not seen with a real client; HD2.exe did not offer it on Czech4. Picking a lock is only told to the others (`docs/reference/map-objects.md`, "Locks").
 - Public listing, GameSpy answers with players against a recording, ISD1 audio,
   most of the equipment that Sabre Squadron adds, other maps/styles: not verified.

@@ -142,7 +142,7 @@ and the like: a thing whose model has nodes with `version` in their properties i
 * **Czech1**: the rails (thing 85) explode at the origin of the map, (0, 0, 0), because the thing has no place of its own, and break group 166, a toilet in a house 18 m away. The rails themselves do not send type 7.
 * **Scripts.** The first break of a group is the `OnDeath` of its script: the radio of Libya1 reaches its objective so.
 * **A new round** makes everything whole without a message, and who joins then hears of no broken group [CONFIRMED: experiment, Libya1].
-* Not the same: this server breaks everything at once, not when the front arrives (B45). In one recording of a chair that was shot to pieces the roster left out one of its five pieces, which this server calls gone too [UNKNOWN] why.
+* Each thing breaks when the front of the explosion arrives (`session-transport-31568.md`, "One after the other"). In one recording of a chair that was shot to pieces the roster left out one of its five pieces, which this server calls gone too [UNKNOWN] why.
   Grenades fly through these things, and soldiers see through them [UNKNOWN] what the original does.
 
 ## Scripts [CONFIRMED: shipped files, 2026-12-22]

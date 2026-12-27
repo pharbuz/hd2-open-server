@@ -22,7 +22,7 @@ from hd2server.gamefiles.obstacles import BARREL
 from hd2server.gamefiles.scene import Place, Vector
 from hd2server.gamefiles.scripts import read_bindings
 from hd2server.session import explosions
-from hd2server.session.explosions import GRENADES, Grenade, Target, damages, is_open
+from hd2server.session.explosions import GRENADES, Grenade, Target, is_clear, is_open
 from hd2server.session.solids import Solids
 
 _TURN = 0.5**0.5
@@ -32,6 +32,16 @@ _NO_TURN = (0.0, 0.0, 0.0, 1.0)
 def _bomb(kind: int = ANIMATION, health: float = 1500, *, at: Vector = (0, 0, 0)) -> MapBomb:
     part = Part((Place(at, _NO_TURN, (1, 1, 1)),), (-1, -1, -1), (1, 1, 1), in_metres=False)
     return MapBomb(16, kind, at, health, 2000, 10, (part,))
+
+
+def _nearest(
+    walls: GameMap | None, place: Vector, near: list[tuple[float, Part]]
+) -> tuple[float, float] | None:
+    """Return the smallest square of a part with nothing in between, and the armour of the part."""
+    for square, part in sorted(near, key=lambda found: found[0]):
+        if walls is None or is_clear(walls, part.origin, place):
+            return square, part.armour
+    return None
 
 
 def _squares(target: Target, place: Vector, radius: float) -> list[float]:
@@ -81,8 +91,8 @@ def test_distance_to_a_part_in_its_own_units_and_in_metres() -> None:
 
 
 def test_things_on_the_map_stretch_the_radius() -> None:
-    assert damages(GRENADES[62], [5.0]) == [1999 * 0.5]
-    assert damages(GRENADES[62], [5.0], [50.0]) == [pytest.approx(1999 * 0.9)]
+    assert GRENADES[62].loss(5.0, 10.0) == 1999 * 0.5
+    assert GRENADES[62].loss(5.0, 50.0) == pytest.approx(1999 * 0.9)
 
 
 def test_target_needs_more_than_its_health() -> None:
@@ -170,8 +180,7 @@ def test_grenade_reaches_the_recorded_barrels_past_each_other() -> None:
     reached = {
         bomb.index + 32
         for bomb in bombs
-        if (parts := (target := Target(bomb)).near(place, 10))
-        and target.nearest(walls, place, parts) is not None
+        if (parts := Target(bomb).near(place, 10)) and _nearest(walls, place, parts) is not None
     }
     assert reached == {235, 236, 237, 247, 283}
 
@@ -213,7 +222,7 @@ def test_first_grenade_at_a_tank_is_not_enough() -> None:
     with GameFiles(GAME_DIR) as files:
         bombs = load_objects(MapModels(files, "arctic3_obj")).bombs
     (target,) = [Target(bomb) for bomb in bombs if bomb.index + 32 == 62]
-    nearest = target.nearest(None, (-26.69, 2.799, 85.929), target.near((-26.69, 2.799, 85.929), 5))
+    nearest = _nearest(None, (-26.69, 2.799, 85.929), target.near((-26.69, 2.799, 85.929), 5))
     assert nearest is not None
     assert target.bomb.health == 1200
     assert 1199 < 1500 * (1 - nearest[0] / 13.722) - nearest[1] <= 1200
@@ -342,12 +351,12 @@ def test_only_the_front_of_a_wall_shelters() -> None:
     target, place, feet = Target(_bomb(at=(5.0, 0.0, 0.0))), (0.0, 0.0, 0.0), (5.0, 0.0, 0.0)
     near = target.near(place, 10)
     faces = {normal: _wall(normal) for normal in (1.0, -1.0)}
-    seen = {n: target.nearest(walls, place, near) for n, walls in faces.items()}
+    seen = {n: _nearest(walls, place, near) for n, walls in faces.items()}
     assert sorted(seen.values(), key=str) == [(16.0, 0.0), None]
     for normal, walls in faces.items():
         assert is_open(walls, place, feet) is (seen[normal] is not None)
         assert is_open(walls, (3.0, 0.0, 0.0), feet)
-    assert target.nearest(None, place, near) == (16, 0)
+    assert _nearest(None, place, near) == (16, 0)
 
 
 @_NEEDS_GAME

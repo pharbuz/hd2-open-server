@@ -426,7 +426,7 @@ class MapScripts:
         if own is not None and any(b.power and b.index == own - FIRST_ENTITY for b in bombs):
             return  # It has exploded without its script.
         if place is not None:
-            self._fight.explode(place, explosive, None)
+            self._fight.blasts.explode(place, explosive, None)
 
     # --- People ------------------------------------------------------------
 

@@ -99,6 +99,33 @@ class Surface(NamedTuple):
     normal: Vector  # Of length one, against the ray.
 
 
+@dataclass(frozen=True, slots=True)
+class Grid:
+    """The cells in which the program keeps what is not part of the map [CONFIRMED: static, 0x739E50, 0x73B580]."""
+
+    low: tuple[float, float] = (0.0, 0.0)  # x and z.
+    side: tuple[float, float] = (inf, inf)  # Metres.
+    count: tuple[int, int] = (1, 1)
+
+    @classmethod
+    def over(cls, low: tuple[float, float], high: tuple[float, float], size: float) -> Grid:
+        """Return a grid with cells of about that size."""
+        ways = [b - a for a, b in zip(low, high, strict=True)]
+        if not size > 0 or not all(0 < way < _FARTHEST for way in ways):
+            raise ValueError("the grid of the map is out of bounds")
+        columns, rows = (max(1, int(way / size)) for way in ways)
+        return cls(low, (ways[0] / columns, ways[1] / rows), (columns, rows))
+
+    def cell(self, place: Vector) -> tuple[int, int]:
+        """Return the row and the column of a place, the order in which the program looks."""
+        at = (place[0], place[2])
+        column, row = (
+            max(0, min(count - 1, int((value - low) / side)))
+            for value, low, side, count in zip(at, self.low, self.side, self.count, strict=True)
+        )
+        return row, column
+
+
 @dataclass(slots=True)
 class GameMap:
     """The solid things of a map."""
@@ -106,6 +133,7 @@ class GameMap:
     triangles: list[_Triangle] = field(default_factory=list)
     boxes: list[_Box] = field(default_factory=list)
     lost: int = 0  # Triangles whose vertices were not found.
+    grid: Grid = field(default_factory=Grid)
     _cells: dict[tuple[int, int], list[_Triangle | _Box]] = field(default_factory=dict)
 
     def add(self, thing: _Triangle | _Box, corners: Sequence[Vector]) -> None:
@@ -383,7 +411,9 @@ def _read_map(data: bytes, meshes: MapModels, costs: Sequence[float]) -> GameMap
     (layers,) = unpack_from("<I", data, grid + 48)
     faces, boxes, plain, _spheres, turned, cylinders = unpack_from("<12I", data, grid + 72)[::2]
     at = grid + 164 + 4 * (columns + rows + layers + 3) + 16
-    game_map = GameMap()
+    x, z, far_x, far_z = unpack_from("<4f", data, grid)
+    (size,) = unpack_from("<f", data, grid + 32)
+    game_map = GameMap(grid=Grid.over((x, z), (far_x, far_z), size))
     for number in range(faces):
         _read_face(game_map, data, at + 32 * number, names, meshes, costs)
     at += _OTHER_SIZE * (faces + plain)

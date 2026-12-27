@@ -14,9 +14,8 @@ decides about the damage. Evidence: docs/reference/session-transport-31568.md, "
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from math import cos, floor, hypot, sin
+from math import cos, floor, hypot, inf, sin
 from time import monotonic
 from typing import Protocol
 
@@ -35,6 +34,13 @@ class Explosive:
     # Of a shell: metres a second, and the power with which it goes through things.
     speed: float = 0.0
     passes: float = 0.0
+
+    def loss(self, square: float, reach: float) -> float:
+        """Return what a thing loses at the square of a distance.
+
+        ``reach`` is the radius, or the largest square that the explosion has found if that is more.
+        """
+        return self.power * (1 - square / reach)
 
 
 # By item number, from ``TABLES\\items.sav``.
@@ -134,15 +140,6 @@ def distance_squared(place: Vector, feet: Vector, yaw: float, item: int | None) 
     )
 
 
-def damages(what: Explosive, squares: Sequence[float], others: Iterable[float] = ()) -> list[float]:
-    """Return what everybody within the radius loses, from the squared distances.
-
-    ``others`` are the squares of the things on the map; they stretch the radius too.
-    """
-    reach = max((what.radius, *squares, *others))
-    return [what.power * (1 - square / reach) for square in squares]
-
-
 def is_within(place: Vector, feet: Vector, radius: float) -> bool:
     """Tell whether an explosion reaches the body itself, without the weapon."""
     x, y, z = (a - b for a, b in zip(place, feet, strict=True))
@@ -188,7 +185,7 @@ def is_clear(walls: GameMap, start: Vector, place: Vector, short: float = 0.0) -
 class Target:
     """A thing on the map that explodes when explosions have destroyed it.
 
-    [CONFIRMED: static, experiment] An explosion hurts it once, by its nearest part that has a clear line;
+    [CONFIRMED: static, experiment] An explosion hurts it once, by the first part that is reached and has a clear line;
     it is destroyed when it has lost *more* than its health, a barrel when it has none left
     (0x5C8120, 0x630D50). Bullets hurt it too.
     """
@@ -206,9 +203,12 @@ class Target:
     @property
     def is_wreck(self) -> bool:
         """Whether its pieces lie still; until then neither it nor they are there."""
-        return (
-            self.removed_at is not None and monotonic() >= self.removed_at + self.bomb.wreck.after
-        )
+        return monotonic() >= self.fell_at
+
+    @property
+    def fell_at(self) -> float:
+        """When its pieces lay still, or will."""
+        return inf if self.removed_at is None else self.removed_at + self.bomb.wreck.after
 
     @property
     def body(self) -> GameMap | None:
@@ -241,24 +241,6 @@ class Target:
         return [
             (part.distance_squared(place), part) for part in parts if part.is_near(place, radius)
         ]
-
-    def nearest(
-        self, walls: GameMap | None, place: Vector, near: Sequence[tuple[float, Part]]
-    ) -> tuple[float, float] | None:
-        return nearest(walls, place, near)
-
-
-def nearest(
-    walls: GameMap | None, place: Vector, near: Sequence[tuple[float, Part]]
-) -> tuple[float, float] | None:
-    """Return the smallest square of a part with nothing in between, and the armour of the part.
-
-    Other things do not count as something in between [CONFIRMED: experiment].
-    """
-    for square, part in sorted(near, key=lambda found: found[0]):
-        if walls is None or is_clear(walls, part.origin, place):
-            return square, part.armour
-    return None
 
 
 @dataclass(slots=True)

@@ -120,7 +120,7 @@ class _Game:
     async def blow_up(self, *names: str, seconds: float = 1) -> None:
         for name in names:
             x, y, z = self.place(name)
-            self.fight.explode((x, y + 0.5, z), _EXPLOSIVE, self.players[0])
+            self.fight.blasts.explode((x, y + 0.5, z), _EXPLOSIVE, self.players[0])
         await self.wait(seconds)
 
     async def work(self, action: int, name: str, seconds: float, item: int | None = None) -> None:

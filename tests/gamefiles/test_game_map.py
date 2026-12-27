@@ -17,6 +17,7 @@ from hd2server.gamefiles.dta import ISD0_KEYS, ISD1_KEYS
 from hd2server.gamefiles.game_map import (
     GameFiles,
     GameMap,
+    Grid,
     MapModels,
     _Triangle,
     load_map,
@@ -113,7 +114,9 @@ def _collision(names: list[str], faces: list[bytes], box: bytes, turned: bytes) 
         offsets.append(at)
         at += len(text)
     pairs = [len(faces), 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0]
-    grid = pack("<6f2I", *[0.0] * 6, 1, 1) + bytes(16) + pack("<I", 1) + bytes(20)
+    grid = (
+        pack("<6f2If", -50, -60, 50, 60, 0, 0, 1, 1, 30.0) + bytes(12) + pack("<I", 1) + bytes(20)
+    )
     grid += pack("<12I", *pairs) + bytes(44) + bytes(4 * 6) + bytes(16)
     head = b"GifC" + pack("<3I8x", 0x10005, at, len(names))
     links = pack(f"<{len(names)}I", *offsets) + b"".join(texts)
@@ -265,6 +268,7 @@ def test_real_map() -> None:
     with GameFiles(GAME_DIR) as files:
         africa = load_map(MapModels(files, "africa1_mp"))
     assert (len(africa.triangles), len(africa.boxes), africa.lost) == (18252, 458, 0)
+    assert africa.grid.count[0] > 1 and africa.grid.count[1] > 1
     # Every known start position stands on the ground.
     for spawn in AFRICA1.spawns:
         x, y, z = AFRICA1.geometry.position(spawn.x, spawn.y, spawn.z)
@@ -276,6 +280,19 @@ def test_real_map() -> None:
         ((114.9, 1.2, 12.1), (-1.0, 0.0, 0.0), 350.0),  # A thin wall.
     ):
         assert africa.power_lost(origin, direction, 3.0) == lost
+
+
+def test_cells_of_the_grid() -> None:
+    grid = Grid.over((-50, -60), (50, 60), 30)
+    assert grid == Grid((-50, -60), (100 / 3, 30), (3, 4))
+    assert grid.cell((-49, 5, -59)) == (0, 0)
+    assert grid.cell((0, 0, 59)) == (3, 1)  # The row comes first.
+    assert grid.cell((-900, 0, 900)) == (3, 0)
+    assert Grid().cell((7, 7, -7)) == (0, 0)
+    assert Grid.over((0, 0), (5, 5), 30).count == (1, 1)
+    for low, high, size in (((0, 0), (0, 5), 30), ((0, 0), (5, 5), 0), ((0, 0), (inf, 5), 30)):
+        with pytest.raises(ValueError, match="out of bounds"):
+            Grid.over(low, high, size)
 
 
 def test_a_thing_grows_with_its_parent() -> None:
