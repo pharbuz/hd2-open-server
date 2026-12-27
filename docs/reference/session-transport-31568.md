@@ -276,7 +276,7 @@ behind the player's first state. The server picks a random free start position o
   Africa1); without an answer its player stands on the old map with no equipment to choose, and so too when the server drops it
   [CONFIRMED: experiment, real client on this server, 2026-12-27]. **This server differs on purpose**: it keeps what everybody is told
   from the change on, and answers the report with the roster of the old map without soldiers, then with all that was kept. The real client
-  then loads the new map and its player chooses and plays (two real clients, Africa1 to Burma1). A roster of the new map after 6 does
+  then loads the new map and its player chooses and plays (two real clients, Africa1 to Burma1; with objectives one, Burma2 to Africa1, as far as the choice). A roster of the new map after 6 does
   not work: the client opens the choice twice and is stuck. With the same map once more the client just gets its roster.
   A client with another number on an unchanged map is dropped; the original never answers it. The states of the cars begin 0.4 s after "next map" for everybody who was in the game, before any client has loaded it
   [CONFIRMED: experiment, two clients taken from Normandy to Africa5 on 2026-12-23], and so they do here. A client that has not asked for record 0 yet gets that of the new map.
