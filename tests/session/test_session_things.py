@@ -229,7 +229,7 @@ def test_wreck_of_a_tank_makes_an_explosion_worse(monkeypatch: pytest.MonkeyPatc
             target = explosions.Target(replace(tank, wreck=Wreck((piece,), 6.4)))
             host._fight.targets, host._fight.walls = [target], None
             now = 1000.0
-            for module in ("fight", "explosions"):
+            for module in ("fight", "explosions", "blasts"):
                 monkeypatch.setattr(f"hd2server.session.{module}.monotonic", lambda: now)
             host._fight.destroy(48)
             grenade, place = explosions.GRENADES[60], (-5.2, 1.0, 0.0)
@@ -238,6 +238,7 @@ def test_wreck_of_a_tank_makes_an_explosion_worse(monkeypatch: pytest.MonkeyPatc
             assert victim.health == 585  # The farthest one on the list loses nothing.
             host._fight.destroy(48)  # Told twice, it does not fall apart again.
             now += 0.5
+            host._fight.blasts.clear()  # As if they had come there after the wreck.
             host._fight.blasts.explode(place, grenade, thrower)
             assert victim.health == 0
 
