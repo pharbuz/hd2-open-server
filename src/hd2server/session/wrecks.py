@@ -353,13 +353,18 @@ class Wrecks:
 
         [CONFIRMED: static, 0x4C15A0, 0x4C1340; experiment] The client of the other driver moves its
         car then. The original moves an empty one itself, by 0 to 2 m; here it stays. The
-        original believes everybody; here only who drives the first car counts, and only near the other.
+        original believes everybody; here only who drives the first car counts, and only places near the other.
         """
         car, by = self._vehicles.car(report.entity), self._vehicles.car(report.by)
         points = self._fight.points
         if points is None or car is None or by is None or car is by:
             return
-        is_near = dist(car.position, by.position) <= 2 * _CAR_SIZE + _AHEAD
+        # Far from its middle a push would spin the car.
+        place = points.geometry.position(*report.place)
+        is_near = (
+            dist(car.position, by.position) <= 2 * _CAR_SIZE + _AHEAD
+            and dist(car.position, place) <= _CAR_SIZE + _AHEAD
+        )
         if not is_near or (0, reporter) not in self._riders(by):
             return
         now, last = monotonic(), self._pushed_at.get(car.entity)

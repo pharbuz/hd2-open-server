@@ -665,8 +665,8 @@ are [UNKNOWN].
     for the 3 s that were recorded; whether it goes back later, as here, is [UNKNOWN]).
     A barrier is the box around its arm in the map's model, while it is down. On Burgundy1 the truck stood at x = -0.4, went back and drove round the barrier at z = 15 to 17; here it does the same from x = -0.3, and its driver loses 25.
   * *A player's car hits another car* [CONFIRMED: static 0x4C15A0, 0x4C1340; experiment, Africa5, 2026-12-27, three scripted players, 21 reports]: his client names the other car, the place and his own car in part 11 of the other car. If somebody drives that one,
-    the server tells everybody the same, at most once a second for each car (the second report after 0.4 s was dropped, those after 1.6 s were not). The client of its driver then pushes it by 0.3 of the speed of the first car, times the share of the masses, at most 1 [static]. The original believed a player on foot too, and a car that
-    does not exist; this server only who drives the first car, with the two at most 25 m apart (local policy). Nobody drives it: the original pushes it itself, without telling part 11. Hit at 5, 11 and 18 m/s, car 128 began with 1.5, 3.3 and 5.3 m/s. How far they went:
+    the server tells everybody the same, at most once a second for each car (the second report after 0.4 s was dropped, those after 1.6 s were not). The client of its driver then pushes it by 0.3 of the speed of the first car, times the share of the masses, at most 1 [static]; if a soldier of the map drives it, no client does. The original believed a player on foot too, and a car that
+    does not exist; this server only who drives the first car, with the two at most 25 m apart and a place at most 15 m from the other (local policy). Nobody drives it: the original pushes it itself, without telling part 11. Hit at 5, 11 and 18 m/s, car 128 began with 1.5, 3.4 and 5.5 m/s in its first states (steps of 0.2). How far they went:
 
     | Car of Africa5 | 5 m/s | 11 m/s | 18 m/s |
     |---|---|---|---|

@@ -98,8 +98,13 @@ def test_a_car_pushes_another_one_that_is_driven(monkeypatch: pytest.MonkeyPatch
     # Local policy: only the driver of the car that hits is believed, and no nonsense.
     for wrong in ((131, 130, 1), (131, 130, 2), (131, 500, 0), (500, 130, 0), (130, 130, 0)):
         assert push(*wrong) == 0
+    near, place = place, _AFRICA5.quantize((150.0, 1.0, -300.0))
+    assert push(131, 130, 0) == 0
+    place = near
     stage.vehicles.put(131, (0.0, 0.0, 40.0))
     assert push(131, 130, 0) == 0
+    stage.vehicles.put(131, (0.0, 0.0, 6.0))
+    assert push(131, 130, 0) == 1
 
 
 def test_driver_runs_over_an_enemy() -> None:
