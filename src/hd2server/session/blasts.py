@@ -1,6 +1,6 @@
 """An explosion: a front that goes from thing to thing.
 
-[CONFIRMED: static, 0x726C90, 0x727640, 0x74B8A0; experiment] The program lists what is within the radius, and hurts
+[CONFIRMED: static, 0x726C90, 0x727640, 0x74B8A0 of HD2DS.exe; experiment] The program lists what is within the radius, and hurts
 one thing after the other when the front has reached the square of its distance.
 """
 
@@ -122,7 +122,7 @@ class Blasts:
     def _within(self, place: Vector, radius: float) -> Iterator[_Entry]:
         """Yield what an explosion finds.
 
-        A cell keeps its things in the order in which they came in [CONFIRMED: static, 0x73B580; experiment]:
+        A cell keeps its things in the order in which they came in [CONFIRMED: static, 0x73B580]:
         first what the map brings, and the pieces of a wreck when they lie still.
         """
         fight = self._fight
@@ -187,12 +187,16 @@ class Blasts:
     def _hurt(self, blast: _Blast, entry: _Entry, victim: Peer | MapBody | Car | Target) -> None:
         fight, by, loss = self._fight, blast.by, blast.loss(entry)
         if isinstance(victim, Target):
+            if victim.is_gone:
+                return  # Another explosion was there first.
             armour = 0.0 if entry.part is None else entry.part.armour
             fight.damage_targets([(victim, loss - armour)], by if isinstance(by, Peer) else None)
             return
         loss *= blast.explosive.to_people
         if isinstance(victim, Car):
             fight.wrecks.hit_by_blast(victim, blast.place, loss, by)
+        elif fight.wrecks.is_shielded(victim):
+            return  # [UNKNOWN] what the original does with who got in while the front came.
         elif (by is None or fight.is_here(by)) and self._is_same(entry, victim):
             fight.hurt_by_blast(victim, loss, by, is_of_the_map=by is None)
 

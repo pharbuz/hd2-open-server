@@ -11,6 +11,7 @@ import pytest
 from conftest import GAME_DIR
 from hd2server.gamefiles.game_map import GameFiles, GameMap, Grid, MapModels, load_map
 from hd2server.gamefiles.map_bombs import ANIMATION, MapBomb, Part, Wreck
+from hd2server.gamefiles.obstacles import BARREL
 from hd2server.gamefiles.scene import Place, Vector
 from hd2server.session.blasts import _Entry, in_turn
 from hd2server.session.explosions import Explosive, Target
@@ -134,5 +135,32 @@ def test_what_lies_farther_is_hurt_later() -> None:
         assert not stage.fight.used
         await asyncio.sleep(0.4)
         assert stage.fight.used == {48, 49}
+
+    asyncio.run(play())
+
+
+def test_two_explosions_destroy_a_thing_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def play() -> None:
+        stage = Stage(_CAR)
+        bomb = _wreck(81).bomb
+        barrel = replace(bomb, parts=bomb.wreck.parts, kind=BARREL, health=10, power=5, radius=5)
+        stage.fight.targets = [Target(barrel)]
+        blown = []
+        monkeypatch.setattr(stage.fight, "_blow_up", lambda target, _: blown.append(target))
+        for _ in range(2):
+            stage.fight.blasts.explode((0.0, 1.0, 0.0), Explosive(2000, 100), None)
+        await asyncio.sleep(0.8)
+        assert len(blown) == 1
+
+    asyncio.run(play())
+
+
+def test_who_gets_into_a_car_before_the_front_is_there_is_safe() -> None:
+    async def play() -> None:
+        stage = Stage(_CAR)
+        await _explode(stage)
+        stage.peers[0].seat = (130, 0)
+        await asyncio.sleep(0.4)
+        assert stage.peers[0].health == 585
 
     asyncio.run(play())
