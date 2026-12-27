@@ -167,6 +167,7 @@ Without `--game-dir` nobody hears anything.
 
 Three recordings on Sicily1, whose soldiers all hear 90 m but one (95). `it_24` saw the players, said line 121, and shot 0.1 s later (his Kar 98 is heard 200 m). 0.2 s after the shot eleven soldiers 23 to 88 m away stopped what they did, raised their weapons and
 turned to the players, though most could not see them; none did from 91 m on (nine were awake there). In the other two recordings it was the same: after the first shot, not after line 121, up to 82 m, and nobody from 97 m on. So a whole camp is alarmed by its first shot.
+The same case here (players 3 m further west, so that `it_24` sees them at once): the same eight stop their animations in one message, and one more who had stopped earlier there; `it_23` sits at the Flak 1.3 s later, there 2.1 s.
 
 Line 121 is said by who sees somebody in a fight, at most every 10 s, if a player is near enough to hear it (0x53EDF0, 0x58F960) [CONFIRMED: static]; how near was not read, and this server does not say it. What soldiers on the side of the players learn from a player's shot is [UNKNOWN]; that who fights already learns nothing new is a [HYPOTHESIS]
 (his mind hands the event on, 0x53EDF0).
