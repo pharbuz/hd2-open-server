@@ -40,7 +40,7 @@ from hd2server.session.datagram import (
     split_datagram,
 )
 from hd2server.session.fight import Fight
-from hd2server.session.loadout import ON_SHOULDER, Loadout, parse_loadout
+from hd2server.session.loadout import IN_BACKPACK, ON_SHOULDER, Loadout, parse_loadout
 from hd2server.session.maps import AFRICA1, SpawnPoints
 from hd2server.session.objectives import Objectives
 from hd2server.session.occupation import Occupation
@@ -577,6 +577,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
             loadout, spawn = start
         else:
             loadout = replace(loadout, side=messages.AXIS)
+        loadout = replace(loadout, refused=self._fight.things.refused(loadout))
         first_object = self._free_objects(loadout.object_count)
         if first_object is None:
             _LOG.warning("no object numbers left", extra={"slot": peer.number})
@@ -715,6 +716,12 @@ class GameSessionHost(asyncio.DatagramProtocol):
 
         The hands count in any case, but others only see what real clients are known to send.
         """
+        if IN_BACKPACK in (move.start, move.end):
+            done = self._fight.things.moved(peer, move)
+            if done is not None:
+                peer.move_item(done)
+                self._broadcast(messages.handled(peer.number, done))
+            return
         moved = {peer.items[n] for n in (move.item, move.other) if n is not None}
         fits_shoulder = moved <= combat.WEAPONS.keys() - combat.PISTOLS
         if move.end == messages.ANYWHERE and fits_shoulder:

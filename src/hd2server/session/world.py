@@ -7,7 +7,7 @@ after a round fills the guns again. Layout: docs/reference/map-objects.md.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from enum import IntEnum
 from math import asin, atan2, cos, pi, sin
@@ -447,6 +447,7 @@ class Lying:
     position: Vector
     yaw: int
     pitch: int | None  # None: level.
+    inside: Mapping[int, int] = field(default_factory=dict)  # In a backpack, the item by object.
 
 
 @dataclass(frozen=True, slots=True)

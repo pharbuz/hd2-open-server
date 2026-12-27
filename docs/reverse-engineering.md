@@ -274,6 +274,7 @@ Sabre Squadron). A `u32` 0 is an unused number; 1 is followed by 504 bytes; byte
 | 0x54 | name shown to players (28 bytes) |
 | 0x6C, 0x70 | `f32` weight in kilograms, `u32` size 0 to 2 [CONFIRMED: static] |
 | 0x84 | `u32` kind: 1 knife, 2 mine, 3 grenade, 4 firearm, 6 uniform, 7 medical kit, 8 worn on the back, 9 head gear, 0 others |
+| 0x90, 0x94, 0x98, 0x9C | of what is worn on the back: `u32` 0 for a backpack; `f32` kilograms, `f32` volume, `u32` largest size that go in [CONFIRMED: experiment, volume and size] |
 | 0x94 | `f32` power |
 | 0x98 | `i32` of weapons: group of the shot in `Tables\IngameSounds.def` (`docs/reference/soldiers.md`) [CONFIRMED: shipped file] |
 | 0xBC, 0xC0 | `f32` reach in metres and loss per metre beyond it |

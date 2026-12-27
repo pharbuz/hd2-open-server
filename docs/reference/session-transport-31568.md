@@ -360,7 +360,7 @@ those of the spawn record. What is in the hands decides what a shot or a blow do
 * Nothing is answered if the thing is not in that place, if the place is taken or not for such things, or if the taker cannot carry it: the limits are those for things from the ground ("Dropped things"). A
   uniform goes only to the place of a uniform. That both things of an exchange must fit is taken over from the moves: only three exchanges that worked were recorded.
 * A player in the uniform of the other side stays on the chosen side here; what the original makes of it is [UNKNOWN].
-* Players have no backpack here, so large things out of the backpack of a soldier (127 on Libya2 has three of item 205) cannot be taken.
+* Large things out of the backpack of a soldier (127 on Libya2 has three of item 205) can only be taken by who wears a backpack.
 * The original asks neither for the distance nor whether the other one is dead: a player took a magazine from a living soldier, and the things of another living player. **Here the other one must be dead**
   (local policy). A uniform moved onto the taker's own replaced it on the original; here only the exchange does that. What a real client sends was not seen; the dead were killed by a script.
 
@@ -621,8 +621,7 @@ clients work out its flight. The server repeats a player's wish with the force n
 weigh as many kilograms as the soldier's strength. Head gear goes on an empty head, what is worn on the back on an empty back,
 knives, mines, grenades and guns into empty hands, long guns else on an empty shoulder; the rest into the holsters: size 0 or 1, together
 at most 12, where size 0 counts 1 and others twice their size. Weight, size and kind are in the item table
-(`docs/reverse-engineering.md` §10.2), so without `--game-dir` nobody can take anything. The backpack is not implemented: its limits
-are [UNKNOWN].
+(`docs/reverse-engineering.md` §10.2), so without `--game-dir` nobody can take anything. What fits nowhere else goes into the backpack ([CONFIRMED: static]; see "Backpacks").
 
 **Vehicles and mounted guns** [CONFIRMED: experiment, scripted clients on the original server 2026-12-23; `session/vehicles.py`].
 
@@ -798,12 +797,24 @@ from the client's choice; for their end see "Hits, death and respawn".
 | 5 x 40 | fixed places head, uniform, back, shoulder, hands: `u16` network object, `u16` item, `u8` count; item `ffff` = empty, count 0 |
 | 8 | number of further entries |
 | 40 each | further entries, same layout |
-| 8 | number of entries for the backpack, always 0 so far; a client that sends one is refused |
+| 8 | number of entries for the backpack, |
+| 40 each | the same layout |
 | 8 x 32 | memory of the client without meaning, copied by the server |
 
 * The client sends object `ffff` and stack counts. The server gives each item its own object number
   (consecutive, from the first free number: 37 on a fresh Africa1, 50 for the second player) and splits stacks: the first
   piece stays in place, the others follow the list, last stack first (order seen in one capture).
+* *Backpacks* [CONFIRMED: experiment, scripted clients on the original Sabre Squadron server, Burgundy1, 2026-12-27; `loadout.py`, `things.py`]. The stacks
+  of the backpack are numbered like those of the holsters, after them. The server puts one thing after the other, by their numbers, into its place. What does not fit **takes a number too**, but
+  is sent back with object `ffff`, and who joins later does not hear of it. All 15 recorded answers are rebuilt here to the last bit.
+* *What does not fit.* All that is carried weighs more than the soldier's strength (25 kg: the first grenade came to 24.76 kg, the second to 25.13 kg); the holsters are full (12 of 14 magazines were
+  taken); there is no backpack, or a radio in its place; the kilograms or the volume of the backpack are used up (table of items; 20 magazines in item 97, 50 in item 222, five rockets with the volume 4 in item
+  97); or the thing is larger than size 1 and no ammunition (rifles, a bazooka, hats, another backpack). A uniform, a mine and a bag of charges went in. `[CONFIRMED: static]` 0x812E30.
+* *Moves* from and to place 6 follow the same limits without the weight, and the answer names the place that the server chose for 7: a pistol went to the hands, a medical kit to the holsters. A
+  pistol did not go to the shoulder, ammunition not to the hands. For 0.92 s after a move of what is in the hands the original refuses the next one there; this server does not (the client waits by itself: [HYPOTHESIS]).
+  An exchange with the backpack was not recorded; here both things must fit.
+* *A dropped backpack* keeps what is in it: who took it had the things with their old numbers. That one with a thing for an objective inside does not vanish is local policy. Whether a late player is
+  told what is in one that lies there is [UNKNOWN]; here not.
 * Shots are reliable player states, see "Player states".
 * Replaying another preset's spawn record left the player unable to shoot. With the chosen
   equipment and the position from the first capture, shooting works (human at the client, 2026-12-22).
