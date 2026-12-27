@@ -119,6 +119,7 @@ class SpawnPoints:
     ways: Ways = field(default_factory=Ways)  # Where the soldiers walk
     roads: Ways = field(default_factory=Ways)  # and drive.
     scenery: tuple[Scenery, ...] = ()  # What breaks.
+    thing_count: int = 0  # What a client reports that has loaded this map; 0: not known.
 
     @property
     def objectives(self) -> frozenset[int]:
@@ -186,6 +187,7 @@ def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
         objects.ways,
         objects.roads,
         objects.scenery,
+        len(objects.actors),
     )
 
 
@@ -409,4 +411,5 @@ AFRICA1 = SpawnPoints(
         groups=53,
         object_count=37,
     ),
+    thing_count=54,
 )

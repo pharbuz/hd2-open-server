@@ -243,11 +243,13 @@ def test_more_players_than_start_positions_share_them() -> None:
     run_exchange(exchange)
 
 
-def test_player_who_loads_the_map_before_is_dropped() -> None:
+def _loaded(client: ScriptedClient, things: int = 54) -> bytes:
+    return (20 | 9 << 5 | client.number << 37 | things << 42 | 19 << 58).to_bytes(8, "little")
+
+
+def test_player_who_loads_the_map_before_is_taken_along() -> None:
     async def exchange() -> None:
         async with hosting() as host:
-            dropped: list[int] = []
-            host.on_dropped = dropped.append
             anna = ScriptedClient(host, "Anna", 1001)
             await anna.join()
             slow = ScriptedClient(host, "Slow", 1002)
@@ -255,18 +257,71 @@ def test_player_who_loads_the_map_before_is_dropped() -> None:
             await slow.wait_for(0)
             quick = ScriptedClient(host, "Quick", 1003)  # Has not asked for the settings yet.
             next_map = build_settings(replace(AFRICA1_ENTRY, name="Burma1"))
-            host.set_map(next_map, AFRICA1)
+            host.set_map(next_map, replace(AFRICA1, thing_count=101))
             await anna.wait_for(6)
-            loaded = for_slot(bytes.fromhex("3401000000d800cc"), slow.number)
-            records = tuple(datagram.Record(2, 8, number, loaded) for number in (0, 1))
-            await slow.send(datagram.encode_datagram(slow.received, records, slow.number))
-            await anna.wait_for(2)
-            assert dropped == [1002]
-            await quick.load()
-            assert quick.reliable[0] == messages.settings(
-                next_map, [(b"Anna", 1, 0), (b"Quick", 2, 0)]
-            )
+            await anna.choose()
+            await anna.say(for_slot(CHOICE, 0))
+            await anna.until(lambda: len(anna.spawns()) == 2)
+            await slow.settle()
+            assert len(slow.reliable) == 1
+
+            await slow.say(_loaded(slow))
+            change = anna.reliable.index(messages.next_map(next_map))
+            told = anna.reliable[change:]
+            await slow.until(lambda: len(slow.reliable) == 2 + len(told))
+            # The players of the map before, then what everybody else was told.
+            names = (b"Anna", b"Slow", b"Quick")
+            players = {n: (1001 + n, name, messages.Score(), None) for n, name in enumerate(names)}
+            assert slow.reliable[1] == messages.roster(players, AFRICA1.world)
+            assert slow.reliable[2:] == told
+            assert len(slow.spawns()) == 1
+            assert slow.other_round and host._peers[1].other_round
+            await slow.choose()
+            await slow.say(for_slot(CHOICE, 1))
+            await anna.until(lambda: len(anna.spawns()) == 3)
+            assert host._peers[1].in_game
+
+            await quick.ack()
+            await quick.wait_for(0)
+            await quick.say(_loaded(quick, 101))
+            await quick.wait_for(21)
             assert not quick.other_round
+
+    run_exchange(exchange)
+
+
+def test_player_who_loads_when_the_same_map_begins_again_just_joins() -> None:
+    async def exchange() -> None:
+        async with hosting() as host:
+            slow = ScriptedClient(host, "Slow", 1001)
+            await slow.ack()
+            await slow.wait_for(0)
+            host.set_map(SETTINGS, AFRICA1)
+            await slow.say(_loaded(slow))
+            await slow.wait_for(21)
+            assert not slow.other_round
+            assert not any(subtype_of(body) == 6 for body in slow.reliable)
+
+    run_exchange(exchange)
+
+
+def test_player_with_another_version_of_the_map_is_dropped() -> None:
+    async def exchange() -> None:
+        async with hosting() as host:
+            dropped: list[int] = []
+            host.on_dropped = dropped.append
+            other = ScriptedClient(host, "Other", 1001)
+            await other.ack()
+            await other.wait_for(0)
+            await other.send(
+                datagram.encode_datagram(
+                    other.received, (datagram.Record(2, 8, 0, _loaded(other, 55)),), other.number
+                )
+            )
+            async with asyncio.timeout(3):
+                while not dropped:
+                    await asyncio.sleep(0.01)
+            assert dropped == [1001]
 
     run_exchange(exchange)
 

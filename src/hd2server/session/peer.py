@@ -77,8 +77,10 @@ class Peer(Body):
     acked: int = -1
     other_round: bool = False  # The bit of this peer's present round.
     changed_map: bool = False  # The present round is the first one on a map.
-    missed_map: bool = False  # Was still loading a map when the next one came.
     loaded: bool = False  # The client has the map and the roster is on its way.
+    # What everybody was told since the map changed under a client that still loads the one before,
+    # with the bit of the round.
+    missed: list[tuple[bytes, bool]] = field(default_factory=list)
     team: int | None = None
     last_uniform: int = reports.AUTO_TEAM  # The side of the newest life, kept without one.
     spawn: messages.Spawn | None = None
@@ -103,7 +105,7 @@ class Peer(Body):
 
     def begin_round(self, *, new_map: bool) -> None:
         """Forget what belongs to the round that is over; the client does the same."""
-        if self.loaded:
+        if self.loaded or self.missed:
             self.other_round = not self.other_round
         self.changed_map = new_map
         self.has_soldier = False
@@ -117,7 +119,6 @@ class Peer(Body):
             # The client chooses its team and equipment as if it had just joined.
             self.spawn, self.loadout, self.awaits_round = None, None, False
             self.announced.clear()
-            self.missed_map = not self.loaded and self.record_zero is not None
 
     @property
     def in_game(self) -> bool:
