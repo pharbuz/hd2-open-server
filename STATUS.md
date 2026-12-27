@@ -38,12 +38,12 @@ is unchanged (`docs/workflows/hermes.md`).
   Numbers, what does not fit, moves, dropping and taking are as recorded on the original with scripted players: all 15 answers to the last bit, unit tests with three of them. Seen with two real clients (INTEROP B65, second record).
 - Two real clients on Africa5 and Burgundy1, B65 (2026-12-27, INTEROP B65): cars that collide, closed and open doors, the same objective for both, cars that hide a player from soldiers. The truck that stayed at the open barrier did
   what its scripts say: the guard saw a player whom the helper had put 91 m away in the open, and his alarm ends the script that sends it on. With nobody in his sight it drove all its road (INTEROP B65, second record).
-- A car that hits another one pushes it, B64 (2026-12-27, `session/wrecks.py`, `docs/reference/session-transport-31568.md`, "Collisions"): the report of one driver's client goes on to all, at most once a second for each car, as recorded on the original. Not seen with real clients.
+- A car that hits another one pushes it, B64 (2026-12-27, `session/wrecks.py`, `docs/reference/session-transport-31568.md`, "Collisions"): the report of one driver's client goes on to all, at most once a second for each car, as recorded on the original. Two real clients saw it (INTEROP B65).
 - Closed doors take from a bullet what their material costs, B63 (2026-12-27, `session/doors.py`, `docs/reference/session-transport-31568.md`, "Doors in the way"): recorded on both original servers with scripted players, unit tests with the same doors. Not matched: many open doors go on
-  stopping bullets on the original, here none. Not with a real client.
+  stopping bullets on the original, here none. A real client's shots lost 90, 300 and nothing (INTEROP B65).
 - Doors and calls for help alarm no soldier, B41 closed (2026-12-27, `docs/reference/soldiers.md`, "What alarms nobody"): recorded on the original, which is silent as this server was; no code changed.
 - Two missions with two real clients, B62 (2026-12-27, INTEROP B62, parts 1 and 2). Two faults came out and are corrected: cars hide who stands behind them from soldiers (`session/senses.py`, `session/wrecks.py`),
-  and in a mission every objective is hidden until a script opens it (`session/cooperative.py`). Both by unit tests and recordings or code of the original, not yet seen again with real clients.
+  and in a mission every objective is hidden until a script opens it (`session/cooperative.py`). Both by unit tests and recordings or code of the original, and seen again with two real clients (INTEROP B65).
 - Cars run people over and hurt who sits in them when they hit something, B61 (2026-12-27, `session/wrecks.py`, `session/drivers.py`, `docs/reference/session-transport-31568.md`, "Collisions"): the report of the driver's client was ignored before. For cars that no player drives the server
   works it out, by four recordings of the original; barriers and borders of the map stop those at the same places. Seen with two real clients (INTEROP B62, part 1).
 - Scenery breaks, B54 and B29, and all nine missions can be won, B42 (2026-12-27, `gamefiles/scenery.py`, `session/scenery.py`, `docs/reference/map-objects.md`, "Scenery that breaks"): shots and grenades break the same pieces as in recordings of the original on Libya1,
@@ -98,8 +98,8 @@ is unchanged (`docs/workflows/hermes.md`).
   `k7`). In every style switches now turn, and a charge without a fuse (Arctic1, laid again) stays instead of exploding at once. The scripts of all nine missions ran with 8 players and random events, 7.5 minutes of game time each, without an error of theirs. A real client was later on Libya1 and Burgundy2 only; Brest with its radio and switches was not seen with one.
 - B4 (2026-12-26): heartbeats have the same bytes as the original's, with `gamemode`, players and teams, and a sign of life every 20 s; the original ran with `-domain internet` as a copy whose master was 127.0.0.1. The human was not asked
   about this run beforehand: the general yes of 2026-12-24 is for starting the original server, and until then it was used with `-domain local` only.
-- Rain on the mission Brest, B57 (2026-12-27): read from the scripts of the map, and the same as in the rosters of Burma1 and Brest on the original to the last bit. Not seen with a real client.
-- A car whose driver gets out under way brakes, B58 (2026-12-27): 26 cases with four cars recorded on the original with scripted drivers; the ways here differ by at most 1 m, but for two cases (2.4 and 3.6 m). Not seen with a real client.
+- Rain on the mission Brest, B57 (2026-12-27): read from the scripts of the map, and the same as in the rosters of Burma1 and Brest on the original to the last bit. Two real clients saw it (INTEROP B62, part 2).
+- A car whose driver gets out under way brakes, B58 (2026-12-27): 26 cases with four cars recorded on the original with scripted drivers; the ways here differ by at most 1 m, but for two cases (2.4 and 3.6 m). Two real clients saw a jeep roll on and stand (INTEROP B62, part 1).
 - A player who still loads a map when the next one comes is taken along, B60 (2026-12-27, unit tests, two real clients; the original leaves that
   player waiting on the old map for good).
 - Maps that this server cannot play are refused in every style, B59 (2026-12-27, unit tests and a start by hand).
@@ -655,7 +655,7 @@ capture: local only
 
 ## Next actions
 
-1. A session with real clients: the last objectives of Burgundy1 and Brest; then a release into `main` (the last one: 2026-12-27, pull request 79).
+1. A session with real clients: the last objectives of Burgundy1 and Brest. The last release into `main`: 2026-12-27, pull request 88.
    After that the known limitations below; with real clients: voices with sound (B30, B56), explosions with several people (B45), glass, falls.
 2. For the human, B49: start this server with its default `--master` and join it with a real client from the internet list; UDP ports 31567 to 31570 have to be reachable from outside.
 - For the human: `win_play/ServerList.bin` (2606 bytes, a list of community servers, used by no code) is in the public repository since b01c3d8. Removing it leaves it in
@@ -683,13 +683,13 @@ capture: local only
 - Damage to cars: a player who joins late sees no broken windows or parts (as on the original), and parked
   cars can stand up to 14 cm higher or lower than on the original. All differences: "Damage to cars" in the
   transport document.
-- Cars, mounted guns and taking things need `--game-dir`. A car whose driver gets out brakes about as on the original, but does not roll down a slope. The rate of fire of mounted guns is not checked. Things do not go into a backpack, whose limits are unknown.
+- Cars, mounted guns and taking things need `--game-dir`. A car whose driver gets out brakes about as on the original, but does not roll down a slope. The rate of fire of mounted guns is not checked.
 - GameSpy requests are answered at most 5 times a second per address and 50 times in all, because their sender can be forged; a flood can
   keep the server out of browsers meanwhile.
 - One address can hold all slots with handshakes for 30 s.
 - The ping on the scoreboard is measured with the game's probes, not by DirectPlay as on the original. More than two real clients at once were not tested.
 - Who destroys a car with a friend in it dies too: recorded with scripted clients, not seen with a real one.
-- Cars that the server moves go through other cars, and a car that a player drives pushes no other one (`docs/reference/session-transport-31568.md`, "Collisions").
+- Cars that the server moves go through other cars (`docs/reference/session-transport-31568.md`, "Collisions").
 - Differences with an entry of their own in `PLAN.md`: none open but B49, which needs a real client from the internet list.
 - Locking and unlocking doors was not seen with a real client; HD2.exe did not offer it on Czech4. Picking a lock is only told to the others (`docs/reference/map-objects.md`, "Locks").
 - Public listing, GameSpy answers with players against a recording, ISD1 audio,
