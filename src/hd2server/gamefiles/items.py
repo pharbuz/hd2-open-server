@@ -83,6 +83,7 @@ class Item:
     heard: float = 0.0  # Metres at which soldiers of the map still hear a shot of it.
     firearm: Firearm | None = None
     rounds: int = 0  # Of ammunition: how many there are in one magazine or clip.
+    pause: float = 0.0  # Seconds between two shots of a weapon.
     # Of a hit: the power, the metres without loss and the loss for every metre after that.
     damage: tuple[float, float, float] | None = None
     blast: tuple[float, float, float] | None = None  # Power, radius, and seconds until it goes off.
@@ -123,6 +124,7 @@ def read_items(data: bytes, shots: Sequence[float] = ()) -> dict[int, Item]:
                 _heard(record, kind, shots),
                 _firearm(record, kind),
                 _rounds(record, kind),
+                max(0.0, _real(record, _INTERVAL)) / 1000 if kind in _WEAPON_FORM else 0.0,
                 _damage(record, kind),
                 _blast(record, kind),
                 _launch(record, kind),

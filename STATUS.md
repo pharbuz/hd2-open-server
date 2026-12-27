@@ -36,6 +36,8 @@ is unchanged (`docs/workflows/hermes.md`).
 
 - What weapons do comes from the item table of the played game, B52, and launchers work (2026-12-27, `session/arms.py`, `session/shells.py`, `docs/reference/session-transport-31568.md`, "Shells and launchers"): Sabre Squadron has its own numbers for four
   weapons; the cannon of the Panzer and the Pak hurt now, and so do Panzerfaust, bazooka and Panzerschreck, which did nothing here. Shells need time and fall. Two launchers fired by scripted players on the original and here kill at the same time (0.05 s apart). No real client yet.
+- Shots faster than the weapon can fire or out of an empty one do not count, B53 (2026-12-27, `session/magazines.py`, `docs/reference/session-transport-31568.md`, "Shells and launchers"): four recordings of the original with scripted players; the times of the
+  shots of a real client (2026-12-24) all count. Not played with a real client since.
 - Soldiers fire the guns of tanks and cars, `HUMAN_Attack`, parked cars settle on the ground, B42 part (d) (2026-12-27, `session/gunners.py`, `session/attacks.py`, `docs/reference/soldiers.md`, "At the gun of a car"): verified with recordings of the original and the same scripts on this
   server (scripted players). Not with a real client.
 - Soldiers of the missions drive cars and tanks, B42 part (c) (2026-12-27, `session/drivers.py`, `session/driving.py`, `docs/reference/cooperative.md`, "Driving"): the way over the roads of the map, wheel, pedals and the end of an order as in the program; how a car answers
@@ -565,7 +567,7 @@ capture: local only
 
 ## In progress
 
-B42 part (d), `feature/b42-gunners`: soldiers at the guns of cars. Then B53, and the nine missions with scripted players.
+B42 part (d), `feature/b42-gunners`: soldiers at the guns of cars. B53 is done; next: the nine missions with scripted players.
 
 ## Blockers
 

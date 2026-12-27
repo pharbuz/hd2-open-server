@@ -161,6 +161,14 @@ class Shot:
     direction: Vector  # Of length one, with the weapon's spread.
     muzzle: Vector  # In map coordinates.
     stab: bool = False  # With a knife, from the eyes instead of a muzzle.
+    tenths: int = 255  # Of a second since the last shot, as the client says; 255 is the most.
+
+
+class Load(NamedTuple):
+    """A weapon is loaded, as the client says."""
+
+    magazine: int  # The object that is used up, 0xFFFF for none.
+    rounds: int  # In the weapon then.
 
 
 @dataclass(frozen=True, slots=True)
@@ -180,9 +188,7 @@ class PlayerState:
     stance: int | None = None  # 0 stands, 1 lies, 2 crouches.
     shots: tuple[Shot, ...] = ()
     throws: tuple[Throw, ...] = ()
-    used_up: tuple[
-        int, ...
-    ] = ()  # Magazines that are gone after loading a weapon, 0xFFFF for none.
+    loads: tuple[Load, ...] = ()
     # Radians; set when the state carries an absolute direction.
     yaw: float | None = None
     pitch: float | None = None  # Up is positive [CONFIRMED: experiment].
@@ -228,7 +234,7 @@ class _Copier:
         self.stance: int | None = None
         self.shots: list[Shot] = []
         self.throws: list[Throw] = []
-        self.used_up: list[int] = []
+        self.loads: list[Load] = []
         self.yaw: float | None = None
         self.pitch: float | None = None
         self.turn: Vector | None = None
@@ -252,8 +258,7 @@ def _copy_event(state: _Copier, kind: int, geometry: Geometry) -> None:
     elif kind == _ACTION_EVENT:
         action = state.copy(5)
         if action == _RELOAD:
-            state.used_up.append(state.copy(16))
-            state.copy(8)  # Rounds in the weapon.
+            state.loads.append(Load(state.copy(16), state.copy(8)))
         if action in _CLIENT_AIMED_ACTIONS:
             # The original server leaves these fields out of the other actions.
             aimed = state if action in _SERVER_AIMED_ACTIONS else _Copier(state.reader)
@@ -261,9 +266,9 @@ def _copy_event(state: _Copier, kind: int, geometry: Geometry) -> None:
             if not all(map(isfinite, (x, y, z))):
                 raise ValueError("an action has no valid direction")
             muzzle = geometry.position(*aimed.vector(geometry.widths))
+            tenths = aimed.copy(8)
             if action in (_SHOT, _STAB):
-                state.shots.append(Shot((x, y, z), muzzle, stab=action == _STAB))
-            aimed.copy(8)
+                state.shots.append(Shot((x, y, z), muzzle, action == _STAB, tenths))
             strength = aimed.copy(4) if aimed.copy(1) else 0
             if action in (_QUICK_THROW, _THROW):
                 state.throws.append(
@@ -407,7 +412,7 @@ def _read_player(reader: BitReader, geometry: Geometry) -> PlayerState:
         state.stance,
         tuple(state.shots),
         tuple(state.throws),
-        tuple(state.used_up),
+        tuple(state.loads),
         state.yaw,
         state.pitch,
         state.is_active or state.step is not None,
