@@ -50,6 +50,9 @@ _SHOT_BEFORE = 2.5  # For so many seconds the last shot makes the next one worse
 _STRAIGHT = 0.98481  # The cosine of the ten degrees in which an enemy "looks at" him.
 _SAFE_LINE = 200.0  # Metres of the line of fire in which he looks for comrades.
 _NOTHING_LEFT = 0.001  # Seconds.
+# Seconds that the recorded pauses are longer than his breath: 0.1 at 20 m and 0.2 at 45 m fit best
+# [CONFIRMED: experiment, 101 pauses]. Nothing in the program was found that says so.
+_AFTER_BREATH = 0.15
 _AFTER_LOADING = 0.1  # Seconds [CONFIRMED: static, 0x578E00; experiment].
 _ANY = 0xFFFF  # Instead of the magazine when he has none any more [CONFIRMED: experiment].
 _WORSE = {1: 2.0, 2: 1.5}  # The scatter, by ``coopdifficulty`` [CONFIRMED: static].
@@ -217,7 +220,7 @@ class Minds:
         """Wait for the longer one of the pause between two bursts and of his breath."""
         rate = _RATES.get(FirearmClass(firearm.kind))
         pause = 0.0 if rate is None else self._about(_between(rate.pause, rate.pause_from, away))
-        mind.burst, mind.pause = None, max(pause, self._breath(away))
+        mind.burst, mind.pause = None, max(pause, self._breath(away) + _AFTER_BREATH)
 
     def _breath(self, away: float) -> float:
         """[CONFIRMED: static, 0x552EC0] Seconds without a shot after a burst, for who stands still."""

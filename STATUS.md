@@ -1,6 +1,6 @@
 # STATUS.md — current state
 
-Updated: 2026-12-26
+Updated: 2026-12-27
 
 ## Operating model
 
@@ -34,10 +34,13 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
+- Soldiers of the missions shoot, B41 part (d1) (2026-12-27, `session/minds.py`, `docs/reference/soldiers.md`): whom his script hands over with `EndScript` takes the weapon into the hands, lies down or crouches, holds his fire as his mode says, shoots in bursts by class of
+  weapon and distance, loads, and lowers the weapon when nobody is left. Compared with about 45 fights of two soldiers (Kar 98, MP 40) on the original at 20 to 93 m with a scripted player, six of them with `coopdifficulty` 1. The share of hits comes from a simulation with the game's files beside those recordings.
+  He stays in his place, does not search, and his script does not get him back (`OnAlarmDone`): d3 to d5.
 - Soldiers of the missions hear shots, B41 part (b) (2026-12-27, `gamefiles/sounds.py`, `session/senses.py`, `docs/reference/soldiers.md`): how far each weapon is heard comes from the game's table of sounds, also for mounted guns and cars. Ten shots each at 60, 95 and 105 m
   on the original and here gave the same 30 answers, median times 0.4 s there, 0.3 s here. Steps of a scripted player and grenades alarmed nobody on the original, so they do not here. Not seen with a real client.
 - Soldiers of the missions see the players and raise the alarm, B41 part (a) (2026-12-26, `session/senses.py`, `docs/reference/soldiers.md`): ten runs at each of three distances on the original and here gave the same 30 answers, median times 0.8 s there, 0.5 and 0.7 s here. A closed door hides a player, on both. All nine missions
-  ran with players who jump about, 400 s of game time each. The soldiers do not shoot yet. Not seen with a real client.
+  ran with players who jump about, 400 s of game time each. Not seen with a real client.
 - Doors close by themselves after 15 s where the map's file says so, on every map and in every style (2026-12-26, `docs/reference/map-objects.md`): the same as five recordings of the original in LAN mode, with a scripted player. Not seen with a real client.
 - A script goes on behind an event instead of ending there (2026-12-26, `docs/reference/objectives.md`): recorded on the original; nobody on Sicily1 could be alarmed before.
 - B41, the search in the program (2026-12-26, `docs/reference/soldiers.md`): how soldiers see and hear, their aim, bursts and pauses, what the difficulty changes, and the numbers for it in `actors.bin`. The same in both programs. Sight was then recorded on the original (LAN) with a scripted player: 100, 70 and 50 m, 1.6 times that lying in motion (the other postures fit), the soldier's own sight, the angle and how often he looks; neither the range of the map in `scene2.bin` nor a player's shot nor the light on him counts there. The rest is static only. Part (c): `EndScript` in `OnAlarm` hands a soldier over to the game's own fight, which chooses target, place and posture, searches and gives him back with `OnAlarmDone`.
@@ -61,7 +64,7 @@ is unchanged (`docs/workflows/hermes.md`).
 - Cooperative games, B38 parts 2 and 3 (2026-12-26, `docs/reference/cooperative.md`): `--style cooperative`. The scripts of a mission run (`gamefiles/script_language.py`, `session/script_machine.py`) and
   decide who is hidden and who wakes, as in 14 recordings of the original; soldiers of the map are in the states and can be shot, for a point and a kill; common lives, the end of the round and the
   new beginning follow the program, the clock and the equipment message byte for byte. A real Sabre Squadron client played on this server (Libya1, 2026-12-26, Windows, 5 min 40 s on the map): it shot a soldier for 1 kill, used up 5 lives, lost the round and began the next one.
-  **Not yet:** the soldiers do not shoot (B41).
+  **Not yet:** the soldiers do not move in a fight (B41, d4).
 - Cooperative games, B38 part 1 (2026-12-26, `docs/reference/cooperative.md`, "The roster"): the nine missions of Sabre Squadron load with their 735 soldiers, who are in the roster
   as on the original (recorded with scripted clients on all nine; Burgundy3 to the last bit but the objectives), and the decoder reads the roster, the clock and what is said about soldiers. The size of
   Burgundy1 and Burgundy2 was measured. Fixed on the way: on Czech2 with objectives the players' object numbers began at 0 instead of 12.

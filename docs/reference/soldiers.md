@@ -169,7 +169,7 @@ The two horizontal axes of the map get a random number each, so the spread depen
 | 5 machine guns, 12 MP 44 and BAR | 480 to 380 | 10 and 100 | 1400 to 2520 | 10 and 100 |
 
 * The first burst at a target has no such limits: 100 to 400 ms.
-* After a burst he also has to breathe: nothing nearer than 6 + 4 r metres, 300 + 500 r ms nearer than 15 + 5 r, 700 + 1100 r ms while he walks, otherwise 20 to 60 ms for each metre. The longer one of both waits counts, and the weapon's own time between two shots (0x9C, 1.4 s for the Kar 98).
+* After a burst he also has to breathe: nothing nearer than 6 + 4 r metres, 300 + 500 r ms nearer than 15 + 5 r, 700 + 1100 r ms while he walks, otherwise 20 to 60 ms for each metre. The recorded pauses are about 0.15 s longer than this breath (101 pauses of the MP 40: mean 1.00 s at 20 m, 2.05 s at 45 m) [CONFIRMED: experiment], for a reason that was not found. The longer one of both waits counts, and the weapon's own time between two shots (0x9C, 1.4 s for the Kar 98).
 * If the point of the target that was looked at last was free, he shoots. If it was not, `HUMAN_SETAIMODE_Zombie` (bit 0x400, set at 0x444523) does not shoot, `_Defensive` (0x200) only with three free points, the others with one.
 * Nobody of his own side may be in the line of fire within 200 m (0x553FA0). How fast he turns is [UNKNOWN]; this server turns him at once.
 * 400 ms pause after the target is dead or without a weapon in the hands; an empty magazine is loaded after the burst (0xB4 ms and 0.1 s: 5.3 to 5.4 s between two shots of the Kar 98 in the recording).
