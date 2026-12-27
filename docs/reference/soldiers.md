@@ -348,6 +348,7 @@ Recorded on Burgundy3 at `w_mg42stand_` (object 104) with changed copies of one 
 **How he gets there.** `HUMAN_BoardVehicle(gun, true, seat)` puts him there at once from anywhere, `false` takes him away. By himself he goes there only while he defends himself: the nearest free gun with a point of the
 kind 0x0B among his own places. If the gun is nearer than 6 m, the nearest enemy must be at least 12 m away and the gun must reach all within 30 m; from 6 to 10 m, the nearest enemy must be at least 30 m away and the gun must reach one of them. He runs there [HYPOTHESIS: the gait].
 The clients get action 3 with the gun and the seat, and a state of the gun with event 2 and what is in it (75). Leaving is action 5 with target 0.
+**A walk that his script orders while he sits there** does nothing: he stays, and the script never gets past the call (two recordings of 24 s, with a second `HUMAN_BoardVehicle` and with one that takes him away behind it: neither was seen).
 
 **What he does there**
 
@@ -363,12 +364,14 @@ The clients get action 3 with the gun and the seat, and a state of the gun with 
 *Reach*: the feet of who stands, or half a metre above them, lie inside the limits in the names of the model's nodes (`up15 down5 left30 right30 hs180`). From 18 m, 7.6 degrees below him, he left at once.
 *Free points*: `_Aggressive` fires with one free point of the target, `_Defensive` with three, `_Zombie` never.
 *Aim*: at the head, plus (0.06 + 0.04 * (1 - shooting / 100)) * distance times -1 to 1 sideways and -1 to 0.2 upwards. Recorded with a shooting of 1: 84 to 96 degrees, spread 3.5; here 84 to 96 and 3.5.
-*Loading*: 75 shots; the last state says "empty", then nothing for 6.9 s (4.5 s of loading and the wait), and he fires on.
+*Loading*: every gun begins full (75 shots of an MG 42); the magazines of the map are spare. After the last shot the state says that he loads, then nothing for 6.9 s (4.5 s of loading and the wait), and he fires on.
+*Nothing left* (`kulas3` of Libya3, for which the map has no magazines): he fired exactly 75 shots, no state said anything about it, he sat there for 44 s and got up (one recording; why then is [UNKNOWN]). Here he does the same. That he does not choose such a gun again is local policy.
 
 **The same case here** (scripted player, 36 m, then 18 m): bursts of 2.6 to 3.3 s with 18 to 23 shots, waits of 2.4 to 3.2 s, action 5 0.1 s after the player came to 18 m.
 
 **[UNKNOWN]: how often he hits.** At 36 m the edge of the sandbags stops nearly all shots, there (1 hit in 68 shots) as here (none in 679). At 71 m the original hit a lone player with 6 of 106 shots, and this server with none of 448, although the soldier
 looks about as widely to all sides. The barrel itself turns with 15 times the wanted turn a second, at most as fast as the model's name says, 45 degrees where it names nothing (0x4AB510, 0x4AA840) [CONFIRMED: static]; who gives it the wanted turn for a soldier was not found, and by a rough estimate this alone does not explain the difference. Until then a gunner is less dangerous here at a distance.
+He does not ask whether a comrade is in the way [CONFIRMED: static, 0x5461F0]. What he does when somebody blows up his gun is [UNKNOWN]; here he leaves it, and nobody chooses one.
 Left out: that he leads a target that moves, that a wounded target and one whom he only remembers can come first, that he looks around while he waits.
 
 ## How an alarm is passed on [CONFIRMED: static, 0x5BDD30, 0x5BE280]

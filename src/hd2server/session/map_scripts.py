@@ -281,7 +281,11 @@ class MapScripts:
             case "human_moverandomradius", (int() | float() as metres, *_):
                 if (start_point := ways.nearest(here)) is not None:
                     end = self._random.choice(ways.within(start_point, metres))
-        if end is not None:
+        soldier = self._fight.troops.named(script.thing)
+        if soldier is not None and soldier.seat is not None:
+            # [CONFIRMED: experiment] At a gun he does not go, and his script never comes past this.
+            script.errand = soldier.seat
+        elif end is not None:
             script.errand = self._fight.troops.send(script.thing, end)
 
     def _tell(self, name: str, arguments: tuple[Value, ...]) -> bool:

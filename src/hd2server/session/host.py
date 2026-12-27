@@ -731,6 +731,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
             # Reliable states have counted against the allowance already.
             if not newest or peer.event_allowance.take():
                 ammunition = self._vehicles.ammunition(state)
+                if (gun := self._vehicles.gun(state.entity)) is not None:
+                    ammunition = self._fight.guns.ammunition(gun)
                 self._fight.fire(peer, shot, ammunition, self._vehicles.weapon(state))
         for car in steps:
             if self._fight.mines.drive_over(peer, car):

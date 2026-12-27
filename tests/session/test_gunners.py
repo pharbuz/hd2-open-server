@@ -10,10 +10,10 @@ import pytest
 from test_tactics import _play, _soldier, _stage
 
 from conftest import GAME_DIR
-from hd2server.session import messages, reports
-from hd2server.session.gunners import Gunner
+from hd2server.session import combat, messages, reports
+from hd2server.session.gunners import Gunner, sit_down
 from hd2server.session.senses import Sight
-from hd2server.session.snapshot import gun_state
+from hd2server.session.snapshot import Shot, gun_state
 from hd2server.session.troops import MapBody
 from stage import Stage, run_action
 
@@ -72,6 +72,108 @@ def test_a_script_takes_him_away() -> None:
     _play(stage, 3)
     assert body.seat is None
     assert _OUT in stage.sent
+
+
+def test_a_walk_does_not_take_him_away_and_holds_the_script() -> None:
+    """Recorded: neither the walk nor the order to get out behind it was seen for 24 seconds."""
+    stage, body = _manned(_BOARDS + '\nHUMAN_Move("39_01");' + _LEAVES)
+    _play(stage, 20)
+    assert body.seat == (_GUN, 0)
+    assert body.walk is None
+    assert dist(body.position, _SEAT) < 0.01
+    assert _OUT not in stage.sent
+
+
+def test_boarding_twice_tells_nothing_new() -> None:
+    stage, body = _manned(_BOARDS + _BOARDS)
+    _play(stage, 2)
+    assert body.seat == (_GUN, 0)
+    ride = messages.rode(80, reports.Riding(reports.GET_IN, _GUN, 0))
+    assert stage.sent.count(ride) == 1
+
+
+def test_a_gunner_who_dies_leaves_the_seat() -> None:
+    stage, body = _manned()
+    player = stage.peers[0]
+    body.pitch = 0.1
+    x, y, z = _SEAT
+    shot = Shot((0.0, 0.0, 1.0), (x, y + 1.5, z - 1.5))
+    for _ in range(10):
+        run_action(lambda: stage.fight.shoot(player, shot))
+        run_action(lambda: stage.fight._strike(player, shot, combat.MOUNTED[216], None))
+    assert not body.health
+    assert (body.seat, body.pitch) == (None, 0.0)
+    assert stage.fight.vehicles.is_free((_GUN, 0))
+
+
+def test_a_new_round_empties_the_seat_and_fills_the_gun() -> None:
+    stage, _ = _manned()
+    guns, gun = stage.fight.guns, stage.fight.vehicles.gun(_GUN)
+    assert gun is not None
+    guns.fire(gun)
+    stage.fight.vehicles.clear()
+    stage.fight.guns.clear()
+    assert stage.fight.vehicles.is_free((_GUN, 0))
+    guns.take(gun)
+    assert guns.rounds(gun) == 75
+
+
+def test_a_gun_without_magazines_begins_full_and_he_leaves_it_when_it_is_spent() -> None:
+    """Recorded on Libya3: 75 shots, no word about the end, and he gets up 44 seconds later."""
+    stage, body = _manned("")
+    vehicles, guns = stage.fight.vehicles, stage.fight.guns
+    gun = vehicles.gun(_GUN)
+    assert gun is not None
+    bare = replace(gun, item=0, magazines=())
+    vehicles._guns[_GUN] = bare
+    assert guns.ammunition(bare) == 216
+    assert sit_down(stage.fight, body, bare, 0)
+    assert guns.rounds(bare) == 75
+    run_action(lambda: stage.fight.minds.begin(body))
+    guns._rounds[_GUN] = 3
+    stage.peers[0].position = _FAR_AHEAD
+    assert len(_shots(stage, 20)) == 3
+    took = _play(stage, 60, lambda: body.seat is None)
+    assert 24 < took < 45
+    assert guns.is_spent(bare)
+    sight = Sight(stage.peers[0], (0, 1, 2), is_last_free=True)
+    points = stage.fight.points
+    assert points is not None
+    assert _gunner(stage, body).find([sight], tuple(range(len(points.ways.points)))) is None
+
+
+def test_he_boards_only_a_whole_gun_and_only_beside_it() -> None:
+    stage, body = _manned("")
+    run_action(lambda: stage.fight.minds.begin(body))
+    gunner, gun = _gunner(stage, body), stage.fight.vehicles.gun(_GUN)
+    assert gun is not None
+    x, y, z = _SEAT
+    body.position = x, y, z - 4.0
+    assert not gunner.board(gun)
+    body.position = x, y, z - 1.0
+    stage.fight.charges.set_state(_GUN, 2)
+    assert not gunner.is_usable(gun)
+    assert not gunner.board(gun)
+
+
+def test_he_leaves_a_gun_that_is_blown_up() -> None:
+    stage, body = _manned()
+    stage.peers[0].position = _AHEAD
+    _play(stage, 3)
+    stage.fight.charges.set_state(_GUN, 2)
+    _play(stage, 1)
+    assert body.seat is None
+
+
+def test_who_came_by_himself_leaves_when_nobody_comes_any_more() -> None:
+    stage, body = _manned("")
+    body.position, body.yaw = (_SEAT[0], _SEAT[1], _SEAT[2] - 1.0), pi / 2
+    stage.peers[0].position = _AHEAD
+    run_action(lambda: stage.fight.minds.begin(body))
+    _play(stage, 12, lambda: body.seat is not None)
+    stage.peers[0].position = (-45.96, -30.0, 60.0)
+    took = _play(stage, 60, lambda: body.seat is None)
+    assert 14 < took < 45
 
 
 def test_a_seat_that_is_taken() -> None:

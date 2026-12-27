@@ -2,7 +2,7 @@
 
 A script puts a soldier behind a gun, or he goes there by himself when he defends his place. Then he fires
 bursts at what the gun can reach, and leaves when somebody comes too near. Evidence: docs/reference/soldiers.md,
-"At a mounted gun", with what was recorded on the original. Cannons are not in here yet.
+"At a mounted machine gun", with what was recorded on the original. Cannons are not in here yet.
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ from hd2server.gamefiles.figures import CROUCHING, STANDING
 from hd2server.gamefiles.items import FirearmClass
 from hd2server.gamefiles.scene import Vector
 from hd2server.session.bodies import Body
+from hd2server.session.charges import GUN_DESTROYED
 from hd2server.session.script_machine import PASS
 from hd2server.session.snapshot import Shot, encode_snapshots, gun_state
 from hd2server.session.troops import MapBody, Temper
@@ -39,6 +40,10 @@ _NEAR = 20.0  # Too near for whom the gun does not reach.
 _BESIDE, _IN_REACH = 6.0, 10.0  # How far away a gun may be to which he goes,
 _FREE_FOR, _FREE_FOR_FAR = 12.0, 30.0  # and the nearest enemy at least, for the two.
 _HIGHER = 0.5
+_AT_THE_GUN = 2.5  # The points behind guns are up to 1.04 m from the seats, those of cannons 2.4.
+_WITHOUT_ROUNDS = (
+    44.0  # Seconds until he leaves an empty gun [CONFIRMED: experiment, once; UNKNOWN why].
+)
 _LOW = 0.3  # So much below the head he aims at who does not stand.
 _ASIDE, _ASIDE_MORE = (
     0.06,
@@ -57,6 +62,7 @@ class _State(Enum):
 class Guns:
     """What is in the mounted guns that soldiers of the map have used.
 
+    [CONFIRMED: experiment] Each begins full, also one for which the map has no magazines; these are spare.
     What a player leaves in a gun is not known here, as everywhere on this server.
     """
 
@@ -78,8 +84,24 @@ class Guns:
         """Say how full the gun is at which somebody sits down."""
         if gun.entity not in self._magazines:
             self._magazines[gun.entity] = len(gun.magazines)
-            self.load(gun)
+            self._rounds[gun.entity] = self._in_a_magazine(gun)
         self._taken.add(gun.entity)
+
+    def ammunition(self, gun: Gun) -> int | None:
+        """Return what the weapon fires, also if the map has no magazines for the gun."""
+        known = None if gun.weapon is None else self._fight.things.table.get(gun.weapon)
+        return gun.item or (None if known is None else known.ammunition)
+
+    def _in_a_magazine(self, gun: Gun) -> int:
+        item = self.ammunition(gun)
+        known = None if item is None else self._fight.things.table.get(item)
+        return 0 if known is None else known.rounds
+
+    def is_spent(self, gun: Gun) -> bool:
+        """Tell whether soldiers of the map have fired all that belongs to a gun."""
+        return gun.entity in self._magazines and not (
+            self.rounds(gun) or self._magazines[gun.entity]
+        )
 
     def rounds(self, gun: Gun) -> int:
         return self._rounds.get(gun.entity, 0)
@@ -87,11 +109,10 @@ class Guns:
     def load(self, gun: Gun) -> bool:
         """Put the next magazine into an empty gun; tell whether there was one."""
         left = self._magazines.get(gun.entity, 0)
-        known = self._fight.things.table.get(gun.item)
-        if self.rounds(gun) or not left or known is None:
+        if self.rounds(gun) or not left:
             return False
         self._magazines[gun.entity] = left - 1
-        self._rounds[gun.entity] = known.rounds
+        self._rounds[gun.entity] = self._in_a_magazine(gun)
         return True
 
     def fire(self, gun: Gun) -> None:
@@ -107,7 +128,9 @@ class Guns:
         for gun in told:
             shots, rounds = self._shots.get(gun, 0), self._rounds.get(gun, 0)
             full = rounds if gun in self._taken else None
-            states.append((gun, *gun_state(0, shots, full, is_empty=bool(shots) and not rounds)))
+            # [CONFIRMED: experiment] Only if there is another magazine; without one nothing is said.
+            loads = bool(shots) and not rounds and bool(self._magazines.get(gun))
+            states.append((gun, *gun_state(0, shots, full, is_empty=loads)))
         self._taken.clear()
         self._shots.clear()
         return encode_snapshots(states)
@@ -123,6 +146,7 @@ class Gunner:
         self._state = _State.CHOOSES
         self._left = self._ready = 0.0  # Seconds.
         self._target: Body | None = None
+        self._idle = 0.0  # Seconds since the last round of the gun.
 
     @property
     def is_on(self) -> bool:
@@ -139,7 +163,8 @@ class Gunner:
         found = []
         for gun in self._fight.vehicles.guns:
             place = dict(gun.seats).get(0)
-            if place is None or self._firearm(gun) is None:
+            # Local policy: he does not come back to a gun that has nothing left.
+            if place is None or not self.is_usable(gun) or self._fight.guns.is_spent(gun):
                 continue
             ways, away = points.ways, dist(place, here)
             point = min(ways.at_guns, key=lambda n: dist(ways.points[n], place), default=None)
@@ -150,6 +175,11 @@ class Gunner:
             ):
                 found.append((away, gun))
         return min(found, key=lambda one: one[0])[1] if found else None
+
+    def is_usable(self, gun: Gun) -> bool:
+        """Tell whether it is a machine gun that nobody has blown up."""
+        is_whole = self._fight.charges.state(gun.entity) != GUN_DESTROYED
+        return is_whole and self._firearm(gun) is not None
 
     def _firearm(self, gun: Gun) -> Firearm | None:
         known = None if gun.weapon is None else self._fight.things.table.get(gun.weapon)
@@ -170,7 +200,10 @@ class Gunner:
         )
 
     def board(self, gun: Gun) -> bool:
-        """Sit down at a gun, if nobody else does."""
+        """Sit down at a gun, if he has come to it, it is whole and nobody else sits there."""
+        away = dist(dict(gun.seats)[0], self._body.position)
+        if away > _AT_THE_GUN or not self.is_usable(gun):
+            return False
         if not sit_down(self._fight, self._body, gun, 0):
             return False
         self._state, self._target = _State.CHOOSES, None
@@ -182,6 +215,13 @@ class Gunner:
         """Let him go on for one pass."""
         gun = None if self._body.seat is None else self._fight.vehicles.gun(self._body.seat[0])
         if gun is None:
+            return
+        if not self.is_usable(gun):  # [UNKNOWN] what the original does then.
+            self._leave()
+            return
+        self._idle = self._idle + PASS if self._fight.guns.is_spent(gun) else 0.0
+        if self._idle > _WITHOUT_ROUNDS:
+            self._leave()
             return
         self._left = max(0.0, self._left - PASS)
         self._ready -= PASS
@@ -235,6 +275,7 @@ class Gunner:
     def _leave(self) -> None:
         self._fight.vehicles.leave(self._body)
         self._was_there = False
+        self._idle = 0.0
         self._tactics.goes_on()
 
     def _begin(self, state: _State, seconds: float) -> None:
@@ -285,7 +326,10 @@ class Gunner:
     # --- Shots ------------------------------------------------------------------
 
     def _fire(self, gun: Gun, target: Body) -> None:
-        """Shoot at the head, with a wide scatter that goes mostly below it."""
+        """Shoot at the head, with a wide scatter that goes mostly below it.
+
+        [CONFIRMED: static, 0x5461F0] He does not ask whether a comrade is in the way.
+        """
         body, firearm = self._body, self._firearm(gun)
         if firearm is None or gun.mount is None:
             return
@@ -303,7 +347,8 @@ class Gunner:
         body.yaw, body.pitch, body.told = atan2(z, x), asin(y), None
         self._ready = max(self._ready, -PASS) + firearm.interval + _FRAME
         self._fight.guns.fire(gun)
-        self._fight.fire(body, Shot((x, y, z), muzzle), gun.item, gun.weapon)
+        ammunition = self._fight.guns.ammunition(gun)
+        self._fight.fire(body, Shot((x, y, z), muzzle), ammunition, gun.weapon)
 
 
 def sit_down(fight: Fight, body: MapBody, gun: Gun, seat: int) -> bool:
@@ -321,6 +366,8 @@ def get_in(fight: Fight, body: MapBody, entity: int | None, seat: int) -> None:
     """
     gun = None if entity is None else fight.vehicles.gun(entity)
     known = None if gun is None or gun.weapon is None else fight.things.table.get(gun.weapon)
+    if body.seat is not None:
+        return  # Nothing is told either.
     if gun is not None and known is not None and known.firearm is not None:
         sit_down(fight, body, gun, seat)
 
