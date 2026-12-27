@@ -470,6 +470,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         world = self._occupation.now(self._vehicles.now(world))
         world = self._fight.charges.now(self._fight.supplies.now(world, monotonic()))
         world = self._fight.scripts.now(self._fight.doors.now(self._fight.troops.now(world)))
+        world = self._fight.scenery.now(world)
         self._send_reliable(peer, messages.roster(players, world, self._fight.used, ground))
         for other in self._peers.values():
             if other.in_game:

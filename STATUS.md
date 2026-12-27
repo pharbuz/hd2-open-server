@@ -34,6 +34,9 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
+- Scenery breaks, B54 and B29, and all nine missions can be won, B42 (2026-12-27, `gamefiles/scenery.py`, `session/scenery.py`, `docs/reference/map-objects.md`, "Scenery that breaks"): shots and grenades break the same pieces as in recordings of the original on Libya1,
+  Sicily1 and Czech1; a new round makes all whole. Libya1 could not be won before, because its radio did not break. The line of an explosion begins at the origin of a part, not in its middle. A charge laid by a script burns, and hurts nothing. Scripted
+  players won every mission here (they cannot be hurt; the tests place soldiers and cars). No real client yet.
 - What weapons do comes from the item table of the played game, B52, and launchers work (2026-12-27, `session/arms.py`, `session/shells.py`, `docs/reference/session-transport-31568.md`, "Shells and launchers"): Sabre Squadron has its own numbers for four
   weapons; the cannon of the Panzer and the Pak hurt now, and so do Panzerfaust, bazooka and Panzerschreck, which did nothing here. Shells need time and fall. Two launchers fired by scripted players on the original and here kill at the same time (0.05 s apart). No real client yet.
 - Shots faster than the weapon can fire or out of an empty one do not count, B53 (2026-12-27, `session/magazines.py`, `docs/reference/session-transport-31568.md`, "Shells and launchers"): four recordings of the original with scripted players; the times of the
@@ -567,7 +570,7 @@ capture: local only
 
 ## In progress
 
-B42 part (d), `feature/b42-gunners`: soldiers at the guns of cars. B53 is done; next: the nine missions with scripted players.
+Nothing. B42, B53 and B54 are done.
 
 ## Blockers
 
@@ -589,7 +592,7 @@ capture: local only
 
 ## Next actions
 
-1. The cooperative style: B41 (`PLAN.md`; the rules: `docs/reference/soldiers.md`): B41 is done but for a real client; then B42 and B43; B30, B29; B45 last.
+1. The cooperative style with real clients: B43. Then the structure review of `session/fight.py` and `session/host.py`, B30 and B45.
 2. For the human, B3 and B49: start this server with its default `--master` and join it with a real client from the internet list; UDP ports 31567 to 31570 have to be reachable from outside.
 - For the human: `win_play/ServerList.bin` (2606 bytes, a list of community servers, used by no code) is in the public repository since b01c3d8. Removing it leaves it in
   the history; rewriting that needs the human's yes. Holds up nothing.
@@ -624,7 +627,7 @@ capture: local only
   world state of Africa1 and cannot start.
 - When a script changes the weather during a round, nobody is told: the weather is the one of the beginning.
 - Who destroys a car with a friend in it dies too: recorded with scripted clients, not seen with a real one.
-- Differences with an entry of their own in `PLAN.md`: parts that explosions exchange (B29), voices of the wounded (B30), who is hurt late at a wreck (B45).
+- Differences with an entry of their own in `PLAN.md`: voices of the wounded (B30), who is hurt late at a wreck (B45).
 - Locking and unlocking doors was not seen with a real client; HD2.exe did not offer it on Czech4. Picking a lock is only told to the others (`docs/reference/map-objects.md`, "Locks").
 - Public listing, GameSpy answers with players against a recording, ISD1 audio,
   most of the equipment that Sabre Squadron adds, other maps/styles: not verified.

@@ -36,6 +36,8 @@ _MINE, _DROPPED_THING, _WIRE = 2, 11, 35  # Kinds of things that change; a wire 
 _WHOLE = 100.0  # The condition of a car.
 FUEL_SCALE = 65535 / 5000
 _NO_GROUPS = -32  # The end of the list of groups, less one for each group on the map.
+GONE = 0xFF  # The version of a piece of scenery that nothing changes any more.
+_END_OF_PIECES = 0xFFFF
 _CLOSED, _OPEN, _STAYS, _UNLOCKED, _LOCKED, _WRONG_KEY = 1, 0, 2, 3, 4, 5  # What happens to a door.
 _ACTION_BITS = 60  # Of a player's message with one action, to its end.
 NO_KEY = -1  # Everybody can lock and unlock the door.
@@ -597,7 +599,7 @@ type Thing = (
 class World:
     things: tuple[Thing, ...]  # By entity number; only those that have a state.
     first_start: int  # The entity of the map's first start position.
-    groups: int = 0  # Objects with parts that can be exchanged.
+    groups: int = 0  # Things that break.
     can_fall: bool = False  # Whether the map has objects that fall over.
     wires: int = 0  # Wires that can be cut; their numbers begin at 0.
     weather: Weather | None = None
@@ -605,6 +607,9 @@ class World:
     lying: tuple[Lying, ...] = ()  # From the start, with the numbers after the wires.
     object_count: int = 0  # Objects that somebody or something has before anybody plays.
     objectives: tuple[int, ...] = ()  # What became of each: 0 to be done, 1 done, 2 failed.
+    versions: tuple[
+        tuple[int, ...], ...
+    ] = ()  # Of the pieces of what breaks; empty: all are whole.
 
     @property
     def usable(self) -> frozenset[int]:
@@ -669,7 +674,7 @@ class World:
         for sound in self.sounds:
             write_name(writer, sound)
             writer.add(0, 1)  # Silent.
-        writer.add(_NO_GROUPS - self.groups & 0xFFFF, 16)
+        self._write_versions(writer)
         # What lies on the map: the number of the next thing, then each with its kind.
         writer.add(self.wires if ground is None else ground.next_number, 16)
         if ground is None:
@@ -687,6 +692,20 @@ class World:
         for status in self.objectives:
             writer.add(status, 4)
         writer.add(_END_OF_MESSAGES, 5)
+
+    def _write_versions(self, writer: BitWriter) -> None:
+        """Write what is broken [CONFIRMED: static, 0x45F3E0; experiment for a thing that is gone]."""
+        for group, versions in enumerate(self.versions):
+            if all(version == GONE for version in versions):
+                writer.add(-1 - group & 0xFFFF, 16)
+            elif any(versions):
+                writer.add(group, 16)
+                for number, version in enumerate(versions):
+                    if version:
+                        writer.add(number, 16)
+                        writer.add(version, 8)
+                writer.add(_END_OF_PIECES, 16)
+        writer.add(_NO_GROUPS - self.groups & 0xFFFF, 16)
 
     def reset(self) -> bytes | None:
         """Build the message that fills guns and cars when a round begins again.

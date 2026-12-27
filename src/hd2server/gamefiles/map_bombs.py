@@ -65,6 +65,14 @@ class Part:
             point = place.apply(point)
         return point
 
+    @property
+    def origin(self) -> Vector:
+        """Where the node itself is: the line to an explosion begins there [CONFIRMED: static, 0x727640]."""
+        point = (0.0, 0.0, 0.0)
+        for place in self.places:
+            point = place.apply(point)
+        return point
+
     def is_near(self, point: Vector, radius: float) -> bool:
         """Tell whether an explosion finds it: the program ignores the height here."""
         x, _, z = self.middle
@@ -200,17 +208,17 @@ def load_doors(
     names = {actor.name.lower() for actor in actors if actor.kind == _DOOR}
     for node in models.scene.nodes:
         if node.vertices and node.name.lower() in names:
-            part = _around(node, tuple(models.scene.places(node)), in_metres=False)
+            part = around(node, tuple(models.scene.places(node)), in_metres=False)
             yield replace(part, owner=node.name.lower())
     for name, thing in objects.items():
         if name.lower() in names and (model := models.model(thing.model.removesuffix(".i3d"))):
             for node in model.nodes:
                 if node.vertices:
-                    part = _around(node, (*model.places(node), thing.place), in_metres=False)
+                    part = around(node, (*model.places(node), thing.place), in_metres=False)
                     yield replace(part, owner=name.lower())
 
 
-def _around(node: Node, places: tuple[Place, ...], *, in_metres: bool) -> Part:
+def around(node: Node, places: tuple[Place, ...], *, in_metres: bool) -> Part:
     xs, ys, zs = zip(*node.vertices, strict=True)
     return Part(places, (min(xs), min(ys), min(zs)), (max(xs), max(ys), max(zs)), in_metres)
 
@@ -245,4 +253,4 @@ def _parts(
         if node.vertices:
             places = (*model.places(node), thing.place)
             armour = materials.of(node)[0]
-            yield replace(_around(node, places, in_metres=True), armour=armour)
+            yield replace(around(node, places, in_metres=True), armour=armour)

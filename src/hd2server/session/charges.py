@@ -172,19 +172,17 @@ class Charges:
                 number = fitting[-1]  # As recorded, twice.
                 peer.use_up(number)
                 self._fight.broadcast(world.charge_laid(entity, peer.number, number))
-                self._change(charge, ChargeState.LAID)
-                if charge.fuse:  # Otherwise it stays there [CONFIRMED: experiment].
-                    asyncio.get_running_loop().call_later(
-                        charge.fuse, self._explode, self._charges[entity], peer
-                    )
+                self._change(charge, ChargeState.LAID, peer)
 
-    def _explode(self, laid: Charge, by: Peer) -> None:
+    def _explode(self, laid: Charge, by: Peer | None) -> None:
         # A new object for every charge that is laid: this one can be gone.
         if self._charges.get(laid.entity) is not laid:
             return
         self._fight.broadcast(world.charge_explodes(laid.entity))
         # What it hurts counts for who laid it; the scripts come later [CONFIRMED: experiment].
-        self._fight.explode(laid.position, Explosive(laid.power, laid.radius), by)
+        # One that a script laid, or whose player has left, hurts nothing [CONFIRMED: static, 0x6369E0].
+        if by is not None and self._fight.is_here(by):
+            self._fight.explode(laid.position, Explosive(laid.power, laid.radius), by)
         self._change(laid, ChargeState.EXPLODED)
 
     # --- Scripts -----------------------------------------------------------
@@ -195,8 +193,12 @@ class Charges:
             self._destroyed.add(entity)
             self._fight.scripts.happen(entity, "ondeath")
 
-    def _change(self, charge: Charge, state: ChargeState) -> None:
-        self._charges[charge.entity] = replace(charge, state=state)
+    def _change(self, charge: Charge, state: ChargeState, by: Peer | None = None) -> None:
+        self._charges[charge.entity] = laid = replace(charge, state=state)
+        # [CONFIRMED: static, 0x6363A0] The fuse burns whoever laid it, a script too. Without one it
+        # stays there [CONFIRMED: experiment].
+        if state is ChargeState.LAID and charge.fuse:
+            asyncio.get_running_loop().call_later(charge.fuse, self._explode, laid, by)
 
     def state(self, entity: int) -> int | None:
         """Return what a script is told about a thing; ``None`` if that is not known here."""

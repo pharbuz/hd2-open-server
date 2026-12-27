@@ -68,6 +68,7 @@ _ANIMATION_PART = 18
 _PLAYER_APPEARS_PART = 0  # u2, of a message to a start position.
 _BULLET, _EXPLOSION, _KNIFE = 1, 2, 3  # Kinds of hits, after FALL.
 _WRECKED_CAR = 5  # Another one: the car around the player was destroyed.
+_SCENERY_MESSAGE = 7
 _ITEM_ON_MAP, _NEW_ITEM = 12, 1  # A message, and what it is about; 0 is an item already there.
 # Lines of the soldier's voice: "injury" and "short death" in the program's list. The original
 # server let them be heard at 187 of 235 and 15 of 29 recorded hits.
@@ -693,6 +694,17 @@ def destroyed(entity: int) -> bytes:
     writer.add(ENTITY_MESSAGE, 5)
     writer.add(entity, 10)
     writer.add(0, 1)
+    return _finish(writer)
+
+
+def broken(pieces: Iterable[tuple[int, int, int]]) -> bytes:
+    """Build the records of scenery that broke: the group, the piece, and the version it shows now."""
+    writer = BitWriter()
+    for group, number, version in pieces:
+        writer.add(_SCENERY_MESSAGE, 5)
+        writer.add(group, 16)
+        writer.add(number, 8)
+        writer.add(version, 8)
     return _finish(writer)
 
 

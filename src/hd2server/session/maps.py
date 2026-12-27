@@ -13,6 +13,7 @@ from hd2server.gamefiles.map_bombs import MapBomb, Part
 from hd2server.gamefiles.map_objects import Actor, ActorType, MapObjects
 from hd2server.gamefiles.obstacles import Obstacle
 from hd2server.gamefiles.scene import Place, chunks, rotate, text
+from hd2server.gamefiles.scenery import Scenery
 from hd2server.gamefiles.script_language import Call, Code
 from hd2server.gamefiles.stands import Stand
 from hd2server.gamefiles.ways import Ways
@@ -135,6 +136,7 @@ class SpawnPoints:
     speeches: Mapping[int, float] = field(default_factory=dict)  # Seconds of the spoken lines.
     ways: Ways = field(default_factory=Ways)  # Where the soldiers walk
     roads: Ways = field(default_factory=Ways)  # and drive.
+    scenery: tuple[Scenery, ...] = ()  # What breaks.
 
     @property
     def objectives(self) -> frozenset[int]:
@@ -173,7 +175,7 @@ def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
         world = World(
             tuple(_things(objects, geometry)),
             first_start,
-            objects.groups,
+            len(objects.scenery),
             objects.can_fall,
             objects.wires,
             scripted.weather,
@@ -201,6 +203,7 @@ def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
         objects.speeches,
         objects.ways,
         objects.roads,
+        objects.scenery,
     )
 
 
