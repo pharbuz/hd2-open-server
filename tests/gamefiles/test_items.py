@@ -69,8 +69,9 @@ def test_volume_grows_with_the_size() -> None:
 
 
 @pytest.mark.skipif(not (GAME_DIR / "Patch.dta").exists(), reason="game dir not present")
-def test_items_of_the_game() -> None:
-    with GameFiles(GAME_DIR) as files:
+@pytest.mark.parametrize("sabre", [False, True])
+def test_items_of_the_game(sabre: bool) -> None:
+    with GameFiles(GAME_DIR, sabre=sabre) as files:
         items = read_items(files.read(ITEM_TABLE))
     assert items[29] == Item(
         pytest.approx(10.13), 2, Kind.WEAPON, 198, "w_bren", hold=4, firearm=_BREN
@@ -85,6 +86,8 @@ def test_items_of_the_game() -> None:
     # Whoever shoots from the hands hurts somebody, but for the flare pistol.
     armed = {n for n, i in items.items() if i.model and i.firearm and i.firearm.kind != 8}
     assert armed - {261} <= combat.WEAPONS.keys()
+    pistols = {n for n, i in items.items() if i.firearm and i.firearm.kind == FirearmClass.PISTOL}
+    assert pistols == combat.PISTOLS & items.keys()
     kinds = {
         Kind.WEAPON: combat.WEAPONS,
         Kind.KNIFE: combat.KNIVES,

@@ -183,7 +183,7 @@ The two horizontal axes of the map get a random number each, so the spread depen
 
 ### The first shot [CONFIRMED: experiment, 20 fights]
 
-A soldier with only a pistol in the holsters (76 enemies in the nine missions) takes that one the same way: the guard `budka2` of Brest, a player 10 m before him (2026-12-27, one fight): holsters to hands, 0.1 s later crouched and raised, the first of four shots 1.0 s after that, 0.2 s between them [CONFIRMED: experiment].
+A soldier with only a pistol in the holsters (76 enemies in the nine missions) takes that one the same way: the guard `budka2` of Brest, a player 10 m before him (2026-12-27, one fight): holsters to hands, 0.1 s later crouched and raised, the first of four shots 1.0 s after that, 0.2 s between them [CONFIRMED: experiment]. Two enemies of Libya2, `af2_54` and `af2_59`, have a Panzerschreck (item 264) and do not fight here yet; what they do on the original is [UNKNOWN].
 
 After `OnAlarm` with `EndScript` the next message puts the weapon from the shoulder into the hands (0.2 to 0.3 s), 0.1 s later he lies down and raises it (action 1). The first shot (action 2) comes 1.0 s after that if the weapon was just taken, 0.4 s if he lies with it in the hands already, 0.2 s if he crouches. Loading is action 5 with the object of the magazine (65535 when he has none any more: he goes on without) and the number of shots. Half a second after the enemy is dead he lowers the weapon (action 0); here also when he only loses sight of him [HYPOTHESIS]. The first burst had 1 to 4 shots (8, 14, 7 and 7 of 36).
 

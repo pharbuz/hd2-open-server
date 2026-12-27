@@ -151,17 +151,17 @@ class Minds:
                 body.deeds.append(Deed(LOWERS))
             return
         mind.alone = 0.0
-        if (walk := body.walk) is not None:
-            # [UNKNOWN] What the original does with a walk that a signal began in the fight. Here he stops
-            # and his script goes on as if he had arrived, so that it does not wait for good.
-            body.walk = body.told = None
-            self._fight.scripts.go_on(body.post.name, walk)
         if body.held is None:
             self._take_weapon(mind)
             return
         firearm, weapon = self._weapon(body)
         if firearm is None or weapon is None:
             return
+        if (walk := body.walk) is not None:
+            # [UNKNOWN] What the original does with a walk that a signal began in the fight. Here he stops
+            # and his script goes on as if he had arrived, so that it does not wait for good.
+            body.walk = body.told = None
+            self._fight.scripts.go_on(body.post.name, walk)
         sight = min(seen, key=lambda one: dist(one.body.position, body.position))
         target = sight.body
         away = dist(target.position, body.position)
