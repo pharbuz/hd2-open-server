@@ -33,10 +33,10 @@ _STANDS = 0.05  # Metres a second.
 _FELT = ((1.5, 0.0), (-1.5, 0.0), (0.0, 0.8), (0.0, -0.8))
 _ABOVE, _BELOW = 1.5, 4.0
 # Metres of the middle of a parked car above the ground [CONFIRMED: experiment, 27 cars of seven maps: 0.08 to
-# 0.27, no rule found for the difference],
+# 0.27, no rule found for the difference].
 _PARKED = 0.13
 _NOT_ITS_GROUND = (
-    1.0  # and from its place in the file to the ground from which on that stays as it is.
+    1.0  # Metres to the ground from which on a car stays as high as in the file; local policy.
 )
 
 # [CONFIRMED: experiment] The bend is measured; the rest is fitted to 18 drives of 90 to 480 m on six maps.

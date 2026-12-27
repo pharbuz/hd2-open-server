@@ -90,7 +90,7 @@ class MapScripts:
         self._fight.senses.go_through()
         if self._machine is not None:
             self._machine.go_through()
-            for thing, attack in self._fight.attacks.go():
+            for thing, attack in self._fight.attacks.go(self._machine.waits_for):
                 self._machine.go_on(thing, attack)
         self._fight.minds.go_through()
         self._fight.doors.go_through()

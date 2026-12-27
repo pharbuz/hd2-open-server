@@ -5,7 +5,7 @@ from __future__ import annotations
 import random
 from collections.abc import Callable
 from dataclasses import replace
-from math import dist, hypot
+from math import cos, dist, hypot, radians, sin
 
 import pytest
 from test_tactics import _load
@@ -230,3 +230,90 @@ def test_muzzles_of_tanks_are_ahead_of_them(monkeypatch: pytest.MonkeyPatch) -> 
     way = gun.mount.held((0.0, 0.0, -1.0))
     assert hypot(*way) == pytest.approx(1)
     assert dist(gun.mount.muzzle(way), gun.mount.origin) == pytest.approx(1.28, abs=0.01)
+
+
+# --- Orders that follow each other ---------------------------------------------------
+
+
+def _orders(crews: _Crews, name: str, orders: list[tuple[Vector, float]]) -> list[float]:
+    """Give a soldier one order after the other; return when he was told each one."""
+    attacks, told = crews.stage.fight.attacks, []
+
+    def go() -> None:
+        for target, seconds in orders:
+            told.append(crews.stage.now)
+            assert attacks.order(crews.body(name), lambda target=target: target, seconds)  # type: ignore[misc]
+            is_over = False
+            while not is_over:
+                is_over = bool(list(attacks.go(lambda *_: True)))
+                crews.stage.now += 0.1
+
+    run_action(go)
+    return told
+
+
+def _around(crews: _Crews, seat: tuple[int, int], degrees: float) -> Vector:
+    """Return a place 40 m from a gun, turned from where it points at rest."""
+    gun = crews.stage.vehicles.gun_of(seat)
+    assert gun is not None and gun.mount is not None
+    yaw, (x, y, z) = gun.mount.yaw + radians(degrees), gun.mount.origin
+    return x + 40 * cos(yaw), y, z + 40 * sin(yaw)
+
+
+def test_turret_needs_its_time_also_after_a_pause(monkeypatch: pytest.MonkeyPatch) -> None:
+    crews = _tank(monkeypatch, _FAR)
+    ahead, aside = (_around(crews, (_TANK, 2), angle) for angle in (0, 150))
+    _orders(crews, "add3_tank1", [(ahead, 3)])
+    crews.play(20)
+    crews.shots.clear()
+    (told,) = _orders(crews, "add3_tank1", [(aside, 6)])
+    armour = crews.stage.vehicles.car(_TANK).model.armour  # type: ignore[union-attr]
+    assert armour is not None
+    needs = radians(150) / armour.turrets[2].sideways_speed
+    assert needs > 1
+    first = crews.times(2)[0] - told
+    assert needs - 0.05 < first < needs + 0.4
+
+
+def test_muzzle_goes_round_with_the_turret(monkeypatch: pytest.MonkeyPatch) -> None:
+    crews = _tank(monkeypatch, _FAR)
+    _orders(crews, "add3_tank1", [(_around(crews, (_TANK, 2), 90), 6)])
+    car, gun = crews.stage.vehicles.car(_TANK), crews.stage.vehicles.gun_of((_TANK, 2))
+    assert car is not None and car.model.armour is not None
+    assert gun is not None and gun.mount is not None
+    turret, turn = car.model.armour.turrets[2], crews.stage.vehicles.turns(car)[2]
+    held = turret.barrel.undo(turret.barrel_ahead.muzzle, {2: (0.0, 0.0)})
+    muzzle = car.place.apply(turret.barrel.locate(held, {2: turn}))
+    assert dist(gun.mount.muzzle(turret.way(turn, 2, car.place)), muzzle) < 0.02
+
+
+def test_new_orders_do_not_make_a_weapon_faster(monkeypatch: pytest.MonkeyPatch) -> None:
+    crews = _tank(monkeypatch, _FAR)
+    _orders(crews, "add3_tank1", [(_around(crews, (_TANK, 2), 0), 1.0)] * 12)
+    times = crews.times(2)
+    assert len(times) >= 2
+    assert all(b - a > 5.4 for a, b in zip(times, times[1:], strict=False))
+
+
+def test_who_fights_by_himself_does_not_keep_his_script_waiting(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    crews = _attack(monkeypatch, "ger_25", "", 5000)
+    crews.play(1)
+    monkeypatch.setattr(crews.stage.fight.minds, "fights", lambda body: True)
+    crews.play(3)
+    assert _saved(crews) is None
+    crews.play(1.5)
+    assert _saved(crews) == 7
+
+
+def test_attack_ends_when_the_script_waits_no_more(monkeypatch: pytest.MonkeyPatch) -> None:
+    crews = _attack(monkeypatch, "ger_25", "", 20000)
+    crews.play(1)
+    machine = crews.stage.fight.scripts._machine
+    assert machine is not None
+    script = next(s for name, s in machine.scripts.items() if name.lower() == "ger_25")
+    script.errand, script.wait = None, 100
+    crews.body("ger_25").deeds.clear()
+    crews.play(4)
+    assert not crews.body("ger_25").deeds

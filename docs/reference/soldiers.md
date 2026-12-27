@@ -411,7 +411,8 @@ Crews of the Panzer of Sicily1 and the Tiger of Sicily2, put there by scripts, w
 
 * *On foot*: he turns, raises the weapon 0.1 s after the order, and fires 0.1 s later, straight and without scatter: at the middle of a thing, at a random bone of a person. A rifle with a pause of 1.4 s fired every 1.52 s. After the last round he loads, at once or up to 2.5 s later [UNKNOWN] which; here at once; the next shot
   3.95 s after that (3.8 s in the table).
-* *At a gun*: he turns it; the machine gun with the usual scatter, the cannon without, by the same cosines as above. The Panzer's cannon fired every 5.69 s, and says after each shot that it is empty. What the gun does not reach it does not fire at. Between two orders 5 s apart one loading was missed on the original (11.4 s) [UNKNOWN] why.
+* *At a gun*: he turns it; the machine gun with the usual scatter, the cannon without, by the same cosines as above. The Panzer's cannon fired every 5.69 s, and says after each shot that it is empty. What the gun does not reach it does not fire at. Between two orders 5 s apart one loading was missed on the original (11.4 s) [UNKNOWN] why; here a new order never makes a weapon faster.
+* An event of the script that takes it away from the call ends the attack here; who begins to fight by himself fires as he likes, and his script goes on when the time is over [UNKNOWN] both on the original.
 * Friends in the line were not hurt in seven shots at a comrade 40 m away [UNKNOWN] whether they can be.
 
 ## How an alarm is passed on [CONFIRMED: static, 0x5BDD30, 0x5BE280]

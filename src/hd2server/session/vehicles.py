@@ -94,9 +94,9 @@ class Vehicles:
                 )
         return turns
 
-    def before_look(self, peer: Peer) -> None:
-        """Let the gun of a player turn as far as it came until the eyes move on."""
-        car = None if peer.seat is None else self._cars.get(peer.seat[0])
+    def before_look(self, body: Peer | MapBody) -> None:
+        """Let somebody's gun turn as far as it came until the eyes move on."""
+        car = None if body.seat is None else self._cars.get(body.seat[0])
         if car is not None:
             self.turns(car)
 
@@ -164,6 +164,8 @@ class Vehicles:
         place = self._seats_of().get(seat[0], {}).get(seat[1])
         if place is None or not self.is_free(seat) or (car is not None and car.is_wrecked):
             return False
+        if car is not None:
+            self.turns(car)  # The gun begins to turn now.
         body.seat, body.position, body.walk, body.told = seat, place, None, None
         if gun is not None and gun.posture is not None:
             body.stance, body.yaw = gun.posture
@@ -191,6 +193,7 @@ class Vehicles:
         return inside
 
     def leave(self, body: MapBody) -> None:
+        self.before_look(body)
         body.seat, body.pitch, body.told = None, 0.0, None
         self._broadcast(messages.rode(body.number, reports.Riding(reports.GET_OUT, 0, 0)))
 
@@ -343,7 +346,7 @@ class Vehicles:
             return None
         item = self._fires(car, number)
         magazines = tuple(own for own, kind in car.items if kind == item)
-        mount = turret.mount(car.place)
+        mount = turret.mount(car.place, self.turns(car)[number], number)
         return Gun(
             entity, item or 0, magazines, weapon=weapon, mount=mount, seat=number, is_on_car=True
         )
