@@ -108,7 +108,7 @@ def test_recorded_shell() -> None:
     def action() -> None:
         stage = _stage()
         gunner = stage.peers[3]
-        gunner.position = (66.9, 0.0, -81.0)
+        gunner.position, gunner.seat = (66.9, 0.0, -81.0), (199, 0)  # At a gun.
         shot = Shot(_NORTH, (66.9, 0.3, -81.0))
         stage.fight.fire(gunner, shot, _FLAK)
         # The sideways push differs by the way in which the truck stands on its springs.

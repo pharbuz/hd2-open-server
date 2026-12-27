@@ -136,6 +136,7 @@ def test_shell_destroys_a_car_and_keeps_a_tenth() -> None:
         driver, gunner, near = stage.ride(0, 0), stage.peers[3], stage.peers[4]
         gunner.position, near.position = (-5.0, 0.0, 0.0), (-2.5, 0.0, 0.0)
         near.protected_until = 1e12
+        gunner.seat = (199, 0)  # At a gun.
         stage.fight.fire(gunner, Shot((1.0, 0.0, 0.0), (-5.0, 1.0, 1.0)), _FLAK)
         assert stage.is_wrecked and driver.health == 0 and driver.seat is None
         assert (gunner.score.kills, gunner.score.points) == (1, 1)

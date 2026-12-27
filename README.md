@@ -16,6 +16,7 @@ Early development. Implemented and covered by tests:
 - Several players: teams, spawn places, movement, shots, weapon changes, doors, chat, joining and
   leaving during a round.
 - Hits, damage by weapon, distance and part of the body, helmets, death, score and respawn.
+- Panzerfaust, bazooka and Panzerschreck (with `--game-dir`).
 - Knives, falls, and the weapon that a player takes out of the bags during the game.
 - Grenades and mines (with `--game-dir`), and the gun that a player hangs on the shoulder.
 - Walls and other things that weaken or stop bullets, read from your own copy of the game (`--game-dir`).

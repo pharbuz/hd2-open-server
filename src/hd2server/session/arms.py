@@ -25,6 +25,11 @@ class Arms:
         self.weapons = {n: self._weapon(n, known) for n, known in combat.WEAPONS.items()}
         self.knives = {n: self._weapon(n, Weapon(p, 0, 0)).power for n, p in combat.KNIVES.items()}
         self.grenades = {n: self._explosive(n, e) for n, e in explosions.GRENADES.items()}
+        self.launchers = {
+            number: shell
+            for number, item in self._table.items()
+            if item.firearm is None and (shell := _shell(item)) is not None
+        }
         self.mines = {n: self._explosive(n, e) for n, e in explosions.MINES.items()}
 
     def _weapon(self, item: int, known: Weapon) -> Weapon:
@@ -42,11 +47,18 @@ class Arms:
         """Return what a mounted gun or the gun of a car does: with bullets, or with shells."""
         there = None if weapon is None else self._table.get(weapon)
         if there is not None and there.firearm is not None:
-            if there.firearm.kind == FirearmClass.CANNON and there.blast is not None:
-                power, radius, _ = there.blast
-                return Explosive(power, radius, to_people=_TO_PEOPLE)
+            if there.firearm.kind == FirearmClass.CANNON:
+                return _shell(there)
             if there.damage is not None:
                 return Weapon(*there.damage)
         if ammunition is None:
             return None
         return combat.MOUNTED.get(ammunition) or explosions.SHELLS.get(ammunition)
+
+
+def _shell(item: Item) -> Explosive | None:
+    if item.blast is None or item.launch is None:
+        return None
+    power, radius, _ = item.blast
+    speed, passes = item.launch
+    return Explosive(power, radius, to_people=_TO_PEOPLE, speed=speed, passes=passes)

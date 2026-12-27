@@ -1,0 +1,141 @@
+"""What cannons and launchers fire, on its way.
+
+[CONFIRMED: static, 0x4670C0, 0x4655A0; experiment] A shell leaves with the speed of its weapon, flies
+straight for one pass and falls faster with every pass. It goes through what costs less than its power, such
+as leaves and glass, and goes off at everything else. One that has flown 600 m is gone. That of a gun on
+wheels or on the ground flies the first tenth of a second at once.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Callable
+from dataclasses import dataclass
+from math import hypot, inf
+from typing import TYPE_CHECKING
+
+from hd2server.session.explosions import Explosive
+from hd2server.session.snapshot import Shot, Vector
+
+if TYPE_CHECKING:
+    from hd2server.session.fight import Fight, Fighter
+
+_GRAVITY = 9.8
+_PASS = 0.05  # Seconds.
+_FARTHEST = 600.0  # Metres.
+_AT_ONCE = 0.1  # Seconds.
+_FROM_SURFACE = 0.2  # Metres, along the normal of a wall.
+_BEFORE_THING = 0.01  # Metres.
+_PAST = 0.001  # Metres behind a surface that it went through.
+_MOST_SURFACES = 32  # In one pass; local policy.
+_MOST_SHELLS = 64  # In the air at once; local policy.
+
+
+@dataclass(slots=True)
+class _Shell:
+    explosive: Explosive
+    by: Fighter
+    is_there: Callable[[], bool]  # Whether the round goes on in which it was fired.
+    position: Vector
+    velocity: Vector
+    left: float  # Of the power with which it goes through things.
+    flown: float = 0.0
+
+
+class Shells:
+    def __init__(self, fight: Fight) -> None:
+        self._fight = fight
+        self._flying = 0
+
+    def fire(self, by: Fighter, shot: Shot, explosive: Explosive) -> None:
+        if self._flying >= _MOST_SHELLS:
+            return
+        round_, fight = self._fight.restarts, self._fight
+        x, y, z = (part * explosive.speed for part in shot.direction)
+        shell = _Shell(
+            explosive,
+            by,
+            lambda: round_ == fight.restarts and fight.is_here(by),
+            shot.muzzle,
+            (x, y, z),
+            explosive.passes,
+        )
+        self._flying += 1
+        if by.seat is None or not self._move(shell, _AT_ONCE):
+            self._later(shell)
+
+    def _later(self, shell: _Shell) -> None:
+        asyncio.get_running_loop().call_later(_PASS, self._go_on, shell)
+
+    def _go_on(self, shell: _Shell) -> None:
+        if not shell.is_there():
+            self._flying -= 1
+        elif not self._move(shell, _PASS):
+            self._later(shell)
+
+    def _move(self, shell: _Shell, time: float) -> bool:
+        """Let it fly on; tell whether that was its end."""
+        speed = hypot(*shell.velocity)
+        length = speed * time
+        x, y, z = (part / speed for part in shell.velocity)
+        shot = Shot((x, y, z), shell.position)
+        if self._meets(shell, shot, length) or shell.flown + length > _FARTHEST:
+            self._flying -= 1
+            return True
+        shell.flown += length
+        shell.position = _along(shot, length)
+        x, y, z = shell.velocity
+        shell.velocity = x, y - _GRAVITY * time, z
+        return False
+
+    def _meets(self, shell: _Shell, shot: Shot, length: float) -> bool:
+        """Let it go off at the first thing in its way that stops it."""
+        fight, explosive = self._fight, shell.explosive
+        wall = self._wall(shell, shot, length)
+        nearest = inf if wall is None else wall[0]
+        reached = [hit.reached for hit, _ in fight.traced(shot, shell.by)]
+        thing = fight.in_the_way_of(shell.by).first_seen(shot.muzzle, shot.direction, length)
+        if thing is not None:
+            reached.append(thing)
+        met = fight.wrecks.meet(shot, shell.by)
+        if met is not None:
+            reached.append(met.distance)
+        first = min(reached, default=inf)
+        if min(first, nearest) >= length:
+            return False
+        if wall is not None and nearest <= first:
+            place = wall[1]
+        else:
+            place = _along(shot, first - _BEFORE_THING)
+            if met is not None and met.distance == first:
+                fight.wrecks.mark(shot, explosive.power, is_bullet=False, car=met.car)
+                explosive = fight.wrecks.hit_by_shell(met, explosive, shell.by)
+        fight.explode(place, explosive, shell.by)
+        return True
+
+    def _wall(self, shell: _Shell, shot: Shot, length: float) -> tuple[float, Vector] | None:
+        """Return how far it is to a wall that stops the shell, and where it goes off there."""
+        walls = self._fight.walls
+        if walls is None:
+            return None
+        start = 0.0
+        for _ in range(_MOST_SURFACES):
+            at = _along(shot, start)
+            surface = walls.first_surface(at, shot.direction, length - start)
+            if surface is None or start + surface.distance >= length:
+                return None  # Where this pass ends the next one begins.
+            cost = walls.power_lost(at, shot.direction, surface.distance + _PAST)
+            if cost > shell.left:
+                break
+            shell.left -= cost
+            start += surface.distance + _PAST
+        else:
+            return None
+        x, y, z = _along(shot, start + surface.distance)
+        a, b, c = (part * _FROM_SURFACE for part in surface.normal)
+        return start + surface.distance, (x + a, y + b, z + c)
+
+
+def _along(shot: Shot, way: float) -> Vector:
+    x, y, z = (a + b * way for a, b in zip(shot.muzzle, shot.direction, strict=True))
+    return x, y, z

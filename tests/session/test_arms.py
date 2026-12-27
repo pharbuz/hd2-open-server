@@ -32,8 +32,8 @@ def test_table_comes_first() -> None:
             60: Item(1, 0, Kind.GRENADE, blast=(8, 9, 0)),
             61: Item(1, 0, Kind.GRENADE, blast=(8, 9, 2.5)),
             70: Item(1, 0, Kind.MINE, blast=(5, 6, 0)),
-            46: Item(420, 4, Kind.GRENADE, firearm=_CANNON, blast=(1400, 3, 0)),
-            45: Item(420, 4, Kind.GRENADE, firearm=_CANNON, blast=(2500, 8, 0)),
+            46: Item(420, 4, Kind.GRENADE, firearm=_CANNON, blast=(1400, 3, 0), launch=(800, 450)),
+            45: Item(420, 4, Kind.GRENADE, firearm=_CANNON, blast=(2500, 8, 0), launch=(700, 90)),
             99: Item(1, 1, Kind.WEAPON, damage=(1, 1, 1)),  # Nobody knows that it shoots.
         }
     )
@@ -42,8 +42,8 @@ def test_table_comes_first() -> None:
     assert arms.knives[56] == 7 and arms.mines[70] == Explosive(5, 6)
     assert arms.grenades[60] == Explosive(8, 9) and arms.grenades[61] == Explosive(8, 9, 2.5)
     # Two guns fire the same shells, but do not do the same.
-    assert arms.of_gun(46, 209) == Explosive(1400, 3, to_people=0.5)
-    assert arms.of_gun(45, 209) == Explosive(2500, 8, to_people=0.5)
+    assert arms.of_gun(46, 209) == Explosive(1400, 3, to_people=0.5, speed=800, passes=450)
+    assert arms.of_gun(45, 209) == Explosive(2500, 8, to_people=0.5, speed=700, passes=90)
 
 
 @pytest.mark.skipif(not (GAME_DIR / "SabreSquadron.dta").exists(), reason="game dir not present")
@@ -61,7 +61,10 @@ def test_both_games_have_their_own_numbers(sabre: bool) -> None:
     assert arms.knives == combat.KNIVES
     assert arms.grenades == explosions.GRENADES and arms.mines == explosions.MINES
     flak = arms.of_gun(46, 209)
-    assert flak == Explosive(1400, 3 if sabre else 5, to_people=0.5)
+    assert flak == Explosive(1400, 3 if sabre else 5, to_people=0.5, speed=800, passes=450)
     # The Panzer's cannon and machine gun, which no typed number is about.
-    assert arms.of_gun(51, 214) == Explosive(3250, 6, to_people=0.5)
+    assert arms.of_gun(51, 214) == Explosive(3250, 6, to_people=0.5, speed=250, passes=99)
+    # Bazooka, Panzerfaust and Panzerschreck.
+    assert arms.launchers.keys() == ({38, 39, 264} if sabre else {38, 39})
+    assert (arms.launchers[38].speed, arms.launchers[39].speed) == (45, 91)
     assert arms.of_gun(48, 211) == Weapon(450, 75, 2)

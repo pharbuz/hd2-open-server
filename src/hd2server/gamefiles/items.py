@@ -23,6 +23,7 @@ _CANNON_LOADING = 0xB8
 _POWER, _REACH, _FALLOFF = 0x94, 0xBC, 0xC0  # Of a weapon, a knife, a mine.
 _BLAST, _FUSE = 0xE0, 0xD0  # Of a grenade or what a cannon fires: power and radius; milliseconds.
 _MINE_RADIUS = 0xAC
+_LAUNCHER = 5  # The form of what is no grenade.
 _FIXED = 4  # The size of what nobody carries.
 _MOST_ROUNDS = 255  # 8 bits in the messages.
 _ROUNDS = 0xAC  # Of ammunition: how many fit into the weapon at once.
@@ -85,6 +86,8 @@ class Item:
     # Of a hit: the power, the metres without loss and the loss for every metre after that.
     damage: tuple[float, float, float] | None = None
     blast: tuple[float, float, float] | None = None  # Power, radius, and seconds until it goes off.
+    # Of what fires shells: metres a second, and the power with which they go through things.
+    launch: tuple[float, float] | None = None
 
     @property
     def volume(self) -> int:
@@ -122,6 +125,7 @@ def read_items(data: bytes, shots: Sequence[float] = ()) -> dict[int, Item]:
                 _rounds(record, kind),
                 _damage(record, kind),
                 _blast(record, kind),
+                _launch(record, kind),
             )
             at += _RECORD
         at += _FLAG
@@ -174,6 +178,16 @@ def _blast(record: bytes, kind: int) -> tuple[float, float, float] | None:
     power, radius = (_real(record, at) for at in places)
     fuse = unpack_from("<i", record, _FUSE)[0] / 1000 if kind == Kind.GRENADE else 0
     return (power, radius, max(0.0, fuse)) if power >= 0 and radius > 0 else None
+
+
+def _launch(record: bytes, kind: int) -> tuple[float, float] | None:
+    if kind != Kind.GRENADE:
+        return None
+    is_fixed = unpack_from("<I", record, _SIZE)[0] == _FIXED
+    if not is_fixed and unpack_from("<I", record, _WEAPON_FORM[kind])[0] != _LAUNCHER:
+        return None
+    speed, power = _real(record, _REACH), _real(record, _POWER)
+    return (speed, power) if speed > 0 and power >= 0 else None
 
 
 def _firearm(record: bytes, kind: int) -> Firearm | None:

@@ -613,8 +613,15 @@ are [UNKNOWN].
 * *Guns.* The guns are the nodes `BARRELnn_mm`: nn is the seat that fires it and the number in the shot, mm the `u2` after it, always 0.
   Other numbers were ignored. A hit counts as with any gun; the weapon follows from the ammunition in `items.dat`, which the item table names at 0x148
   (firearms) or 0x150 (cannons). MG 42 took 239 from a leg and 145 from an arm (725), the Tiger's MG 34 450 from the trunk. A shell of the
-  Flak 38 (1400 within 5 m) or the Tiger (4000 within 5.5 m) goes off at once where the shot ends. Where a car has two kinds of
+  Flak 38 (1400 within 5 m) or the Tiger (4000 within 5.5 m) goes off where it hits ("Shells and launchers" below). Where a car has two kinds of
   ammunition, the smaller number belongs to seat 1 and the other to seat 2; only the Tiger has two.
+* *Shells and launchers* [CONFIRMED: static 0x4670C0, 0x4655A0, 0x53A120; experiment, two scripted players on Burma2, 2026-12-27; `session/shells.py`]. Panzerfaust, M1 Bazooka and
+  Panzerschreck (items 38, 39, 264) are fired with action 2 like a rifle, and fly like the shells of cannons: with the speed at 0xBC of the item, straight for one pass, then falling with
+  9.8 m/s². They go through what costs less than the `f32` at 0x94 (99; Flak 450), go off 0.2 m before a wall, and are gone after 600 m. Half the power counts, a tenth beside a car, whose
+  plate takes all of it. A gun that somebody sits at sends its shell the first 0.1 s at once. A player 15 m ahead died 0.20 s after the shot of a bazooka and 0.41 s after that of a
+  Panzerfaust; here after 0.25 and 0.43 s.
+* The original ignores a shot (action 2) if the time that the client gives since its last one is shorter than the pause of the weapon (0x9C), or if the weapon is empty [CONFIRMED: static
+  0x53A120; experiment: a bazooka with 0.2 s did nothing]. This server does not check that yet.
 * *Death* in a car: the hit without a dropped weapon. Here the seat is free afterwards.
 * An exploding tank on Africa5 also made the original call a start position 4.7 m away (entity 120) destroyed. [UNKNOWN] what that does; left out.
 * The game itself names 0xFFFF when a player gets out, and reports the shots of the gun in reliable states (HD2.exe on this server, 2026-12-23).

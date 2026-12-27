@@ -32,6 +32,9 @@ class Explosive:
     radius: float
     fuse: float | None = None  # Seconds from the throw; None: goes off when it touches something.
     to_people: float = 1.0  # Share of the power.
+    # Of a shell: metres a second, and the power with which it goes through things.
+    speed: float = 0.0
+    passes: float = 0.0
 
 
 # By item number, from ``TABLES\\items.sav``.
@@ -44,8 +47,8 @@ GRENADES = {
 # What cannons fire goes off where it hits [CONFIRMED: experiment]: Flak 38 and the Tiger's KwK 40.
 # People lose half as much as things on the map.
 SHELLS = {
-    209: Explosive(1400, 5, to_people=0.5),
-    213: Explosive(4000, 5.5, to_people=0.5),
+    209: Explosive(1400, 5, to_people=0.5, speed=800, passes=450),
+    213: Explosive(4000, 5.5, to_people=0.5, speed=250, passes=99),
 }
 # Players set off the first one and only the wheels of cars the second [CONFIRMED: static, experiment].
 MINES = {70: Explosive(2500, 5), 71: Explosive(25000, 8)}
