@@ -140,9 +140,9 @@ class Minds:
         return body.number in self._minds
 
     def is_defiant(self, body: MapBody) -> bool:
-        """Tell whether a soldier fights and has not surrendered."""
+        """Tell whether a soldier fights and does not have his hands up."""
         mind = self._minds.get(body.number)
-        return mind is not None and not mind.tactics.giving_up.has_surrendered
+        return mind is not None and not mind.tactics.giving_up.is_silent
 
     def target_of(self, body: MapBody) -> Body | None:
         """Return whom a soldier fights."""

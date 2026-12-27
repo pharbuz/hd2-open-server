@@ -90,6 +90,11 @@ class GivingUp:
     def has_surrendered(self) -> bool:
         return self._state in (_State.LETS_FALL, _State.SURRENDERED)
 
+    @property
+    def is_silent(self) -> bool:
+        """Tell whether he says nothing any more [CONFIRMED: static, 0x553F60; experiment]."""
+        return self._state is _State.SURRENDERED
+
     def begins_or_ends(self) -> bool:
         """See whether he gives up now, or does not any more; tell whether that has changed."""
         nerves, was_on = self._nerves, self.is_on
