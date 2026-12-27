@@ -55,7 +55,7 @@ def test_rank_follows_the_points(monkeypatch: pytest.MonkeyPatch) -> None:
             victim.health = 0
             for points, sent in ((8, 0), (9, 1), (10, 1)):
                 shooter.score.points = points
-                host._fight.count_death(shooter, victim)
+                host._fight.deaths.count(shooter, victim)
                 await bert.until(lambda: not host._peers[1].unacked)
                 assert bert.reliable.count(messages.promoted(0, 1)) == sent
             # Who joins now sees the rank before the name, and the side of the uniform.
@@ -69,7 +69,7 @@ def test_rank_follows_the_points(monkeypatch: pytest.MonkeyPatch) -> None:
             )
             # The own grenade takes the point and the rank.
             shooter.score.points, shooter.health = 10, 0
-            host._fight.count_death(shooter, shooter)
+            host._fight.deaths.count(shooter, shooter)
             await anna.until(lambda: messages.promoted(0, 0) in anna.reliable)
 
     run_exchange(exchange)
@@ -201,7 +201,7 @@ def test_shots_that_do_not_count(monkeypatch: pytest.MonkeyPatch) -> None:
             await shoot_record(anna, shot)
             assert victim.health == 585
             shooter.position = here
-            monkeypatch.setattr(fight.combat, "WEAPONS", {})  # Not a gun.
+            monkeypatch.setattr(host._fight.arms, "weapons", {})  # Not a gun.
             await shoot_record(anna, shot)
             assert victim.health == 585
             monkeypatch.undo()
@@ -282,6 +282,12 @@ def test_position_and_stance_follow_the_states() -> None:
     run_exchange(exchange)
 
 
+def _hear_everybody(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Let nobody be silent because he or another one has just been heard."""
+    monkeypatch.setattr("hd2server.session.voices._SILENT_AFTER", 0)
+    monkeypatch.setattr("hd2server.session.voices._CRY_AGAIN", 0)
+
+
 def _blow(client: ScriptedClient, height: float = 1.4, action: int = 8) -> bytes:
     """A knife's blow along the x axis from the client's player."""
     position = client.host._peers[client.number].position
@@ -297,6 +303,7 @@ def _blow(client: ScriptedClient, height: float = 1.4, action: int = 8) -> bytes
 
 
 def test_knife_needs_to_be_in_the_hands_and_near(monkeypatch: pytest.MonkeyPatch) -> None:
+    _hear_everybody(monkeypatch)
     monkeypatch.setattr("hd2server.session.fight._SPAWN_PROTECTION", 0)
     monkeypatch.setattr(fight.combat, "KNIVES", {60: 500})  # The recorded choice has no knife.
 
@@ -382,6 +389,8 @@ def test_gun_follows_the_hands(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_falls_hurt_and_count(monkeypatch: pytest.MonkeyPatch) -> None:
+    _hear_everybody(monkeypatch)
+
     async def exchange() -> None:
         async with hosting() as host:
             anna, bert = await duel(host)
@@ -438,6 +447,25 @@ def test_guns_go_to_the_shoulder_and_back() -> None:
             soldier = peer.soldier()
             assert soldier is not None
             assert (soldier.worn.get(IN_HANDS), soldier.worn.get(ON_SHOULDER)) == (None, gun)
+
+    run_exchange(exchange)
+
+
+def test_a_pistol_that_is_put_away_leaves_the_shoulder_alone() -> None:
+    async def exchange() -> None:
+        async with hosting() as host:
+            anna, bert = await duel(host)
+            peer = host._peers[0]
+            gun = peer.held
+            assert gun is not None
+            await anna.say(messages.handled(0, reports.Handling(gun, None, 3, 2, 0, None)))
+            peer.items[900] = 260  # The silenced one of Sabre Squadron.
+            for start, end in ((1, 3), (3, messages.ANYWHERE)):
+                move = reports.Handling(900, None, start, end, 0, None)
+                await anna.say(messages.handled(0, move))
+                await anna.settle()
+            await bert.settle()
+            assert (peer.held, peer.shouldered) == (None, gun)
 
     run_exchange(exchange)
 

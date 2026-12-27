@@ -225,7 +225,7 @@ def test_an_explosion_of_the_map_is_nobodys(monkeypatch: pytest.MonkeyPatch) -> 
             for peer in peers:
                 peer.protected_until, peer.position = 0.0, (3.0, 0.0, 0.0)
             before = [replace(peer.score) for peer in peers]
-            host._fight.explode((0.0, 1.0, 0.0), charges.Explosive(2500, 15), None)
+            host._fight.blasts.explode((0.0, 1.0, 0.0), charges.Explosive(2500, 15), None)
             await anna.until(lambda: len(hits_seen(anna)) == 2)
             for peer, score in zip(peers, before, strict=True):
                 assert not peer.health
@@ -256,5 +256,29 @@ def test_a_charge_kills_before_the_explosions_of_the_map(monkeypatch: pytest.Mon
             let_pass(host, 20)
             assert sent[1] == messages.blown_up(victim.number, 0, layer.number)
             assert sent[2] == world.blast_goes_off(_PLACE)
+
+    run_exchange(exchange)
+
+
+@pytest.mark.parametrize("by_script", [True, False])
+def test_a_charge_that_is_nobodys_hurts_nothing(
+    monkeypatch: pytest.MonkeyPatch, by_script: bool
+) -> None:
+    """The fuse burns, but a script laid the charge, or the player has left meanwhile."""
+
+    async def exchange() -> None:
+        async with playing(monkeypatch, new_charge()) as (host, anna, bert):
+            peer = host._peers[bert.number]
+            peer.protected_until, peer.position = 0.0, (3.0, 0.0, 0.0)
+            if by_script:
+                host._fight.charges.set_state(CHARGE, ChargeState.LAID)
+            else:
+                await anna.say(messages.acted(anna.number, reports.LAY_CHARGE, CHARGE, 0))
+                await bert.until(lambda: host._fight.charges.state(CHARGE) == ChargeState.LAID)
+                host._remove([host._peers[anna.number]], "left")
+            await bert.until(lambda: world.charge_explodes(CHARGE) in bert.reliable)
+            await bert.settle()
+            assert messages.destroyed(TARGET) not in bert.reliable
+            assert peer.health and not hits_seen(bert)
 
     run_exchange(exchange)

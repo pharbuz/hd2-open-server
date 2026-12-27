@@ -57,7 +57,7 @@ def test_charges_of_real_maps_destroy_what_their_scripts_hide(directory: str) ->
                 host._occupation.set_objectives([new_objective()] * 4)
                 let_pass(host, 15)
                 blast = charges.Explosive(charge.power, charge.radius)
-                host._fight.explode(charge.position, blast, new_peer(0, ALLIES))
+                host._fight.blasts.explode(charge.position, blast, new_peer(0, ALLIES))
                 used = host._fight.used
                 assert len(used) == 1 or directory == "africa1_obj"  # The tanks stand together.
                 let_pass(host, 15)

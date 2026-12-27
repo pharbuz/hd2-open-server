@@ -83,6 +83,7 @@ class _Triangle(NamedTuple):
     two_sided: bool
     cost: float  # Power that a shot loses by entering; inf stops it.
     solid: int  # Which object.
+    is_see_through: bool = False
 
 
 class _Box(NamedTuple):
@@ -90,11 +91,39 @@ class _Box(NamedTuple):
     low: Vector
     high: Vector
     cost: float
+    is_see_through: bool = False
 
 
 class Surface(NamedTuple):
     distance: float  # Metres along the ray.
     normal: Vector  # Of length one, against the ray.
+
+
+@dataclass(frozen=True, slots=True)
+class Grid:
+    """The cells in which the program keeps what is not part of the map [CONFIRMED: static, 0x739E50, 0x73B580]."""
+
+    low: tuple[float, float] = (0.0, 0.0)  # x and z.
+    side: tuple[float, float] = (inf, inf)  # Metres.
+    count: tuple[int, int] = (1, 1)
+
+    @classmethod
+    def over(cls, low: tuple[float, float], high: tuple[float, float], size: float) -> Grid:
+        """Return a grid with cells of about that size."""
+        ways = [b - a for a, b in zip(low, high, strict=True)]
+        if not size > 0 or not all(0 < way < _FARTHEST for way in ways):
+            raise ValueError("the grid of the map is out of bounds")
+        columns, rows = (max(1, int(way / size)) for way in ways)
+        return cls(low, (ways[0] / columns, ways[1] / rows), (columns, rows))
+
+    def cell(self, place: Vector) -> tuple[int, int]:
+        """Return the row and the column of a place, the order in which the program looks."""
+        at = (place[0], place[2])
+        column, row = (
+            max(0, min(count - 1, int((value - low) / side)))
+            for value, low, side, count in zip(at, self.low, self.side, self.count, strict=True)
+        )
+        return row, column
 
 
 @dataclass(slots=True)
@@ -104,6 +133,7 @@ class GameMap:
     triangles: list[_Triangle] = field(default_factory=list)
     boxes: list[_Box] = field(default_factory=list)
     lost: int = 0  # Triangles whose vertices were not found.
+    grid: Grid = field(default_factory=Grid)
     _cells: dict[tuple[int, int], list[_Triangle | _Box]] = field(default_factory=dict)
 
     def add(self, thing: _Triangle | _Box, corners: Sequence[Vector]) -> None:
@@ -184,6 +214,28 @@ class GameMap:
                     if distance is not None and not (nearest and nearest.distance <= distance):
                         nearest = Surface(distance, _against(direction, thing.normal))
         return nearest
+
+    def is_clear(self, origin: Vector, direction: Vector, length: float) -> bool:
+        """Tell whether a soldier can look along a ray."""
+        for cell in self._way(origin, direction, length):
+            for thing in self._cells.get(cell, ()):
+                if thing.is_see_through:
+                    continue
+                if isinstance(thing, _Box):
+                    if _enters_box(thing, origin, direction, length) is not None:
+                        return False
+                elif _enters_triangle(thing, origin, direction, length) is not None:
+                    return False
+        return True
+
+    def is_free(self, origin: Vector, direction: Vector, length: float) -> bool:
+        """Tell whether a shot loses nothing on its way; quicker than ``power_lost``."""
+        for cell in self._way(origin, direction, length):
+            for thing in self._cells.get(cell, ()):
+                enters = _enters_box if isinstance(thing, _Box) else _enters_triangle
+                if thing.cost and enters(thing, origin, direction, length) is not None:  # type: ignore[arg-type]
+                    return False
+        return True
 
     @staticmethod
     def _way(origin: Vector, direction: Vector, length: float) -> Iterator[tuple[int, int]]:
@@ -278,6 +330,8 @@ def _enters_box(
 
 _COLLISION_VERSION = 0x00010005
 _TWO_SIDED = 4  # Flag of a triangle, such as the canvas of a tent.
+# Of a triangle or a box: soldiers see through it, such as barbed wire [CONFIRMED: static, 0x4896C0].
+_SEE_THROUGH = 0x10
 _FACE = Struct("<4B6H4f")
 _BOX_SIZE, _TURNED_BOX_SIZE, _OTHER_SIZE = 192, 160, 32
 
@@ -357,7 +411,9 @@ def _read_map(data: bytes, meshes: MapModels, costs: Sequence[float]) -> GameMap
     (layers,) = unpack_from("<I", data, grid + 48)
     faces, boxes, plain, _spheres, turned, cylinders = unpack_from("<12I", data, grid + 72)[::2]
     at = grid + 164 + 4 * (columns + rows + layers + 3) + 16
-    game_map = GameMap()
+    x, z, far_x, far_z = unpack_from("<4f", data, grid)
+    (size,) = unpack_from("<f", data, grid + 32)
+    game_map = GameMap(grid=Grid.over((x, z), (far_x, far_z), size))
     for number in range(faces):
         _read_face(game_map, data, at + 32 * number, names, meshes, costs)
     at += _OTHER_SIZE * (faces + plain)
@@ -389,7 +445,8 @@ def _read_face(
             first, second, third = corners
             edges = _minus(second, first), _minus(third, first)
             two_sided = bool(flags & _TWO_SIDED)
-            triangle = _Triangle(first, *edges, normal, two_sided, costs[material], link)
+            sees = bool(flags & _SEE_THROUGH)
+            triangle = _Triangle(first, *edges, normal, two_sided, costs[material], link, sees)
             game_map.add(triangle, corners)
             return
     game_map.lost += 1
@@ -417,7 +474,8 @@ def _read_box(
                     for n in range(3)
                 )
                 corners.append((px, py, pz))
-    game_map.add(_Box(inverse, low, high, costs[material]), corners)
+    sees = bool(data[at + 2] & _SEE_THROUGH)
+    game_map.add(_Box(inverse, low, high, costs[material], sees), corners)
 
 
 MATERIAL_SIZE, _MATERIAL_COST = 256, 44

@@ -351,3 +351,17 @@ def test_recording_that_was_cut_off(tmp_path: Path) -> None:
     path = tmp_path / "a.log"
     path.write_text(f"0 1 < {wires[0].hex()}\n0 1 < {wires[0].hex()[:-1]}", encoding="utf-8")
     assert len(list(decode.read(path))) == 1
+
+
+def test_scenery_that_breaks() -> None:
+    assert _describe(messages.broken([(15, 0, 1), (4, 2, 2)])) == (
+        "group=15 piece=0 version=1 <version> group=4 piece=2 version=2"
+    )
+
+
+def test_broken_scenery_in_the_roster() -> None:
+    """A group that is gone, one with two broken pieces, and one that is whole."""
+    world = World((), 200, groups=3, versions=((255,), (0, 2, 255), (0,)))
+    body = messages.roster({}, world)
+    _, text, _ = decode.describe(body, decode.Session(), from_client=False, state=False)
+    assert "group=-1 group=1 piece=1 version=2 piece=2 version=255 piece=65535 group=-35" in text

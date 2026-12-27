@@ -113,13 +113,22 @@ class Things:
         (never recorded with documents), but the seat is free again.
         """
         if body.seat is not None:
-            body.seat = None
+            body.seat, body.pitch = None, 0.0
             return ()
         lost = [] if body.held is None else [body.held]
         for number, item in reversed(body.items.items()):
             if self._is_for_mission(item) and number != body.held:
                 lost.append(number)
         return tuple(self._fall_from(body, number) for number in lost)
+
+    def throw_away(self, body: Body) -> None:
+        """Let what a soldier who surrenders has in the hands fly ahead [CONFIRMED: static, 0x5AF5D0]."""
+        if body.held is None:
+            return
+        r = self.random.random
+        ahead, up, aside = cos(body.yaw) + 0.2 * r(), 0.1 * r(), sin(body.yaw) + 0.2 * r()
+        thrown = self._fling(body, body.held, (2.5 * ahead, 2.5 * up, 2.5 * aside))
+        self.broadcast(messages.dropped(body.number, thrown))
 
     def _fall_from(self, body: Body, number: int) -> messages.Dropped:
         most = 2 * self.random.random()

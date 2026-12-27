@@ -31,6 +31,7 @@ from hd2server.session.maps import AFRICA1
 from hd2server.session.peer import Peer
 from hd2server.session.snapshot import (
     Shot,
+    Throw,
     VehicleState,
 )
 from hd2server.session.world import Car, Ground, Gun, Lying, World, car_fuel
@@ -138,14 +139,14 @@ def test_wall_protects_from_a_grenade_and_a_restart_removes_it(
             side = tuple(p + q for p, q in zip(wall.corner, wall.edge1, strict=True))
             host._fight.walls.add(wall, [wall.corner, side, top])  # type: ignore[list-item]
             mighty = fight.explosions.Explosive(1999, 10)
-            host._fight.explode((x, y + 0.2, z), mighty, thrower)
+            host._fight.blasts.explode((x, y + 0.2, z), mighty, thrower)
             assert victim.health == 585
             host._fight.walls = _ground(y)
 
             def fly(restarts: int) -> None:
                 thrower.flying = 1
                 falling = fight.explosions.Grenade(mighty, (x, y + 0.2, z), (0, -5, 0))
-                host._fight._fly(falling, thrower, restarts, 0)
+                host._fight.grenades.fly(falling, thrower, restarts, 0)
                 assert thrower.flying == 0
 
             fly(host._fight.restarts - 1)
@@ -159,7 +160,7 @@ def test_wall_protects_from_a_grenade_and_a_restart_removes_it(
             victim.health, victim.worn, thrower.score = 585, worn, messages.Score()
             victim.items = victim.loadout.objects(victim.first_object) if victim.loadout else {}
             host._fight.walls = None
-            host._fight.explode((x, y + 0.2, z), mighty, thrower)
+            host._fight.blasts.explode((x, y + 0.2, z), mighty, thrower)
             assert victim.health == 0
             assert thrower.score == messages.Score(points=1, kills=1)
 
@@ -189,9 +190,9 @@ def test_destroyed_tank_explodes_and_takes_others_along(monkeypatch: pytest.Monk
             thrower.position, victim.position = (300.0, 0.0, 0.0), (-6.5, 0.0, 0.0)
             victim.worn = {}
             grenade = fight.explosions.Explosive(1000, 5)
-            host._fight.explode((2.0, 0.0, 0.0), grenade, thrower)
+            host._fight.blasts.explode((2.0, 0.0, 0.0), grenade, thrower)
             assert not host._fight.used  # One such grenade is not enough.
-            host._fight.explode((2.0, 0.0, 0.0), grenade, thrower)
+            host._fight.blasts.explode((2.0, 0.0, 0.0), grenade, thrower)
             assert host._fight.used == {48}
             assert victim.health == 585  # The farthest one from the tank, but near the barrel.
             await bert.until(lambda: victim.health == 0)
@@ -228,16 +229,17 @@ def test_wreck_of_a_tank_makes_an_explosion_worse(monkeypatch: pytest.MonkeyPatc
             target = explosions.Target(replace(tank, wreck=Wreck((piece,), 6.4)))
             host._fight.targets, host._fight.walls = [target], None
             now = 1000.0
-            for module in ("fight", "explosions"):
+            for module in ("fight", "explosions", "blasts"):
                 monkeypatch.setattr(f"hd2server.session.{module}.monotonic", lambda: now)
             host._fight.destroy(48)
             grenade, place = explosions.GRENADES[60], (-5.2, 1.0, 0.0)
             now += 6.0
-            host._fight.explode(place, grenade, thrower)
+            host._fight.blasts.explode(place, grenade, thrower)
             assert victim.health == 585  # The farthest one on the list loses nothing.
             host._fight.destroy(48)  # Told twice, it does not fall apart again.
             now += 0.5
-            host._fight.explode(place, grenade, thrower)
+            host._fight.blasts.clear()  # As if they had come there after the wreck.
+            host._fight.blasts.explode(place, grenade, thrower)
             assert victim.health == 0
 
     run_exchange(exchange)
@@ -289,7 +291,7 @@ def test_grenade_passes_the_body_in_which_it_begins() -> None:
                 start = (x + ahead, y + 1.2, z)
                 grenade = throw(fight.explosions.GRENADES[60], start, (1.0, 0.0, 0.0), 15)
                 host._fight.walls = None
-                assert host._fight._touches_player(grenade, thrower) is meets
+                assert host._fight.grenades.touches_player(grenade, thrower) is meets
 
     run_exchange(exchange)
 
@@ -389,7 +391,9 @@ def test_shell_goes_off_at_a_thing_but_not_at_the_gun_that_fires_it(
             gunner.position, other.position = (-5.0, 0.0, 0.0), (-5.0, 0.0, 90.0)
             gunner.seat = (48, 0)
             places: list[float] = []
-            monkeypatch.setattr(host._fight, "explode", lambda at, what, by: places.append(at[0]))
+            monkeypatch.setattr(
+                host._fight.blasts, "explode", lambda at, what, by: places.append(at[0])
+            )
             host._fight.fire(gunner, Shot((1.0, 0.0, 0.0), (-4.5, 1.3, 0.0)), 209)
             assert places == [pytest.approx(20, abs=0.1)]
 
@@ -429,12 +433,12 @@ def test_mine_kills_whoever_steps_on_it_but_not_its_owner(monkeypatch: pytest.Mo
             for peer in (owner, victim):
                 peer.position = (mine.position[0] + 3, *mine.position[1:])
             owner.position = mine.position
-            host._fight.step_on_mine(owner)
-            host._fight.step_on_mine(victim)
+            host._fight.mines.step_on(owner)
+            host._fight.mines.step_on(victim)
             assert (owner.health, victim.health, len(host._fight.things.mines)) == (585, 585, 1)
             owner.position = (mine.position[0] + 300, *mine.position[1:])
             victim.position = (mine.position[0] + 0.4, *mine.position[1:])
-            host._fight.step_on_mine(victim)
+            host._fight.mines.step_on(victim)
             assert (victim.health, host._fight.things.mines) == (0, [])
             assert owner.score == messages.Score(points=1, kills=1)
             await bert.until(lambda: messages.mine_gone(mine.number) in bert.reliable)
@@ -457,18 +461,18 @@ def test_mines_wait_to_be_armed_and_leave_with_their_owner() -> None:
             assert len(owner.unacked) == count + 1
             for start, end in ((3, 1), (1, 3)):  # Taking it out of the hands stops the work.
                 host._handle_report(owner, reports.Handling(gun, None, start, end, 0, None))
-            host._fight._lay_mine(owner, gun, host._fight.restarts)
+            host._fight.mines.lay(owner, gun, host._fight.restarts)
             assert not host._fight.things.mines
             host._handle_report(owner, laying)
-            host._fight._lay_mine(owner, gun, host._fight.restarts - 1)
+            host._fight.mines.lay(owner, gun, host._fight.restarts - 1)
             owner.health = 0
-            host._fight._lay_mine(owner, gun, host._fight.restarts)
+            host._fight.mines.lay(owner, gun, host._fight.restarts)
             assert not host._fight.things.mines
             owner.health = 585
-            host._fight._lay_mine(owner, gun, host._fight.restarts)
+            host._fight.mines.lay(owner, gun, host._fight.restarts)
             (mine, _), *_ = host._fight.things.mines
             victim.position, victim.protected_until = mine.position, 0
-            host._fight.step_on_mine(victim)
+            host._fight.mines.step_on(victim)
             assert (victim.health, len(host._fight.things.mines)) == (585, 1)
             host._remove([owner], "test")
             assert not host._fight.things.mines
@@ -484,9 +488,9 @@ def test_quick_throws_are_counted_but_not_guessed() -> None:
             peer = host._peers[0]
             grenades = peer.bagged_grenades()
             assert len(grenades) >= 2
-            throw = fight.Throw((1.0, 0.0, 0.0), peer.position, 5, quick=True)
+            throw = Throw((1.0, 0.0, 0.0), peer.position, 5, quick=True)
             for _ in range(len(grenades) + 1):
-                host._fight.throw(peer, throw)
+                host._fight.grenades.throw(peer, throw)
             assert peer.quick_throws == peer.flying == len(grenades)
             assert peer.items.keys() >= set(grenades)
             soldier = peer.soldier()
@@ -497,13 +501,13 @@ def test_quick_throws_are_counted_but_not_guessed() -> None:
             host._handle_report(peer, move)
             assert peer.held == grenades[0]
             peer.flying = 99
-            host._fight.throw(peer, replace(throw, quick=False))
+            host._fight.grenades.throw(peer, replace(throw, quick=False))
             assert peer.held == grenades[0]  # Too many are in the air.
             # With fewer in the bags than were thrown nothing is left either.
             peer.flying = 0
             peer.items |= {900: 60, 901: 60}
             before = peer.quick_throws = len(peer.bagged_grenades()) + 1
-            host._fight.throw(peer, throw)
+            host._fight.grenades.throw(peer, throw)
             assert (peer.flying, peer.quick_throws) == (0, before)
 
     run_exchange(exchange)

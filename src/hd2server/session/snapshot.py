@@ -12,7 +12,7 @@ Evidence: docs/reference/session-transport-31568.md, "Player states".
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from math import asin, atan2, floor, isfinite, log2, pi
 from struct import pack, unpack
@@ -36,18 +36,21 @@ _TOP_VELOCITY, _HALF_VELOCITY = 7.35, 127.5
 _ABSOLUTE_DIRECTION = (10, 10, 10)
 _RELATIVE_DIRECTION = (5, 5, 5)
 _HALF_TURN = 511.5  # Of an absolute direction.
-_NO_VELOCITY, _NO_DIRECTION = (127, None, 127), (511, None, 511)  # The middle: zero.
+_NO_VELOCITY: tuple[int, None, int] = (127, None, 127)  # The middle: zero.
+_NO_DIRECTION = (511, None, 511)
 _APPEARED_MODE = 2
-_AT_REST = 2  # The mode of a car that stands.
+_AT_REST, _UNDER_WAY = 2, 1  # The mode of a car that stands and mostly of one that goes.
+_FULL_LOCK = 63  # The steering of a car to the end of one side; 0 is that of the other.
 _CAR_STEP_SHARES = (0.1, 0.05, 0.1)
 _CAR_STEP_PRECISION = (0.01, 0.013, 0.01)  # Metres.
 _CAR_VELOCITY = (8, 7, 8)
 _GUN_SHOT, _GUN_STOPS, _GUN_VALUE, _GUN_MAGAZINE, _END_OF_GUN_EVENTS = range(5)
-_NO_MAGAZINE = 0xFFFF
+NO_MAGAZINE = 0xFFFF  # Nothing in the bags is used up for it [CONFIRMED: experiment].
 _ITEM_BITS = 9
 _STANCE_BITS = 2  # The lowest bits of the item.
 _ACTION_EVENT, _PLAIN_EVENT, _FLAG_EVENT, _END_OF_EVENTS = range(4)
-_RELOAD = 5
+LOWERS, RAISES, SHOOTS, LOADED = 0, 1, 2, 5  # Actions of the hands.
+_RELOAD = LOADED
 _SHOT = 2  # The only action that recorded clients sent for firing a gun.
 _QUICK_THROW, _THROW = 4, 6  # Of a grenade out of the bags, and of the one in the hands.
 _STAB = 8  # A knife's blow, a quarter of a second after action 1, its start.
@@ -158,6 +161,14 @@ class Shot:
     direction: Vector  # Of length one, with the weapon's spread.
     muzzle: Vector  # In map coordinates.
     stab: bool = False  # With a knife, from the eyes instead of a muzzle.
+    tenths: int = 255  # Of a second since the last shot, as the client says; 255 is the most.
+
+
+class Load(NamedTuple):
+    """A weapon is loaded, as the client says."""
+
+    magazine: int  # The object that is used up, 0xFFFF for none.
+    rounds: int  # In the weapon then.
 
 
 @dataclass(frozen=True, slots=True)
@@ -177,13 +188,12 @@ class PlayerState:
     stance: int | None = None  # 0 stands, 1 lies, 2 crouches.
     shots: tuple[Shot, ...] = ()
     throws: tuple[Throw, ...] = ()
-    used_up: tuple[
-        int, ...
-    ] = ()  # Magazines that are gone after loading a weapon, 0xFFFF for none.
+    loads: tuple[Load, ...] = ()
     # Radians; set when the state carries an absolute direction.
     yaw: float | None = None
     pitch: float | None = None  # Up is positive [CONFIRMED: experiment].
     is_active: bool = False  # The player walks, turns or does something.
+    is_moving: bool = False  # It has a speed.
 
 
 class Form(NamedTuple):
@@ -224,11 +234,12 @@ class _Copier:
         self.stance: int | None = None
         self.shots: list[Shot] = []
         self.throws: list[Throw] = []
-        self.used_up: list[int] = []
+        self.loads: list[Load] = []
         self.yaw: float | None = None
         self.pitch: float | None = None
         self.turn: Vector | None = None
         self.is_active = False
+        self.is_moving = False
 
     def copy(self, width: int) -> int:
         value = self.reader.take(width)
@@ -247,8 +258,7 @@ def _copy_event(state: _Copier, kind: int, geometry: Geometry) -> None:
     elif kind == _ACTION_EVENT:
         action = state.copy(5)
         if action == _RELOAD:
-            state.used_up.append(state.copy(16))
-            state.copy(8)  # Rounds in the weapon.
+            state.loads.append(Load(state.copy(16), state.copy(8)))
         if action in _CLIENT_AIMED_ACTIONS:
             # The original server leaves these fields out of the other actions.
             aimed = state if action in _SERVER_AIMED_ACTIONS else _Copier(state.reader)
@@ -256,9 +266,9 @@ def _copy_event(state: _Copier, kind: int, geometry: Geometry) -> None:
             if not all(map(isfinite, (x, y, z))):
                 raise ValueError("an action has no valid direction")
             muzzle = geometry.position(*aimed.vector(geometry.widths))
+            tenths = aimed.copy(8)
             if action in (_SHOT, _STAB):
-                state.shots.append(Shot((x, y, z), muzzle, stab=action == _STAB))
-            aimed.copy(8)
+                state.shots.append(Shot((x, y, z), muzzle, action == _STAB, tenths))
             strength = aimed.copy(4) if aimed.copy(1) else 0
             if action in (_QUICK_THROW, _THROW):
                 state.throws.append(
@@ -279,7 +289,7 @@ def _copy_state(state: _Copier, geometry: Geometry) -> None:
             else:
                 state.position = geometry.position(*state.vector(geometry.widths))
         if state.copy(1):
-            state.vector(_VELOCITY)
+            state.is_moving = state.vector(_VELOCITY) != _NO_VELOCITY
         if state.copy(1):
             if state.copy(1):
                 state.vector(_RELATIVE_DIRECTION)
@@ -351,7 +361,7 @@ def _copy_gun_events(state: _Copier, geometry: Geometry, form: Form) -> None:
             if kind == _GUN_VALUE:
                 state.copy(10)
         elif kind == _GUN_MAGAZINE:
-            if state.copy(16) not in form.magazines | {_NO_MAGAZINE}:
+            if state.copy(16) not in form.magazines | {NO_MAGAZINE}:
                 raise ValueError("not a magazine of this gun")
             state.copy(8)
         else:
@@ -402,10 +412,11 @@ def _read_player(reader: BitReader, geometry: Geometry) -> PlayerState:
         state.stance,
         tuple(state.shots),
         tuple(state.throws),
-        tuple(state.used_up),
+        tuple(state.loads),
         state.yaw,
         state.pitch,
         state.is_active or state.step is not None,
+        state.is_moving,
     )
 
 
@@ -440,21 +451,67 @@ def car_at_rest(
     entity: int, position: Vector, axis: Vector, angle: float, geometry: Geometry
 ) -> bytes:
     """Build a server snapshot with a car that stands still."""
+    writer = BitWriter()
+    _write_car(writer, position, axis, angle, _NO_VELOCITY, geometry)
+    writer.add(_AT_REST, 2)
+    writer.add(0, 2)  # No events, and nothing about the engine.
+    return encode_snapshot(entity, writer.value, writer.width)
+
+
+class Engine(NamedTuple):
+    """What a state tells of a car that is driven."""
+
+    wheels: int  # How many it has.
+    gear: int  # -1 is backwards.
+    steering: float  # From -1 to 1, which is to the side to where the yaw grows.
+    speed: float  # From 0 to 1.
+
+
+def car_under_way(
+    entity: int,
+    place: tuple[Vector, Vector, float],
+    velocity: tuple[float, float],
+    engine: Engine,
+    geometry: Geometry,
+) -> bytes:
+    """Build a server snapshot with a car that a soldier of the map drives.
+
+    ``velocity`` is along x and z, in shares of the top speed. The original sends most of the time how far
+    the car came since the state before; here it is always the whole place, which no lost state can spoil.
+    """
+    x, z = (max(0, min(255, int((part + 1) * _HALF_VELOCITY))) for part in velocity)
+    writer = BitWriter()
+    _write_car(writer, *place, (x, None, z), geometry)
+    writer.add(_UNDER_WAY, 2)
+    writer.add(0, 1)  # No events.
+    writer.add(0b11, 2)
+    for _ in range(2):
+        writer.add(engine.wheels, engine.wheels.bit_length())  # Nothing about any wheel.
+    writer.add(engine.gear + 1, 4)
+    writer.add(round((1 - engine.steering) / 2 * _FULL_LOCK), 6)
+    writer.add(min(255, int(engine.speed * 255)), 8)
+    return encode_snapshot(entity, writer.value, writer.width)
+
+
+def _write_car(
+    writer: BitWriter,
+    position: Vector,
+    axis: Vector,
+    angle: float,
+    velocity: tuple[int, None, int],
+    geometry: Geometry,
+) -> None:
     x, y, z = axis
     turn = [
         int((value / pi + 1) * _HALF_TURN)
         for value in (atan2(z, x), asin(max(-1.0, min(1.0, y))), angle)
     ]
-    writer = BitWriter()
     writer.add(0b011, 3)  # It moved, to an absolute position.
     geometry.write(writer, *geometry.nearest(position))
     writer.add(1, 1)
-    _write_vector(writer, _NO_VELOCITY, _CAR_VELOCITY)
+    _write_vector(writer, velocity, _CAR_VELOCITY)
     writer.add(0b01, 2)
     _write_vector(writer, (turn[0], turn[1], turn[2]), _ABSOLUTE_DIRECTION)
-    writer.add(_AT_REST, 2)
-    writer.add(0, 2)  # No events, and nothing about the engine.
-    return encode_snapshot(entity, writer.value, writer.width)
 
 
 def empty_snapshot() -> bytes:
@@ -484,12 +541,21 @@ def appeared(place: tuple[int, int | None, int], geometry: Geometry) -> tuple[in
     return writer.value, writer.width
 
 
+class Deed(NamedTuple):
+    """Something that a soldier of the map does with the weapon in the hands."""
+
+    action: int
+    magazine: int = NO_MAGAZINE  # The object that is used up when the weapon is loaded,
+    rounds: int = 0  # and how many shots it has then.
+
+
 class Motion(NamedTuple):
     """What a state tells of a soldier's way: a step, or the whole place with the yaw in radians."""
 
     velocity: Vector = (0.0, 0.0, 0.0)  # Metres a second; the original sends no height.
     step: tuple[int, int | None, int] | None = None
     place: tuple[Geometry, Vector, float] | None = None
+    pitch: float = 0.0  # Comes with the place; only somebody at a gun has one.
 
 
 def step_between(old: Vector, new: Vector) -> tuple[tuple[int, int | None, int], Vector] | None:
@@ -508,7 +574,9 @@ def _velocity(metres_a_second: float) -> int:
     return max(0, min(255, int((metres_a_second / _TOP_VELOCITY + 1) * _HALF_VELOCITY)))
 
 
-def soldier_state(stance: int, gait: int = 3, motion: Motion | None = None) -> tuple[int, int]:
+def soldier_state(
+    stance: int, gait: int = 3, motion: Motion | None = None, deeds: Sequence[Deed] = ()
+) -> tuple[int, int]:
     """Return the state of a soldier of the map, and its width.
 
     The gait stays in it when somebody stands; before the first walk it is that of running.
@@ -532,11 +600,57 @@ def soldier_state(stance: int, gait: int = 3, motion: Motion | None = None) -> t
         if motion.place is not None:
             writer.add(0, 1)
             angle = int((motion.place[2] / pi + 1) * _HALF_TURN)
-            _write_vector(writer, (angle, None, _NO_DIRECTION[2]), _ABSOLUTE_DIRECTION)
+            pitch = int((motion.pitch / pi + 1) * _HALF_TURN) if motion.pitch else None
+            _write_vector(writer, (angle, pitch, _NO_DIRECTION[2]), _ABSOLUTE_DIRECTION)
     writer.add(_APPEARED_MODE, 2)
-    writer.add(0, 1)  # No events.
+    writer.add(int(bool(deeds)), 1)
+    for deed in deeds:
+        writer.add(_ACTION_EVENT, 2)
+        writer.add(deed.action, 5)
+        if deed.action == LOADED:
+            writer.add(deed.magazine, 16)
+            writer.add(deed.rounds, 8)
+    if deeds:
+        writer.add(_END_OF_EVENTS, 2)
     writer.add(1, 1)
     writer.add(gait << _STANCE_BITS | stance, _ITEM_BITS)
+    return writer.value, writer.width
+
+
+@dataclass(frozen=True, slots=True)
+class GunEvents:
+    """What a gun did since the last state."""
+
+    seat: int = 0
+    shots: int = 0
+    rounds: int | None = None
+    is_empty: bool = False
+
+
+def gun_state(*guns: GunEvents, is_on_car: bool = False) -> tuple[int, int]:
+    """Return the state of a mounted gun, or of a car with guns, that soldiers of the map fire, and its width.
+
+    [CONFIRMED: experiment] ``rounds`` is what is in the gun when he sits down. After the last shot it says
+    that it is empty; that he loads it is not said.
+    """
+    writer = BitWriter()
+    writer.add(0, 1)  # It stays where it is.
+    writer.add(1, 1)
+    for gun in guns:
+        if gun.rounds is not None:
+            writer.add(_GUN_VALUE, 3)
+            writer.add(gun.seat, 3)
+            writer.add(gun.rounds, 10)
+        for _ in range(gun.shots):
+            writer.add(_GUN_SHOT, 3)
+            writer.add(gun.seat, 3)
+            writer.add(0, 2)
+        if gun.is_empty:
+            writer.add(_GUN_STOPS, 3)
+            writer.add(gun.seat, 3)
+    writer.add(_END_OF_GUN_EVENTS, 3)
+    if is_on_car:
+        writer.add(0, 1)  # Nothing about the engine.
     return writer.value, writer.width
 
 

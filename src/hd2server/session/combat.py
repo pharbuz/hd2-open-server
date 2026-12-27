@@ -29,17 +29,21 @@ from hd2server.gamefiles.figures import CROUCHING, HELMET, LYING, STANDING, Figu
 from hd2server.session.snapshot import Shot, Vector
 
 HELMET_CHANCE = 0.7  # [CONFIRMED: static] That a helmet stops a shot.
-PISTOLS = frozenset({0, 1, 2, 3, 5})  # They do not fit on the shoulder.
+# The class of pistols in `items.sav` [CONFIRMED: game files]. They do not fit on the shoulder.
+PISTOLS = frozenset({0, 1, 2, 3, 5, 260, 261})
 KNIVES = {56: 500, 57: 500}  # Power by item number: the German and the British one.
 STAB_REACH = 1.2  # Metres [CONFIRMED: static].
 _HELMET_FACTOR, _HELMET_ABSORBS = 0.2, 30
 _MAX_DISTANCE = 1000.0  # Metres; far beyond the point where every weapon's damage is zero.
 _FLOAT = Struct("<f")
+# Metres between a shooter and the muzzle: the weapon's height and length, and what the last
+# known position may be behind.
+MAX_MUZZLE_DISTANCE = 4.0
 
 
 @dataclass(frozen=True, slots=True)
 class Weapon:
-    power: int
+    power: float
     reach: float  # Metres without loss.
     falloff: float  # Loss per metre after that.
 
@@ -47,7 +51,8 @@ class Weapon:
         return max(0.0, self.power - self.falloff * max(0.0, distance - self.reach))
 
 
-# By item number: the firearms that fit into a soldier's hands.
+# By item number: the firearms that fit into a soldier's hands, with the numbers of the base game. Those of
+# the game that is played come first (``arms.py``).
 WEAPONS = {
     0: Weapon(300, 15, 14),  # Parabellum P08
     1: Weapon(216, 15, 8),  # Enfield .38
@@ -78,10 +83,18 @@ WEAPONS = {
     28: Weapon(480, 75, 2),  # BAR
     29: Weapon(550, 75, 2),  # Bren
     31: Weapon(480, 84, 2),  # Degtyarev
+    260: Weapon(275, 15, 13),  # Parabellum P08 with silencer
+    262: Weapon(385, 82, 1.5),  # Gewehr 43
+    263: Weapon(425, 80, 1.65),  # MAS 36
 }
 # Machine guns that are mounted, by the item number of what they fire [CONFIRMED: experiment for
-# 211 and 216]: Type 97, the Tiger's MG 34 and MG 42.
-MOUNTED = {199: Weapon(750, 200, 2), 211: Weapon(450, 75, 2), 216: Weapon(725, 75.4, 2)}
+# 211 and 216; the weapon 34 of ``items.sav`` for 202]: M1919, Type 97, the Tiger's MG 34 and MG 42.
+MOUNTED = {
+    202: Weapon(705, 85.3, 2),
+    199: Weapon(750, 200, 2),
+    211: Weapon(450, 75, 2),
+    216: Weapon(725, 75.4, 2),
+}
 # Head gear of the class that includes the helmet that was tested (69); the game's names of all
 # these items are helmets. Caps and berets are another class.
 HELMETS = frozenset({27, 32, 69, *range(73, 87), 227})
@@ -122,14 +135,14 @@ class Hit:
 HEAD = HELMET  # A head without one is the part that the cylinders call the neck.
 _WIDEST = 1.5  # Metres; no part of a soldier is farther from the axis.
 _BELOW_TOP = 0.18  # Metres from the top of the body to the place of the head.
-TRUNK, _NECK, _ARM, _LEG = 0, 1, 2, 6  # Arms are 2-5 and legs 6-9; which one does not matter.
+TRUNK, NECK, _ARM, _LEG = 0, 1, 2, 6  # Arms are 2-5 and legs 6-9; which one does not matter.
 # The original server's places of hits are this far before the middle of the body.
 _BEFORE_AXIS = 0.55
 
 # The outer parts come last: a shot that also goes through the trunk counts for the trunk.
 _STANDING = (
     Part(HEAD, 1.63, 1.85, 0.15),
-    Part(_NECK, 1.5, 1.63, 0.15),
+    Part(NECK, 1.5, 1.63, 0.15),
     Part(TRUNK, 1.0, 1.5, 0.15),
     Part(_LEG, 0.0, 1.0, 0.18),
     Part(_ARM, 1.0, 1.5, 0.32),
@@ -147,7 +160,7 @@ _BODIES = {CROUCHING: _CROUCHING, LYING: _LYING}
 PART_FACTORS = {
     HEAD: 5.0,
     TRUNK: 1.0,
-    _NECK: 5.0,
+    NECK: 5.0,
     **dict.fromkeys(range(2, 6), 0.2),
     **dict.fromkeys(range(6, 10), 0.33),
 }

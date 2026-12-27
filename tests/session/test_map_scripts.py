@@ -9,6 +9,7 @@ from dataclasses import replace
 import pytest
 
 from conftest import GAME_DIR
+from hd2server.bits import BitWriter
 from hd2server.gamefiles.game_map import GameFiles, MapModels
 from hd2server.gamefiles.items import ITEM_TABLE, Item, Kind, read_items
 from hd2server.gamefiles.map_objects import ZoneArea, load_objects
@@ -213,6 +214,26 @@ def test_what_happens_to_things() -> None:
     assert stage.fight.doors.state(_LEFT) == 0
 
 
+def test_a_script_moves_the_barrier() -> None:
+    """Recorded on Burgundy1: up, up again, down, and down again; who joins learns how it stands."""
+    moves = "; delay(100); ".join(f"SetActorState(p, {state})" for state in (1, 1, 0, 0, 1))
+    stage = _stage(lever=f'frame p; FRM_FindFrame(p, "pole"); {moves};')
+    points = stage.fight.points
+    assert points is not None
+    pole = world.Barrier(55)
+    things = replace(points.world, things=(*points.world.things, pole))
+    stage.set_points(replace(points, world=things, entities={**points.entities, "pole": 55}))
+    run_action(lambda: stage.play(1))
+    up, down = bytes.fromhex("ed0626"), bytes.fromhex("ed8626")
+    assert stage.sent == [up, up, down, down, up]
+    for used, state in ((stage.fight.used, 0), ((), 1)):
+        writer = BitWriter()
+        pole.write(writer, used)
+        assert (writer.width, writer.to_bytes()) == (2, bytes([state]))
+    stage.fight.clear()
+    assert not stage.fight.used  # In a new round it is down again.
+
+
 def test_everybody_in_the_box_dies() -> None:
     stage = _stage(gun='frame b; FRM_FindFrame(b, "box"); HUMAN_KillAllInBox(b);')
     stage.peers[0].position = _HERE
@@ -346,6 +367,45 @@ def test_a_door_that_a_script_locks_meanwhile_stays(monkeypatch: pytest.MonkeyPa
         assert len(stage.sent) == 3 and own.state(_LEFT) == 4
 
     asyncio.run(use())
+
+
+def test_doors_that_close_by_themselves() -> None:
+    """As recorded on Burgundy2 and Burgundy3, 2026-12-26: after 15 s, counted from the last opening."""
+    stage = _stage(right='OnUse() { SaveGameValue("used", _LoadGameValue("used") + 1); }')
+    left, right = (world.Door(e, other_wing=o) for e, o in ((_LEFT, _RIGHT), (_RIGHT, _LEFT)))
+    points = stage.fight.points
+    assert points is not None
+    others = tuple(t for t in points.world.things if t.entity not in (_LEFT, _RIGHT))
+    pair = replace(left, closes=True), replace(right, closes=True)
+    stage.set_points(replace(points, world=replace(points.world, things=(*others, *pair))))
+    own, sent = stage.fight.doors, stage.sent
+    sent.clear()
+    own.move(_LEFT, opening=True)
+    stage.play(4)
+    own.move(_LEFT, opening=True)
+    stage.play(14.7)
+    assert len(sent) == 2
+    stage.play(0.6)
+    assert sent[2:] == [world.World(pair, 200).end_of_use(_LEFT, opening=False)]
+    assert (own.state(_LEFT), own.state(_RIGHT)) == (0, 0)
+    assert stage.fight.scripts._saved == {"used": 3}
+
+    own.move(_LEFT, opening=True)
+    own.move(_LEFT, opening=False)
+    stage.play(16)
+    assert len(sent) == 5
+    stage.set_points(replace(points, world=replace(points.world, things=(*others, left, right))))
+    own.move(_LEFT, opening=True)
+    stage.play(20)
+    assert len(sent) == 6  # The map does not say that these close.
+
+    stage.set_points(replace(points, world=replace(points.world, things=(*others, *pair))))
+    own.move(_LEFT, opening=True)
+    stage.play(5)
+    stage.fight.clear()  # A new round has its doors as the map begins.
+    sent.clear()
+    stage.play(20)
+    assert sent == []
 
 
 def test_a_charge_without_a_fuse_stays(monkeypatch: pytest.MonkeyPatch) -> None:

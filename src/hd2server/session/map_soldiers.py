@@ -45,6 +45,7 @@ class MapSoldier:
     was_woken: bool = False
     animation: tuple[str, int] = ("", 0)  # One that goes on, and its time.
     body: tuple[int, int] | None = None  # The bits of the place where a dead one lies.
+    seat: tuple[int, int] | None = None  # The gun behind which he sits, and the place there.
 
     def _things(self) -> tuple[dict[int, int], dict[int, int], list[int]]:
         """Return all things by object, those in the fixed places, and those in the backpack."""
@@ -60,7 +61,10 @@ class MapSoldier:
 
     def write(self, writer: BitWriter, used: Collection[int]) -> None:
         items, worn, backpack = self._things()
-        writer.add(0, 1)  # Not in a car or at a gun.
+        writer.add(int(self.seat is not None), 1)
+        if self.seat is not None:
+            writer.add(self.seat[0], 10)
+            writer.add(self.seat[1], 5)
         soldier = Loadout(
             preset=b"",
             soldier=self.soldier,
@@ -97,3 +101,8 @@ class Stationed:
     position: Vector
     yaw: float  # Radians.
     party: int = 2  # 2: an enemy.
+    sight: float = 0.0  # Metres, and so is
+    hearing: float = 0.0
+    shooting: int = 0  # Per cent.
+    reactions: int = 100
+    voices: int = 0  # Which set of them; the first one is empty.

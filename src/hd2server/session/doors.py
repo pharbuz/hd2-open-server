@@ -7,10 +7,12 @@ import logging
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
+from hd2server.gamefiles.game_map import GameMap
 from hd2server.session import reports
 from hd2server.session.peer import Peer
 from hd2server.session.script_machine import PASS
-from hd2server.session.world import NO_KEY, Door, World, door_locked, door_wrong_key
+from hd2server.session.snapshot import Vector
+from hd2server.session.world import NO_KEY, Barrier, Door, World, door_locked, door_wrong_key
 
 if TYPE_CHECKING:
     from hd2server.session.fight import Fight
@@ -18,6 +20,7 @@ if TYPE_CHECKING:
 _MOVE_TIME = 0.75  # From the request to the movement in seconds; 0.65 to 0.78 in 28 recorded uses.
 # What scripts are told of a door; the two in the middle while it moves.
 _IS_CLOSED, _IS_OPEN, _OPENS, _CLOSES, _IS_LOCKED = range(5)
+_STAYS_OPEN = 15.0  # Seconds from the opening [CONFIRMED: static, 0x624CC0; experiment].
 _LOG = logging.getLogger(__name__)
 
 
@@ -26,13 +29,35 @@ class Doors:
         self._fight = fight
         self._locks: dict[int, bool] = {}  # Those that a script or a player has changed.
         self._moving: dict[int, float] = {}  # For how many passes of the scripts still.
+        self._closing: dict[int, int] = {}  # After how many passes the open ones close.
         self._world: World | None = None  # With these locks.
+        self._leaves: dict[int, GameMap] = {}  # The boxes of the closed doors.
 
     def clear(self) -> None:
         """Put the locks back as the map begins."""
         self._locks.clear()
         self._moving.clear()
-        self._world = None if self._fight.points is None else self._fight.points.world
+        self._closing.clear()
+        self._leaves.clear()
+        points = self._fight.points
+        self._world = None if points is None else points.world
+        if points is None:
+            return
+        for part in points.doors:
+            if (entity := points.entities.get(part.owner)) is not None:
+                leaf = self._leaves.setdefault(entity, GameMap())
+                leaf.add_box(part.places, part.low, part.high)
+
+    def hides(self, origin: Vector, direction: Vector, length: float) -> bool:
+        """Tell whether a closed door stands in the way of a look [CONFIRMED: experiment on Burgundy2].
+
+        One that is open hides nobody here, wherever its leaf is now.
+        """
+        return any(
+            leaf.first_surface(origin, direction, length) is not None
+            and self.state(entity) in (_IS_CLOSED, _IS_LOCKED)
+            for entity, leaf in self._leaves.items()
+        )
 
     def now(self, world: World) -> World:
         """Return the world with the locks as they are, for somebody who joins."""
@@ -70,6 +95,12 @@ class Doors:
     def go_through(self) -> None:
         """Let a pass of the scripts go by."""
         self._moving = {door: left - 1 for door, left in self._moving.items() if left > 1}
+        for entity in self._closing:
+            self._closing[entity] -= 1
+        for entity in sorted(door for door, left in self._closing.items() if left <= 0):
+            # The other wing may have closed this one a moment ago.
+            if self._closing.pop(entity, None) is not None:
+                self.move(entity, opening=False)
 
     def lock(self, entity: int, *, is_locked: bool) -> None:
         if self._can_be(entity, is_locked=is_locked):
@@ -92,7 +123,13 @@ class Doors:
         self._world = self.now(self._world)
 
     def move(self, entity: int, *, opening: bool) -> bool:
-        """Open or close a door [CONFIRMED: static, 0x624CC0]; False if it is none."""
+        """Open or close a door [CONFIRMED: static, 0x624CC0] or a barrier; False if it is neither."""
+        for thing in () if self._world is None else self._world.things:
+            if isinstance(thing, Barrier) and thing.entity == entity:
+                (self._fight.used.add if opening else self._fight.used.discard)(entity)
+                # Also if it stands so already [CONFIRMED: experiment].
+                self._fight.broadcast(thing.moved(is_up=opening))
+                return True
         if self._door(entity) is None or self._world is None:
             return False
         self._fight.broadcast(self._world.end_of_use(entity, opening=opening))
@@ -107,6 +144,9 @@ class Doors:
             else:
                 self._fight.used.add(moved.entity)
             self._moving[moved.entity] = moved.seconds / PASS
+            self._closing.pop(moved.entity, None)
+            if opening and moved.closes:
+                self._closing[moved.entity] = round(_STAYS_OPEN / PASS)
         for wing in world.wings(entity):
             self._fight.scripts.happen(wing.entity, "onuse")
 

@@ -13,8 +13,10 @@ from hd2server.gamefiles.map_bombs import MapBomb, Part
 from hd2server.gamefiles.map_objects import Actor, ActorType, MapObjects
 from hd2server.gamefiles.obstacles import Obstacle
 from hd2server.gamefiles.scene import Place, chunks, rotate, text
+from hd2server.gamefiles.scenery import Scenery
 from hd2server.gamefiles.script_language import Call, Code
 from hd2server.gamefiles.stands import Stand
+from hd2server.gamefiles.voices import VoiceSets
 from hd2server.gamefiles.ways import Ways
 from hd2server.session import messages
 from hd2server.session.loadout import IN_BACKPACK
@@ -56,7 +58,8 @@ _WITHOUT_STATE = frozenset(
         ActorType.SPECTATOR,
     }
 )
-_DOOR_CHUNKS, _DOOR_WING = 39, 0x67  # Where they begin; the one with the other wing's name.
+_DOOR_CHUNKS = 39  # Where they begin.
+_DOOR_WING, _DOOR_CLOSES = 0x67, 0x68  # The other wing's name; 1 if it closes by itself.
 _DOOR_STATE, _DOOR_KEY, _DOOR_LOCKED = 4, 28, 32  # Places in the data of a door,
 _DOOR_ANGLE = 8  # Radians, then radians a second [CONFIRMED: static, 0x625AB0].
 _OPEN_STATES = (1, 2)  # and the states that mean open.
@@ -75,6 +78,7 @@ _BLAST = Struct("<13x2f")
 # The data of a soldier: its party, 1, its health, eleven numbers and which one it is among those whom
 # players can choose, -1 for none.
 _SOLDIER = Struct("<x3I11II")
+_REACTIONS, _SHOOTING, _SIGHT, _VOICES, _HEARING = 4, 5, 10, 11, 12  # After the party.
 # [CONFIRMED: experiment] The sides of the parties in the rosters of the nine missions: the enemies,
 # people who take no part, comrades and prisoners. The last two are as the table of soldiers says.
 _SIDES = {2: AXIS, 3: AXIS, 4: ALLIES, 5: AXIS}
@@ -131,7 +135,10 @@ class SpawnPoints:
     stands: Mapping[str, Stand] = field(default_factory=dict)  # What a program can name,
     entities: Mapping[str, int] = field(default_factory=dict)  # and which of that are things.
     speeches: Mapping[int, float] = field(default_factory=dict)  # Seconds of the spoken lines.
-    ways: Ways = field(default_factory=Ways)  # Where the soldiers walk.
+    voices: VoiceSets = ()  # How far each line of each voice is heard.
+    ways: Ways = field(default_factory=Ways)  # Where the soldiers walk
+    roads: Ways = field(default_factory=Ways)  # and drive.
+    scenery: tuple[Scenery, ...] = ()  # What breaks.
 
     @property
     def objectives(self) -> frozenset[int]:
@@ -170,7 +177,7 @@ def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
         world = World(
             tuple(_things(objects, geometry)),
             first_start,
-            objects.groups,
+            len(objects.scenery),
             objects.can_fall,
             objects.wires,
             scripted.weather,
@@ -196,7 +203,10 @@ def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
         objects.stands,
         entities,
         objects.speeches,
+        objects.voices,
         objects.ways,
+        objects.roads,
+        objects.scenery,
     )
 
 
@@ -209,8 +219,21 @@ def _posts(objects: MapObjects, world: World) -> Iterator[Stationed]:
             if name not in places:
                 raise ValueError(f"the soldier {name} has no place")
             x, _, z = rotate(places[name].rotation, (0.0, 0.0, 1.0))
-            (party,) = unpack_from("<I", objects.actors[thing.entity - FIRST_ENTITY].data, 1)
-            yield Stationed(name, thing, places[name].position, atan2(z, x), party)
+            party, *numbers = _SOLDIER.unpack_from(objects.actors[thing.entity - FIRST_ENTITY].data)
+            sight, hearing = float(numbers[_SIGHT]), float(numbers[_HEARING])
+            place = places[name].position
+            yield Stationed(
+                name,
+                thing,
+                place,
+                atan2(z, x),
+                party,
+                sight,
+                hearing,
+                numbers[_SHOOTING],
+                numbers[_REACTIONS],
+                numbers[_VOICES],
+            )
 
 
 def _lying(objects: MapObjects) -> Iterator[Lying]:
@@ -222,12 +245,12 @@ def _lying(objects: MapObjects) -> Iterator[Lying]:
         yield Lying(number, item.item, item.number, item.place.position, yaw, pitch)
 
 
-def _other_wing(data: bytes) -> str:
-    """Return the name of a double door's other wing in lower case, or nothing."""
+def _of_door(data: bytes, wanted: int) -> bytes:
+    """Return what a chunk of a door's data holds, or nothing."""
     for number, start, end in chunks(data, min(_DOOR_CHUNKS, len(data)), len(data)):
-        if number == _DOOR_WING:
-            return text(data[start:end]).lower()
-    return ""
+        if number == wanted:
+            return data[start:end]
+    return b""
 
 
 def _things(objects: MapObjects, geometry: Geometry) -> Iterator[Thing]:
@@ -241,7 +264,7 @@ def _things(objects: MapObjects, geometry: Geometry) -> Iterator[Thing]:
         if actor.kind == ActorType.DOOR:
             (state,) = unpack_from("<I", actor.data, _DOOR_STATE)
             (key,) = unpack_from("<i", actor.data, _DOOR_KEY)
-            wing = doors.get(_other_wing(actor.data))
+            wing = doors.get(text(_of_door(actor.data, _DOOR_WING)).lower())
             angle, speed = unpack_from("<2f", actor.data, _DOOR_ANGLE)
             yield Door(
                 entity,
@@ -250,6 +273,7 @@ def _things(objects: MapObjects, geometry: Geometry) -> Iterator[Thing]:
                 None if wing == entity else wing,
                 key,
                 angle / speed if speed > 0 else 0.0,
+                any(_of_door(actor.data, _DOOR_CLOSES)),
             )
         elif actor.kind == ActorType.SWITCH:
             (state,) = unpack_from("<I", actor.fields()[_SWITCH_STATE])
@@ -266,7 +290,10 @@ def _things(objects: MapObjects, geometry: Geometry) -> Iterator[Thing]:
             numbers = tuple(item.number for item in own)
             seats = objects.gunners.get(actor.name, ())
             posture = objects.postures.get(actor.name)
-            yield Gun(entity, own[0].item if own else 0, numbers, seats, posture=posture)
+            weapon = objects.weapons.get(actor.name)
+            item = own[0].item if own else 0
+            mount = objects.mounts.get(actor.name)
+            yield Gun(entity, item, numbers, seats, posture=posture, weapon=weapon, mount=mount)
         elif actor.kind == ActorType.ANIMATION:
             yield Animation(entity)
         elif actor.kind == ActorType.BLAST:

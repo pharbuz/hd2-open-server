@@ -16,6 +16,7 @@ Early development. Implemented and covered by tests:
 - Several players: teams, spawn places, movement, shots, weapon changes, doors, chat, joining and
   leaving during a round.
 - Hits, damage by weapon, distance and part of the body, helmets, death, score and respawn.
+- Panzerfaust, bazooka and Panzerschreck (with `--game-dir`).
 - Knives, falls, and the weapon that a player takes out of the bags during the game.
 - Grenades and mines (with `--game-dir`), and the gun that a player hangs on the shoulder.
 - Walls and other things that weaken or stop bullets, read from your own copy of the game (`--game-dir`).
@@ -25,14 +26,14 @@ Early development. Implemented and covered by tests:
 - An administrator who sends players away, changes the map, begins it again and changes the rules during the game.
 - All eight deathmatch maps and all twelve occupation maps with their own start positions, doors, guns, cars and weather, read from your copy of the game.
 - Driving cars and firing mounted guns, cars that can be shot and blown up, also by heavy mines (with `--game-dir`); weapons that players drop, lose and take up.
-- Cooperative missions of Sabre Squadron with soldiers who walk where their scripts send them, but do not fight yet (`--style cooperative`).
+- Cooperative missions of Sabre Squadron with soldiers who walk where their scripts send them, who fight, search for the players and go back to their work, or give up (`--style cooperative`).
 - Doors that are locked and unlocked with a key, and things taken from the dead (tried with scripted clients only).
 - Rounds that end by time or points and begin again after a warm-up; the next map after some rounds.
 
 Verified with real clients: two Windows clients on one LAN played Africa1 deathmatch together,
 saw each other move and shoot, killed each other, respawned, chatted, and left and rejoined. One client also started and walked on Burma1 and started on Africa5.
 More than two were only tested with scripted clients.
-Two real clients sat in one moving truck and in a Tiger, and saw its cannon wreck another tank. One real client also drove a truck, fired mounted guns and dropped and took up its weapon, and took grenades and ammunition out of the boxes of Burma1. Not verified: public server-list visibility. Cooperative was tried with one real client on Libya1 and Burgundy2; the enemies do not notice anybody or shoot yet. One real client laid both charges of Czech1; one was the VIP of Czech2 and saw it from the other side; one brought the documents of Burma1, and saw the objectives of Burma2 and Czech3 reached by scripted clients. Arctic3 and Africa1 were only entered; Africa3, Africa4 and Arctic1 were not seen by a real client. With the Sabre Squadron client Africa1, Libya1, Poland, Alps3 and Ardennes1 were tried (Windows). Burgundy3, Ardennes2 and Normandy4 were played by scripted clients only, and most of the equipment that the add-on brings was not tried. Most of the administrator's commands, among them six of the 15 rules, were typed in the console of a real client.
+Two real clients sat in one moving truck and in a Tiger, and saw its cannon wreck another tank. One real client also drove a truck, fired mounted guns and dropped and took up its weapon, and took grenades and ammunition out of the boxes of Burma1. Not verified: public server-list visibility. Two real clients saw the mission Libya1 from start to end, while a helper on the server carried out its deeds; Burgundy2 was tried with one. One real client laid both charges of Czech1; one was the VIP of Czech2 and saw it from the other side; one brought the documents of Burma1, and saw the objectives of Burma2 and Czech3 reached by scripted clients. Arctic3 and Africa1 were only entered; Africa3, Africa4 and Arctic1 were not seen by a real client. With the Sabre Squadron client Africa1, Libya1, Poland, Alps3 and Ardennes1 were tried (Windows). Burgundy3, Ardennes2 and Normandy4 were played by scripted clients only, and most of the equipment that the add-on brings was not tried. Most of the administrator's commands, among them six of the 15 rules, were typed in the console of a real client.
 Details: [`STATUS.md`](STATUS.md) and [`PLAN.md`](PLAN.md).
 
 ## Platforms
@@ -88,7 +89,7 @@ uv run python -m hd2server.server --game-dir "game" --sabre-squadron --style obj
 ```
 
 `--style cooperative` plays the nine missions of the add-on for up to 6 players. The scripts of a mission run: objectives, start zones,
-subtitles, doors, explosions; Brest was won by scripted players as on the original. **Not finished:** the enemies walk where their scripts send them and can be shot, but they do not notice anybody and do not shoot. `--coop-lives LIVES` (default 30, -1: no limit) are for all players together,
+subtitles, doors, explosions. Scripted players won all nine in the tests, where nobody can hurt them and soldiers and cars are put in place; nobody has won one with real clients by play alone yet. The enemies walk where their scripts send them and can be shot, and they see the players and hear their shots and those of their comrades, which starts the alarm of their script. Whom his script then lets fight attacks or defends himself, looks for them when he does not see them any more, and goes back to his work. With enough shots past him he makes a last stand, raises his hands or runs away. He uses mounted machine guns and cannons. Soldiers drive cars and tanks where their scripts send them, and fire their guns. `--coop-lives LIVES` (default 30, -1: no limit) are for all players together,
 besides the first one of each; `--coop-difficulty 1` to `4` (default 3).
 
 ```bash
@@ -155,5 +156,8 @@ Runner settings (`HD2_*` variables or a local `.hd2dev.toml`) are described in
 
 This is an unofficial fan project, not affiliated with the game's developers or
 publishers. It contains no original game code or assets; you need your own copy of the
-game for interoperability testing. `pyproject.toml` declares the MIT license; a license
-file has not been added yet.
+game for interoperability testing.
+
+The code and documentation of this project are licensed under the
+[MIT License](LICENSE). The license does not cover the original game, its
+files or its trademarks, which belong to their owners.

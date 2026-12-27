@@ -57,7 +57,6 @@ from hd2server.session.snapshot import (
 )
 from hd2server.session.soldiers import MEASURED, Soldier
 from hd2server.session.vehicles import Vehicles
-from hd2server.session.world import Ground
 from hd2server.udp import Address
 
 _PERIODIC_INTERVAL = 5.05  # seconds between clock updates, as recorded
@@ -146,7 +145,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
 
     def set_items(self, table: Mapping[int, Item], figures: Figures | None = None) -> None:
         """Tell about items, without which nobody can take anything, and the shape of soldiers."""
-        self._fight.things.table, self._fight.figures = table, figures
+        self._fight.set_items(table)
+        self._fight.figures = figures
 
     def set_map(
         self,
@@ -168,12 +168,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
             map_settings if self.rules is None else map_settings.with_rules(self.rules)
         )
         self._spawn_points = spawn_points
-        self._fight.points, self._fight.walls = spawn_points, walls
-        self._fight.troops.set_points(spawn_points)
-        self._fight.clear()
+        self._fight.set_map(spawn_points, walls)
         world = None if spawn_points is None else spawn_points.world
-        self._vehicles.set_world(world)
-        self._fight.supplies.set_world(world)
         self._occupation.set_world(world, front_line=front_line)
         self._occupation.set_objectives(objectives)
         self._sides.set_shares(balanced)
@@ -400,18 +396,24 @@ class GameSessionHost(asyncio.DatagramProtocol):
             self._drop(silent, "player timed out")
         if self.rounds.started_at is not None:
             self._fight.scripts.advance(now)
+            self._fight.blasts.advance()
         self.rounds.advance(now)
         self._ask_for_answers(now)
         self.administration.look(now)
         for peer in self._loaded_peers():
             self._send(peer, (self._next_update(peer),))
             self._resend_oldest(peer, now)
-        states = self._fight.troops.states()
-        if states is not None:
+        for states in (self._fight.troops.states(), self._fight.guns.states()):
+            if states is None:
+                continue
             for peer in self._loaded_peers():
                 self._send(peer, (self._next_update(peer, states),))
         if self._spawn_points is not None:
-            for pose in self._vehicles.poses(now, self._spawn_points.geometry):
+            drivers = self._fight.drivers
+            for pose in (
+                *self._vehicles.poses(now, self._spawn_points.geometry, drivers.under_way),
+                *drivers.states(now),
+            ):
                 for peer in self._loaded_peers():
                     self._send(peer, (self._next_update(peer, pose),))
 
@@ -450,21 +452,10 @@ class GameSessionHost(asyncio.DatagramProtocol):
         """Answer a loaded map with all players and, for the first one, start the round."""
         players = {p.number: (p.dpnid, p.name, p.score, p.soldier()) for p in self._peers.values()}
         points = self._spawn_points or AFRICA1  # Without a known map nobody can play anyway.
-        world = points.world
         peer.loaded = True
-        things = self._fight.things
-        mines = [mine for mine, _ in things.mines]
-        ground = Ground(
-            things.next_number,
-            tuple(things.lying.values()),
-            points.geometry,
-            tuple(mines),
-            world.wires,
-        )
-        world = self._occupation.now(self._vehicles.now(world))
-        world = self._fight.charges.now(self._fight.supplies.now(world, monotonic()))
-        world = self._fight.scripts.now(self._fight.doors.now(self._fight.troops.now(world)))
-        self._send_reliable(peer, messages.roster(players, world, self._fight.used, ground))
+        world = self._fight.now(self._occupation.now(self._vehicles.now(points.world)))
+        used, ground = self._fight.used, self._fight.ground
+        self._send_reliable(peer, messages.roster(players, world, used, ground))
         for other in self._peers.values():
             if other.in_game:
                 peer.announced[other.number] = peer.last_sent
@@ -513,6 +504,11 @@ class GameSessionHost(asyncio.DatagramProtocol):
                 return first
         return None
 
+    def _take_objects(self, first: int, count: int) -> None:
+        """Give out numbers that are free; a new weapon does not have the rounds of an old one."""
+        self._fight.magazines.forget(range(first, first + count))
+        self.rounds.next_object = first + count
+
     def _spawn(self, peer: Peer, loadout: Loadout) -> None:
         """Put a player on the map: for the first time or with a new life."""
         points = self._spawn_points
@@ -558,7 +554,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         peer.begin_life(spawn, place, loadout, first_object)
         peer.active_at = monotonic()
         peer.protected_until = peer.active_at + self._fight.spawn_protection
-        self.rounds.next_object = first_object + loadout.object_count
+        self._take_objects(first_object, loadout.object_count)
         state = appeared((spawn.x, spawn.y, spawn.z), points.geometry)
         self._broadcast(body, encode_snapshot(peer.number, *state))
         for other in self._loaded_peers():
@@ -635,7 +631,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         if isinstance(report, reports.Fall):
             self._fight.fall(peer, report)
         elif isinstance(report, reports.LayingMine):
-            self._fight.begin_laying(peer)
+            self._fight.mines.begin(peer)
         elif isinstance(report, reports.Dropping):
             self._fight.things.drop(peer, report)
         elif isinstance(report, reports.Taking):
@@ -643,7 +639,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         elif isinstance(report, reports.TakingSupplies):
             number = self._free_objects(1)
             if number is not None and self._fight.supplies.take(peer, report, number, monotonic()):
-                self.rounds.next_object = number + 1
+                self._take_objects(number, 1)
         elif isinstance(report, reports.LostCar):
             self._fight.wrecks.lose(report.entity, peer)
         elif isinstance(report, reports.FuelLeft):
@@ -708,14 +704,14 @@ class GameSessionHost(asyncio.DatagramProtocol):
         # event allowance. A state has at most one shot.
         if not newest:
             for shot in state.shots[:1]:
-                self._fight.shoot(peer, shot)
+                if shot.stab or self._fight.magazines.takes_shot(peer, shot):
+                    self._fight.shoot(peer, shot)
             for throw in state.throws[:1]:
-                self._fight.throw(peer, throw)
-            for magazine in state.used_up[:1]:
-                if magazine in peer.items and magazine not in peer.worn.values():
-                    peer.use_up(magazine)
+                self._fight.grenades.throw(peer, throw)
+            for load in state.loads[:1]:
+                self._fight.magazines.load(peer, load)
         elif peer.seat is None and (state.position is not None or state.step is not None):
-            self._fight.step_on_mine(peer)
+            self._fight.mines.step_on(peer)
 
     def _relay_vehicle(self, peer: Peer, state: VehicleState, *, newest: bool) -> None:
         """Pass on what a driver or gunner does; everybody knows the things of the map."""
@@ -729,9 +725,12 @@ class GameSessionHost(asyncio.DatagramProtocol):
         for shot in state.shots[:1]:  # As for the player's own gun.
             # Reliable states have counted against the allowance already.
             if not newest or peer.event_allowance.take():
-                self._fight.fire(peer, shot, self._vehicles.ammunition(state))
+                ammunition = self._vehicles.ammunition(state)
+                if (gun := self._vehicles.gun(state.entity)) is not None:
+                    ammunition = self._fight.guns.ammunition(gun)
+                self._fight.fire(peer, shot, ammunition, self._vehicles.weapon(state))
         for car in steps:
-            if self._fight.drive_over_mine(peer, car):
+            if self._fight.mines.drive_over(peer, car):
                 break
 
     def _find_peer(self, number: int, addr: Address) -> Peer | None:

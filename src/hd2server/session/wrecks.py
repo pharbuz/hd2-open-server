@@ -13,7 +13,6 @@ docs/reference/session-transport-31568.md, "Damage to cars".
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterator
 from dataclasses import dataclass
 from math import dist, hypot
 from typing import TYPE_CHECKING
@@ -23,6 +22,7 @@ from hd2server.gamefiles.bodywork import Box, PartKind, Seen
 from hd2server.gamefiles.game_map import GameMap
 from hd2server.gamefiles.turrets import Turns
 from hd2server.session import combat, explosions
+from hd2server.session.peer import Peer
 from hd2server.session.snapshot import Shot, Vector
 from hd2server.session.world import (
     Car,
@@ -36,7 +36,7 @@ from hd2server.session.world import (
 if TYPE_CHECKING:
     from hd2server.session.bodies import Body
     from hd2server.session.fight import Fight
-    from hd2server.session.peer import Peer
+    from hd2server.session.troops import MapBody
     from hd2server.session.vehicles import Vehicles
 
 _MOST_WHEELS_LOST = 6  # The first ones, each with an even chance.
@@ -92,7 +92,7 @@ class Wrecks:
 
     # --- Shots -------------------------------------------------------------
 
-    def meet(self, shot: Shot, shooter: Peer | None = None) -> Met | None:
+    def meet(self, shot: Shot, shooter: Body | None = None) -> Met | None:
         """Return what a shot hits first, except the car in which the shooter sits."""
         own = None if shooter is None or shooter.seat is None else shooter.seat[0]
         found = [
@@ -125,7 +125,7 @@ class Wrecks:
         distance, plate, seat = min(ways, key=lambda way: way[0])
         return Met(car, armour, distance, plate, seat, start, direction, turns)
 
-    def see(self, shot: Shot, shooter: Peer) -> tuple[Car, Seen] | None:
+    def see(self, shot: Shot, shooter: Body) -> tuple[Car, Seen] | None:
         """Return which car a shot hits first where it can be seen, and what of it."""
         own = None if shooter.seat is None else shooter.seat[0]
         found = [
@@ -177,7 +177,7 @@ class Wrecks:
         if seen.tyre is not None:
             self._fight.broadcast(car_tyre(car.entity, seen.tyre))
 
-    def hit_by_bullet(self, met: Met, shot: Shot, damage: float, by: Peer) -> None:
+    def hit_by_bullet(self, met: Met, shot: Shot, damage: float, by: Peer | MapBody) -> None:
         if damage <= 0:
             return
         if met.plate is None:
@@ -207,12 +207,14 @@ class Wrecks:
             delay, self._burn_out, met.car.entity, by, self._fight.restarts
         )
 
-    def _burn_out(self, entity: int, by: Peer, restarts: int) -> None:
+    def _burn_out(self, entity: int, by: Peer | MapBody, restarts: int) -> None:
         car = self._vehicles.car(entity)
         if restarts == self._fight.restarts and car is not None:
             self._wreck(car, by)
 
-    def hit_by_shell(self, met: Met, shell: explosions.Explosive, by: Peer) -> explosions.Explosive:
+    def hit_by_shell(
+        self, met: Met, shell: explosions.Explosive, by: Peer | MapBody
+    ) -> explosions.Explosive:
         """Let a shell hit; return what explodes at that place afterwards."""
         if met.plate is None:
             return shell
@@ -230,13 +232,11 @@ class Wrecks:
         plates[number] = max(0, left)
         return rest if left < 0 else None
 
-    def _riders(self, car: Car) -> Iterator[tuple[int, Peer]]:
-        for peer in list(self._fight.peers.values()):
-            if peer.seat is not None and peer.seat[0] == car.entity and peer.health:
-                yield peer.seat[1], peer
+    def _riders(self, car: Car) -> list[tuple[int, Peer | MapBody]]:
+        return self._vehicles.riders(car.entity)
 
     def _hurt_inside(
-        self, met: Met, shot: Shot, damage: float, by: Peer, only: int | None = None
+        self, met: Met, shot: Shot, damage: float, by: Peer | MapBody, only: int | None = None
     ) -> None:
         """Let a bullet hurt whoever sits in its line; their seats do not cover each other."""
         x, y, z = (a + b * met.distance for a, b in zip(shot.muzzle, shot.direction, strict=True))
@@ -267,7 +267,9 @@ class Wrecks:
     def is_open(self, walls: GameMap | None, car: Car, place: Vector) -> bool:
         return walls is None or explosions.is_clear(walls, car.position, place)
 
-    def hit_by_blast(self, car: Car, place: Vector, damage: float, by: Peer | None) -> None:
+    def hit_by_blast(
+        self, car: Car, place: Vector, damage: float, by: Peer | MapBody | None
+    ) -> None:
         """Let an explosion hurt the plate that is nearest to it, on whatever side that is."""
         armour = car.model.armour
         if armour is None or not armour.plates:
@@ -301,12 +303,14 @@ class Wrecks:
             # [CONFIRMED: static, 0x4CA180] The driver counts as who killed the people inside.
             self._wreck(car, None, next(iter(drivers), None))
 
-    def _wreck(self, car: Car, by: Peer | None, driver: Peer | None = None) -> None:
+    def _wreck(
+        self, car: Car, by: Peer | MapBody | None, driver: Peer | MapBody | None = None
+    ) -> None:
         """Destroy a car: everybody inside dies, wheels fly off, and it hurts who is near."""
         now = self._vehicles.car(car.entity)
         if now is None or now.is_wrecked:
             return
-        cause = by if by is not None and self._fight.peers.get(by.number) is by else None
+        cause = by if isinstance(by, Peer) and self._fight.peers.get(by.number) is by else None
         riders = [peer for _, peer in self._riders(now)]
         wheels = [
             number

@@ -48,7 +48,9 @@ def _fly(item: int, direction: Vector, strength: int, walls: GameMap) -> explosi
 def test_damage_matches_the_original(
     item: int, squares: tuple[float, ...], losses: tuple[float, ...]
 ) -> None:
-    computed = explosions.damages(explosions.GRENADES[item], squares)
+    grenade = explosions.GRENADES[item]
+    reach = max(grenade.radius, *squares)
+    computed = [grenade.loss(square, reach) for square in squares]
     assert computed == pytest.approx(losses, abs=2.5)  # The squares were noted with two digits.
 
 

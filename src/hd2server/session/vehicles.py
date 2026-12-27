@@ -14,8 +14,10 @@ from time import monotonic
 
 from hd2server.gamefiles.turrets import Turns
 from hd2server.session import messages, reports, snapshot
+from hd2server.session.bodies import Body
 from hd2server.session.peer import Peer
 from hd2server.session.snapshot import Form, Geometry, Vector, VehicleState
+from hd2server.session.troops import MapBody
 from hd2server.session.world import Car, Gun, World, car_fuel
 
 _DRIVER = 0  # The driver's seat.
@@ -33,6 +35,7 @@ class Vehicles:
         self._peers = peers
         self._broadcast = broadcast
         self._world: World | None = None
+        self.lay: Callable[[Car], Car] = lambda car: car  # How it stands when the map begins.
         self._guns: dict[int, Gun] = {}
         self._cars: dict[int, Car] = {}  # As they stand now.
         self._next_poses_at = 0.0
@@ -40,6 +43,7 @@ class Vehicles:
         self._turned_at: dict[int, float] = {}
         self._drivers: dict[tuple[int, int], Peer] = {}  # Of this round, by car and number.
         self._followed_at: dict[int, float] = {}  # When the last state of a driver came, by car.
+        self._soldiers: dict[tuple[int, int], MapBody] = {}  # Those of the map, by the seat.
 
     def set_world(self, world: World | None) -> None:
         """Take the cars and guns of another map."""
@@ -50,11 +54,12 @@ class Vehicles:
         """Put the cars back to where they stood when the map began."""
         things = () if self._world is None else self._world.things
         self._guns = {thing.entity: thing for thing in things if isinstance(thing, Gun)}
-        self._cars = {thing.entity: thing for thing in things if isinstance(thing, Car)}
+        self._cars = {thing.entity: self.lay(thing) for thing in things if isinstance(thing, Car)}
         self._turns.clear()
         self._turned_at.clear()
         self._followed_at.clear()
         self._drivers.clear()
+        self._soldiers.clear()
 
     def now(self, world: World) -> World:
         """Return the map with the cars where they are, for a player who joins."""
@@ -82,19 +87,16 @@ class Vehicles:
         turns = self._turns.setdefault(
             car.entity, {gun: turret.rest for gun, turret in armour.turrets.items()}
         )
-        for peer in self._peers.values():
-            if peer.seat is None or peer.seat[0] != car.entity or not peer.health:
-                continue
-            gun = peer.seat[1]
+        for gun, who in self.riders(car.entity):
             if gun in turns and not car.is_wrecked:
                 turns[gun] = armour.turrets[gun].follow(
-                    turns[gun], gun, car.place, (peer.yaw, peer.pitch), time
+                    turns[gun], gun, car.place, (who.yaw, who.pitch), time
                 )
         return turns
 
-    def before_look(self, peer: Peer) -> None:
-        """Let the gun of a player turn as far as it came until the eyes move on."""
-        car = None if peer.seat is None else self._cars.get(peer.seat[0])
+    def before_look(self, body: Peer | MapBody) -> None:
+        """Let somebody's gun turn as far as it came until the eyes move on."""
+        car = None if body.seat is None else self._cars.get(body.seat[0])
         if car is not None:
             self.turns(car)
 
@@ -124,7 +126,7 @@ class Vehicles:
                 car = self._cars.get(report.target)
                 if car is not None and car.is_wrecked:
                     return
-                if any(other.seat == seat for other in self._peers.values()):
+                if not self.is_free(seat):
                     return
                 if car is not None:
                     self.turns(car)  # The gun begins to turn now.
@@ -138,6 +140,62 @@ class Vehicles:
         car = self._cars.get(report.target)
         if car is not None and report.action == reports.GET_IN:
             self._broadcast(car_fuel(car.entity, car.fuel))
+
+    def is_free(self, seat: tuple[int, int]) -> bool:
+        """Tell whether neither a player nor a living soldier of the map sits there."""
+        soldier = self._soldiers.get(seat)
+        return not (
+            any(other.seat == seat for other in self._peers.values())
+            or (soldier is not None and soldier.health and soldier.seat == seat)
+        )
+
+    # --- Soldiers of the map ---------------------------------------------------
+
+    @property
+    def guns(self) -> Collection[Gun]:
+        return self._guns.values()
+
+    def gun(self, entity: int) -> Gun | None:
+        return self._guns.get(entity)
+
+    def board(self, body: MapBody, seat: tuple[int, int]) -> bool:
+        """Let a soldier of the map sit down at a gun or in a car; tell whether he does."""
+        car, gun = self._cars.get(seat[0]), self._guns.get(seat[0])
+        place = self._seats_of().get(seat[0], {}).get(seat[1])
+        if place is None or not self.is_free(seat) or (car is not None and car.is_wrecked):
+            return False
+        if car is not None:
+            self.turns(car)  # The gun begins to turn now.
+        body.seat, body.position, body.walk, body.told = seat, place, None, None
+        if gun is not None and gun.posture is not None:
+            body.stance, body.yaw = gun.posture
+        if car is not None:
+            body.yaw = car.heading  # [CONFIRMED: experiment] He looks to the front.
+        self._soldiers[seat] = body
+        self._carry(body)
+        self._broadcast(messages.rode(body.number, reports.Riding(reports.GET_IN, *seat)))
+        if car is not None:
+            self._broadcast(car_fuel(car.entity, car.fuel))
+        return True
+
+    def riders(self, entity: int) -> list[tuple[int, Peer | MapBody]]:
+        """Return who sits in a car and lives, with the seats."""
+        inside: list[tuple[int, Peer | MapBody]] = [
+            (peer.seat[1], peer)
+            for peer in self._peers.values()
+            if peer.seat is not None and peer.seat[0] == entity and peer.health
+        ]
+        inside += (
+            (seat[1], body)
+            for seat, body in self._soldiers.items()
+            if seat[0] == entity and body.seat == seat and body.health
+        )
+        return inside
+
+    def leave(self, body: MapBody) -> None:
+        self.before_look(body)
+        body.seat, body.pitch, body.told = None, 0.0, None
+        self._broadcast(messages.rode(body.number, reports.Riding(reports.GET_OUT, 0, 0)))
 
     def use_fuel(self, peer: Peer, left: reports.FuelLeft) -> None:
         """Believe who has driven the car what is left in the tank, and tell everybody.
@@ -168,14 +226,14 @@ class Vehicles:
             entity: dict(car.model.seats) for entity, car in self._cars.items()
         }
 
-    def _carry(self, peer: Peer) -> None:
-        """Move a player along with the seat."""
-        if peer.seat is None:
+    def _carry(self, body: Body) -> None:
+        """Move somebody along with the seat."""
+        if body.seat is None:
             return
-        entity, seat = peer.seat
+        entity, seat = body.seat
         place = self._seats_of()[entity][seat]
         car = self._cars.get(entity)
-        peer.position = place if car is None else car.locate(place)
+        body.position = place if car is None else car.locate(place)
 
     # --- States ------------------------------------------------------------
 
@@ -215,6 +273,7 @@ class Vehicles:
             around, steep, angle = state.turn
             axis = cos(steep) * cos(around), sin(steep), cos(steep) * sin(around)
         after = replace(car, position=(x, y, z), axis=axis, angle=angle)
+        self._turn_riders(car, after)
         self._cars[car.entity] = after
         self.carry_all()
         now = monotonic()
@@ -231,10 +290,30 @@ class Vehicles:
         self._cars[entity] = replace(self._cars[entity], position=position)
         self.carry_all()
 
+    def move(self, car: Car) -> None:
+        """Let a car that a soldier of the map drives be somewhere else, with everybody inside."""
+        self._turn_riders(self._cars[car.entity], car)
+        self._cars[car.entity] = car
+        for _, body in self.riders(car.entity):
+            self._carry(body)
+
+    def _turn_riders(self, before: Car, after: Car) -> None:
+        """Let the soldiers of the map look to where the car has turned.
+
+        [HYPOTHESIS] The states of the original keep the yaw with which they got in.
+        """
+        turned = after.heading - before.heading
+        for seat, body in self._soldiers.items():
+            if turned and body.seat == seat and seat[0] == after.entity:
+                body.yaw = (body.yaw + turned + pi) % (2 * pi) - pi
+
     def carry_all(self) -> None:
         """Keep everybody who sits in something in the seat."""
         for peer in self._peers.values():
             self._carry(peer)
+        for seat, body in self._soldiers.items():
+            if body.seat == seat and seat[0] in self._cars:
+                self._carry(body)
 
     def ammunition(self, state: VehicleState) -> int | None:
         """Return what the gun fires that belongs to the seat.
@@ -245,13 +324,57 @@ class Vehicles:
         gun = self._guns.get(state.entity)
         if gun is not None:
             return gun.item
-        car = self._cars[state.entity]
+        return self._fires(self._cars[state.entity], state.seat)
+
+    @staticmethod
+    def _fires(car: Car, seat: int) -> int | None:
         kinds = sorted({item for _, item in car.items})
         if len(kinds) > 1:
-            return kinds[state.seat - 1] if 0 < state.seat <= len(kinds) else None
-        return kinds[0] if kinds and state.seat in car.model.barrels else None
+            return kinds[seat - 1] if 0 < seat <= len(kinds) else None
+        return kinds[0] if kinds and seat in car.model.barrels else None
 
-    def poses(self, now: float, geometry: Geometry) -> Iterable[bytes]:
+    def gun_of(self, seat: tuple[int, int]) -> Gun | None:
+        """Return the gun that who sits there fires, the one of a car as it stands now."""
+        entity, number = seat
+        car = self._cars.get(entity)
+        if car is None:
+            gun = self._guns.get(entity)
+            return gun if gun is not None and gun.seat == number else None
+        weapon = car.model.weapons.get(number)
+        turret = None if car.model.armour is None else car.model.armour.turrets.get(number)
+        if weapon is None or turret is None or car.is_wrecked:
+            return None
+        item = self._fires(car, number)
+        magazines = tuple(own for own, kind in car.items if kind == item)
+        mount = turret.mount(car.place, self.turns(car)[number], number)
+        return Gun(
+            entity, item or 0, magazines, weapon=weapon, mount=mount, seat=number, is_on_car=True
+        )
+
+    def points_at(self, gun: Gun, way: Vector) -> float:
+        """Return the cosine between where a gun points and a way of length one."""
+        car = self._cars.get(gun.entity)
+        if car is not None and car.model.armour is not None:
+            turret, turn = car.model.armour.turrets[gun.seat], self.turns(car)[gun.seat]
+            now = turret.way(turn, gun.seat, car.place)
+        elif gun.mount is not None:
+            now = gun.mount.held(
+                way
+            )  # [UNKNOWN] how fast a mounted gun turns; it is there at once.
+        else:
+            return -1.0
+        return sum(a * b for a, b in zip(now, way, strict=True))
+
+    def weapon(self, state: VehicleState) -> int | None:
+        """Return which item fires from the seat."""
+        if (gun := self._guns.get(state.entity)) is not None:
+            return gun.weapon
+        car = self._cars.get(state.entity)
+        return None if car is None else car.model.weapons.get(state.seat)
+
+    def poses(
+        self, now: float, geometry: Geometry, under_way: Collection[int] = ()
+    ) -> Iterable[bytes]:
         """Say once a second where the cars are that nobody drives, also those that never moved.
 
         Without this a real client shows the Tigers of Africa5 turned by 90 degrees after a restart.
@@ -260,6 +383,7 @@ class Vehicles:
             return ()
         self._next_poses_at = now + _POSE_INTERVAL
         driven = {peer.seat[0] for peer in self._peers.values() if peer.seat and not peer.seat[1]}
+        driven.update(under_way)
         return [
             snapshot.car_at_rest(car.entity, car.position, car.axis, _turn(car.angle), geometry)
             for car in self._cars.values()

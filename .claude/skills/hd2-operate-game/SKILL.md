@@ -14,8 +14,8 @@ All positions are pixels of the 1024x768 window, with the Polish menus.
 
 1. `uv run python -m hd2dev doctor`: game folder found, ports free. If the game lies deeper than `game/`, set `HD2_GAME_DIR`.
 2. Server first, in the background: `uv run python -m hd2server.server --host <lan-ip> --name testgame --master none`
-   (`--game-dir`, `--map-list`, `--map` as the task needs).
-3. `uv run python -m hd2dev launch client --check-alive 14`: the output holds the PID.
+   (`--game-dir`, `--map-list`, `--map` as the task needs; for the client of Sabre Squadron `--sabre-squadron --game-dir <game>`).
+3. `uv run python -m hd2dev launch client --sabre --check-alive 14`: the output holds the PID. Without `--sabre` the base game starts.
 4. Every action: `uv run python tools/game_input.py PID COMMAND...` (run it without arguments for the commands). Put a whole
    sequence into one call and end it with `shot:FILE`; then look at the picture.
 
@@ -87,7 +87,7 @@ At most 25 lessons (checked by the gates): merge or drop the least useful one in
 ## Lessons
 
 - 2026-12-25 windows: in the game a single first `click` often fires nothing: click twice and compare the round count (the Karabiner 98K then rises about 14 counts of `move:` per shot; with an empty magazine a click reloads, about 7 s); about 5 minutes without playing, even while choosing and accepting equipment, and the server sends the player to the main menu — screenshots, server log.
-- 2026-12-23 windows: `move:424,0` turns about 1 rad to the right; running is about 3.7 m/s, backwards 1.15 m/s — positions on the server.
+- 2026-12-23 windows: `move:424,0` turns about 1 rad to the right; running is about 3.7 m/s, backwards 1.15 m/s. A long way through a town works with a loop: turn, `key:up,S`, read the position from the server, correct the direction by the way really gone; the corners come from a search over the ground with `load_map(...).first_surface`. Loose things (barrels, posts) are not in it: step back and aside. Hits throw the aim up even when they do no harm: no aimed shot under fire — positions on the server, screenshots.
 - 2026-12-23 windows: to reach a car or gun quickly, start the server from a scratch script that replaces the start positions of the map — used for B15.
 - 2026-12-22 windows: `-join <ip>` only opens the main menu; join from the LAN list, about 21 s until one stands on the map — tried with and without the port.
 - 2026-12-22 windows: a server announced with 0 of 16 places cannot be joined — seen in the LAN list.
@@ -101,7 +101,7 @@ At most 25 lessons (checked by the gates): merge or drop the least useful one in
 - 2026-12-25 windows: on the start map (occupation and objectives) the pointer goes 2.5 times as far, as in the inventory: first `at:300,150 wait:.4`, then the circle of the zone in the picture divided by 2.5, `click:.2`. A cooperative map shows it too after a death once a second zone is open (Burgundy2); later lives of the round keep the choice — screenshots of seven maps.
 - 2026-12-24 windows: after a change of side (Esc, player settings) only a new preset and AKCEPTUJ leave the screen; while dead do it right after a wave, 31 s are barely enough — screenshots.
 - 2026-12-24 windows: a box with supplies is used from about 1.5 m with its name under the cross (aim at its near end): right click opens the menu, digits choose; bags must have room (drop things first) — seen.
-- 2026-12-24 windows: a door is used from about 1.5 m with "Drzwi" under the cross: right click, then 1 opens and 2 closes; `MapModels.named(<name>)` gives its place on the map. After closing step back 1 m: your own soldier can hold the wing partly open — seen.
+- 2026-12-24 windows: a door is used from about 1.5 m with "Drzwi" under the cross: right click, then 1 opens and 2 closes; `MapModels.named(<name>)` gives its place on the map. After closing step back 1 m: your own soldier can hold the wing partly open. Many doors close by themselves after 15 s: open and `key:up` in one call — seen.
 - 2026-12-24 windows: on the original server `-roundcount 0` changes the map after every round; `-pointlimit 1 -roundcount 20` gives a new round about 15 s after a death — recording.
 - 2026-12-25 windows: explosive for a charge: weapon list `457,509`, "ŁADUNKI WYBUCHOWE" `200,642`; a click on a thing shows its name and weight below; "Dynamit" (with a clock) is at `319,550` or, for the Allies on Ardennes1, `402,550`; drag bag things from `261,324` to "Odrzuć" (`drag:-74,126`), then the dynamite to `261,324`; it burns about 20 s — screenshots.
 - 2026-12-24 windows: a place for a charge is a red dynamite; use it from about 1 m with its name under the cross (on the ground: crouch and look down), right click, then 1 lays; the fuse shows at the lower right. Get away with `key:down,3` or a turn and `key:up,3` (the letters do not walk, and the second value of `hold:` is the file of a picture, no time): if the last living player of a side dies in the explosion, the round ends at once and the objective may not count — screenshots, server log.

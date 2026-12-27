@@ -37,8 +37,10 @@ the map; the original server ignores a client with another number.
 * Deathmatch starts are those of kind 1 with team 0 or 2: 32 on every map. The original server chooses at random
   and tries again while the place is taken [CONFIRMED: static]; this server chooses a random free one.
 * **Cars** [CONFIRMED: static, experiment]. A car's data in `actors.bin` are its definition: `u32` 3, `u32` size, `COMP`,
-  `u32` size unpacked, `u32` packed, a mark, then bytes in which mark, value, count is a run. `f32` at 0x10 maximum rpm,
-  0x4C number of gears, from 0x5C three per gear (the first is the ratio), 0x154 fuel in litres. The parts are the wheels: nodes
+  `u32` size unpacked, `u32` packed, a mark, then bytes in which mark, value, count is a run. `f32` at 0 mass in kg, 4 power
+  (110 for the truck, 550 for the Tiger; unit [UNKNOWN]), 0x10 maximum rpm,
+  0x4C number of gears, 0x50 ratio of the reverse gear, from 0x5C three per gear: ratio, and at how many percent of the maximum rpm the
+  next and the one before is taken; 0x154 fuel in litres. The parts are the wheels: nodes
   `DWHLnn` and `DWHRnn` of the model. Top speed = circumference of the largest wheel x rpm / 60 / ratio of the last gear.
   What each kind of visible part does not feel of a hit is an `f32` in percent: body 0x776, bumper 0x792, glass 0x7AE, lamp 0x7F2,
   number plate 0x80E, mirror 0x82A, wing 0x846, door 0x862, roof 0x87E, spare wheel 0x89A (all cars: 30, 30, 0, then 20; the Kübelwagen's
@@ -53,7 +55,8 @@ the map; the original server ignores a client with another number.
   these; this server always sends these.
 * **Barrier.** Players cannot move it: the original answers action 27 with "stays" (parameters 0 to 4, and a player 1 m away on either side) and shows it unmoved
   to who joins later [CONFIRMED: experiment, Czech4, 2026-12-24]; HD2.exe offers no action at it. The two moves in the program (0 up, 1 down) are only for scripts
-  [CONFIRMED: static, 0x436AFA], and Czech4, the only map with a barrier, has none for it.
+  [CONFIRMED: static, 0x436AFA]. Czech4 has none for it; that of Burgundy1 (`la_zavora_.zavora`) goes up at signal 1, when the guard lets the car through, and down at signal 2, which no script sends.
+  `SetActorState(barrier, 1)` sends `u5` 13, `u10` barrier, **`u2`** 0 up, `SetActorState(barrier, 0)` `u2` 1 down, each time, also if it stands so already [CONFIRMED: experiment, 2026-12-27].
 
 ## Scale of the positions [CONFIRMED: experiment]
 
@@ -82,8 +85,8 @@ In this order [CONFIRMED: experiment, all eight maps; meaning of the parts: stat
    each, end `ffff`. Arctic1, Burma1, Czech3.
 2. Weather: `u1`; if 1, 13 values of 32 bits (`Weather` in `session/world.py`) and `u1` snow. Only Burma1.
 3. Sounds: `u16` count, each name, NUL, `u1` on. Only Burma1, 17 names.
-4. Objects with parts that can be exchanged ("version" in the properties of a node of their model): `u16`
-   `-32 - count`; before it, those that changed.
+4. Things that break ("Scenery that breaks" below): for each group that is broken, in the order of the groups, `s16` `-1 - group` if all of it is gone, else `u16` group, for each broken piece `u16` piece and
+   `u8` version, and `u16` ffff; at the end `s16` `-32 - count` of all groups.
 5. Things that change: `u16` count, each `u6` kind and its data, `u6` 0. At the start only wires that can be cut
    (kind 35: `u16` number, `u1` cut): nodes with `phobj`, `break` and `plotdir`; 114 on Arctic1, 59 on Czech3.
 6. `u1` 0 per player in the game, then the things of the table above in the order of their numbers, with objectives `u4` for each (`objectives.md`), `u5` 19.
@@ -97,6 +100,11 @@ Who joins later gets the state after the last action, for a locked door closed. 
 of the other one: from byte 39 chunks (`u16` number, `u32` size with this header), number 0x67; letters may differ in case
 [CONFIRMED: experiment, five pairs of Czech4; the files of Arctic2, Czech5 and Africa5 have such pairs too]. Each wing obeys its own lock
 [CONFIRMED: static, 0x624CC0]; with both locked the message names both with 2 [CONFIRMED: experiment].
+
+**Doors that close by themselves** [CONFIRMED: static, 0x624CC0, 0x625AB0; experiment, 2026-12-26]. Chunk 0x68 of a door's data, one byte, says whether it does (0x627B70). If so it closes 15 s after it was opened, whoever opened it,
+a player or a script: 15.06 to 15.12 s between the two messages in five recordings on Burgundy1, Burgundy2 and Burgundy3, one of them counted from a second opening; a pair on Burgundy2 with 0 was still open after 37 s. The message is the same as for a player's use, and the script of the door gets its `OnUse`.
+Nearly all houses have such doors (161 of 167 on Normandy). A door that is open when the map begins is told to open once more then, which is the message at the start of Czech4 (0x626AE0), and stays open: its time is set to nothing afterwards. After a restart of the round the program does not do that (0x628740), so
+it may close such a door 15 s later [HYPOTHESIS, not recorded; this server leaves it open].
 
 **Locks.** Action 0 locks a door that stands closed and 1 unlocks a locked one, both wings at once. The door names its key: `i32` at 28, an item, -1 none. If the player has that item in any
 place (0x5B5A00), or the door names none, `u3` 4 (locked) or 3 (unlocked) stands before the action in the same record, else 5, the wrong key. A door that is open or moves, or that is
@@ -116,6 +124,26 @@ already so, gets the action alone [CONFIRMED: experiment, Czech4, and Brest with
 **After a round** guns and cars are filled: per gun `u5` 13, `u10` number, `u2` 0, its magazines, per car
 `u5` 13, `u10` number, `u4` 7, its magazines, at the end `u5` 19 [CONFIRMED: experiment]; rebuilt exactly for Africa1,
 Burma1, Normandy and Africa5 (four cars).
+
+## Scenery that breaks
+
+`gamefiles/scenery.py`, `session/scenery.py` [CONFIRMED: experiment, original HD2DS of Sabre Squadron, scripted players, 2026-12-27; three recordings of Czech1, 2026-12-24; game files]. Windows, chairs, vases, cupboards
+and the like: a thing whose model has nodes with `version` in their properties is a *group*, each such node a *piece*.
+
+* **Versions.** The number after `version` is the health, 100 if there is none. The model with a `d` before its name holds a node of the same name, whose child follows it, and so on: versions 1, 2 and more. When a version has lost
+  its health the next one stands there, with a new health; what is over from a hit goes on to it. After the last one nothing is left (255 in the roster). Everybody gets type 7, `u16` group, `u8` piece, `u8` version (`message-fields.md`).
+* **Groups** are counted from 0, from the end of the scene's tree: depth first, the last child first. A record of `scene2.bin` with light on a node that is there makes it the last child of its parent. The pieces of a group are counted in the
+  same way within the model. All 16 groups of Libya1 and the first 14 things shot at on Sicily1 have the number, the pieces and the versions of the recordings.
+* **Bullets** pay the material of the piece and go on, and the piece loses what the bullet still has less the threshold of the material. A shell with a cost below its own passes, else it goes off [CONFIRMED: static, 0x4655A0].
+* **Explosions** hurt every piece of a group by the same, by the distance to its nearest part with a free line. The distance is in the units of the node, so a thing that the map makes larger counts as nearer: the toilet of
+  Czech1 (1.19) breaks after 1.1 s, 223 of the 200 m² per second of the front, not after 1.6. The line begins at the origin of the node, not in the middle of its box [CONFIRMED: static, 0x727640]; with the middle a wall would shelter that toilet.
+  The farthest part within the radius raises `R` (`session-transport-31568.md`, "Explosions"): a basket on Libya1 was the farthest and lost nothing.
+  Things that are gone count for `R` here too [UNKNOWN] on the original. A piece without a second version, one on all maps (London), breaks without a message (0x45ED20).
+* **Czech1**: the rails (thing 85) explode at the origin of the map, (0, 0, 0), because the thing has no place of its own, and break group 166, a toilet in a house 18 m away. The rails themselves do not send type 7.
+* **Scripts.** The first break of a group is the `OnDeath` of its script: the radio of Libya1 reaches its objective so.
+* **A new round** makes everything whole without a message, and who joins then hears of no broken group [CONFIRMED: experiment, Libya1].
+* Each thing breaks when the front of the explosion arrives (`session-transport-31568.md`, "One after the other"). In one recording of a chair that was shot to pieces the roster left out one of its five pieces, which this server calls gone too [UNKNOWN] why.
+  Grenades fly through these things, and soldiers see through them [UNKNOWN] what the original does.
 
 ## Scripts [CONFIRMED: shipped files, 2026-12-22]
 

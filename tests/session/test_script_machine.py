@@ -14,11 +14,15 @@ class Notes:
     def __init__(self) -> None:
         self.done: list[tuple[int, str, tuple[Value, ...]]] = []
         self.answers: dict[str, Value] = {}
+        self.ended: list[str] = []
         self.passes = 0
 
     def call(self, script: Script, name: str, arguments: tuple[Value, ...]) -> Value | None:
         if name.startswith("_"):
             return self.answers.get(name)
+        if name == "endscript":
+            self.ended.append(script.thing)
+            return None
         self.done.append((self.passes, name, arguments))
         return None
 
@@ -64,8 +68,8 @@ def test_whenever_comes_once_and_ends_what_the_script_does() -> None:
     game = Notes()
     source = """
         SetWheneverTime(slow, 2000);
-        Whenever near (_Near()) { Near(); SetWhenever(near, 1); }
-        Whenever slow (_Slow()) { Slow(); }
+        Whenever near (_Near()) { Near(); SetWhenever(near, 1); EndScript(); }
+        Whenever slow (_Slow()) { Slow(); EndScript(); }
         Label again: Walk(); goto again;
     """
     machine = _machine(game, a=source)
@@ -101,6 +105,7 @@ def test_signals() -> None:
     machine.signal("nobody", 1)
     machine.signal("b", 2)
     assert game.run(machine, 7) == [(18, "two")]  # EndScript did not end the waiting.
+    assert game.ended == ["b"]
     assert machine.scripts["b"].received == set()
     assert machine.scripts["a"].values == {"b": "b"}
 
@@ -117,9 +122,21 @@ def test_signals_that_are_switched_off_are_lost() -> None:
     assert game.run(machine, 3) == [(26, "one")]
 
 
+def test_what_stands_behind_an_event_is_done_after_it() -> None:
+    """As recorded on Burgundy3, 2026-12-26, with a ``Whenever`` and an ``OnSignal``."""
+    game = Notes()
+    behind = "goto end; OnSignal(1) { One(); } Whenever w (_W()) { W(); } Behind(); Label end:"
+    machine = _machine(game, a=behind, b=behind)
+    assert game.run(machine, 20) == []
+    machine.signal("a", 1)
+    assert [name for _, name in game.run(machine, 9)] == ["one", "behind"]
+    game.answers["_w"] = 1
+    assert [name for _, name in game.run(machine, 20)] == ["w", "w", "behind", "behind"]
+
+
 def test_death_comes_before_a_signal() -> None:
     game = Notes()
-    machine = _machine(game, a="OnDeath() { Dead(); } OnSignal(1) { One(); } Walk();")
+    machine = _machine(game, a="OnDeath() { Dead(); EndScript(); } OnSignal(1) { One(); } Walk();")
     game.run(machine, 4)
     machine.happen("a", "ondeath")
     machine.signal("a", 1)
@@ -204,8 +221,8 @@ def test_numbers_and_places_to_return_to_are_limited() -> None:
 def test_a_death_without_a_handler_ends_a_script() -> None:
     """As recorded on Arctic3: what waits for something does not come any more."""
     game = Notes()
-    source = "OnUse() { Used(); } OnAlarm() { Alarm(); } Whenever it (_It()) { It(); } Walk();"
-    machine = _machine(game, a=source, b=source + " OnDeath() { Dead(); }")
+    source = "OnUse() { Used(); } OnAlarm() { Alarm(); } Whenever it (_It()) { It(); EndScript(); } Walk();"
+    machine = _machine(game, a=source, b=source + " OnDeath() { Dead(); EndScript(); }")
     game.run(machine, 4)
     game.answers["_it"] = 1
     for thing in "ab":
@@ -214,7 +231,19 @@ def test_a_death_without_a_handler_ends_a_script() -> None:
     machine.happen("a", "onuse")
     assert game.run(machine, 20) == []
     machine.happen("a", "onalarm")
-    assert [name for _, name in game.run(machine, 20)] == ["alarm", "it"]
+    assert game.run(machine, 20) == []
+
+
+def test_an_alarm_leaves_what_the_script_does_but_not_its_death() -> None:
+    game = Notes()
+    source = "OnAlarm() { Alarm(); } OnDeath() { Dead(); } Delay(5000); Walk();"
+    machine = _machine(game, a=source)
+    game.run(machine, 4)
+    machine.happen("a", "onalarm")
+    assert [name for _, name in game.run(machine, 3)] == ["alarm"]
+    machine.happen("a", "ondeath")
+    machine.happen("a", "onalarm")
+    assert [name for _, name in game.run(machine, 3)] == ["dead"]
 
 
 def test_a_block_goes_on_when_its_own_thing_dies() -> None:

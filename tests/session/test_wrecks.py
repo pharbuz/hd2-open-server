@@ -136,6 +136,7 @@ def test_shell_destroys_a_car_and_keeps_a_tenth() -> None:
         driver, gunner, near = stage.ride(0, 0), stage.peers[3], stage.peers[4]
         gunner.position, near.position = (-5.0, 0.0, 0.0), (-2.5, 0.0, 0.0)
         near.protected_until = 1e12
+        gunner.seat = (199, 0)  # At a gun.
         stage.fight.fire(gunner, Shot((1.0, 0.0, 0.0), (-5.0, 1.0, 1.0)), _FLAK)
         assert stage.is_wrecked and driver.health == 0 and driver.seat is None
         assert (gunner.score.kills, gunner.score.points) == (1, 1)
@@ -178,14 +179,14 @@ def test_explosions_choose_the_nearest_plate() -> None:
     def action() -> None:
         stage = Stage()
         driver, thrower = stage.ride(0, 0), stage.peers[3]
-        stage.fight.explode((0.0, 1.0, 5.0), explosions.Explosive(2000, 5), thrower)
+        stage.fight.blasts.explode((0.0, 1.0, 5.0), explosions.Explosive(2000, 5), thrower)
         assert not stage.fight.wrecks._plates  # The plate ahead holds 1750.
         # Like people, a car loses half of a shell's power if something else was hit.
         shell = explosions.Explosive(600, 5, to_people=0.5)
-        stage.fight.explode((-1.0, 1.0, 0.0), shell, thrower)
+        stage.fight.blasts.explode((-1.0, 1.0, 0.0), shell, thrower)
         assert stage.fight.wrecks._plates[130] == [350, 2000]  # 300, less 150.
         assert not stage.is_wrecked and driver.health == 585  # Whoever sits inside is safe.
-        stage.fight.explode((-1.5, 1.0, 0.0), explosions.Explosive(600, 5), thrower)
+        stage.fight.blasts.explode((-1.5, 1.0, 0.0), explosions.Explosive(600, 5), thrower)
         assert stage.is_wrecked and driver.health == 0
         assert thrower.score.kills == 1
 
@@ -198,12 +199,12 @@ def test_grenade_that_needs_no_fuse_goes_off_at_a_car() -> None:
         grenade = explosions.Grenade.thrown(
             explosions.GRENADES[_GRENADE], (-2.0, 1.0, 0.0), (1.0, 0.0, 0.0), 15
         )
-        assert stage.fight._touches_player(grenade, stage.peers[3])
+        assert stage.fight.grenades.touches_player(grenade, stage.peers[3])
         assert grenade.position[0] == pytest.approx(-1)
         away = explosions.Grenade.thrown(
             explosions.GRENADES[_GRENADE], (-4.0, 1.0, 0.0), (1.0, 0.0, 0.0), 15
         )
-        assert not stage.fight._touches_player(away, stage.peers[3])
+        assert not stage.fight.grenades.touches_player(away, stage.peers[3])
 
     run_action(action)
 
@@ -250,7 +251,11 @@ def test_who_is_protected_survives_the_friend_in_the_car() -> None:
 
 
 @pytest.mark.parametrize(("driver", "friend"), [(0, 1), (1, 0)])
-def test_the_driver_answers_for_a_friend_on_deadly_ground(driver: int, friend: int) -> None:
+def test_the_driver_answers_for_a_friend_on_deadly_ground(
+    monkeypatch: pytest.MonkeyPatch, driver: int, friend: int
+) -> None:
+    monkeypatch.setattr("hd2server.session.voices._CRY_AGAIN", 0)  # Everybody is heard.
+
     def action() -> None:
         stage = Stage()
         stage.occupation.are_friends = (  # type: ignore[method-assign]
@@ -268,7 +273,11 @@ def test_the_driver_answers_for_a_friend_on_deadly_ground(driver: int, friend: i
 
 
 @pytest.mark.parametrize("killer_rides", [False, True])
-def test_who_destroys_a_car_with_a_friend_dies_too(killer_rides: bool) -> None:
+def test_who_destroys_a_car_with_a_friend_dies_too(
+    monkeypatch: pytest.MonkeyPatch, killer_rides: bool
+) -> None:
+    monkeypatch.setattr("hd2server.session.voices._CRY_AGAIN", 0)  # Everybody is heard.
+
     def action() -> None:
         stage = Stage()
         stage.occupation.are_friends = (  # type: ignore[method-assign]
@@ -307,7 +316,7 @@ def _drive(stage: Stage, driver: Peer) -> None:
     assert before is not None
     stage.vehicles._cars[130] = replace(before, position=(0.0, 0.0, 90.0))
     for way in range(37):
-        if stage.fight.drive_over_mine(driver, replace(before, position=(0.0, 0.0, way / 4))):
+        if stage.fight.mines.drive_over(driver, replace(before, position=(0.0, 0.0, way / 4))):
             break
 
 
@@ -317,7 +326,7 @@ def test_heavy_mine_destroys_a_car() -> None:
         driver, owner = stage.ride(0, 0), stage.peers[2]
         mine = _lay(stage, 71, -1.2)
         driver.position = mine.position
-        stage.fight.step_on_mine(driver)
+        stage.fight.mines.step_on(driver)
         assert stage.fight.things.mines  # Nobody sets it off on foot.
         _drive(stage, driver)
         assert stage.sent[:2] == [messages.mine_gone(9), messages.killed_in_wreck(0, 2)]
@@ -338,7 +347,7 @@ def test_car_that_survives_a_mine_is_where_its_driver_has_it() -> None:
         after = replace(before, position=(0.0, 0.0, 90.0))
         stage.vehicles._cars[130] = after
         ways = (replace(before, position=(0.0, 0.0, way / 4)) for way in range(37))
-        assert any(stage.fight.drive_over_mine(driver, car) for car in ways)
+        assert any(stage.fight.mines.drive_over(driver, car) for car in ways)
         assert stage.vehicles.car(130) == after and not stage.fight.things.mines
 
     run_action(action)
@@ -507,9 +516,9 @@ def test_recorded_explosions_beside_a_truck() -> None:
             assert ours**0.5 == pytest.approx(square**0.5, abs=0.04)
         assert not stage.fight.wrecks.near((68.081, -0.474, -80.002), 5)
         driver, thrower = stage.ride(0, 0), stage.peers[3]
-        stage.fight.explode((68.081, -0.474, -80.998), explosions.GRENADES[60], thrower)
+        stage.fight.blasts.explode((68.081, -0.474, -80.998), explosions.GRENADES[60], thrower)
         assert not stage.is_wrecked
-        stage.fight.explode((68.081, -0.474, -82.202), explosions.GRENADES[60], thrower)
+        stage.fight.blasts.explode((68.081, -0.474, -82.202), explosions.GRENADES[60], thrower)
         assert stage.is_wrecked and driver.health == 0
 
     run_action(action)

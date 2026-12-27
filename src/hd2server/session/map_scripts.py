@@ -2,7 +2,7 @@
 
 ``script_machine`` knows the language and when each step comes; here are the calls. One that is not
 known here does nothing, and a condition that needs its answer does not hold: that is how it is with
-everything that soldiers think. Evidence: docs/reference/cooperative.md, "What the
+everything about a fight. Evidence: docs/reference/cooperative.md, "What the
 scripts ask and do".
 """
 
@@ -15,8 +15,9 @@ from random import Random
 from typing import TYPE_CHECKING
 
 from hd2server.gamefiles.script_language import Value
-from hd2server.gamefiles.stands import NO_SPEECH_LENGTH
-from hd2server.session import script_calls
+from hd2server.gamefiles.sounds import NO_SPEECH_LENGTH
+from hd2server.session import gunners, script_calls
+from hd2server.session.bodies import Body
 from hd2server.session.explosions import Explosive
 from hd2server.session.messages import ALLIES, AXIS, Animation
 from hd2server.session.peer import Peer
@@ -32,14 +33,6 @@ _THOUSANDTHS = 1000  # Of a second, a metre and a unit of power.
 _NOWHERE = 1000  # Metres to somebody dead [CONFIRMED: static, 0x43F320].
 _PLAYER = "player "  # Before the slot, where a script keeps somebody in a variable.
 _ENEMY = 2  # The party.
-# What takes a soldier time that is not known here, because it does not do it yet.
-_UNFINISHED = frozenset(
-    {
-        "human_attack",
-        "human_drive",
-        "human_drivenearplayer",
-    }
-)
 
 # [CONFIRMED: static, 0x443B50] The script goes on when the soldier is there. As long as nobody
 # fights, an attack is a walk like the others [CONFIRMED: experiment on Libya1].
@@ -81,16 +74,25 @@ class MapScripts:
         if self._next is None or now - self._next > _TOO_LATE:
             self._next = now
         if self._machine is not None:
-            for thing, walk in self._fight.troops.walk(now):
-                self._machine.go_on(thing, walk)
+            for thing, errand in (*self._fight.troops.walk(now), *self._fight.drivers.go(now)):
+                self._machine.go_on(thing, errand)
         while self._next <= now:
             self._next += PASS
             self.go_through()
 
+    def go_on(self, thing: str, errand: object) -> None:
+        """Let a script go on that waits for something that will not end any more."""
+        if self._machine is not None:
+            self._machine.go_on(thing, errand)
+
     def go_through(self) -> None:
         """Make one pass."""
+        self._fight.senses.go_through()
         if self._machine is not None:
             self._machine.go_through()
+            for thing, attack in self._fight.attacks.go(self._machine.waits_for):
+                self._machine.go_on(thing, attack)
+        self._fight.minds.go_through()
         self._fight.doors.go_through()
         if self._machine is not None:
             self._fight.troops.tell()
@@ -103,6 +105,11 @@ class MapScripts:
         for name, number in points.entities.items():
             if number == entity:
                 self._machine.happen(name, event)
+
+    def break_down(self, thing: str) -> None:
+        """Let the script of a piece of scenery know that it breaks; it has no number."""
+        if self._machine is not None:
+            self._machine.happen(thing, "ondeath")
 
     # --- The calls ---------------------------------------------------------
 
@@ -119,7 +126,7 @@ class MapScripts:
             case "frm_morphspeechdelayed", (_, line, *_) if self._fight.points is not None:
                 lengths = self._fight.points.speeches
                 return lengths.get(line, NO_SPEECH_LENGTH) if isinstance(line, int) else 0.0
-        return FOREVER if script.errand is not None or name in _UNFINISHED else 0.0
+        return FOREVER if script.errand is not None else 0.0
 
     def _answer(self, script: Script, name: str, arguments: tuple[Value, ...]) -> Value | None:
         """[CONFIRMED: static, 0x43F320] Answer a question; ``None`` for one that is not known."""
@@ -133,6 +140,9 @@ class MapScripts:
                 return self._random.randrange(most) if most > 0 else 0
             case "_actor_getstate", (str() as thing,):
                 return self._state(thing)
+            case "_getalarmtype", ():
+                body = self._fight.troops.named(script.thing)
+                return None if body is None else body.alarm
             case "_frameinrange", (str() as thing,):
                 return self._distance(script.thing, thing)
             case "_playerinrange", (int() | float() as metres,):
@@ -179,6 +189,13 @@ class MapScripts:
             case "door_lock", (str() as thing, locked):
                 if (entity := self._entity(thing)) is not None:
                     fight.doors.lock(entity, is_locked=bool(locked))
+            case (
+                "setalarmtype" | "human_setalarm" | "human_setsightrange" | "human_sethearrange"
+            ), _:
+                self._set_sense(script.thing, name, arguments)
+            case "endscript", ():
+                if (soldier := fight.troops.named(script.thing)) is not None:
+                    fight.minds.begin(soldier)
             case "human_kill", (str() as thing, *_):
                 self._kill(thing)
             case "human_killallinbox", (str() as thing, *_):
@@ -190,7 +207,7 @@ class MapScripts:
                 self._explode(script, thing, Explosive(power / _THOUSANDTHS, radius / _THOUSANDTHS))
             case "car_setfuel", (str() as thing, int() | float() as fuel):
                 if (entity := self._entity(thing)) is not None:
-                    fight.set_fuel(entity, fuel / 10)
+                    fight.vehicles.set_fuel(entity, fuel / 10)
             case _ if name in _WALKS:
                 self._walk(script, name, arguments)
             case "human_setanim", (str() as animation, int() as one, int() as two, goes_on):
@@ -205,6 +222,25 @@ class MapScripts:
                     fight.things.move(model, stand)
             case "human_turnat", (str() as thing, *_):
                 fight.troops.turn(script.thing, self._place(thing))
+            case "human_boardvehicle", (str() as thing, is_in, int() as seat, *_):
+                if (soldier := fight.troops.named(script.thing)) is None:
+                    return
+                if is_in:
+                    gunners.get_in(fight, soldier, self._entity(thing.lower()), seat)
+                else:
+                    gunners.get_out(fight, soldier)
+            case "human_attack", (str() as thing, int() | float() as milliseconds, *_):
+                if (soldier := fight.troops.named(script.thing)) is not None:
+                    script.errand = fight.attacks.order(
+                        soldier, lambda: self._middle(thing), milliseconds / _THOUSANDTHS
+                    )
+            case "human_drive", (str() as point, int() | float() as speed, *_):
+                if (soldier := fight.troops.named(script.thing)) is not None:
+                    script.errand = fight.drivers.order(soldier, point, speed)
+            case "human_drivenearplayer", (int() | float() as speed, *_):
+                if (soldier := fight.troops.named(script.thing)) is not None:
+                    places = [peer.position for peer in self._living()]
+                    script.errand = fight.drivers.order_near(soldier, places, speed)
             case "human_turnatnearestplayer", _:
                 if (here := self._place(script.thing)) is not None:
                     places = [peer.position for peer in self._living()]
@@ -214,6 +250,20 @@ class MapScripts:
                 if not self._tell(name, arguments):
                     first = arguments[0] if arguments else 0
                     fight.troops.do(script.thing, name, first)
+
+    def _set_sense(self, thing: str, name: str, arguments: tuple[Value, ...]) -> None:
+        """Do what a script says about what its soldier notices."""
+        if (body := self._fight.troops.named(thing)) is None:
+            return
+        match name, arguments:
+            case "setalarmtype", (int() as kinds, is_on, *_):
+                self._fight.senses.heed(body, kinds, is_on=bool(is_on))
+            case "human_setalarm", (False | 0, *_):
+                self._fight.senses.end_alarm(body)
+            case "human_setsightrange", (int() | float() as metres, *_):
+                body.sight = metres
+            case "human_sethearrange", (int() | float() as metres, *_):
+                body.hearing = metres
 
     def _walk(self, script: Script, name: str, arguments: tuple[Value, ...]) -> None:
         """[CONFIRMED: static, 0x443B50] Send a soldier to a point of the ways, and let the script wait.
@@ -243,7 +293,13 @@ class MapScripts:
             case "human_moverandomradius", (int() | float() as metres, *_):
                 if (start_point := ways.nearest(here)) is not None:
                     end = self._random.choice(ways.within(start_point, metres))
-        if end is not None:
+        soldier = self._fight.troops.named(script.thing)
+        if end is None:
+            return
+        if soldier is not None and soldier.seat is not None:
+            # [CONFIRMED: experiment] At a gun he does not go, and his script never comes past this.
+            script.errand = soldier.seat
+        else:
             script.errand = self._fight.troops.send(script.thing, end)
 
     def _tell(self, name: str, arguments: tuple[Value, ...]) -> bool:
@@ -315,11 +371,25 @@ class MapScripts:
         if entity is not None:
             if (body := self._fight.troops.bodies.get(entity)) is not None:
                 return body.position
-            if (car := self._fight.car(entity)) is not None:
+            if (car := self._fight.vehicles.car(entity)) is not None:
                 return car.position
         points = self._fight.points
         stand = None if points is None else points.stands.get(name)
         return None if stand is None else stand.position
+
+    def _middle(self, name: str) -> Body | Vector | None:
+        """Return whom or what a soldier attacks: somebody, or the middle of a thing."""
+        if name.startswith(_PLAYER):
+            return self._fight.peers.get(int(name.removeprefix(_PLAYER)))
+        entity = self._entity(name)
+        if entity is not None and (body := self._fight.troops.bodies.get(entity)) is not None:
+            return body
+        points = self._fight.points
+        stand = None if points is None else points.stands.get(name)
+        if stand is None or stand.box is None:
+            return self._place(name)
+        x, y, z = ((a + b) / 2 for a, b in zip(*stand.box, strict=True))
+        return x, y, z
 
     def _state(self, name: str) -> int | None:
         """Return the state of a thing; 0 for one that is gone, and for a name without a thing."""
@@ -328,7 +398,7 @@ class MapScripts:
             return 0
         if (body := fight.troops.bodies.get(entity)) is not None:
             return int(body.health > 0)  # Also while it is hidden [CONFIRMED: experiment].
-        if (car := fight.car(entity)) is not None:
+        if (car := fight.vehicles.car(entity)) is not None:
             return int(not car.is_wrecked)
         if (door := fight.doors.state(entity)) is not None:
             return door
@@ -356,7 +426,7 @@ class MapScripts:
         if own is not None and any(b.power and b.index == own - FIRST_ENTITY for b in bombs):
             return  # It has exploded without its script.
         if place is not None:
-            self._fight.explode(place, explosive, None)
+            self._fight.blasts.explode(place, explosive, None)
 
     # --- People ------------------------------------------------------------
 

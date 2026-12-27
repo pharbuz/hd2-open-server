@@ -32,7 +32,6 @@ from hd2server.gamefiles.script_language import (
     Return,
     Set,
     Skip,
-    Stop,
     Test,
     Together,
     Value,
@@ -113,6 +112,12 @@ class Script:
         return next((one for one in self.code.handlers if one.name == name), None)
 
     @property
+    def is_about_to_die(self) -> bool:
+        """Tell whether it is about to begin with its death."""
+        death = self.event("ondeath")
+        return self.at is not None and death is not None and self.at == death.start
+
+    @property
     def is_urgent(self) -> bool:
         """Tell whether it is about to begin with a death or an alarm."""
         urgent = [self.event("ondeath"), self.event("onalarm")]
@@ -163,15 +168,24 @@ class Machine:
             return
         if script.is_urgent and event == "onuse":
             return  # [CONFIRMED: static, 0x43E590]
+        if event == "onalarm" and script.is_about_to_die:
+            return  # [CONFIRMED: static, 0x43E690]
         handler = script.event(event)
         if event == "ondeath":
             # Nothing more happens, but a ``block`` is gone through to its end
             # [CONFIRMED: static, 0x43E540, 0x435DD0; experiment on Arctic3].
             script.is_over = handler is None
         if handler is not None:
-            if event != "onuse":  # Like a signal, a use does not wake one that is over.
+            if event not in {
+                "onuse",
+                "onalarm",
+            }:  # Like a signal, they do not wake one that is over.
                 script.is_over = False  # [CONFIRMED: static, 0x43E600]
             script.begin(handler)
+
+    def waits_for(self, thing: str, errand: object) -> bool:
+        script = self.scripts.get(thing)
+        return script is not None and script.errand is errand
 
     def go_on(self, thing: str, errand: object) -> None:
         """Let a script go on that still waits for this; an event may have taken it away."""
@@ -260,8 +274,6 @@ class Machine:
             case Return():
                 script.is_over = not script.back  # [CONFIRMED: static, 0x435630]
                 script.at = script.back.pop() if script.back else None
-            case Stop():
-                script.at = None
             case _:
                 pass
 
@@ -272,6 +284,7 @@ class Machine:
         match name:
             case "endscript":
                 script.at = None  # What it waits for still counts.
+                self._game.call(script, name, ())
             case "disablewhenevers":
                 script.without_whenevers = bool(first)
             case "disablesignals":

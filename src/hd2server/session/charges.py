@@ -38,7 +38,7 @@ if TYPE_CHECKING:
 
 # From the request to the end of the work [CONFIRMED: experiment, both within 0.1 s].
 _WORK_TIMES = {LAY_CHARGE: 3.0, DEFUSE: 4.0, USE: 2.0}  # Seconds; the last one a picture.
-_GOES_OFF, _GUN_READY, _GUN_DESTROYED = 1, 1, 2  # What scripts say of an explosion and a gun.
+_GOES_OFF, _GUN_READY, GUN_DESTROYED = 1, 1, 2  # What scripts say of an explosion and a gun.
 _ONLY_BURNS = 666  # A thing with an animation; what follows is not known here.
 _CAMERA = 229  # [CONFIRMED: static, 0x58CBF0; experiment]
 
@@ -172,19 +172,17 @@ class Charges:
                 number = fitting[-1]  # As recorded, twice.
                 peer.use_up(number)
                 self._fight.broadcast(world.charge_laid(entity, peer.number, number))
-                self._change(charge, ChargeState.LAID)
-                if charge.fuse:  # Otherwise it stays there [CONFIRMED: experiment].
-                    asyncio.get_running_loop().call_later(
-                        charge.fuse, self._explode, self._charges[entity], peer
-                    )
+                self._change(charge, ChargeState.LAID, peer)
 
-    def _explode(self, laid: Charge, by: Peer) -> None:
+    def _explode(self, laid: Charge, by: Peer | None) -> None:
         # A new object for every charge that is laid: this one can be gone.
         if self._charges.get(laid.entity) is not laid:
             return
         self._fight.broadcast(world.charge_explodes(laid.entity))
         # What it hurts counts for who laid it; the scripts come later [CONFIRMED: experiment].
-        self._fight.explode(laid.position, Explosive(laid.power, laid.radius), by)
+        # One that a script laid, or whose player has left, hurts nothing [CONFIRMED: static, 0x6369E0].
+        if by is not None and self._fight.is_here(by):
+            self._fight.blasts.explode(laid.position, Explosive(laid.power, laid.radius), by)
         self._change(laid, ChargeState.EXPLODED)
 
     # --- Scripts -----------------------------------------------------------
@@ -195,8 +193,12 @@ class Charges:
             self._destroyed.add(entity)
             self._fight.scripts.happen(entity, "ondeath")
 
-    def _change(self, charge: Charge, state: ChargeState) -> None:
-        self._charges[charge.entity] = replace(charge, state=state)
+    def _change(self, charge: Charge, state: ChargeState, by: Peer | None = None) -> None:
+        self._charges[charge.entity] = laid = replace(charge, state=state)
+        # [CONFIRMED: static, 0x6363A0] The fuse burns whoever laid it, a script too. Without one it
+        # stays there [CONFIRMED: experiment].
+        if state is ChargeState.LAID and charge.fuse:
+            asyncio.get_running_loop().call_later(charge.fuse, self._explode, laid, by)
 
     def state(self, entity: int) -> int | None:
         """Return what a script is told about a thing; ``None`` if that is not known here."""
@@ -208,7 +210,7 @@ class Charges:
             case Blast(is_on=is_on):
                 return int(is_on)
             case Gun(is_destroyed=is_destroyed):
-                return _GUN_DESTROYED if is_destroyed else _GUN_READY
+                return GUN_DESTROYED if is_destroyed else _GUN_READY
             case Deposit(is_filled=is_filled):
                 return int(is_filled)
             case Switch(state=state):
@@ -222,7 +224,7 @@ class Charges:
                 self._fight.broadcast(world.charge_state(entity, ChargeState(state)))
                 self._change(charge, ChargeState(state))
         elif isinstance(other := self._others.get(entity), Gun):
-            if state == _GUN_DESTROYED and not other.is_destroyed:
+            if state == GUN_DESTROYED and not other.is_destroyed:
                 self._others[entity] = replace(other, is_destroyed=True)
                 self._fight.broadcast(world.gun_destroyed(entity))
         elif isinstance(other, Switch):  # No client is told [CONFIRMED: static, 0x63DAC0].
@@ -246,4 +248,4 @@ class Charges:
             self._others[entity] = replace(blast, is_on=True)
             self._fight.broadcast(world.blast_goes_off(entity))
             # [CONFIRMED: experiment] It hurts people; nobody gains or loses a point.
-            self._fight.explode(blast.position, Explosive(blast.power, blast.radius), None)
+            self._fight.blasts.explode(blast.position, Explosive(blast.power, blast.radius), None)

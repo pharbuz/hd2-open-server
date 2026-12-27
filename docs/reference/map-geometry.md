@@ -59,8 +59,8 @@ and the victim (`captures/original-walls-*-2026-12-22.log`, local).
 
 * Triangle: `u8` kind (main axis), `u8` [UNKNOWN], `u8` flags, `u8` material; three times `u16` vertex and
   `u16` link; plane `f32` ×4. **The normal points into the thing** [CONFIRMED: experiment]. Flag 4 means
-  that both sides count; only tent canvas has it on Africa1.
-* Box: `u8` 0x80, 2 bytes, `u8` material, `u32` link; min and max at 32 and 48; matrix to the map at
+  that both sides count; only tent canvas has it on Africa1. Flag 0x10: soldiers look through it (`soldiers.md`), as through barbed wire; boxes have it too.
+* Box: `u8` 0x80, `u8` [UNKNOWN], `u8` flags, `u8` material, `u32` link; min and max at 32 and 48; matrix to the map at
   64 and its inverse at 128 (row vectors). Turned box: the same with 0x83, 8, 20, 32 and 96.
 * The vertices are those of the finest mesh of the node with the link's name in `scene.4ds`. A name `a.b`
   is node `b` of the model of object `a` in `scene2.bin`.

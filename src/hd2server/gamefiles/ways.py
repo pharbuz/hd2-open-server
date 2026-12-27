@@ -5,7 +5,7 @@ Layout: docs/reference/cooperative.md, "Ways".
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from heapq import heappop, heappush
 from itertools import count
@@ -17,11 +17,11 @@ from hd2server.gamefiles.scene import Vector
 _MARK = 0x7ED00109
 # Mark, length, then how many points, links, names, names of frames and names of actors there are.
 _HEADER = Struct("<7I")
-_POINT = Struct("<3f7xBH10x")
+_POINT = Struct("<3f7xBHB3B6x")
 _RADIUS = 1 / 16  # Metres in one of a radius [CONFIRMED: static, 0x5692C0].
 _LINK = Struct("<2H")
-_METRE = 256.0  # What the program takes a metre for when it guesses a cost.
-_COST = 224.0  # Of a metre, for the points that are within reach.
+_METRE = 256.0  # What the program takes a metre for; the links have about 224 for one.
+_AT_A_GUN = 11  # The kind of a point behind a mounted weapon [CONFIRMED: static, 0x54AED0; all nine missions].
 _LINKS = 0x3F  # The bits of a point's flags that count its links.
 _NAME_LENGTH = 16
 _NAME = Struct(f"<H{_NAME_LENGTH}s")
@@ -35,6 +35,8 @@ class Ways:
     links: tuple[tuple[tuple[int, int], ...], ...] = ()
     names: Mapping[str, int] = field(default_factory=dict)  # In lower case; the scripts use them.
     radii: tuple[float, ...] = ()  # Metres around each point that are as good as the point.
+    covered: frozenset[int] = frozenset()  # Points with cover on some side, if only for who lies.
+    at_guns: frozenset[int] = frozenset()  # Points behind mounted weapons.
 
     def __post_init__(self) -> None:
         if len(self.radii) != len(self.points):
@@ -52,16 +54,30 @@ class Ways:
         return point if near < metres else None
 
     def within(self, start: int, metres: float) -> tuple[int, ...]:
-        """Return the points that are not farther to walk [CONFIRMED: static, 0x50CD30]."""
+        """Return the points that are not farther to walk [CONFIRMED: static, 0x50CD30; experiment]."""
         found = {start: 0.0}
         waiting = [start]
         for point in waiting:
             for other, cost in self.links[point]:
-                way = found[point] + cost / _COST
+                way = found[point] + cost / _METRE
                 if way <= metres and other not in found:
                     found[other] = way
                     waiting.append(other)
         return tuple(found)
+
+    def by_cost(self, start: int) -> Iterator[int]:
+        """Yield all points that one can reach, the cheapest way first."""
+        costs, waiting, done = {start: 0}, [(0, start)], set[int]()
+        while waiting:
+            cost, point = heappop(waiting)
+            if point in done:
+                continue
+            done.add(point)
+            yield point
+            for other, more in self.links[point]:
+                if other not in costs or cost + more < costs[other]:
+                    costs[other] = cost + more
+                    heappush(waiting, (cost + more, other))
 
     def between(self, start: int, end: int) -> tuple[int, ...]:
         """Return the points of a way with both its ends; nothing when none leads there.
@@ -97,15 +113,25 @@ class Ways:
         return int(sum(abs(p - q) for p, q in zip(a, b, strict=True)) * _METRE)
 
 
+def read_roads(data: bytes) -> Ways:
+    """Read the roads for vehicles, a second net of the same kind behind the ways of ``check2.bin``."""
+    try:
+        _, length, *_ = _HEADER.unpack_from(data)
+    except error:
+        raise ValueError("invalid file of ways") from None
+    return read_ways(data[length:]) if length < len(data) else Ways()
+
+
 def read_ways(data: bytes) -> Ways:
-    """Read ``check2.bin``."""
+    """Read ``check2.bin`` without the roads."""
     try:
         mark, length, points, _, names, _, _ = _HEADER.unpack_from(data)
         if mark != _MARK or length > len(data):
             raise ValueError("invalid file of ways")
-        at, places, links, radii = _HEADER.size, [], [], []
-        for _ in range(points):
-            x, y, z, radius, flags = _POINT.unpack_from(data, at)
+        at, places, links, radii, covered = _HEADER.size, [], [], [], set()
+        at_guns = set()
+        for number in range(points):
+            x, y, z, radius, flags, kind, *cover = _POINT.unpack_from(data, at)
             at += _POINT.size
             ends_here = flags & _LINKS
             ends = [_LINK.unpack_from(data, at + _LINK.size * i) for i in range(ends_here)]
@@ -115,6 +141,10 @@ def read_ways(data: bytes) -> Ways:
                 raise ValueError("a way leads to no point")
             places.append((x, y, z))
             radii.append(radius * _RADIUS)
+            if kind == _AT_A_GUN:
+                at_guns.add(number)
+            if any(cover):
+                covered.add(number)
             links.append(tuple(ends))
             at += _LINK.size * ends_here
         named = {}
@@ -126,4 +156,6 @@ def read_ways(data: bytes) -> Ways:
             named[name.split(b"\0")[0].decode("cp1250", "replace").lower()] = point
     except error:
         raise ValueError("invalid file of ways") from None
-    return Ways(tuple(places), tuple(links), named, tuple(radii))
+    return Ways(
+        tuple(places), tuple(links), named, tuple(radii), frozenset(covered), frozenset(at_guns)
+    )

@@ -45,7 +45,7 @@ modules:
 | 0, 1, 3, 5, 6, 8-11, 15 | tracks, items, sight, sound, light maps, animations, teams and others | none known | |
 | 2 | physics | part of the roster only | |
 | 4 | script | `u9` function and its arguments, see below | yes |
-| 7 | versions of things | `u16` group, `u8`, `u8` the version shown now | yes |
+| 7 | things that break | `u16` group, `u8` piece, `u8` version that is there now (`map-objects.md`, "Scenery that breaks") | yes |
 | 12 | things on the map | see below | yes |
 | 13 | entities | `u10` entity, then what its class reads, see below | yes |
 | 14 | shots | position, `u8` of an explosion; the first field's width is [UNKNOWN] | no |
@@ -219,7 +219,8 @@ Other entities:
 | Class | Fields |
 |---|---|
 | start position | `u2` 0, `u8` slot, `u8` number of the soldier, position, direction, `u8` 0 number of the chosen place, name, `u32` DPNID, *soldier*, *abilities* |
-| door, barrier | `u3` 0 open, 1 closed, 2 stays as it is, 3 unlocked, 4 locked, 6 finished |
+| barrier, moved by a script | `u2` 0 up, 1 down |
+| door, barrier used by a player | `u3` 0 open, 1 closed, 2 stays as it is, 3 unlocked, 4 locked, 6 finished |
 | machine gun | `u2` 0 magazines: `u16` object, `u8` item, `ffff` ends |
 | car | `u4` 7 magazines |
 | place for something (kind 7) | `u2` state, 2: it was brought (`objectives.md`) |
@@ -239,12 +240,12 @@ and 191 `SetColorOut` 4 `u8`; 193 `SetMode` `u1`; 194 `SetSpace` 2 `f32`; 195 `S
 |---|---|
 | motion | as for players (a gun has only the `u1` 0). Relative place of a car: x and z in `floor(log2(10 V)) + 1` bits, y in `floor(log2(0.05 V / 0.013)) + 1`, V the top speed (truck 9, 7, 9; Tiger 7, 6, 7); they cover 0.1 V for x and z and 0.05 V for y, zero in the middle. Velocity `u8`, `u7`, `u8`. Direction `u10` where the axis points, `u10` how steep, `u10` turn around the axis |
 | events | `u1`, then `u3` each: 0 shot (`u3`, `u2`, from a client also 3 `f32` and a place), 1 stop (`u3`), 2 (`u3`, `u10`), 3 magazine (`u16` object, `u8` rounds), 4 end |
-| car only | `u1`, `u1`, two lists of wheels (each ends with the number of wheels; meaning [UNKNOWN]), `u4` gear + 1, `u6` steering, `u8` engine speed, 255 the maximum |
+| car only | `u1`, `u1`, two lists of wheels (each ends with the number of wheels; meaning [UNKNOWN]), `u4` gear + 1, `u6` steering (0 the side to which the yaw grows, 63 the other), `u8` engine speed, 255 the maximum |
 
 **Driving** [CONFIRMED: experiment]. Part 3 with action 3, target the car, parameter the seat gets in; action 5 gets out. The original
 passes both on, after getting in also the fuel (`u10` car, `u4` 10, `u16` litres x 65535 / 5000; the driver's client sends the same after getting out). A taken seat gets no
 answer. The driver's client works out the movement and sends the car's state after its direction bit; the server passes it on. Without a
-driver the server moves the car. In the roster `in_vehicle` 1 is followed by `u10` car and `u5` seat. Rules: `session-transport-31568.md`, "Vehicles".
+driver, and when a soldier of the map drives (`cooperative.md`, "Driving"), the server moves the car. Of such a car the original tells the engine every 0.3 s. In the roster `in_vehicle` 1 is followed by `u10` car and `u5` seat. Rules: `session-transport-31568.md`, "Vehicles".
 
 **Dropped things** [CONFIRMED: static, experiment]. Drop: part 10 `u16` object, `u8` yaw, `u1` and `u8` pitch, `u4` force n (1 + 4 n / 15 m/s),
 `u1` has number, `u16` number; a client sends no number. The numbers are shared with the mines. Take: part 9 `u16` number, `u3` place; the server chooses

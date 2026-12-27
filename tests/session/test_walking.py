@@ -188,13 +188,13 @@ def test_an_event_takes_the_script_away_and_the_walk_goes_on() -> None:
 
 @pytest.mark.parametrize("call", ['Move("nowhere")', "MoveFromFrame(Post, 20)"])
 def test_an_order_without_a_point_does_not_wait_for_the_walk_from_before(call: str) -> None:
-    stage = _stage(f"""OnSignal(1) {{ HUMAN_{call}; HUMAN_SETMODE_Crouch(); }}
+    stage = _stage(f"""OnSignal(1) {{ HUMAN_{call}; HUMAN_SETMODE_Crouch(); EndScript(); }}
         HUMAN_Move("near"); HUMAN_SETMODE_Lie();""")
     stage.play(1)
     stage.fight.scripts._machine.signal("guard", 1)  # type: ignore[union-attr]
     stage.play(0.5)
     assert stage.fight.troops.bodies[95].stance == CROUCHING
-    stage.play(9)
+    stage.play(7)  # He goes back later, when his fight ends.
     assert _place(stage) == (5.0, 0.0, 0.0)
     assert stage.fight.troops.bodies[95].stance == CROUCHING
 
@@ -210,7 +210,7 @@ def test_walk_at_the_end_of_a_block_is_waited_for() -> None:
 
 def test_order_in_the_event_of_a_death() -> None:
     stage = _stage(
-        'OnDeath() { HUMAN_Move("far"); SaveGameValue(1, 7); } HUMAN_Move("near"); SaveGameValue(1, 5);'
+        'OnDeath() { HUMAN_Move("far"); SaveGameValue(1, 7); EndScript(); } HUMAN_Move("near"); SaveGameValue(1, 5);'
     )
     stage.play(1)
     scripts = stage.fight.scripts
@@ -221,7 +221,7 @@ def test_order_in_the_event_of_a_death() -> None:
 
 
 def test_stop_hidden_and_dead() -> None:
-    stage = _stage('OnSignal(1) { HUMAN_Stop(); } HUMAN_Move("far");')
+    stage = _stage('OnSignal(1) { HUMAN_Stop(); EndScript(); } HUMAN_Move("far");')
     stage.play(1)
     troops, body = stage.fight.troops, stage.fight.troops.bodies[95]
     here = body.position

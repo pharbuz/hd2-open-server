@@ -15,7 +15,8 @@ from math import asin, atan2, cos, pi, sin
 from hd2server.bits import BitWriter
 from hd2server.gamefiles.cars import CarModel
 from hd2server.gamefiles.map_objects import ZoneArea
-from hd2server.gamefiles.scene import Place
+from hd2server.gamefiles.scene import Place, rotate
+from hd2server.gamefiles.turrets import Mount
 from hd2server.session.explosions import Mine
 from hd2server.session.map_soldiers import MapSoldier
 from hd2server.session.script_calls import (
@@ -35,11 +36,13 @@ _MINE, _DROPPED_THING, _WIRE = 2, 11, 35  # Kinds of things that change; a wire 
 _WHOLE = 100.0  # The condition of a car.
 FUEL_SCALE = 65535 / 5000
 _NO_GROUPS = -32  # The end of the list of groups, less one for each group on the map.
+GONE = 0xFF  # The version of a piece of scenery that nothing changes any more.
+_END_OF_PIECES = 0xFFFF
 _CLOSED, _OPEN, _STAYS, _UNLOCKED, _LOCKED, _WRONG_KEY = 1, 0, 2, 3, 4, 5  # What happens to a door.
 _ACTION_BITS = 60  # Of a player's message with one action, to its end.
 NO_KEY = -1  # Everybody can lock and unlock the door.
 _GUN_READY, _GUN_DESTROYED = 1, 2  # [CONFIRMED: experiment]
-_BARRIER_READY = 1
+_BARRIER_UP, _BARRIER_DOWN = 0, 1
 _MOST_POSITIONS = 3  # Of a switch.
 _BOX_CONDITION, _NO_TIME = 6000, 0xFFFFFFFF
 _NOTHING_MOVES = 5  # Of a supply box.
@@ -65,6 +68,7 @@ class Door:
     key: int = NO_KEY  # The item that locks and unlocks it.
     # How long it moves; not known without the game's files.
     seconds: float = field(default=0.0, compare=False)
+    closes: bool = field(default=False, compare=False)  # By itself, some time after it opened.
 
     def write(self, writer: BitWriter, used: Collection[int]) -> None:
         """Write the state. ``used`` has the doors that are not as when the map began."""
@@ -85,6 +89,10 @@ class Gun:
     is_destroyed: bool = False
     # How who fires it holds the body: the stance and the yaw.
     posture: tuple[int, float] | None = field(default=None, compare=False)
+    weapon: int | None = field(default=None, compare=False)  # Which item it is.
+    mount: Mount | None = field(default=None, compare=False)
+    seat: int = 0  # Of who fires it; a car has several guns.
+    is_on_car: bool = False
 
     def write(self, writer: BitWriter, used: Collection[int]) -> None:
         writer.add(_GUN_DESTROYED if self.is_destroyed else _GUN_READY, 2)
@@ -164,6 +172,12 @@ class Car:
         x, y, z = (part * sin(turn) for part in self.axis)
         return Place(self.position, (x, y, z, cos(turn)), (1.0, 1.0, 1.0))
 
+    @property
+    def heading(self) -> float:
+        """To where its front looks, as the yaw of soldiers."""
+        x, _, z = rotate(self.place.rotation, (0.0, 0.0, 1.0))
+        return atan2(z, x)
+
     def locate(self, place: Vector) -> Vector:
         """Return where a place in the car is on the map."""
         return self.place.apply(place)
@@ -187,12 +201,20 @@ class Car:
 
 @dataclass(frozen=True, slots=True)
 class Barrier:
-    """A turnpike. Only a script could move it; Czech4, the only map with one, has none."""
+    """A turnpike, which only scripts move: that of Burgundy1 has one, that of Czech4 none."""
 
     entity: int
 
     def write(self, writer: BitWriter, used: Collection[int]) -> None:
-        writer.add(_BARRIER_READY, 2)
+        writer.add(_BARRIER_UP if self.entity in used else _BARRIER_DOWN, 2)
+
+    def moved(self, *, is_up: bool) -> bytes:
+        """[CONFIRMED: experiment] Shorter than the answer to a player's use, ``World.end_of_use``."""
+        writer = BitWriter()
+        writer.add(_ENTITY_MESSAGE, 5)
+        writer.add(self.entity, 10)
+        writer.add(_BARRIER_UP if is_up else _BARRIER_DOWN, 2)
+        return _finish(writer)
 
 
 @dataclass(frozen=True, slots=True)
@@ -577,7 +599,7 @@ type Thing = (
 class World:
     things: tuple[Thing, ...]  # By entity number; only those that have a state.
     first_start: int  # The entity of the map's first start position.
-    groups: int = 0  # Objects with parts that can be exchanged.
+    groups: int = 0  # Things that break.
     can_fall: bool = False  # Whether the map has objects that fall over.
     wires: int = 0  # Wires that can be cut; their numbers begin at 0.
     weather: Weather | None = None
@@ -585,6 +607,9 @@ class World:
     lying: tuple[Lying, ...] = ()  # From the start, with the numbers after the wires.
     object_count: int = 0  # Objects that somebody or something has before anybody plays.
     objectives: tuple[int, ...] = ()  # What became of each: 0 to be done, 1 done, 2 failed.
+    versions: tuple[
+        tuple[int, ...], ...
+    ] = ()  # Of the pieces of what breaks; empty: all are whole.
 
     @property
     def usable(self) -> frozenset[int]:
@@ -649,7 +674,7 @@ class World:
         for sound in self.sounds:
             write_name(writer, sound)
             writer.add(0, 1)  # Silent.
-        writer.add(_NO_GROUPS - self.groups & 0xFFFF, 16)
+        self._write_versions(writer)
         # What lies on the map: the number of the next thing, then each with its kind.
         writer.add(self.wires if ground is None else ground.next_number, 16)
         if ground is None:
@@ -667,6 +692,20 @@ class World:
         for status in self.objectives:
             writer.add(status, 4)
         writer.add(_END_OF_MESSAGES, 5)
+
+    def _write_versions(self, writer: BitWriter) -> None:
+        """Write what is broken [CONFIRMED: static, 0x45F3E0; experiment for a thing that is gone]."""
+        for group, versions in enumerate(self.versions):
+            if all(version == GONE for version in versions):
+                writer.add(-1 - group & 0xFFFF, 16)
+            elif any(versions):
+                writer.add(group, 16)
+                for number, version in enumerate(versions):
+                    if version:
+                        writer.add(number, 16)
+                        writer.add(version, 8)
+                writer.add(_END_OF_PIECES, 16)
+        writer.add(_NO_GROUPS - self.groups & 0xFFFF, 16)
 
     def reset(self) -> bytes | None:
         """Build the message that fills guns and cars when a round begins again.

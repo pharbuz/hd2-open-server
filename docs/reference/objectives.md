@@ -65,6 +65,7 @@ The original goes through all scripts every 0.1 s. A script stands at one place 
 | `Delay(ms)` | the time, at least 1; the pass in which it is over does the next thing. 200 between two calls: 0.21 to 0.31 s in ten recordings of Alps3 |
 | the condition of a `Whenever` | looked at every 0.5 s; if it holds, the block begins in the same pass. Once: only `SetWhenever` lets it come again |
 | `OnDeath`, `OnSignal` | begin in the next pass, and end what the script was doing |
+| the last `}` of an event | nothing ends there: what stands behind it in the text is done next, until something leads away or the text ends. Recorded on Burgundy3 on 2026-12-26 with an `OnSignal` and a `Whenever` that only a `goto` had passed by before: crouching in the event, then `Delay(3000)` and lying from the lines behind it. For the other events [CONFIRMED: static, one way of reading for all]. None of the 85 soldiers of Sicily1 could be alarmed here without this, 64 with it |
 | the thing dies and there is no `OnDeath`; `return` with nowhere to go back | the script is over: only the `block` that is under way is done, and what it waits for does not count any more (0x43E540, 0x435DD0). `OnDeath` and `OnAlarm` wake it again (0x43E600), a signal or `OnUse` does not. Recorded on Arctic3: the transformer dies by its own script, which hides the charge and tells the objective in the same `block`; the lights that would follow never come |
 
 Recorded: five sounds of Africa2 one after the other at 34.64, 34.74, 34.84, 34.94, 35.04, the first 5.1 s after a `Delay(5000)`. Ardennes1: explosion 32.84, `Delay(200)`, explosion 33.14, gun
@@ -77,8 +78,7 @@ and the same objectives and winners. Those were played with the reader that came
 Arctic3 (the lights above) and Burgundy3 (`map-objects.md`, "Scripts"), where the new one is like the recordings. Not the same:
 the explosion of a destroyed thing keeps its own time (0.3 s, barrels 0.2 s), so the charge can be hidden and the objective be
 reached just before it; tanks of Africa1 that the original loses one after the other are lost at once here. What `EndScript` stops was not read [UNKNOWN], here what the script waits for still counts.
-This server does not send the message about parts that are exchanged (type 7, group 166)
-that the original sends after some explosions.
+The message about broken scenery (type 7, group 166) after the rails of Czech1 is the same too (`map-objects.md`, "Scenery that breaks").
 
 ## Scripts of Sabre Squadron
 
@@ -120,7 +120,8 @@ in metres), 104 `u8` laid from the start (only Arctic1), 105 hidden model. State
   item, the charge is laid and the player has one object less, the last one of its kind (0x6367F0). Otherwise nothing follows. The fuse is 15 or 20 s.
 * **Defusing.** Action 38; 4.0 s later the charge is taken away (0x636BA0). Both sides can do it. On Arctic1 this reaches the objective, whoever does it.
 * **Explosion.** `u2` 0, then an explosion like any other (`session-transport-31568.md`, "Explosions"). What it destroys has a health in its fields. On Czech1, Africa3 and Africa4 each
-  charge reaches exactly the thing that belongs to it. Fuse 0, on Arctic1: it never goes off.
+  charge reaches exactly the thing that belongs to it. Fuse 0, on Arctic1: it never goes off. A charge that a script lays burns like that of a player (0x6363A0), but one of a script, or of a player who has left, explodes without hurting
+  anything [CONFIRMED: static, 0x6369E0].
 
 The entity message has `u2`: 0 explodes, 1 taken away, 2 laid with `u10` slot and `s16` object, 3 with `u2` state.
 
@@ -214,5 +215,5 @@ A dead player who asks for a new life gets it at once: the setting `allowrespawn
   [UNKNOWN]: what the original answers if somebody who looks on asks for a new life; the program has no check in that place (0x6DEAB0), and this server gives it. In the
   roster for others who looks on has full health and the flag.
 
-After an explosion that exchanged the rails (group 166) the roster also has `s16` -167, that is `-1 - 166`, before the number of groups with versions
-(`map-objects.md`). This server does not send it: who joins later may see whole rails.
+After the rails of Czech1 have broken group 166 the roster also has `s16` -167, that is `-1 - 166`, before the number of groups with versions
+(`map-objects.md`, "Scenery that breaks"), here as well.

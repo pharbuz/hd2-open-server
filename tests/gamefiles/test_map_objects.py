@@ -13,7 +13,7 @@ from pathlib import Path
 from struct import pack
 
 import pytest
-from test_game_map import _ONE, _chunk, _mesh, _model, _node, _scene_object
+from test_game_map import _ONE, _chunk, _materials, _mesh, _model, _node, _scene_object
 from test_human_store import person
 
 from archives import write_archive
@@ -111,6 +111,7 @@ def _write_game(
         kind=b"\x01\x06\x00\x00",
     )
     files = {
+        "TABLES\\hdmaterials.def": _materials(*[0] * 12),
         "MISSIONS\\SMALL_MP\\scene.4ds": _model(
             _mesh("Wall", (10, 0, 0)),
             _node("sector", (0, 0, 0), _TURNED),
@@ -362,7 +363,9 @@ def test_damaged_files_do_not_stop_the_server(
 def test_useless_starts_and_numbers_that_do_not_fit() -> None:
     start = Actor(_START, "s", b"")
     here, outside = Start((1, 1, 1), 0.0), Start((500, 1, 1), 0.0)
-    objects = MapObjects((0, 0, 0), (9, 9, 9), (start,), (), (here, here, outside), {}, 0, False, 0)
+    objects = MapObjects(
+        (0, 0, 0), (9, 9, 9), (start,), (), (here, here, outside), {}, (), False, 0
+    )
     assert len(playable(objects).spawns) == 1
     with pytest.raises(ValueError, match="no start positions"):
         playable(replace(objects, starts=(outside,)))

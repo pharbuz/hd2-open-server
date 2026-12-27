@@ -275,9 +275,14 @@ Sabre Squadron). A `u32` 0 is an unused number; 1 is followed by 504 bytes; byte
 | 0x6C, 0x70 | `f32` weight in kilograms, `u32` size 0 to 2 [CONFIRMED: static] |
 | 0x84 | `u32` kind: 1 knife, 2 mine, 3 grenade, 4 firearm, 6 uniform, 7 medical kit, 8 worn on the back, 9 head gear, 0 others |
 | 0x94 | `f32` power |
+| 0x98 | `i32` of weapons: group of the shot in `Tables\IngameSounds.def` (`docs/reference/soldiers.md`) [CONFIRMED: shipped file] |
 | 0xBC, 0xC0 | `f32` reach in metres and loss per metre beyond it |
-| 0x9C, 0xB8 | ms between two uses; muzzle speed [CONFIRMED: static] |
+| 0x9C, 0xB8 | `f32` ms between two uses; muzzle speed [CONFIRMED: static] |
+| 0xB4, 0xC4 | `f32` ms of loading [CONFIRMED: experiment, Kar 98]; scatter in degrees [HYPOTHESIS] |
+| 0xAC | `f32` of ammunition: shots in one magazine or clip [CONFIRMED: shipped file] |
+| 0x140, of pistols 0x130 | `u32` class by which soldiers of the map shoot (`docs/reference/soldiers.md`, "Rate of fire") [CONFIRMED: static; experiment] |
 | 0x148, 0x150 | `u32` item of the ammunition, of firearms and of cannons, if `u32` 0x108 or 0x110 is 5; if that is 0 (pistols, mounted cannons) at 0x138, 0x140 [CONFIRMED: shipped file] |
+| 0xBC, 0x94 of cannons and launchers | `f32` metres a second of what they fire; the power with which it goes through things [CONFIRMED: static] |
 | 0xD0, 0xE0, 0xE4 | fuse in ms, power and radius of the explosion [CONFIRMED: static] |
 
 Read from the program [CONFIRMED: static]: a fall takes `(height - 3 m) * 240`, at most 1000, if `fallingdmg` is

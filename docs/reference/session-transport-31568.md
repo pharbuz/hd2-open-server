@@ -300,7 +300,7 @@ state, -0.3 to 0.3 m in 7 bits, fitted to 141 stretches between absolute positio
 A client sends three `f32` for the direction of a shot (length one, spread included), the position of
 the muzzle in map coordinates, a `u8` time since the previous shot in 0.1 s and an
 optional `u4` (the strength of a throw) after the actions 2-9 and 16, and `u16`, `u8` after action 5 (a weapon was loaded: the magazine that is used up and gone from the bags, 65535 if
-none is, and the rounds now in the weapon; the server takes it out of the equipment too, and ignores one the player does not have
+none is, and the rounds now in the weapon; the server takes it out of the equipment too, and ignores a magazine the player does not have; the weapon is loaded all the same
 [CONFIRMED: experiment, 2026-12-24, `docs/reference/occupation.md`, "Boxes with supplies"]). The original server
 passes the aim on for 4, 6, 7 and 16 only. All 25,748 recorded bodies parse, except two about object
 41 of the map.
@@ -452,7 +452,7 @@ results; this one also hit at 1.05 m and at the ankle (0.3 m), and named another
 slot. The server multiplies by the factor of the part and tells everybody: `2d80c0236000805907cf` is slot 1 with 572 of
 585 left after 40 at part 8. A deadly fall costs a point and is a death, but in the warm-up it changes nothing
 (corrected 2026-12-24: the first recording fell in the warm-up). Its voice is that of any death. No voice comes if the same soldier
-was heard about a second before (0.6 s: none, 1.0 s: one), whatever the wound; this server always sends one (B30). Reports of dead or protected players
+was heard less than a second before, whatever the wound (`soldiers.md`, "Voices"). Reports of dead or protected players
 are ignored. The original also takes reports about other players; this server does not.
 
 **Explosions** [CONFIRMED: static and experiment; `original-explosions-2026-12-22.log`, `-numbers.txt` (what a
@@ -475,7 +475,7 @@ explosion. Clients work it out from the throw; the server sends only the damage:
   `mine_gone` below shows one. Every player killed gives the thrower a point and a kill. The own death takes one
   point and adds a death; points below zero are sent modulo 2048.
 * Doors whose origin is within the radius, height not counted, are on the list too and raise `R`, up to 234 in a house of
-  Normandy. Not on this server's list: dropped weapons, bodies, cupboards, tables and the like.
+  Normandy. Not on this server's list: dropped weapons, bodies, cupboards, tables and the like; those that break: `map-objects.md`, "Scenery that breaks".
 
 * An explosion of the map (kind 38, `map-objects.md`) hurts in the same way, but the hits have kind 4 and the slot -1. The dead get a death and nobody a point, the own side's count of deaths rises
   [CONFIRMED: static 0x726960; experiment, ten scripted players in a ring on Alps3, 2026-12-25].
@@ -515,7 +515,13 @@ Fuel tanks, a plane and barrels, all read from the map files by `map_bombs.py`:
   behind it if it is smaller than none of the others. So a player can stand behind a piece of a wreck and waits for its square. Seen three times on Arctic3 (squares of pieces 615, 1299 and 1299, the player's own 11, 4 and 4): one was hurt
   2.9 s late as computed, the other two not before the recording ended. In the other explosions beside wrecks the players were hurt at once.
   Six other things were never hurt although their turn had come more than 11 s before the recording ended; the program skips what a wall shelters, whether that was it was not looked at.
-* **Not the same here** (backlog B45): this server hurts everybody at once. Who gets behind a piece depends on the order in which the engine finds the things, which is [UNKNOWN].
+* *The order in which things are found* [CONFIRMED: static, 0x739E50, 0x73B580, 0x74B8A0 of `HD2DS.exe`]. What is not part of the map lies in a second grid, each thing in the one cell
+  of its middle. Its bounds and the size of its cells (20 m on Arctic3, 10 on Africa1) are in the head of the grid in `tree.klz` (four floats at 0, a float at 32; the number of cells is rounded down). The program looks row by row (z),
+  in it column by column (x), and takes the found things from the last to the first. Of 52 lists with three things or more all agree with the rule of the last one, and 49 also with this order of the cells; 36 agree with the opposite one, but 47 with column by column, so that rows come first rests on the code alone; the other three are of one crowd, two of whom stood 1.5 m past the edge of a cell, [UNKNOWN] why.
+  In a cell they lie in the order in which they came in: the things of the map, the parts of each by number, then who walked in and the pieces of wrecks once they lie still. So who stood in the cell before the pieces
+  of a wreck waits for them, and who comes later is hurt at once. The lists do not check this order in a cell.
+* The same here since B45 (`session/blasts.py`). Not the same: players are looked at twenty times a second, and mounted guns, supply boxes and other things that nothing hurts are not on this server's list; the original has them there,
+  where they can raise `R` and change the turns. If the explosion is inside a thing, the original puts that thing on the list first (0x74A1C0); not done here.
 * *Numbers* [CONFIRMED: static, 0x5c5500; experiment]. The program looks for `BODYCOLB00`, `01` and so on until one is missing: `#dm_nadrz03` has a 07 but no 06, and 07 was never on a list.
 * Not done here: a bullet with less power than the armour can fly off at an angle [static].
 * Barrels: a bullet hurts them as well. Two of 550 destroyed one with 1000 (twice): the material (none named, so 11) keeps 50 of each [static: the same
@@ -613,8 +619,21 @@ are [UNKNOWN].
 * *Guns.* The guns are the nodes `BARRELnn_mm`: nn is the seat that fires it and the number in the shot, mm the `u2` after it, always 0.
   Other numbers were ignored. A hit counts as with any gun; the weapon follows from the ammunition in `items.dat`, which the item table names at 0x148
   (firearms) or 0x150 (cannons). MG 42 took 239 from a leg and 145 from an arm (725), the Tiger's MG 34 450 from the trunk. A shell of the
-  Flak 38 (1400 within 5 m) or the Tiger (4000 within 5.5 m) goes off at once where the shot ends. Where a car has two kinds of
+  Flak 38 (1400 within 5 m) or the Tiger (4000 within 5.5 m) goes off where it hits ("Shells and launchers" below). Where a car has two kinds of
   ammunition, the smaller number belongs to seat 1 and the other to seat 2; only the Tiger has two.
+* *Shells and launchers* [CONFIRMED: static 0x4670C0, 0x4655A0, 0x53A120; experiment, two scripted players on Burma2, 2026-12-27; `session/shells.py`]. Panzerfaust, M1 Bazooka and
+  Panzerschreck (items 38, 39, 264) are fired with action 2 like a rifle, and fly like the shells of cannons: with the speed at 0xBC of the item, straight for one pass, then falling with
+  9.8 m/s². They go through what costs less than the `f32` at 0x94 (99; Flak 450), go off 0.2 m before a wall, and are gone after 600 m. Local policy: at most 8 of one shooter are in the air,
+  and one whose shooter has left is gone. Half the power counts, a tenth beside a car, whose
+  plate takes all of it. A gun that somebody sits at sends its shell the first 0.1 s at once. A player 15 m ahead died 0.20 s after the shot of a bazooka and 0.41 s after that of a
+  Panzerfaust; here after 0.25 and 0.43 s.
+* The original ignores a shot (action 2) if the time that the client gives since its last one is shorter than the pause of the weapon (0x9C), or if the weapon is empty [CONFIRMED: static
+  0x53A120; experiment: a bazooka with 0.2 s did nothing]. Here too (`session/magazines.py`). The time counts in whole tenths, `tenths * 100 >= pause in ms`; every pause in the table is a multiple of 0.1 s, and
+  the shots of a real client with a rifle (1.4 s) said 16 to 22. Like the original this server believes the time that the client gives [local policy: no clock of its own]. A weapon is full when a life begins, and the rounds stay in it when it changes hands. Four recordings with a TT-33 (8 rounds) and a Panzerfaust on
+  Burma2, 2026-12-27: of nine shots eight hit; 0.1 s was too soon, 0.2 s was not (0.2 in the table); a Panzerfaust fired once. Loading (action 5) fills the weapon with what the client says,
+  also when it names no magazine or one that is not there; the original believes 200 rounds, this server at most a magazine of the table, and
+  no Panzerfaust [local policy]. The other players still get the state with a shot that does not count [UNKNOWN] whether the original passes it on. All 166 shots of real clients in the recordings
+  on this server (2026-12-22, seven weapons) count by these rules; moves between hands and bags were not followed.
 * *Death* in a car: the hit without a dropped weapon. Here the seat is free afterwards.
 * An exploding tank on Africa5 also made the original call a start position 4.7 m away (entity 120) destroyed. [UNKNOWN] what that does; left out.
 * The game itself names 0xFFFF when a player gets out, and reports the shots of the gun in reliable states (HD2.exe on this server, 2026-12-23).
