@@ -88,6 +88,8 @@ is unchanged (`docs/workflows/hermes.md`).
   about this run beforehand: the general yes of 2026-12-24 is for starting the original server, and until then it was used with `-domain local` only.
 - Rain on the mission Brest, B57 (2026-12-27): read from the scripts of the map, and the same as in the rosters of Burma1 and Brest on the original to the last bit. Not seen with a real client.
 - A car whose driver gets out under way brakes, B58 (2026-12-27): 26 cases with four cars recorded on the original with scripted drivers; the ways here differ by at most 1 m, but for two cases (2.4 and 3.6 m). Not seen with a real client.
+- A player who still loads a map when the next one comes is taken along, B60 (2026-12-27, unit tests, two real clients; the original leaves that
+  player waiting on the old map for good).
 - Maps that this server cannot play are refused in every style, B59 (2026-12-27, unit tests and a start by hand).
 - B49, the code (2026-12-26): the exchange on UDP base + 2 before a client of the internet list connects; CD keys are not checked. Not seen with a real client.
 - Cooperative games, B38 parts 2 and 3 (2026-12-26, `docs/reference/cooperative.md`): `--style cooperative`. The scripts of a mission run (`gamefiles/script_language.py`, `session/script_machine.py`) and
@@ -587,7 +589,7 @@ capture: local only
 
 ## In progress
 
-Nothing. B42 and B53 to B55 are done.
+B60 — a player who still loads a map when the next one comes — in review.
 
 ## Blockers
 
@@ -627,7 +629,6 @@ capture: local only
 - Tanks and
   barrels explode only with `--game-dir`. A grenade ends about where the clients see it, not exactly, and
   without `--game-dir` there is no ground, so grenades do no damage on contact and those with a fuse go off far below.
-- A client that is still loading when the map changes is dropped once it reports the old map (the original leaves it waiting).
 - When the last player leaves within seconds after a map change, reading the next map can stop all answers for 1-3 s.
 - The weather of Normandy, which stays off, is not sent.
 - Without `--game-dir` Africa1 has room for 16 players and the other maps cannot be played.

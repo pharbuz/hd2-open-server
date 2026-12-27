@@ -651,6 +651,7 @@ def test_africa1_is_the_same_with_and_without_the_files() -> None:
     assert points.geometry.widths == AFRICA1.geometry.widths
     assert points.geometry.step == pytest.approx(AFRICA1.geometry.step, rel=1e-6)
     assert points.world.reset() == AFRICA1.world.reset()
+    assert points.thing_count == AFRICA1.thing_count
 
 
 @pytest.mark.skipif(not (GAME_DIR / "Missions.dta").exists(), reason="game dir not present")

@@ -272,11 +272,16 @@ behind the player's first state. The server picks a random free start position o
   weather is never switched on. This server sends the three lights, not the weather; a client that joins later does not get them from the original either.
 * **Clients still loading** (record 0 received, no 9 yet) get nothing when the map changes. One that then reports the
   number of things of the old map never gets a roster; one that reports that of the new map does, with marker `40`
-  [CONFIRMED: experiment, scripted clients]. That a real client reports the old map is a [HYPOTHESIS] (not tried); this server drops one that reports anything; what
-  the player sees then is [UNKNOWN]. The states of the cars begin 0.4 s after "next map" for everybody who was in the game, before any client has loaded it
+  [CONFIRMED: experiment, scripted clients]. A real client does report the old map (101 things of Burma1 after the change to
+  Africa1); without an answer its player stands on the old map with no equipment to choose, and so too when the server drops it
+  [CONFIRMED: experiment, real client on this server, 2026-12-27]. **This server differs on purpose**: it keeps what everybody is told
+  from the change on, and answers the report with the roster of the old map without soldiers, then with all that was kept. The real client
+  then loads the new map and its player chooses and plays (two real clients, Africa1 to Burma1; with objectives one, Burma2 to Africa1, as far as the choice). A roster of the new map after 6 does
+  not work: the client opens the choice twice and is stuck. With the same map once more the client just gets its roster.
+  A client with another number on an unchanged map is dropped; the original never answers it. The states of the cars begin 0.4 s after "next map" for everybody who was in the game, before any client has loaded it
   [CONFIRMED: experiment, two clients taken from Normandy to Africa5 on 2026-12-23], and so they do here. A client that has not asked for record 0 yet gets that of the new map.
-* What a client that finishes loading during the break gets is [UNKNOWN]; this server sends it no 13, so
-  it sees the restart without the scoreboard.
+* A client that finishes loading during the break gets the roster as always, no 13, then the clocks, 7 and what follows
+  [CONFIRMED: experiment, three scripted clients on Africa5, occupation, 2026-12-27]; so it does here.
 * This server ignores kills for the score between the round end and the next start; what the original
   server does is [UNKNOWN].
 

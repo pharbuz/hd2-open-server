@@ -36,6 +36,7 @@ _DOOR_REQUEST_SIZE = 8  # See session-transport-31568.md, "Player action request
 @dataclass(frozen=True, slots=True)
 class MapLoaded:
     slot: int
+    things: int  # How many the map has that the client loaded.
 
 
 @dataclass(frozen=True, slots=True)
@@ -307,9 +308,7 @@ def parse_client_message(
             return None
         subtype = reader.take(32)
         if subtype == _MAP_LOADED:
-            slot = reader.take(5)
-            reader.take(16)  # The number of objects of the map.
-            return MapLoaded(slot)
+            return MapLoaded(reader.take(5), reader.take(16))
         if subtype == _TEAM_CHOICE:
             choice = TeamChoice(reader.take(32), reader.take(32))
             return choice if choice.team <= AUTO_TEAM else None
