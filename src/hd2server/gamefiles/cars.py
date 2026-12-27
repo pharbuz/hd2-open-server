@@ -20,6 +20,7 @@ from hd2server.gamefiles.scene import Node, Vector
 _VERSION, _HEADER, _PACKED = 3, 8, b"COMP"
 _MASS, _POWER, _MAXIMUM_RPM, _FUEL = 0x0, 0x4, 0x10, 0x154
 _GEAR_COUNT, _REVERSE_GEAR, _FIRST_GEAR = 0x4C, 0x50, 0x5C
+_MOST_GEARS = 14  # More have no number in the messages.
 _GEAR_SIZE = 12  # The ratio and when to change up and down.
 # How many percent of a hit each kind of part does not feel.
 _RESISTANCES = {
@@ -65,6 +66,8 @@ class CarModel:
 
     def engine(self, speed: float, gear: int) -> float:
         """Return the share of its top speed at which the engine turns; gear -1 is backwards."""
+        if not self.gears or not self.top_speed:
+            return 0.0  # Nothing of it is known.
         ratio = self.reverse if gear < 0 else self.gears[gear - 1].ratio
         return abs(speed) / self.top_speed * ratio / self.gears[-1].ratio
 
@@ -86,7 +89,7 @@ def read_car(data: bytes, nodes: Sequence[Node], armour: Armour | None = None) -
     rpm = _real(definition, _MAXIMUM_RPM)
     gears = tuple(
         Gear(ratio, up / 100, down / 100)
-        for i in range(int(_real(definition, _GEAR_COUNT)))
+        for i in range(min(int(_real(definition, _GEAR_COUNT)), _MOST_GEARS))
         for ratio, up, down in (unpack_from("<3f", definition, _FIRST_GEAR + _GEAR_SIZE * i),)
     )
     ratio = gears[-1].ratio if gears else 0.0

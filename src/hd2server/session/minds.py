@@ -167,7 +167,8 @@ class Minds:
             return
         seen = self._fight.senses.seen_by(body)
         if body.seat is not None and self._fight.vehicles.car(body.seat[0]) is not None:
-            return  # He does what his script says. [UNKNOWN] Whether passengers fight, or get out for it.
+            # He does what his script says, and for him the alarm goes on until he is out of the car.
+            return  # [UNKNOWN] Whether passengers fight, or get out for it.
         if self._is_on_errand(mind, seen):
             return
         if mind.tactics.gunner.is_on:

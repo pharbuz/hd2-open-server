@@ -169,6 +169,8 @@ class Vehicles:
         body.seat, body.position, body.walk, body.told = seat, place, None, None
         if gun is not None and gun.posture is not None:
             body.stance, body.yaw = gun.posture
+        if car is not None:
+            body.yaw = car.heading  # [CONFIRMED: experiment] He looks to the front.
         self._soldiers[seat] = body
         self._carry(body)
         self._broadcast(messages.rode(body.number, reports.Riding(reports.GET_IN, *seat)))
@@ -270,6 +272,7 @@ class Vehicles:
             around, steep, angle = state.turn
             axis = cos(steep) * cos(around), sin(steep), cos(steep) * sin(around)
         after = replace(car, position=(x, y, z), axis=axis, angle=angle)
+        self._turn_riders(car, after)
         self._cars[car.entity] = after
         self.carry_all()
         now = monotonic()
@@ -288,9 +291,20 @@ class Vehicles:
 
     def move(self, car: Car) -> None:
         """Let a car that a soldier of the map drives be somewhere else, with everybody inside."""
+        self._turn_riders(self._cars[car.entity], car)
         self._cars[car.entity] = car
         for _, body in self.riders(car.entity):
             self._carry(body)
+
+    def _turn_riders(self, before: Car, after: Car) -> None:
+        """Let the soldiers of the map look to where the car has turned.
+
+        [HYPOTHESIS] The states of the original keep the yaw with which they got in.
+        """
+        turned = after.heading - before.heading
+        for seat, body in self._soldiers.items():
+            if turned and body.seat == seat and seat[0] == after.entity:
+                body.yaw = (body.yaw + turned + pi) % (2 * pi) - pi
 
     def carry_all(self) -> None:
         """Keep everybody who sits in something in the seat."""

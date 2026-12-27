@@ -8,11 +8,11 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
-from math import acos, atan2, cos, dist, hypot, pi, sin, sqrt
+from math import atan2, cos, dist, hypot, inf, pi, sin, sqrt
 from typing import TYPE_CHECKING
 
 from hd2server.gamefiles.cars import CarModel
-from hd2server.gamefiles.scene import Vector, rotate
+from hd2server.gamefiles.scene import Vector
 from hd2server.session import driving
 from hd2server.session.driving import Drive, Handling, Pose
 from hd2server.session.snapshot import Engine, car_under_way
@@ -49,7 +49,6 @@ class _Trip:
 
     pose: Pose
     handling: Handling
-    height: float  # Of its own middle above the ground.
     driver: MapBody
     drive: Drive | None = None
     gear: int = 1
@@ -59,11 +58,13 @@ class _Trip:
 class Drivers:
     def __init__(self, fight: Fight) -> None:
         self._fight = fight
-        self._trips: dict[int, _Trip] = {}  # By car.
+        self._trips: dict[int, _Trip] = {}  # By car, and so are
+        self._heights: dict[int, float] = {}  # those of their middles above the ground.
         self._went_at: float | None = None
 
     def clear(self) -> None:
         self._trips.clear()
+        self._heights.clear()
 
     @property
     def under_way(self) -> frozenset[int]:
@@ -117,11 +118,10 @@ class Drivers:
         return trip.drive
 
     def _begin(self, car: Car, body: MapBody) -> _Trip:
-        x, _, z = rotate(car.place.rotation, (0.0, 0.0, 1.0))
-        ground = self._ground(car.position)
-        height = 0.0 if ground is None else car.position[1] - ground
-        pose = Pose(car.position, atan2(z, x))
-        return _Trip(pose, handling(car.model), height, body)
+        pose = Pose(car.position, car.heading)
+        if car.entity not in self._heights and (ground := self._feel(pose)) is not None:
+            self._heights[car.entity] = car.position[1] - ground[0]
+        return _Trip(pose, handling(car.model), body)
 
     # --- Under way ---------------------------------------------------------
 
@@ -143,11 +143,11 @@ class Drivers:
                 step = min(left, _TICK)
                 left -= step
                 car = self._step(car, trip, step, is_driven=bool(others))
-            if not others and abs(trip.pose.speed) < _STANDS:
-                del self._trips[entity]
             if trip.drive is not None and trip.drive.is_over:
                 done.append((trip.driver.post.name, trip.drive))
                 trip.drive = None
+            if (trip.drive is None or not others) and abs(trip.pose.speed) < _STANDS:
+                del self._trips[entity]  # Like every car that stands it is told of once a second.
         return done
 
     def _step(self, car: Car, trip: _Trip, seconds: float, *, is_driven: bool) -> Car:
@@ -163,7 +163,10 @@ class Drivers:
             x, _, z = trip.pose.position
             ahead, side = trip.pose.front
             climb = -(up[0] * ahead + up[2] * side) / up[1]
-            trip.pose = replace(trip.pose, position=(x, level + trip.height, z), climb=climb)
+            place = x, level + self._heights.get(car.entity, 0.0), z
+            trip.pose = replace(trip.pose, position=place, climb=climb)
+        else:
+            trip.pose = replace(trip.pose, climb=0.0)
         axis, angle = _lying(trip.pose.heading, (0.0, 1.0, 0.0) if ground is None else ground[1])
         car = replace(car, position=trip.pose.position, axis=axis, angle=angle)
         self._fight.vehicles.move(car)
@@ -205,7 +208,7 @@ class Drivers:
             if car is None or points is None or now - trip.told_at < _STATE_INTERVAL:
                 continue
             trip.told_at = now
-            speed, top = trip.pose.speed, car.model.top_speed
+            speed, top = trip.pose.speed, car.model.top_speed or inf
             ahead, side = trip.pose.front
             trip.gear = car.model.gear(speed, trip.gear)
             engine = Engine(
@@ -224,12 +227,12 @@ def handling(model: CarModel) -> Handling:
     """Return how a car behaves."""
     if model.mass >= _TANK:
         return _TANKS
-    share = model.power / model.mass / _USUAL_POWER if model.mass else 1.0
+    share = max(model.power, 0.0) / model.mass / _USUAL_POWER if model.mass > 0 else 1.0
     return replace(_CARS, push=_CARS.push * share**_POWER_COUNTS)
 
 
 def _lying(heading: float, up: Vector) -> tuple[Vector, float]:
-    """Return the axis and the angle of the turn of a car that stands on a slope."""
+    """Return the axis and the angle of the turn of a car that stands on a slope, as ``Car`` has them."""
     x, z = cos(heading), sin(heading)
     level = x * up[0] + z * up[2]
     ahead = x - level * up[0], -level * up[1], z - level * up[2]
@@ -237,9 +240,13 @@ def _lying(heading: float, up: Vector) -> tuple[Vector, float]:
     fx, fy, fz = (part / size for part in ahead)
     ux, uy, uz = up
     rx, ry, rz = uy * fz - uz * fy, uz * fx - ux * fz, ux * fy - uy * fx
-    angle = acos(max(-1.0, min(1.0, (rx + uy + fz - 1) / 2)))
-    axis = uz - fy, fx - rz, ry - ux
-    size = hypot(*axis)
-    if size < 1e-6:  # Straight on, or exactly round.
-        return (0.0, 1.0, 0.0), angle
-    return (axis[0] / size, axis[1] / size, axis[2] / size), angle
+    # As a quaternion; with the car on its wheels one of these two is never small.
+    if (whole := 1 + rx + uy + fz) > (size := 1 - rx + uy - fz):
+        half, turn = whole, (uz - fy, fx - rz, ry - ux)
+    else:
+        half, turn = fx - rz, (ux + ry, size, uz + fy)
+    length = hypot(*turn)
+    if length < 1e-9:  # As the files have it.
+        return (0.0, 1.0, 0.0), 0.0
+    axis = turn[0] / length, turn[1] / length, turn[2] / length
+    return axis, -2 * atan2(length, half)

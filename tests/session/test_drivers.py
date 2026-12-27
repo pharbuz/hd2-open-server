@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from math import dist, hypot, pi
+from math import cos, dist, hypot, pi, sin
 
 import pytest
 
@@ -16,7 +16,7 @@ from hd2server.gamefiles.scene import Vector
 from hd2server.gamefiles.script_language import read_code
 from hd2server.gamefiles.ways import Ways
 from hd2server.session import messages
-from hd2server.session.drivers import handling
+from hd2server.session.drivers import _lying, handling
 from hd2server.session.driving import Curve, Drive, Handling, Pose, stop, through
 from hd2server.session.map_soldiers import MapSoldier, Stationed
 from hd2server.session.maps import AFRICA1, playable
@@ -117,6 +117,19 @@ def test_slopes_slow_down() -> None:
     assert level.speed - up.speed == pytest.approx(9.81 * 0.05 * 0.2 / hypot(1, 0.2))
 
 
+def test_car_that_shall_stand_does_not_creep_downhill() -> None:
+    for climb in (-0.4, 0.4):
+        pose = Pose((0, 0, 0), 0.0, climb=climb)
+        for _ in range(100):
+            pose = stop(pose, _HANDLING, 0.05)
+        assert pose.position == (0, 0, 0)
+
+
+def test_car_without_known_gears_has_an_engine_that_says_nothing() -> None:
+    model = CarModel(4, 50.0, 0.0, ())
+    assert (model.gear(3.0, 1), model.engine(3.0, 1), model.gear(-1.0, 1)) == (1, 0.0, -1)
+
+
 def test_handling_follows_the_power_for_the_weight() -> None:
     truck = CarModel(4, 50.0, 23.0, (), mass=4000.0, power=110.0)
     jeep = CarModel(4, 50.0, 23.4, (), mass=1200.0, power=55.0)
@@ -202,6 +215,42 @@ def test_script_waits_until_the_driver_is_there() -> None:
     assert ahead[2] - car.position[2] > 0.95  # It looks to where it came.
 
 
+def test_riders_look_to_where_the_car_goes() -> None:
+    stage = _stage('HUMAN_Drive("end", 40);')
+    stage.play(1)
+    riders = [stage.fight.troops.bodies[number] for number in (_DRIVER, _RIDER)]
+    assert [body.yaw for body in riders] == pytest.approx([0.0, 0.0], abs=0.3)
+    stage.play(24)
+    assert [body.yaw for body in riders] == pytest.approx([pi / 2] * 2, abs=0.2)
+
+
+@pytest.mark.parametrize("heading", [-2.9, -pi / 2, -0.4, 0.0, 1.0, pi / 2, 3.0])
+@pytest.mark.parametrize("up", [_FLAT, (0.6, 0.8, 0.0), (0.0, 0.8, -0.6)])
+def test_car_lies_on_its_slope_and_looks_ahead(heading: float, up: Vector) -> None:
+    axis, angle = _lying(heading, up)
+    car = replace(CAR, axis=axis, angle=angle)
+    assert car.locate((0.0, 1.0, 0.0)) == pytest.approx(up, abs=1e-6)
+    ahead = car.locate((0.0, 0.0, 1.0))
+    if up == _FLAT:
+        assert ahead == pytest.approx((cos(heading), 0.0, sin(heading)), abs=1e-6)
+    assert ahead[0] * cos(heading) + ahead[2] * sin(heading) > 0.6
+    assert sum(a * b for a, b in zip(ahead, up, strict=True)) == pytest.approx(0, abs=1e-6)
+
+
+def test_car_that_stands_is_not_under_way() -> None:
+    """Then it is told of once a second like every other one; the driver may still sit in it."""
+    stage = _stage(
+        'HUMAN_Drive("near", 40); SaveGameValue(1, 1); Delay(9000);' + 'HUMAN_Drive("end", 40);'
+    )
+    while not _saved(stage):
+        stage.play(1)
+    stage.play(5)
+    assert not stage.fight.drivers.under_way
+    assert stage.fight.troops.bodies[_DRIVER].seat == (130, 0)
+    stage.play(25)
+    assert dist(_place(stage), _ROADS.points[2]) < 3
+
+
 def test_driver_stops_without_a_name() -> None:
     stage = _stage('HUMAN_Drive("near", 40); HUMAN_Drive("", 0); SaveGameValue(1, 1);')
     stage.play(15)
@@ -263,7 +312,7 @@ def test_states_come_ten_times_a_second() -> None:
 
 @pytest.mark.skipif(not (GAME_DIR / "SabreSquadron.dta").exists(), reason="game dir not present")
 def test_truck_of_burgundy1_drives_its_road() -> None:
-    """The original was at (-51.8, -131.0) after 12 seconds and at (-0.2, 24.6) after 37."""
+    """The original was at (-51.8, -131.0) 12 s after it began, and at the sharp bend after 26 s."""
     with GameFiles(GAME_DIR, sabre=True) as files:
         models = MapModels(files, "co_burgundy1")
         points, walls = playable(load_objects(models), "co_burgundy1"), load_map(models)
@@ -287,6 +336,8 @@ def test_truck_of_burgundy1_drives_its_road() -> None:
         trail.append(car.position)
     for place in ((-51.8, 0.0, -131.0), (-52.7, 0.0, -100.9), (-55.9, 0.0, 19.3)):
         assert min(hypot(x - place[0], z - place[2]) for x, _, z in trail) < 6
+    bend = min(range(len(trail)), key=lambda i: dist(trail[i], (-55.9, trail[i][1], 19.3)))
+    assert 25 <= bend + 1 <= 31
     x, y, z = trail[-1]
     assert x > -40
     assert z == pytest.approx(23.5, abs=3)

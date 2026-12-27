@@ -37,7 +37,6 @@ class Handling:
     brakes: float  # Metres a second squared.
     bend: float  # 1/m, how much its way bends at the full lock.
     lock_time: float  # Seconds from straight on to the full lock.
-    pivot: float = 0.0  # Radians a second that something on tracks turns while it stands.
 
 
 @dataclass(frozen=True, slots=True)
@@ -209,7 +208,8 @@ def _move(pose: Pose, handling: Handling, seconds: float, wanted: float, steerin
     if goal > now:
         push = _pedal((goal - now) / goal)
     else:
-        brake = _pedal((now - goal) / now) if now else 0.0
+        # Who wants to stand keeps his foot there, also on a slope.
+        brake = _pedal((now - goal) / now) if now and goal else float(not goal)
     now += (
         push * handling.push
         - (handling.drag + handling.scrub * abs(wheel)) * now
@@ -219,8 +219,7 @@ def _move(pose: Pose, handling: Handling, seconds: float, wanted: float, steerin
     if goal <= speed * direction:
         now = max(now, 0.0)
     speed = now * direction
-    turn = speed * wheel * handling.bend + wheel * handling.pivot * (1 if goal else 0)
-    heading = pose.heading + turn * seconds
+    heading = pose.heading + speed * wheel * handling.bend * seconds
     x, y, z = pose.position
     middle = (pose.heading + heading) / 2
     place = (x + cos(middle) * speed * seconds, y, z + sin(middle) * speed * seconds)

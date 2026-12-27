@@ -35,7 +35,7 @@ is unchanged (`docs/workflows/hermes.md`).
 ## Done (cumulative)
 
 - Soldiers of the missions drive cars and tanks, B42 part (c) (2026-12-27, `session/drivers.py`, `session/driving.py`, `docs/reference/cooperative.md`, "Driving"): the way over the roads of the map, wheel, pedals and the end of an order as in the program; how a car answers
-  is fitted to 18 recorded drives on six maps. The truck of Burgundy1 drove the same script on this server with a scripted player, 2 s behind the original after 41 s. Not here: collisions, and soldiers who fire from cars. Not seen with a real client.
+  is fitted to 18 recorded drives on six maps. The truck of Burgundy1 drove the same points on this server with a scripted player: 29 s to the sharp bend, 26 s on the original. Not here: collisions, and soldiers who fire from cars. Not seen with a real client.
 - The first shot of a soldier alarms his comrades within hearing, B41 (2026-12-27, `docs/reference/soldiers.md`, "A comrade shoots"): three recordings on Sicily1; before that the others stayed at their work here. Not with a real client.
 - Cannons and the barrier, B42 part (b) (2026-12-27, `session/gunners.py`, `docs/reference/soldiers.md`, "At a cannon"; `map-objects.md`, "Barrier"): defenders of Sicily1 go to the Flak and fire shells, whoever sits at a Pak only aims, as on the
   original (three recordings). A `_Zombie` fires a mounted gun too: that he does not was a wrong reading, and all gunners of Sicily1 were silent here. Bullets begin at the muzzle. Scripts move the barrier of Burgundy1; its message and that of the original are equal byte for byte. Verified by recordings and unit tests, not with a real client.

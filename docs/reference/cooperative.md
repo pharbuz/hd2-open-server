@@ -256,7 +256,7 @@ the way that soldiers make for each other and for players (0.5 m beside the trac
 
 `session/drivers.py` and `session/driving.py`.
 
-* `HUMAN_BoardVehicle(car, 1, seat)` puts a soldier into a car as at a gun, from wherever he is: part 3 with action 3 to everybody, then the fuel. From then on his own states say nothing more.
+* `HUMAN_BoardVehicle(car, 1, seat)` puts a soldier into a car as at a gun, from wherever he is: part 3 with action 3 to everybody, then the fuel. From then on his own states say nothing more: on the original they keep the place where he stood, and the yaw of the car's front at that moment. Here he looks along as the car turns [HYPOTHESIS].
 * `HUMAN_Drive(point, speed)` (0x443B50, 0x57ABF0) does something only for a driver. The speed is in km/h, times 0.28 m/s, below 0 backwards. The script goes on when he is there. A name that is no point of the roads stops the car with all brakes, and the script goes on at once.
 * `HUMAN_DriveNearPlayer(speed)` (0x444B6E): the point of the roads nearest to the nearest living player, at most 20 m from him; then one of the points at most 20 m of road from it, by chance. Libya2 calls it with 15.
 * **Way** (0x55C0B0): from the point nearest to the car, at most 10 m away, over the roads. At a bend the point moves to the inner side, at most by its radius. Between two points runs a cubic; its direction at each is half the way from the point before to the point behind.
@@ -264,8 +264,8 @@ the way that soldiers make for each other and for players (0.5 m beside the trac
 * **Wheel and pedals** (0x57D090): within 3 m of the curve he looks more and more along it. The wheel is the angle by 90 degrees. He wants `speed * (0.3 + 0.7 * (1 - |wheel|))`, on the last piece within 4 m of the end times the square of the distance by 16. Throttle `(wanted - v) / wanted`, brake `(v - wanted) / v`; below 0.05 he leaves them.
 * **How the car answers** the original works out with springs, tyres and gears. Here it is one set of numbers for cars and one for tanks. How tight it turns is measured (1 / 0.29 m and 1 / 0.35 m at the full lock), the rest is fitted. Over drives of 90 to 480 m the place at each time is then on the average 2 to 7 m off for tanks, 3 to 13 m for the
   cars of Libya, and up to 30 m, which is 3 s, on the roads of Burgundy, where they are faster than here. The track itself is within decimetres on straight roads. The ground under the car comes from the map's files.
-* **States** of such a car come every 0.1 s, about once a second with the whole place (`message-fields.md`). Here always with the whole place.
-* On this server the truck of Burgundy1 reached the sharp bend at (-56, 19) after 43 s, on the original after 41 s, with the same script.
+* **States** of such a car come every 0.1 s, about once a second with the whole place (`message-fields.md`). Here always with the whole place, and a car that stands without an order only once a second, like all others.
+* On this server the truck of Burgundy1 passed the sharp bend at (-56, 19) 29 s after it had begun to move, on the original after 26 s, with the same points and speeds. Turn, steering and velocity in the messages agree at the same places; it lies 0.14 m lower here, because on the original the springs lift it by that in the first seconds of the map.
 
 **[UNKNOWN] and left out:** what such a car does to people and things in its way (here it goes through them; on the original the truck stopped at the closed barrier of Burgundy1 and the driver was hurt, cause 5), what a passenger does who sees an enemy (here he stays), wheels that are shot off (here he drives on as before). Not seen with a real client.
 
