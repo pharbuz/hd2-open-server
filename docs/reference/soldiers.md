@@ -42,8 +42,8 @@ Somebody is **noticeable** when he is near enough and in front, both reckoned on
 * **Who looks at whom** (0x5ACED0): the parties 1 and 4 are enemies of 2 and 5; nobody is an enemy of 3.
 * **Free line:** then a ray goes from the head to one point of the other one's body after the other, one at a time, in turn. The five points are the bones `d` (breast), `z` (head), `i` and `m` (arms), `q` (a leg) of the soldier's model (0x48A580). Each point is remembered as seen or not.
   The ray passes faces and boxes of `tree.klz` with the flag 0x10 (0x4896C0, 0x7422B0): barbed wire, borders for enemies, some canvas. Which moving things it leaves out (mask 0x2CC108) was read only for the kinds 0x4000 and 0x800, a ladder and a supply box [HYPOTHESIS]: the first does not count, the second does. Somebody is **seen** from the first free point on, and **lost** when no
-  **A car in between hides him** (0x4896C0; the car of the other one is left out). This server leaves out the looker's own car as well, but for the Panzer's cannon ("At the gun of a car"), and takes for a car all that can be seen of it, panes too [HYPOTHESIS].
   point is free any more or he is not noticeable. A soldier whom a script has hidden or suspended (bit 0x40000000) neither sees nor hears (0x5B27C0); bit 0x800 blinds as well.
+  **A car in between hides him**, unless he sits in it (0x4896C0). The looker's own car has no such exception on the original; here it does not hide, but for the Panzer's cannon ("At the gun of a car"), because the gunner of the Tiger sees. What of a car hides is a [HYPOTHESIS]: here all of its model, also panes and parts that are shot out, and a wreck like the whole car.
 
 **How often** (0x48ACA0): all pairs of one who sees and one who is seen come up in turn, each time in both directions, beginning 4 s after the start of the map. The program aims at as many pairs a second as there are pairs; for the time measured see below.
 
