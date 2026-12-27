@@ -449,17 +449,17 @@ class GameSessionHost(asyncio.DatagramProtocol):
             ]
             peer.record_zero = messages.settings(self._map_settings, players)
             peer.known_rules = self._map_settings.rules
+            peer.things = 0 if self._spawn_points is None else self._spawn_points.thing_count
         peer.record_zero_sent_at = now
         # The first record travels alone and acknowledges nothing.
         self._send(peer, (Record(RELIABLE_TAG, MESSAGE_CLASS, 0, peer.record_zero),))
 
     def _let_in(self, peer: Peer, things: int) -> None:
         """Answer the report that the client has loaded a map with so many things."""
-        points = self._spawn_points
-        if peer.missed:
-            self._catch_up(peer)
-        elif points is not None and points.thing_count not in (0, things):
+        if peer.things not in (0, things):
             self._drop([peer], "player has another version of the map")
+        elif peer.missed:
+            self._catch_up(peer)
         else:
             self._send_roster(peer)
 
@@ -477,14 +477,14 @@ class GameSessionHost(asyncio.DatagramProtocol):
         ]
         if not loading or messages.next_map(following) == messages.next_map(self._map_settings):
             return  # The client is right with the same map once more.
-        points = self._spawn_points or AFRICA1
+        world = self._occupation.now((self._spawn_points or AFRICA1).world)
         players = {p.number: (p.dpnid, p.name, p.score, None) for p in self._peers.values()}
         for peer in loading:
-            peer.missed.append((messages.roster(players, points.world), peer.other_round))
+            peer.missed.append((messages.roster(players, world), peer.other_round))
             if peer.known_rules != self._map_settings.rules:
                 peer.missed.append((messages.new_rules(self._map_settings), peer.other_round))
         if self.rounds.started_at is None:
-            self.rounds.begin()
+            self.rounds.begin()  # Otherwise nobody is told of the next map.
 
     def _catch_up(self, peer: Peer) -> None:
         """Tell a player who loaded the map before what everybody else was told since."""

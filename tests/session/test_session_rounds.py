@@ -12,11 +12,12 @@ from hd2server.session import datagram, doors, messages, rounds
 from hd2server.session import host as gs
 from hd2server.session.maps import AFRICA1
 from hd2server.session.peer import Peer
-from hd2server.session.settings import build_settings
+from hd2server.session.settings import Style, build_settings
 from hd2server.session.snapshot import (
     encode_snapshot,
 )
 from hd2server.session.weather import Weather
+from objective_games import new_objective
 from scripted_players import (
     CHOICE,
     IDLE,
@@ -286,6 +287,29 @@ def test_player_who_loads_the_map_before_is_taken_along() -> None:
             await quick.say(_loaded(quick, 101))
             await quick.wait_for(21)
             assert not quick.other_round
+
+    run_exchange(exchange)
+
+
+def test_kept_roster_has_the_objectives_of_the_map_before() -> None:
+    async def exchange() -> None:
+        async with hosting(style=Style.OBJECTIVES) as host:
+            host.set_map(SETTINGS, AFRICA1, objectives=(new_objective(), new_objective()))
+            host._occupation.set_objective(2, messages.DONE)
+            slow = ScriptedClient(host, "Slow", 1001)  # Nobody else is there.
+            await slow.ack()
+            await slow.wait_for(0)
+            next_map = build_settings(replace(AFRICA1_ENTRY, name="Burma1"))
+            host.set_map(next_map, AFRICA1, objectives=(new_objective(),) * 3)
+            await slow.say(_loaded(slow))
+            await slow.wait_for(12)
+            # The client reads as many statuses as the settings of that map have objectives.
+            world = replace(AFRICA1.world, objectives=(messages.OPEN, messages.DONE))
+            players = {0: (1001, b"Slow", messages.Score(), None)}
+            assert slow.reliable[1:3] == [
+                messages.roster(players, world),
+                messages.next_map(next_map),
+            ]
 
     run_exchange(exchange)
 
