@@ -64,6 +64,14 @@ class Materials:
         named = _named(node)
         return self.values(_NO_MATERIAL if named is None else named)
 
+    def of_door(self, node: Node) -> float:
+        """Return what a bullet loses to a door: nothing if it names no material.
+
+        [CONFIRMED: experiment, three doors of Africa5]
+        """
+        named = _named(node)
+        return 0.0 if named is None else self.values(named)[1]
+
     def values(self, number: int) -> tuple[float, float]:
         if number >= len(self._costs):
             raise ValueError(f"there is no material {number}")

@@ -43,6 +43,7 @@ Somebody is **noticeable** when he is near enough and in front, both reckoned on
 * **Free line:** then a ray goes from the head to one point of the other one's body after the other, one at a time, in turn. The five points are the bones `d` (breast), `z` (head), `i` and `m` (arms), `q` (a leg) of the soldier's model (0x48A580). Each point is remembered as seen or not.
   The ray passes faces and boxes of `tree.klz` with the flag 0x10 (0x4896C0, 0x7422B0): barbed wire, borders for enemies, some canvas. Which moving things it leaves out (mask 0x2CC108) was read only for the kinds 0x4000 and 0x800, a ladder and a supply box [HYPOTHESIS]: the first does not count, the second does. Somebody is **seen** from the first free point on, and **lost** when no
   point is free any more or he is not noticeable. A soldier whom a script has hidden or suspended (bit 0x40000000) neither sees nor hears (0x5B27C0); bit 0x800 blinds as well.
+  **A car in between hides him**, unless he sits in it (0x4896C0). The looker's own car has no such exception on the original; here it does not hide, but for the Panzer's cannon ("At the gun of a car"), because the gunner of the Tiger sees. What of a car hides is a [HYPOTHESIS]: here all of its model, also panes and parts that are shot out, and a wreck like the whole car.
 
 **How often** (0x48ACA0): all pairs of one who sees and one who is seen come up in turn, each time in both directions, beginning 4 s after the start of the map. The program aims at as many pairs a second as there are pairs; for the time measured see below.
 
@@ -160,8 +161,20 @@ The same scripted player got the same twelve answers to shots past the soldier h
 * **The dead** (0x5B27C0, 0x5B1B00) [CONFIRMED: static]: the looks at others fall on the dead too, of any side, up to 50 m away. Each one is found once by each soldier, also when the alarm is off or he is alarmed already. The free line goes to the body in the stance in which he died [CONFIRMED: experiment]: lying, nobody would have been visible in these three cases.
   Whether a player's next death counts anew is [UNKNOWN]; here it does.
 
-**Here** these three and shots are noticed, of players' weapons, mounted guns and guns of cars. Shots of comrades too (next section). Left out until they are recorded: doors and other things that somebody handles ([UNKNOWN] on the original but for the rules above), the weakening by walls, and the misses right after a shot of his own.
+**Here** these three and shots are noticed, of players' weapons, mounted guns and guns of cars. Shots of comrades too (next section). Left out until they are recorded: the weakening by walls, and the misses right after a shot of his own.
 Without `--game-dir` nobody hears anything.
+
+### What alarms nobody [CONFIRMED: experiment, 2026-12-27]
+
+Original Sabre Squadron server, Burgundy3, soldier `bur03_33` with a script of our own, all others asleep but the victims, alarm by sight and shots off. A shot at the end with that alarm on alarmed him at once.
+
+| What | How often | Alarm |
+|---|---|---|
+| a player opens or closes a door, 1.7 and 4.6 m from him; the player far away or 2 m beside him | 8, three doors | none |
+| a comrade is killed out of his sight, 4.9 to 12.4 m away | 4 | none |
+| a comrade is wounded and cries out (`line=injury`), 4.9 and 5.4 m away | 4 | none |
+
+So nobody hears a door or a call for help here either.
 
 ### A comrade shoots [CONFIRMED: static, 0x5B2A20, 0x5769E0; experiment, 2026-12-27]
 

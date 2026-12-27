@@ -45,7 +45,7 @@ from hd2server.session.world import DELIVERED, Ground, World, write_mine
 
 AXIS, ALLIES = maplist.AXIS, maplist.ALLIES  # AUTO_TEAM, the next number, stands for no side.
 # Places of the equipment. The original server moved a gun that was to go anywhere to the shoulder.
-# IN_BAGS are the holsters; the backpack, 6, is a place of its own that no player has used yet.
+# IN_BAGS are the holsters; the backpack, 6, is a place of its own.
 ANYWHERE = 7
 _SETTINGS, _PLAYER_LEFT, _CLOCK, _PLAYER_JOINED, _ROUND_STARTED = 0, 2, 8, 9, 11
 _TEAM_ASSIGNED, _MAP_READY, _ROSTER = 14, 20, 21
@@ -67,7 +67,8 @@ _HANDS_PART = 23
 _ANIMATION_PART = 18
 _PLAYER_APPEARS_PART = 0  # u2, of a message to a start position.
 _BULLET, _EXPLOSION, _KNIFE = 1, 2, 3  # Kinds of hits, after FALL.
-_WRECKED_CAR = 5  # Another one: the car around the player was destroyed.
+_CAR = 5  # Another one: a crash, the car around the player was destroyed, or a player ran him over.
+_RUN_OVER = 13  # By a car that the server moves.
 _SCENERY_MESSAGE = 7
 _ITEM_ON_MAP, _NEW_ITEM = 12, 1  # A message, and what it is about; 0 is an item already there.
 # Lines of the soldier's voice: "injury" and "short death" in the program's list, and what a soldier
@@ -102,6 +103,7 @@ class Soldier:
     items: Mapping[int, int]  # Item number of each object that the player has.
     worn: Mapping[int, int]  # The objects in the fixed places of the equipment.
     seat: tuple[int, int] | None = None  # The entity of a car or gun, and the place in it.
+    backpack: Sequence[int] = ()  # The objects in it.
 
 
 @dataclass(slots=True)
@@ -391,6 +393,7 @@ def roster(
                     soldier.health,
                     soldier.items,
                     soldier.worn,
+                    soldier.backpack,
                 )
             )
     seats = [soldier.seat for *_, soldier in entries if soldier is not None]
@@ -574,13 +577,22 @@ def blown_up(
     return _finish_hit(writer, _cry(health, is_heard=is_heard))
 
 
-def killed_in_wreck(
-    slot: int, by: int, lost: Sequence[Dropped] = (), *, is_heard: bool = True
+def hurt_by_car(
+    slot: int,
+    health: int,
+    by: int,
+    lost: Sequence[Dropped] = (),
+    *,
+    is_heard: bool = True,
+    by_soldier: bool = False,
 ) -> bytes:
-    """Build the record of who dies in a car that is destroyed, or because a friend did."""
-    writer = _hit(slot, 0, _WRECKED_CAR, 0, by, lost)
+    """Build the record of who is run over, hurt in a crash or dies in a car that is destroyed.
+
+    [CONFIRMED: static; experiment] ``by_soldier``: a car that no player drives ran over somebody.
+    """
+    writer = _hit(slot, health, _RUN_OVER if by_soldier else _CAR, 0, by, lost)
     writer.add(0, 1)
-    return _finish_hit(writer, _cry(0, is_heard=is_heard))
+    return _finish_hit(writer, _cry(health, is_heard=is_heard))
 
 
 def hidden(who: Mapping[int, bool]) -> bytes:

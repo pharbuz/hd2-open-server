@@ -229,8 +229,12 @@ def trace(shot: Shot, pose: Pose, figures: Figures | None = None) -> Hit | None:
 
 def head(position: Vector, stance: int) -> Vector:
     """Return about where the head is; 1.6 to 1.75 m were measured above a standing player."""
-    height = max(part.top for part in _BODIES.get(stance, _STANDING))
-    return position[0], position[1] + height - _BELOW_TOP, position[2]
+    return position[0], position[1] + tallness(stance) - _BELOW_TOP, position[2]
+
+
+def tallness(stance: int) -> float:
+    """Return how far a body reaches above the ground."""
+    return max(part.top for part in _BODIES.get(stance, _STANDING))
 
 
 def through_helmet(damage: float) -> int:

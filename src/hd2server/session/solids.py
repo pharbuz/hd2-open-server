@@ -23,6 +23,7 @@ class Solids:
     targets: Sequence[Target]
     obstacles: Sequence[Obstacle] = ()
     scenery: Sequence[Broken] = ()  # Only bullets and shells pay for it.
+    doors: Sequence[tuple[GameMap, float]] = ()  # Closed, with what each takes from a bullet.
 
     def first_surface(self, origin: Vector, direction: Vector, length: float) -> Surface | None:
         """Return what a grenade meets first; it touches the boxes around a thing."""
@@ -42,7 +43,12 @@ class Solids:
         """Return what a bullet loses to walls and to things that it cannot destroy."""
         walls = 0.0 if self.walls is None else self.walls.power_lost(origin, direction, length)
         met = (_nearest(obstacle.skins, origin, direction, length) for obstacle in self.obstacles)
-        return walls + sum(found[1].cost for found in met if found is not None)
+        doors = sum(
+            cost
+            for leaf, cost in self.doors
+            if leaf.first_surface(origin, direction, length) is not None
+        )
+        return walls + doors + sum(found[1].cost for found in met if found is not None)
 
     def first_seen(self, origin: Vector, direction: Vector, length: float) -> float | None:
         """Return how far it is to the first visible thing, without the walls."""

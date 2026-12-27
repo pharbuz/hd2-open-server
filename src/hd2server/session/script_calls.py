@@ -6,7 +6,6 @@ are those of the scripts. Evidence: docs/reference/cooperative.md, "Calls that t
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from enum import IntEnum
 from struct import pack, unpack
 
@@ -31,56 +30,12 @@ class Function(IntEnum):
     WEATHER_SET_SIZE = 189
     WEATHER_SET_COLOR_IN = 190
     WEATHER_SET_COLOR_OUT = 191
+    WEATHER_SET_MODE = 193
+    WEATHER_SET_SPACE = 194
+    WEATHER_SET_DIR = 195
     THUNDERSTORM_MP = 188
     SUBTITLES_SET_ON = 250
     SUBTITLES_SET_TEXT = 251
-
-
-@dataclass(frozen=True, slots=True)
-class Weather:
-    """Rain or snow. The names of the fields follow the calls in the game's scripts."""
-
-    settings: tuple[int, int]  # Numbers 1 and 2 of the weather. [UNKNOWN] what they do.
-    inner_color: tuple[int, int, int, int]
-    outer_color: tuple[int, int, int, int]
-    speed: float
-    size: tuple[float, float]
-    space: tuple[float, float]
-    count: int
-    direction: tuple[float, float, float]
-    snow: bool = False
-
-    def write(self, writer: BitWriter) -> None:
-        for number in self.settings:
-            writer.add(number, 32)
-        for color in (self.inner_color, self.outer_color):
-            for part in color:
-                writer.add(part, 8)
-        for value in (self.speed, *self.size, *self.space):
-            write_float(writer, value)
-        writer.add(self.count, 32)
-        for value in self.direction:
-            write_float(writer, value)
-        writer.add(int(self.snow), 1)
-
-    def write_calls(self, writer: BitWriter) -> None:
-        """Write the calls of the script that let it rain."""
-        write_call(writer, Function.WEATHER_SET_COUNT)
-        writer.add(self.count, 32)
-        for function, color in (
-            (Function.WEATHER_SET_COLOR_OUT, self.outer_color),
-            (Function.WEATHER_SET_COLOR_IN, self.inner_color),
-        ):
-            write_call(writer, function)
-            for part in color:
-                writer.add(part, 8)
-        write_call(writer, Function.WEATHER_SET_SPEED)
-        write_float(writer, round(self.speed, 3))  # As in the script, unlike in the roster.
-        write_call(writer, Function.WEATHER_SET_SIZE)
-        for value in self.size:
-            write_float(writer, value)
-        write_call(writer, Function.WEATHER_SET_ON)
-        writer.add(1, 1)
 
 
 def write_call(writer: BitWriter, function: Function) -> None:

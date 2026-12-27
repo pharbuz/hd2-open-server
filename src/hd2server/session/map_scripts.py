@@ -73,9 +73,8 @@ class MapScripts:
         """Make the passes that are due."""
         if self._next is None or now - self._next > _TOO_LATE:
             self._next = now
-        if self._machine is not None:
-            for thing, errand in (*self._fight.troops.walk(now), *self._fight.drivers.go(now)):
-                self._machine.go_on(thing, errand)
+        for thing, errand in (*self._fight.troops.walk(now), *self._fight.drivers.go(now)):
+            self.go_on(thing, errand)
         while self._next <= now:
             self._next += PASS
             self.go_through()

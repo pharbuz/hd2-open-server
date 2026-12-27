@@ -8,11 +8,13 @@ Both messages are LSB-first bit streams that share this part, starting at the pr
 * five fixed slots (head gear, uniform, back, shoulder, hands), then a ``u8`` count and that many
   entries for the holsters;
 * each entry is ``u16`` network object, ``u16`` item (``0xFFFF``: empty slot), ``u8`` count;
-* a second list of the same form for the backpack, always empty, and a block of eight ``u32`` that
-  the server only copies; it looks like the client's memory.
+* a second list of the same form for the backpack, and a block of eight ``u32`` that the server
+  only copies; it looks like the client's memory.
 
 The client sends stacks without object numbers. The original server gives every item an object
-number of its own and splits stacks: the extra pieces follow the list, last stack first.
+number of its own and splits stacks: the extra pieces follow the list, last stack first. The
+numbers of the backpack follow those of the holsters. What the soldier cannot carry takes a number
+too, but is sent back without it.
 Evidence: docs/reference/session-transport-31568.md, "Equipment".
 """
 
@@ -34,7 +36,7 @@ _FIXED_SLOTS = 5
 _ENTRY_BITS = 40
 _NONE = 0xFFFF
 _MAX_PRESET = 64  # Local policy; the longest name seen has 20 characters.
-_MAX_ITEMS = 64  # Bounds the reply; the captured choices expand to 13 items.
+_MAX_ITEMS = 80  # Bounds the reply; 5 places, the holsters and the largest backpack hold 67.
 _COPIED_BITS = 8 * 32
 _END_OF_MESSAGES = 19
 _UNIFORM = 1  # Index of a fixed slot; 0 is the head's.
@@ -59,6 +61,8 @@ class Loadout:
     copied: int  # The eight numbers after the lists.
     side: int = 0  # The player fights for the Allies (1); 0 for the Axis and in a deathmatch.
     person: Soldier = OTHER  # What the soldier with this number can do; ``parse_loadout`` sets it.
+    packed: tuple[tuple[int, int], ...] = ()  # The stacks in the backpack.
+    refused: frozenset[int] = frozenset()  # What is not carried, counted from the first object.
 
     @property
     def only_watches(self) -> bool:
@@ -77,7 +81,8 @@ class Loadout:
     @property
     def object_count(self) -> int:
         """Number of network objects the spawned player's equipment takes."""
-        return sum(item != _NONE for item in self.slots) + sum(n for _, n in self.stacks)
+        stacks = (*self.stacks, *self.packed)
+        return sum(item != _NONE for item in self.slots) + sum(n for _, n in stacks)
 
     @property
     def is_allied(self) -> bool:
@@ -86,35 +91,64 @@ class Loadout:
 
     def worn(self, first_object: int) -> dict[int, int]:
         """Return the objects in the fixed places at the start, by the number of the place."""
-        slots = self._numbered(first_object)[0]
+        slots, *_ = self._numbered(first_object)
         return {p: n for p, n in zip(FIXED_PLACES, slots, strict=True) if n is not None}
+
+    def in_backpack(self, first_object: int) -> frozenset[int]:
+        """Return the objects in the backpack at the start."""
+        pieces = self._numbered(first_object)[2]
+        return frozenset(n for own in pieces for n in own if n - first_object not in self.refused)
+
+    def pieces(self) -> list[tuple[int, int, int]]:
+        """Return what is not in a fixed place, in the order in which the original puts it there.
+
+        That is the number counted from the first object, the item, and the place.
+        """
+        _, *lists = self._numbered(0)
+        stacks = zip((IN_BAGS, IN_BACKPACK), lists, (self.stacks, self.packed), strict=True)
+        return sorted(
+            (number, item, place)
+            for place, pieces, wanted in stacks
+            for own, (item, _) in zip(pieces, wanted, strict=True)
+            for number in own
+        )
 
     def emptied(self) -> Loadout:
         """Return the same soldier without equipment."""
-        return replace(self, flags=0, slots=(_NONE,) * _FIXED_SLOTS, stacks=())
+        slots = (_NONE,) * _FIXED_SLOTS
+        return replace(self, flags=0, slots=slots, stacks=(), packed=(), refused=frozenset())
 
     def objects(self, first_object: int) -> dict[int, int]:
         """Return the item number of every network object."""
-        slots, pieces = self._numbered(first_object)
+        slots, *lists = self._numbered(first_object)
         items = {n: item for n, item in zip(slots, self.slots, strict=True) if n is not None}
-        for own, (item, _) in zip(pieces, self.stacks, strict=True):
-            items |= dict.fromkeys(own, item)
+        for pieces, stacks in zip(lists, (self.stacks, self.packed), strict=True):
+            for own, (item, _) in zip(pieces, stacks, strict=True):
+                items |= {n: item for n in own if n - first_object not in self.refused}
         return items
 
-    def _numbered(self, first_object: int) -> tuple[list[int | None], list[list[int]]]:
-        """Return the object numbers of the fixed slots and of every stack's pieces."""
+    def _numbered(
+        self, first_object: int
+    ) -> tuple[list[int | None], list[list[int]], list[list[int]]]:
+        """Return the object numbers of the fixed slots and of the pieces of every stack.
+
+        Those of the backpack are the second list of stacks.
+        """
         number = first_object
         slots: list[int | None] = []
         for item in self.slots:
             slots.append(None if item == _NONE else number)
             number += item != _NONE
-        pieces = [[number + index] for index in range(len(self.stacks))]
-        number += len(self.stacks)
-        for index in reversed(range(len(self.stacks))):
-            extra = self.stacks[index][1] - 1
-            pieces[index] += range(number, number + extra)
-            number += extra
-        return slots, pieces
+        lists = []
+        for stacks in (self.stacks, self.packed):
+            pieces = [[number + index] for index in range(len(stacks))]
+            number += len(stacks)
+            for index in reversed(range(len(stacks))):
+                extra = stacks[index][1] - 1
+                pieces[index] += range(number, number + extra)
+                number += extra
+            lists.append(pieces)
+        return slots, lists[0], lists[1]
 
     @staticmethod
     def _write(
@@ -162,17 +196,15 @@ class Loadout:
 
     def encode(self, first_object: int) -> tuple[int, int]:
         """Return the spawn-record bits from the preset name on, and their number."""
-        slots, numbers = self._numbered(first_object)
-        firsts = [own[0] | item << 16 for own, (item, _) in zip(numbers, self.stacks, strict=True)]
-        extras = [
-            number | item << 16
-            for own, (item, _) in reversed(list(zip(numbers, self.stacks, strict=True)))
-            for number in own[1:]
-        ]
+        slots, *_ = self._numbered(first_object)
+        lists: dict[int, list[int]] = {IN_BAGS: [], IN_BACKPACK: []}
+        for offset, item, place in self.pieces():
+            number = _NONE if offset in self.refused else first_object + offset
+            lists[place].append(number | item << 16)
         writer = BitWriter()
         self._write_soldier(writer, self.preset, self.health)
-        self._write(writer, self.slots, slots, firsts + extras)
-        writer.add(0, 8)  # An empty backpack.
+        self._write(writer, self.slots, slots, lists[IN_BAGS])
+        self._write_pieces(writer, lists[IN_BACKPACK])
         writer.add(self.copied, _COPIED_BITS)
         return writer.value, writer.width
 
@@ -187,8 +219,8 @@ class Loadout:
         """Return the roster bits for a player who is already in the game, and their number.
 
         ``items`` are the objects that the player has now, with their item numbers, and ``worn``
-        those in the fixed places. No player has anything in ``backpack``. A dead player has no
-        health and has dropped what was in the hands.
+        those in the fixed places. A dead player has no health and has dropped what was in the
+        hands.
         """
         # What was in a fixed place at the start and is not any more comes behind the rest.
         moved = self.worn(first_object).values()
@@ -227,8 +259,7 @@ def parse_loadout(
         )
         slots = tuple(entry()[0] for _ in range(_FIXED_SLOTS))
         stacks = tuple(entry() for _ in range(reader.take(8)))
-        if reader.take(8):  # No recorded client has filled the backpack.
-            return None
+        packed = tuple(entry() for _ in range(reader.take(8)))
         copied = reader.take(_COPIED_BITS)
         if reader.take(5) != _END_OF_MESSAGES:
             return None
@@ -238,7 +269,9 @@ def parse_loadout(
         return None
     # The flags are for the server alone to decide.
     person = soldiers.soldier(soldier, people)
-    loadout = Loadout(bytes(preset), soldier, zone, 0, health, slots, stacks, copied, side, person)
-    if reader.left >= 8 or any(item == _NONE or count == 0 for item, count in stacks):
+    loadout = Loadout(
+        bytes(preset), soldier, zone, 0, health, slots, stacks, copied, side, person, packed
+    )
+    if reader.left >= 8 or any(n == _NONE or not count for n, count in (*stacks, *packed)):
         return None
     return loadout if loadout.object_count <= _MAX_ITEMS else None

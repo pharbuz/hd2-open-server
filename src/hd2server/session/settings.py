@@ -45,11 +45,6 @@ class Style(IntEnum):
         """The name of its maps in ``mpmaplist.txt``."""
         return _MAP_TYPES[self]
 
-    @property
-    def needs_its_maps(self) -> bool:
-        """Whether a map is no use without what the files say, not even while nobody plays."""
-        return self in (Style.OBJECTIVES, Style.COOPERATIVE)
-
 
 _MAP_TYPES = {
     Style.DEATHMATCH: "deathmatch",

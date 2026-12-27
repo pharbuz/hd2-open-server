@@ -88,7 +88,7 @@ again.
   first life of each is free again: -2 was recorded with two. `teamlives 0` gives every player a supply of that size.
   Only -1 means no limit: with -2 or less nobody comes again. The administrator can set that here too.
 * **End** [CONFIRMED: static, 0x6DA820; the loss also by experiment]. Looked at once a second, not in the warm-up:
-  * no objective is open any more, whether done or failed: the Allies win. Objectives with status 4 do not count; if all have it, nobody wins this way;
+  * no objective is open any more, whether done or failed: the Allies win. Objectives with status 4 do not count; if all have it, nobody wins this way. Every round begins with 4 for all of them, until a script says otherwise [CONFIRMED: experiment, the rosters of Burgundy1, Libya3 and others];
   * no player lives and no life is left: the Axis win, and every open objective gets status 2;
   * **`roundlimit` and `pointlimit` are not looked at in this style.**
   Then come the clock and "round over", and 5.3 s later the map begins again (one recording). Rounds won are not counted and stay 0. Points and kills of the players go on.
@@ -270,14 +270,11 @@ the way that soldiers make for each other and for players (0.5 m beside the trac
 * **Parked cars settle when the map begins** [CONFIRMED: experiment, 27 cars of seven maps]: the files have most of them level, also on slopes, but the states of the original lean as the ground does (within 0.03 of our own reckoning from the ground at four points) and their middles are 0.08 to 0.27 m above the
   ground, mostly 0.13 [UNKNOWN] what makes the difference; here always 0.13 (`Drivers.lay`). It matters: the second Panzer of Sicily2 leans back by 10 degrees and cannot get its cannon low enough for the targets of its script, on the original as here.
 
-**[UNKNOWN] and left out:** what such a car does to people and things in its way (here it goes through them; on the original the truck stopped at the closed barrier of Burgundy1 and the driver was hurt, cause 5), what a passenger does who sees an enemy (here he stays), wheels that are shot off (here he drives on as before). Not seen with a real client.
+* **People, walls and barriers in the way**: `session-transport-31568.md`, "Collisions".
 
-## What is not known, and stops which task
+**[UNKNOWN] and left out:** what a passenger does who sees an enemy (here he stays), wheels that are shot off (here he drives on as before). Not seen with a real client.
 
-| Question | Task | How to find it |
-|---|---|---|
-| The 3 bits at the end of the roster entry; whether a hidden soldier can be hit; what killing a comrade costs | B41 | recordings; static |
-| Sight, hearing, aim, rate of fire, effect of the difficulty | B41 | found in the program on 2026-12-26: `soldiers.md`; sight and the hearing of shots are recorded, the rest is not |
-| Alarm types; what a soldier does once he is alarmed | B41 | found in the program on 2026-12-26: `soldiers.md`; recordings are missing |
+## What is not known
 
-If the last row cannot be found, the soldiers must not get a made-up mind (`AGENTS.md`, "Never invent"): then B41 stops, B42 and B43 with it, and the human decides.
+* The 3 bits at the end of the roster entry; whether a hidden soldier can be hit; what killing a comrade costs: recordings or static.
+* Of the mind of the soldiers: `soldiers.md`, "What is still [UNKNOWN]". What cannot be found is left out (`AGENTS.md`, "Never invent").

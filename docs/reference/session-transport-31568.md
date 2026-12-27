@@ -272,10 +272,16 @@ behind the player's first state. The server picks a random free start position o
   weather is never switched on. This server sends the three lights, not the weather; a client that joins later does not get them from the original either.
 * **Clients still loading** (record 0 received, no 9 yet) get nothing when the map changes. One that then reports the
   number of things of the old map never gets a roster; one that reports that of the new map does, with marker `40`
-  [CONFIRMED: experiment, scripted clients]. That a real client reports the old map is a [HYPOTHESIS] (not tried); this server drops one that reports anything; what
-  the player sees then is [UNKNOWN]. A client that has not asked for record 0 yet gets that of the new map.
-* What a client that finishes loading during the break gets is [UNKNOWN]; this server sends it no 13, so
-  it sees the restart without the scoreboard.
+  [CONFIRMED: experiment, scripted clients]. A real client does report the old map (101 things of Burma1 after the change to
+  Africa1); without an answer its player stands on the old map with no equipment to choose, and so too when the server drops it
+  [CONFIRMED: experiment, real client on this server, 2026-12-27]. **This server differs on purpose**: it keeps what everybody is told
+  from the change on, and answers the report with the roster of the old map without soldiers, then with all that was kept. The real client
+  then loads the new map and its player chooses and plays (two real clients, Africa1 to Burma1; with objectives one, Burma2 to Africa1, as far as the choice). A roster of the new map after 6 does
+  not work: the client opens the choice twice and is stuck. With the same map once more the client just gets its roster.
+  A client with another number on an unchanged map is dropped; the original never answers it. The states of the cars begin 0.4 s after "next map" for everybody who was in the game, before any client has loaded it
+  [CONFIRMED: experiment, two clients taken from Normandy to Africa5 on 2026-12-23], and so they do here. A client that has not asked for record 0 yet gets that of the new map.
+* A client that finishes loading during the break gets the roster as always, no 13, then the clocks, 7 and what follows
+  [CONFIRMED: experiment, three scripted clients on Africa5, occupation, 2026-12-27]; so it does here.
 * This server ignores kills for the score between the round end and the next start; what the original
   server does is [UNKNOWN].
 
@@ -354,7 +360,7 @@ those of the spawn record. What is in the hands decides what a shot or a blow do
 * Nothing is answered if the thing is not in that place, if the place is taken or not for such things, or if the taker cannot carry it: the limits are those for things from the ground ("Dropped things"). A
   uniform goes only to the place of a uniform. That both things of an exchange must fit is taken over from the moves: only three exchanges that worked were recorded.
 * A player in the uniform of the other side stays on the chosen side here; what the original makes of it is [UNKNOWN].
-* Players have no backpack here, so large things out of the backpack of a soldier (127 on Libya2 has three of item 205) cannot be taken.
+* Large things out of the backpack of a soldier (127 on Libya2 has three of item 205) can only be taken by who wears a backpack.
 * The original asks neither for the distance nor whether the other one is dead: a player took a magazine from a living soldier, and the things of another living player. **Here the other one must be dead**
   (local policy). A uniform moved onto the taker's own replaced it on the original; here only the exchange does that. What a real client sends was not seen; the dead were killed by a script.
 
@@ -401,7 +407,7 @@ entity message about the victim. Field widths come from the client's readers `0x
 
 | Part | Fields |
 |---|---|
-| 1 hit | `u10` health left (0 = dead), `u4` kind (0 fall, 1 bullet, 3 knife), `u4` part of the body, `s16` attacker's slot, `u1` 1, place `7, flag + 7, 7`, yaw `u5`, flag + pitch `u5`, `u8` 1; falls and knives have `u1` 0 instead of the place |
+| 1 hit | `u10` health left (0 = dead), `u4` kind (0 fall, 1 bullet, 2 explosion, 3 knife, 5 car, 13 run over by a car of the server), `u4` part of the body, `s16` attacker's slot, `u1` 1, place `7, flag + 7, 7`, yaw `u5`, flag + pitch `u5`, `u8` 1; falls and knives have `u1` 0 instead of the place |
 | 10 item dropped | `s16` object, yaw `u8`, flag + pitch `u8`, `u4` force, flag + `u16` running number. The weapon at death (before part 1) or a hit helmet (after it) |
 | 19 sound | `u8` 117 with 187 of 235 wounds, 115 with 15 of 29 deaths; `u1` 0 |
 
@@ -555,6 +561,22 @@ Fuel tanks, a plane and barrels, all read from the map files by `map_bombs.py`:
   of that changes what they stop, and they give no shelter.
 * The body of a gunner is that of the pose of the seat: a shot at the knees behind a low MG 42 hits the trunk ("The body" above).
 
+**Doors in the way** [CONFIRMED: experiment, both original servers, scripted players with a Bren or a Thompson, 2026-12-27; `session/doors.py`]. A closed door takes from a bullet what its own node names as material (`matid<n>`, costs in `hdmaterials.def`); without a name nothing, unlike the things above:
+
+| Material | A bullet loses | Doors, closed |
+|---|---|---|
+| 25 | 90 | `mu_dv09`, `mu_dv11`, `mu_dv14` (Africa5), `m_b_budv_02` (Burma1) |
+| 26 | 260 | `f_door_wood06` (Burgundy3) |
+| 12 | 300 | `f_dvere_hang03`, `f_dvere_hang06` (Africa5) |
+| 13, 14 | more than the weapon had (costs 600, 900) | `vrata40`, `vrata44` (Africa5), `f_b_door_00` (Burgundy3) |
+| none | 0 | `h_dvere85`, `h_dvere86`, `h_dvere88` (Africa5) |
+
+* Odd: `vrata86` (13) took 300, the gate `box03` (12) stopped the bullet [UNKNOWN] why; here they take what their material says.
+* *Open* doors: on Burgundy3 (cooperative) two took nothing any more. On Africa5 and Burma1 (occupation) ten others went on taking the same at the place where they had stood closed, up to 2.7 s after the message (`mu_dv14` 90 once and 270 once [UNKNOWN] why). Only `m_b_budv_05` let shots pass, two of two 2.7 s after the message; 0.4 s after it one lost 90, and its open leaf took 90 once from one side and nothing from the other. Two shots at `vrata86` after opening hit nobody [UNKNOWN] why. Africa5 was the same on
+  the Sabre Squadron server. The program stops a door whose leaf touches something and tries again every 0.2 s (0x625AB0, 0x624F80) [CONFIRMED: static]; that this keeps those doors closed on the server while the clients see them open is a [HYPOTHESIS]. Here an open door takes nothing, and its leaf neither.
+* Here a door is the box around its node, also a fence with gaps [HYPOTHESIS]: nearly all recorded shots went through the middle.
+* Shells of launchers and cannons, grenades and explosions at doors were not recorded; here doors do not stop them.
+
 **Laid explosives 66 to 68** [CONFIRMED: experiment, `original-explosives-*-2026-12-23.log`]. The action that lays a mine does
 nothing with them; places for them exist only in the missions. Twice the original server even stopped answering
 afterwards. This server ignores them.
@@ -599,8 +621,7 @@ clients work out its flight. The server repeats a player's wish with the force n
 weigh as many kilograms as the soldier's strength. Head gear goes on an empty head, what is worn on the back on an empty back,
 knives, mines, grenades and guns into empty hands, long guns else on an empty shoulder; the rest into the holsters: size 0 or 1, together
 at most 12, where size 0 counts 1 and others twice their size. Weight, size and kind are in the item table
-(`docs/reverse-engineering.md` §10.2), so without `--game-dir` nobody can take anything. The backpack is not implemented: its limits
-are [UNKNOWN].
+(`docs/reverse-engineering.md` §10.2), so without `--game-dir` nobody can take anything. What fits nowhere else goes into the backpack ([CONFIRMED: static]; see "Backpacks").
 
 **Vehicles and mounted guns** [CONFIRMED: experiment, scripted clients on the original server 2026-12-23; `session/vehicles.py`].
 
@@ -613,9 +634,49 @@ are [UNKNOWN].
   server takes it only from who drove the car in this round, and never more than there was. What a driver used who left the game in the seat
   is not counted, as nothing is reported. What repairs a car for a new round also fills its tank (0x4CB800).
 * *Driving.* The state of the car comes from the driver's client. The original believes it from anybody, this server only from seat 0, and
-  takes everybody along. Without a driver the original simulates the car (it rolls and settles); here it stays where it was
-  left. Both repeat once a second where every car without a driver is, also one that never moved [CONFIRMED: experiment, 2026-12-24]; without
+  takes everybody along. Without a driver the original simulates the car ("Cars without a driver" below); here it brakes. Both repeat once a second where every car without a driver is, also one that never moved [CONFIRMED: experiment, 2026-12-24]; without
   that a real client showed the Tigers of Africa5 turned by 90 degrees after a new round. A new round puts it back.
+* *Cars without a driver.* A car whose driver gets out under way brakes; it does not roll freely [CONFIRMED: experiment, 2026-12-27, Africa5
+  occupation in LAN mode, four scripted drivers, 26 cases on nearly flat ground]. Metres until it stood, by the speed when he got out (m/s):
+
+  | Car | 2 | 3 | 3.5 | 4.2 | 5 | 6 | 6.5 | 7 | 8 | 10 | 11 | 14 | 18 |
+  |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+  | jeep (118) | | 1.5 | | | 3.6 | | 1.5 | | 1.9 | | 4.8 | 6.1 | 14.4 |
+  | Kuebelwagen (128) | | 1.9 | | | 0.6 | | 1.5 | | 3.1 | | 6.0 | 8.6 | 14.6 |
+  | Sherman (127) | 0.1 | | 2.2 | | 0.5 | | 1.0 | | 1.4 | 2.6 | | | |
+  | Panzer III (131) | 0.6 | | 2.0 | 0.6 | 0.5 | 1.3 | | 1.6 | | | | | |
+
+  Slow ones brake less, which is [UNKNOWN] why. The states have mode 1 and no wheels, gear or steering. Here (`session/drivers.py`) the car goes straight on along the ground with
+  11.5 m/s² (tanks 18), below 5.5 m/s (tanks 4) with 3; the ways above differ from that by at most 1 m, but for the jeep at 14 m/s (2.4 m) and the Kuebelwagen at 5 m/s (3.6 m). A wall stops it ("Collisions" below).
+  One that is left in a jump comes down (local policy: by free fall to 0.13 m, as parked cars stand).
+  Not here: slopes that make it roll, cars on their side or roof and over a drop of more than 4 m, and what it does to other cars and mounted guns in its way.
+* *Collisions* [CONFIRMED: static 0x4C19B0, 0x4C2020, 0x4C97D0, 0x4CF5B0, 0x5ACAF0; experiment, 2026-12-27, scripted clients on Africa5 and Burgundy1 of the original in LAN mode; `session/wrecks.py`, `session/drivers.py`].
+  * *A player drives*: the client works it out and reports part 9 of the car (`message-fields.md`): whom, how much. The server does nothing by itself: a car whose states went through somebody hurt nobody. It takes the
+    damage from the victim, or from everybody inside, and tells the usual hit with cause 5, the trunk and the player in seat 0. By the program a client names 1000 from 4 m/s on for who is run over; for a crash 5 times
+    the speed that is lost (the push divided by the mass), nothing up to 20, 1000 for a car that lands on its roof. Recorded: 50 left 535 of 585; a friend's damage came back to the driver as with bullets, so 15 for a driver with
+    a friend beside cost the driver 30. Who has just begun a life is not hurt [static]. The original believes everybody: a passenger and an enemy outside were obeyed too. This server believes only who sits in seat 0, and only for victims within 5 m of
+    the box around the car, and tells nothing of a damage of 0 (local policy).
+    Two real clients on this server (2026-12-27): the jeep of Africa5 at 11 m/s, the driver's client reported 1000 for the other player; four crashes cost the driver 25, 27, 22 and 32. Each push times 5 divided by the damage gives 1201 to 1233 kg, so the rule holds to the point.
+  * *A soldier of the map or nobody drives*: the server works it out. A car faster than 2 m/s kills who is in its way, whatever the side, with cause **13**: the truck of Burgundy1 at 11 and at 7 m/s killed two players when its middle was
+    3.4 to 3.8 m from theirs; the box around it ends at 3.1 m. Here who is inside of that box is hit [HYPOTHESIS for the exact shape]. For 3 s after somebody got out nobody is [static].
+  * *It hits a wall or a barrier*: it stands, and everybody inside loses 5 times the speed that is lost, nothing up to 20. In four crashes at 6.4 to 8.4 m/s drivers lost 27, 29, 30 and 30, so 0.7 to 0.85 of the speed counted; here 0.8.
+    The front of the car's box is what stops, also at the invisible borders of the map (`Camera_Border_00` of Burgundy1 at z = 185.5 stands across the road of `La_OpelE_03`: its middle stayed at z = 182.4 on the original
+    for the 3 s that were recorded; whether it goes back later, as here, is [UNKNOWN]).
+    A barrier is the box around its arm in the map's model, while it is down. On Burgundy1 the truck stood at x = -0.4, went back and drove round the barrier at z = 15 to 17; here it does the same from x = -0.3, and its driver loses 25.
+  * *A player's car hits another car* [CONFIRMED: static 0x4C15A0, 0x4C1340; experiment, Africa5, 2026-12-27, three scripted players, 21 reports]: his client names the other car, the place and his own car in part 11 of the other car. If somebody drives that one,
+    the server tells everybody the same, at most once a second for each car (the second report after 0.4 s was dropped, those after 1.6 s were not). The client of its driver then pushes it by 0.3 of the speed of the first car, times the share of the masses, at most 1 [static]; if a soldier of the map drives it, no client does. The original believed a player on foot too, and a car that
+    does not exist; this server only who drives the first car, with the two at most 25 m apart and a place at most 15 m from the other (local policy). Nobody drives it: the original pushes it itself, without telling part 11. Hit at 5, 11 and 18 m/s, car 128 began with 1.5, 3.4 and 5.5 m/s in its first states (steps of 0.2). How far they went:
+
+    | Car of Africa5 | 5 m/s | 11 m/s | 18 m/s |
+    |---|---|---|---|
+    | 128, stood for a while | 0.01 m | 0.02 and 0.03 m | 0.03 m |
+    | 128, its driver got out 1.6 s before | | 0.8 m | |
+    | 119 | | 0.45 m | 1.1 m |
+    | 129 | | | 2.0 m |
+    | 127, 131 (began with less than 0.3 m/s, so much heavier) | 0 (127) | 0.01 m | 0.01 m (127) |
+
+    Why 128 moved so little is [UNKNOWN], so there is no rule yet and an empty car stays where it is here.
+  * Not here: cars that a car of the server's runs into, and what becomes of a car that turns over.
 * *Guns.* The guns are the nodes `BARRELnn_mm`: nn is the seat that fires it and the number in the shot, mm the `u2` after it, always 0.
   Other numbers were ignored. A hit counts as with any gun; the weapon follows from the ammunition in `items.dat`, which the item table names at 0x148
   (firearms) or 0x150 (cannons). MG 42 took 239 from a leg and 145 from an arm (725), the Tiger's MG 34 450 from the trunk. A shell of the
@@ -736,12 +797,24 @@ from the client's choice; for their end see "Hits, death and respawn".
 | 5 x 40 | fixed places head, uniform, back, shoulder, hands: `u16` network object, `u16` item, `u8` count; item `ffff` = empty, count 0 |
 | 8 | number of further entries |
 | 40 each | further entries, same layout |
-| 8 | number of entries for the backpack, always 0 so far; a client that sends one is refused |
+| 8 | number of entries for the backpack, |
+| 40 each | the same layout |
 | 8 x 32 | memory of the client without meaning, copied by the server |
 
 * The client sends object `ffff` and stack counts. The server gives each item its own object number
   (consecutive, from the first free number: 37 on a fresh Africa1, 50 for the second player) and splits stacks: the first
   piece stays in place, the others follow the list, last stack first (order seen in one capture).
+* *Backpacks* [CONFIRMED: experiment, scripted clients on the original Sabre Squadron server, Burgundy1, 2026-12-27; `loadout.py`, `things.py`]. The stacks
+  of the backpack are numbered like those of the holsters, after them. The server puts one thing after the other, by their numbers, into its place. What does not fit **takes a number too**, but
+  is sent back with object `ffff`, and who joins later does not hear of it. All 15 recorded answers are rebuilt here to the last bit.
+* *What does not fit.* All that is carried weighs more than the soldier's strength (25 kg: the first grenade came to 24.76 kg, the second to 25.13 kg); the holsters are full (12 of 14 magazines were
+  taken); there is no backpack, or a radio in its place; the kilograms or the volume of the backpack are used up (table of items; 20 magazines in item 97, 50 in item 222, five rockets with the volume 4 in item
+  97); or the thing is larger than size 1 and no ammunition (rifles, a bazooka, hats, another backpack). A uniform, a mine and a bag of charges went in. `[CONFIRMED: static]` 0x812E30.
+* *Moves* from and to place 6 follow the same limits without the weight, and the answer names the place that the server chose for 7: a pistol went to the hands, a medical kit to the holsters. A
+  pistol did not go to the shoulder, ammunition not to the hands. For 0.92 s after a move of what is in the hands the original refuses the next one there; this server does not (the client waits by itself: [HYPOTHESIS]).
+  An exchange with the backpack was not recorded; here both things must fit.
+* *A dropped backpack* keeps what is in it: who took it had the things with their old numbers. That one with a thing for an objective inside does not vanish is local policy. Whether a late player is
+  told what is in one that lies there is [UNKNOWN]; here not.
 * Shots are reliable player states, see "Player states".
 * Replaying another preset's spawn record left the player unable to shoot. With the chosen
   equipment and the position from the first capture, shooting works (human at the client, 2026-12-22).

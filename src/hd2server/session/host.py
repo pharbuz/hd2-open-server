@@ -40,7 +40,7 @@ from hd2server.session.datagram import (
     split_datagram,
 )
 from hd2server.session.fight import Fight
-from hd2server.session.loadout import ON_SHOULDER, Loadout, parse_loadout
+from hd2server.session.loadout import IN_BACKPACK, ON_BACK, ON_SHOULDER, Loadout, parse_loadout
 from hd2server.session.maps import AFRICA1, SpawnPoints
 from hd2server.session.objectives import Objectives
 from hd2server.session.occupation import Occupation
@@ -164,9 +164,10 @@ class GameSessionHost(asyncio.DatagramProtocol):
         are for the style of that name; ``balanced`` has the shares of the Allies and the Axis.
         Without ``walls`` shots go through everything.
         """
-        self._map_settings = (
-            map_settings if self.rules is None else map_settings.with_rules(self.rules)
-        )
+        if self.rules is not None:
+            map_settings = map_settings.with_rules(self.rules)
+        self._remember_for_loading(map_settings)
+        self._map_settings = map_settings
         self._spawn_points = spawn_points
         self._fight.set_map(spawn_points, walls)
         world = None if spawn_points is None else spawn_points.world
@@ -365,8 +366,11 @@ class GameSessionHost(asyncio.DatagramProtocol):
 
     def _broadcast(self, body: bytes, update: bytes = _NO_NEWS) -> None:
         """Send a reliable record to everybody who has the roster."""
-        for peer in self._loaded_peers():
-            self._send_reliable(peer, body, update)
+        for peer in self._peers.values():
+            if peer.loaded:
+                self._send_reliable(peer, body, update)
+            elif peer.missed:
+                peer.missed.append((body, peer.other_round))
 
     async def _periodic_loop(self) -> None:
         """Send the clock to everybody who has the roster."""
@@ -390,7 +394,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
         silent = [
             peer
             for peer in self._peers.values()
-            if now - peer.last_seen >= _PEER_IDLE_TIMEOUT or len(peer.unacked) > _MAX_UNACKED
+            if now - peer.last_seen >= _PEER_IDLE_TIMEOUT
+            or len(peer.unacked) + len(peer.missed) > _MAX_UNACKED
         ]
         if silent:
             self._drop(silent, "player timed out")
@@ -444,9 +449,55 @@ class GameSessionHost(asyncio.DatagramProtocol):
             ]
             peer.record_zero = messages.settings(self._map_settings, players)
             peer.known_rules = self._map_settings.rules
+            peer.things = 0 if self._spawn_points is None else self._spawn_points.thing_count
         peer.record_zero_sent_at = now
         # The first record travels alone and acknowledges nothing.
         self._send(peer, (Record(RELIABLE_TAG, MESSAGE_CLASS, 0, peer.record_zero),))
+
+    def _let_in(self, peer: Peer, things: int) -> None:
+        """Answer the report that the client has loaded a map with so many things."""
+        if peer.things not in (0, things):
+            self._drop([peer], "player has another version of the map")
+        elif peer.missed:
+            self._catch_up(peer)
+        else:
+            self._send_roster(peer)
+
+    def _remember_for_loading(self, following: MapSettings) -> None:
+        """Keep from now on what everybody is told for players who still load the present map.
+
+        The original only looks at the number of things that they report. With that of the map before
+        it never answers, and the player stays there with nothing to choose [CONFIRMED: experiment,
+        real client]. This server lets them join the map before and takes them along at once.
+        """
+        loading = [
+            peer
+            for peer in self._peers.values()
+            if peer.record_zero is not None and not peer.loaded and not peer.missed
+        ]
+        if not loading or messages.next_map(following) == messages.next_map(self._map_settings):
+            return  # The client is right with the same map once more.
+        world = self._occupation.now((self._spawn_points or AFRICA1).world)
+        players = {p.number: (p.dpnid, p.name, p.score, None) for p in self._peers.values()}
+        for peer in loading:
+            peer.missed.append((messages.roster(players, world), peer.other_round))
+            if peer.known_rules != self._map_settings.rules:
+                peer.missed.append((messages.new_rules(self._map_settings), peer.other_round))
+        if self.rounds.started_at is None:
+            self.rounds.begin()  # Otherwise nobody is told of the next map.
+
+    def _catch_up(self, peer: Peer) -> None:
+        """Tell a player who loaded the map before what everybody else was told since."""
+        missed, peer.missed = peer.missed, []
+        present, peer.loaded = peer.other_round, True
+        for body, peer.other_round in missed:
+            self._send_reliable(peer, body)
+        peer.other_round = present
+        for other in self._peers.values():
+            if other.in_game:
+                peer.announced[other.number] = peer.last_sent
+        _LOG.info("player joined late", extra={"peer": peer.address, "slot": peer.number})
+        self._peers_changed()
 
     def _send_roster(self, peer: Peer) -> None:
         """Answer a loaded map with all players and, for the first one, start the round."""
@@ -487,7 +538,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
             if peer.loadout is not None and peer.loadout.object_count
         ]
         # What lies on the ground or was taken by others can be from a life that is over.
-        elsewhere = {thing.object for thing in self._fight.things.lying.values()}
+        lying = self._fight.things.lying.values()
+        elsewhere = {number for thing in lying for number in (thing.object, *thing.inside)}
         for peer in self._peers.values():
             elsewhere |= peer.items.keys()
         for soldier in self._fight.troops.bodies.values():
@@ -526,6 +578,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
             loadout, spawn = start
         else:
             loadout = replace(loadout, side=messages.AXIS)
+        loadout = replace(loadout, refused=self._fight.things.refused(loadout))
         first_object = self._free_objects(loadout.object_count)
         if first_object is None:
             _LOG.warning("no object numbers left", extra={"slot": peer.number})
@@ -580,7 +633,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
                 elif message.slot == peer.number:
                     self.administration.log_in(peer, message.text)
             return
-        if old_round and peer.changed_map:
+        if old_round and peer.changed_map and not peer.missed:
             return  # It was meant for the map before.
         if isinstance(message, reports.TeamChoice):
             # Also during the game, dead or alive; it counts from the next life on.
@@ -592,11 +645,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
         elif isinstance(message, reports.MapLoaded):
             if peer.loaded or message.slot != peer.number:
                 return
-            if peer.missed_map:
-                # The original server never answers, and the client waits forever.
-                self._drop([peer], "player loaded the map before")
-            else:
-                self._send_roster(peer)
+            self._let_in(peer, message.things)
         elif peer.loaded:
             # A first choice counts also when the round began again on its way: players may
             # spawn in the warm-up.
@@ -614,7 +663,9 @@ class GameSessionHost(asyncio.DatagramProtocol):
             if peer.message_allowance.take():
                 self._spawn(peer, again)
             return
-        told = reports.parse_reports(body, peer.number)
+        points = self._spawn_points
+        widths = None if points is None else points.geometry.widths
+        told = reports.parse_reports(body, peer.number, widths)
         if not told and (put := reports.put_into(body, peer.number)) is not None:
             if peer.health and peer.event_allowance.take():
                 self._fight.hand_over(peer, put[1], put[0])
@@ -642,6 +693,10 @@ class GameSessionHost(asyncio.DatagramProtocol):
                 self._take_objects(number, 1)
         elif isinstance(report, reports.LostCar):
             self._fight.wrecks.lose(report.entity, peer)
+        elif isinstance(report, reports.CarHurts):
+            self._fight.wrecks.crash(report, peer)
+        elif isinstance(report, reports.CarPushed):
+            self._fight.wrecks.push(report, peer)
         elif isinstance(report, reports.FuelLeft):
             self._vehicles.use_fuel(peer, report)
         elif isinstance(report, reports.Defusing):
@@ -662,6 +717,16 @@ class GameSessionHost(asyncio.DatagramProtocol):
 
         The hands count in any case, but others only see what real clients are known to send.
         """
+        bag = peer.worn.get(ON_BACK)
+        if peer.packed and (ON_BACK in (move.start, move.end) or bag in (move.item, move.other)):
+            return  # Local policy: what is inside would be left without a backpack.
+        places = {peer.place_of(n) for n in (move.item, move.other) if n is not None}
+        if IN_BACKPACK in {move.start, move.end, *places}:
+            done = self._fight.things.moved(peer, move)
+            if done is not None:
+                peer.move_item(done)
+                self._broadcast(messages.handled(peer.number, done))
+            return
         moved = {peer.items[n] for n in (move.item, move.other) if n is not None}
         fits_shoulder = moved <= combat.WEAPONS.keys() - combat.PISTOLS
         if move.end == messages.ANYWHERE and fits_shoulder:

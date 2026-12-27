@@ -44,8 +44,10 @@ def _read_map(
     Without the files only the default map is playable, and there shots go through walls.
     """
     points, walls = AFRICA1 if _is_default(game_map) else None, None
+    extra = {"map": game_map.name}
+    if game_dir is None and points is None:
+        _LOG.warning("map left out: what is on it is read from --game-dir", extra=extra)
     if game_dir is not None:
-        extra = {"map": game_map.name}
         try:
             with GameFiles(game_dir, sabre=sabre) as files:
                 models = MapModels(files, game_map.directory)
@@ -157,10 +159,11 @@ class MapRotation:
         self._read: dict[int, tuple[SpawnPoints | None, GameMap | None]] = {}
         self._next: asyncio.Future[int] | None = None
         self._closed = False
-        if style.needs_its_maps:
-            self._index = self._next_playable(-1)
-            if self._index < 0:
-                raise ValueError("no map that this server can play in this style")
+        self._index = self._next_playable(-1)
+        if self._index < 0:
+            raise ValueError(
+                "no map that this server can play in this style; what is on a map is read from --game-dir"
+            )
 
     @property
     def map_name(self) -> str:
@@ -224,31 +227,22 @@ class MapRotation:
             balanced=game_map.balanced,
             objectives=game_map.objectives,
         )
-        if points is not None:
-            _LOG.info(
-                "map selected",
-                extra={
-                    "map": game_map.name,
-                    "starts": len(points.spawns),
-                    "walls": walls is not None,
-                },
-            )
-        else:
-            _LOG.warning(
-                "map selected without known start positions: clients load it but cannot spawn",
-                extra={"map": game_map.name},
-            )
+        _LOG.info(
+            "map selected",
+            extra={
+                "map": game_map.name,
+                "starts": 0 if points is None else len(points.spawns),
+                "walls": walls is not None,
+            },
+        )
 
     def advance(self, session: GameSessionHost) -> None:
-        """Go to the next map while nobody plays, even to one without start positions.
+        """Go to the next map that can be played, while nobody plays.
 
         A map that is not read yet is read here, and the server answers nobody for that time.
         """
         if len(self._entries) > 1:
-            if self.style.needs_its_maps:
-                self._index = self._next_playable(self._index)
-            else:
-                self._index = (self._index + 1) % len(self._entries)
+            self._index = self._next_playable(self._index)
             self.apply(session)
             self.prepare()
 

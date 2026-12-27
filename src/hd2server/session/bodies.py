@@ -28,7 +28,7 @@ class Body:
     first_object: int = 0
     items: dict[int, int] = field(default_factory=dict)  # Item number of each object.
     worn: dict[int, int] = field(default_factory=dict)  # Objects in the fixed places.
-    packed: frozenset[int] = frozenset()  # Objects in the backpack; only soldiers of the map.
+    packed: frozenset[int] = frozenset()  # Objects in the backpack.
     seat: tuple[int, int] | None = None  # The car, and the place in it.
     quick_throws: int = 0  # Grenades from the bags; which ones is not known.
     laying: int | None = None  # The mine that is being laid.
@@ -41,12 +41,16 @@ class Body:
     protected_until: float = 0.0
 
     def bagged_grenades(self) -> list[int]:
-        """Return the grenades outside the hands, the ones thrown with the quick key too."""
-        return [
+        """Return the grenades outside the hands, the ones thrown with the quick key too.
+
+        Those in the backpack come first: the ones from the holsters count as thrown before them.
+        """
+        grenades = [
             number
             for number, item in self.items.items()
             if item in explosions.GRENADES and number != self.held
         ]
+        return sorted(grenades, key=lambda number: number not in self.packed)
 
     def thrown(self) -> list[int]:
         """Return the grenades that count as thrown with the quick key; which ones is not known."""
@@ -108,13 +112,24 @@ class Body:
         return next((place for place, there in self.worn.items() if there == number), IN_BAGS)
 
     def move_item(self, move: reports.Handling) -> None:
-        """Remember what is in the fixed places after a move."""
+        """Remember where everything is after a move."""
         for place in FIXED_PLACES:
             there = move.after(place, self.worn.get(place))
             if there is None or (place != move.end and there == move.item):
                 self.worn.pop(place, None)
             else:
                 self.worn[place] = there
+        for number, start, end in (
+            (move.item, move.start, move.end),
+            (move.other, move.end, move.start),
+        ):
+            if number is None:
+                continue
+            if end == IN_BACKPACK:
+                self.packed |= {number}
+                self.items[number] = self.items.pop(number)  # The roster names it last.
+            elif start == IN_BACKPACK:
+                self.packed -= {number}
         if self.held != self.laying:
             self.laying = None
 

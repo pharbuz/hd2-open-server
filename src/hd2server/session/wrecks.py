@@ -15,13 +15,14 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass
 from math import dist, hypot
+from time import monotonic
 from typing import TYPE_CHECKING
 
 from hd2server.gamefiles.armour import Armour
 from hd2server.gamefiles.bodywork import Box, PartKind, Seen
 from hd2server.gamefiles.game_map import GameMap
 from hd2server.gamefiles.turrets import Turns
-from hd2server.session import combat, explosions
+from hd2server.session import combat, explosions, reports
 from hd2server.session.peer import Peer
 from hd2server.session.snapshot import Shot, Vector
 from hd2server.session.world import (
@@ -29,6 +30,7 @@ from hd2server.session.world import (
     car_burns,
     car_glass,
     car_piece,
+    car_pushed,
     car_tyre,
     car_wrecked,
 )
@@ -53,6 +55,16 @@ _OUTWARDS, _OUTWARDS_UP = 0.2, 1.5
 # the wheel for a ball around a place above the mine; both in metres.
 _MINE_REACH = 0.4
 _BELOW_WHEEL = 0.2
+_FAST = 2.0  # Metres per second; a faster car kills [CONFIRMED: static, 0x5ACAF0; experiment].
+# Damage for each metre per second lost, and what is nothing [CONFIRMED: static, 0x4C2020]. Of the
+# speed 0.7 to 0.85 counted in four crashes at 6.4 to 8.4 m/s, which cost 27, 29, 30 and 30.
+_CRASH, _HARMLESS_CRASH, _SPEED_LOST = 5.0, 20.0, 0.8
+# Local policy: metres around the box of a car within which it is believed to run somebody over. A client is
+# ahead of what this server knows; 5 m are 0.2 s at 25 m/s.
+_AHEAD = 5.0
+_CAR_SIZE = 10.0  # Metres; no car reaches farther from its middle.
+# Seconds until a car is pushed once more [CONFIRMED: static, 0x4C1340; experiment].
+_PUSHED_AGAIN = 1.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,11 +91,13 @@ class Wrecks:
         self._plates: dict[int, list[int]] = {}  # The health that is left, by entity.
         self._burning: set[tuple[int, int]] = set()  # Cars, and which of their charges.
         self._parts: dict[tuple[int, int], float] = {}  # Health of seen parts, by car and number.
+        self._pushed_at: dict[int, float] = {}
 
     def clear(self) -> None:
         self._plates.clear()
         self._burning.clear()
         self._parts.clear()
+        self._pushed_at.clear()
 
     def is_shielded(self, peer: Body) -> bool:
         """Tell whether a player sits in a car whose plates decide what gets through."""
@@ -134,6 +148,18 @@ class Wrecks:
             if car.entity != own and (seen := self._seen(car, shot)) is not None
         ]
         return min(found, key=lambda one: one[1].distance, default=None)
+
+    def hides(self, origin: Vector, way: Vector, length: float, without: set[int]) -> bool:
+        """Tell whether a car stands in the way of a soldier's look [CONFIRMED: static, 0x4896C0].
+
+        [HYPOTHESIS] What can be seen of it does, its panes too.
+        """
+        look = Shot(way, origin)
+        return any(
+            (seen := self._seen(car, look)) is not None and seen.distance < length
+            for car in self._vehicles.cars
+            if car.entity not in without and dist(car.position, origin) < length + _CAR_SIZE
+        )
 
     def _seen(self, car: Car, shot: Shot) -> Seen | None:
         armour = car.model.armour
@@ -303,6 +329,74 @@ class Wrecks:
             # [CONFIRMED: static, 0x4CA180] The driver counts as who killed the people inside.
             self._wreck(car, None, next(iter(drivers), None))
 
+    def crash(self, report: reports.CarHurts, reporter: Peer) -> None:
+        """Hurt whom a car has run over, or everybody inside.
+
+        [CONFIRMED: static, 0x4C97D0; experiment] The client of the driver works this out: the server
+        of the original does nothing when a player's car goes through somebody. It believes
+        everybody; here only the driver counts, and only for people near the car.
+        """
+        car = self._vehicles.car(report.entity)
+        riders = [] if car is None else self._riders(car)
+        if car is None or (0, reporter) not in riders or report.damage == 0:
+            return  # Without damage nothing is told, as with bullets; local policy.
+        if report.victim is None:
+            for _, rider in sorted(riders, key=lambda ride: ride[0], reverse=True):
+                self._fight.hurt_by_car(rider, reporter, report.damage)
+            return
+        for victim in self._fight.everybody():
+            if victim.number == report.victim and _touches(car, victim, _AHEAD):
+                self._fight.hurt_by_car(victim, reporter, report.damage)
+
+    def push(self, report: reports.CarPushed, reporter: Peer) -> None:
+        """Tell everybody that a car has run into one that somebody drives.
+
+        [CONFIRMED: static, 0x4C15A0, 0x4C1340; experiment] The client of the other driver moves its
+        car then. The original moves an empty one itself, by 0 to 2 m; here it stays. The
+        original believes everybody; here only who drives the first car counts, and only places near the other.
+        """
+        car, by = self._vehicles.car(report.entity), self._vehicles.car(report.by)
+        points = self._fight.points
+        if points is None or car is None or by is None or car is by:
+            return
+        # Far from its middle a push would spin the car.
+        place = points.geometry.position(*report.place)
+        is_near = (
+            dist(car.position, by.position) <= 2 * _CAR_SIZE + _AHEAD
+            and dist(car.position, place) <= _CAR_SIZE + _AHEAD
+        )
+        if not is_near or (0, reporter) not in self._riders(by):
+            return
+        now, last = monotonic(), self._pushed_at.get(car.entity)
+        is_driven = any(seat == 0 for seat, _ in self._riders(car))
+        if is_driven and (last is None or now - last > _PUSHED_AGAIN):
+            self._pushed_at[car.entity] = now
+            self._fight.broadcast(car_pushed(car.entity, by.entity, report.place, points.geometry))
+
+    def run_over(self, car: Car, speed: float) -> None:
+        """Let a car that no player drives kill who is in its way [CONFIRMED: static, experiment].
+
+        [HYPOTHESIS] It touches who is inside of the box around it; the original has its bodies for that.
+        """
+        if abs(speed) <= _FAST or self._vehicles.was_just_left(car.entity):
+            return
+        driver = next((rider for seat, rider in self._riders(car) if seat == 0), None)
+        for victim in self._fight.everybody():
+            if victim.seat is None and victim.health and _touches(car, victim):
+                self._fight.hurt_by_car(victim, driver, by_soldier=True)
+
+    def stop_hard(self, car: Car, lost: float) -> None:
+        """Hurt who sits in a car that no player drives when something stops it.
+
+        [CONFIRMED: static, 0x4C2020] The push for its mass counts, which is the speed it loses.
+        """
+        if (damage := abs(lost) * _SPEED_LOST * _CRASH) <= _HARMLESS_CRASH:
+            return
+        riders = sorted(self._riders(car), key=lambda ride: ride[0], reverse=True)
+        driver = next((rider for seat, rider in riders if seat == 0), None)
+        for _, rider in riders:
+            self._fight.hurt_by_car(rider, driver, combat.truncated(damage))
+
     def _wreck(
         self, car: Car, by: Peer | MapBody | None, driver: Peer | MapBody | None = None
     ) -> None:
@@ -320,7 +414,7 @@ class Wrecks:
         self._vehicles.wreck(now.entity, wheels)
         for rider in riders:
             if rider.health:  # Who killed a friend in the same car is dead already.
-                self._fight.kill_in_wreck(rider, driver or cause)
+                self._fight.hurt_by_car(rider, driver or cause)
         self._fight.broadcast(car_wrecked(now.entity, wheels))
         self._fight.charges.thing_destroyed(now.entity)
         x, y, z = now.position
@@ -358,6 +452,21 @@ def _inside(car: Car, shot: Shot) -> tuple[Vector, Vector]:
     x, y, z = (a + b for a, b in zip(shot.muzzle, shot.direction, strict=True))
     ahead = car.place.undo((x, y, z))
     return start, (ahead[0] - start[0], ahead[1] - start[1], ahead[2] - start[2])
+
+
+def _touches(car: Car, body: Body, margin: float = 0.0) -> bool:
+    """Tell whether somebody is inside of the box around a car, or that near to it."""
+    if car.model.armour is None:
+        return False
+    low, high = car.model.armour.bodywork.outside
+    x, y, z = car.place.undo(body.position)
+    top = y + combat.tallness(body.stance)
+    return (
+        low[0] - margin <= x <= high[0] + margin
+        and low[2] - margin <= z <= high[2] + margin
+        and y <= high[1] + margin
+        and top >= low[1] - margin
+    )
 
 
 def _passes(armour: Armour, start: Vector, direction: Vector) -> bool:

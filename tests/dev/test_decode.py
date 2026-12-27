@@ -313,7 +313,7 @@ def test_soldiers_of_the_map_after_a_fight() -> None:
     geometry = points.geometry
     where = (geometry.quantize((-95.0, 0.3, 67.0)), geometry)
     for body, state in (
-        (messages.killed_in_wreck(126, 0), False),
+        (messages.hurt_by_car(126, 0, 0), False),
         (encode_snapshot(126, *appeared(*where)), True),
     ):
         _, _, understood = decode.describe(

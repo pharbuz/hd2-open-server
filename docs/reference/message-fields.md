@@ -165,7 +165,7 @@ Not here, because nothing would follow them: `allowrespawn`, `floodprotect`, `al
   uniforms 114 and 119 (Allied), 139, 143 and 157; the item table has the side at 0x90 (`u32`, 0 Allied).
 * ***soldier***: name, `u1` side (1 Allied; the original sends 0 in deathmatch),  `u8` soldier, `u10` zone (`3ff` none), `u1`, `u1` VIP, `u10` health; five places of `s16` object, `u16`
   item, `u8` count: head, uniform, back, shoulder, hands; `u8` number and as many entries for the holsters; the same for the
-  backpack (always empty so far); eight `u32` that the server only copies.
+  backpack; eight `u32` that the server only copies.
 * ***abilities***: `u10` health, then `u7` stamina, strength, reactions, shooting, morale, stealth, first aid, lock picking, and
   50, 80, 0. The names reactions and morale follow from the program's list and from which numbers grow with experience.
 * ***things***: `s16` the number of the next thing, then `u6` kind and `s16` number of each, 0 ends. 2 (mine) and 11 (item): `s16` owner, `s16`
@@ -265,6 +265,8 @@ a helmet that is hit off. In the roster such a thing has kind 11, then its item 
 | 6 gone | nothing [CONFIRMED: static] |
 | 7, 10 | magazines, fuel |
 | 8 lost on deadly ground | nothing; only from clients |
+| 9 somebody is run over, or a crash | `u16` victim, 65535 everybody inside; `u16` damage, 65535 whatever is left; the push (0 for who is run over) and its place on the map, six `f32` [CONFIRMED: static, experiment, real client]; only from clients |
+| 11 another car runs into it | its place on the map (`x`, `u1` has height, height, `z` in the map's scale), `u10` the car that hits [CONFIRMED: static, experiment]; the same from a client and to all |
 
 `4d106a820800194d1011206302` is the truck wrecked without wheels 0 and 2. Rules: `session-transport-31568.md`, "Damage to cars".
 

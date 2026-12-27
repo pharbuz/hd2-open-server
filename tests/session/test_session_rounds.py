@@ -11,11 +11,13 @@ from hd2server.gamefiles.default_map import AFRICA1 as AFRICA1_ENTRY
 from hd2server.session import datagram, doors, messages, rounds
 from hd2server.session import host as gs
 from hd2server.session.maps import AFRICA1
-from hd2server.session.script_calls import Weather
-from hd2server.session.settings import build_settings
+from hd2server.session.peer import Peer
+from hd2server.session.settings import Style, build_settings
 from hd2server.session.snapshot import (
     encode_snapshot,
 )
+from hd2server.session.weather import Weather
+from objective_games import new_objective
 from scripted_players import (
     CHOICE,
     IDLE,
@@ -34,6 +36,11 @@ from scripted_players import (
     state_at,
     subtype_of,
 )
+
+
+def _points(peer: Peer) -> int:
+    """Return what somebody has on the scoreboard, without the ping: on a busy computer it is not 0."""
+    return abs(peer.score.points) + peer.score.kills + peer.score.deaths
 
 
 def test_round_ends_at_the_point_limit_and_begins_again(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -92,7 +99,7 @@ def test_round_ends_at_the_point_limit_and_begins_again(monkeypatch: pytest.Monk
                 starts = 2 if client is anna else 1
                 await client.wait_for(11, starts)
             # On a busy computer an earlier start can be the one that was seen.
-            await late.until(lambda: all(p.score == messages.Score() for p in host._peers.values()))
+            await late.until(lambda: not any(map(_points, host._peers.values())))
             elapsed = host.round_elapsed
             assert elapsed is not None
             assert elapsed < 1
@@ -135,7 +142,7 @@ def test_round_bit_changes_back_with_every_round(monkeypatch: pytest.MonkeyPatch
     run_exchange(exchange)
 
 
-_RAIN = Weather((2, 4), (1, 2, 3, 4), (5, 6, 7, 8), 20.0, (1.0, 0.5), (25.0, 12.0), 9, (0, -1, 0))
+_RAIN = Weather(9, (5, 6, 7, 8), (1, 2, 3, 4), 20.0, (1.0, 0.5))
 
 
 def test_players_go_to_the_next_map_after_the_last_round(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -206,7 +213,7 @@ def test_players_go_to_the_next_map_after_the_last_round(monkeypatch: pytest.Mon
             await anna.say(for_slot(CHOICE, 0))
             await bert.until(lambda: len(bert.spawns()) == 2)
             assert peer.health == 585
-            assert (peer.score, host.rounds.over) == (messages.Score(), 0)
+            assert (_points(peer), host.rounds.over) == (0, 0)
             bert.snapshots.clear()
             await anna.until(lambda: len(anna.spawns()) == 3)
             await anna.settle()
@@ -237,11 +244,13 @@ def test_more_players_than_start_positions_share_them() -> None:
     run_exchange(exchange)
 
 
-def test_player_who_loads_the_map_before_is_dropped() -> None:
+def _loaded(client: ScriptedClient, things: int = 54) -> bytes:
+    return (20 | 9 << 5 | client.number << 37 | things << 42 | 19 << 58).to_bytes(8, "little")
+
+
+def test_player_who_loads_the_map_before_is_taken_along() -> None:
     async def exchange() -> None:
         async with hosting() as host:
-            dropped: list[int] = []
-            host.on_dropped = dropped.append
             anna = ScriptedClient(host, "Anna", 1001)
             await anna.join()
             slow = ScriptedClient(host, "Slow", 1002)
@@ -249,18 +258,94 @@ def test_player_who_loads_the_map_before_is_dropped() -> None:
             await slow.wait_for(0)
             quick = ScriptedClient(host, "Quick", 1003)  # Has not asked for the settings yet.
             next_map = build_settings(replace(AFRICA1_ENTRY, name="Burma1"))
-            host.set_map(next_map, AFRICA1)
+            host.set_map(next_map, replace(AFRICA1, thing_count=101))
             await anna.wait_for(6)
-            loaded = for_slot(bytes.fromhex("3401000000d800cc"), slow.number)
-            records = tuple(datagram.Record(2, 8, number, loaded) for number in (0, 1))
-            await slow.send(datagram.encode_datagram(slow.received, records, slow.number))
-            await anna.wait_for(2)
-            assert dropped == [1002]
-            await quick.load()
-            assert quick.reliable[0] == messages.settings(
-                next_map, [(b"Anna", 1, 0), (b"Quick", 2, 0)]
-            )
+            await anna.choose()
+            await anna.say(for_slot(CHOICE, 0))
+            await anna.until(lambda: len(anna.spawns()) == 2)
+            await slow.settle()
+            assert len(slow.reliable) == 1
+
+            await slow.say(_loaded(slow))
+            change = anna.reliable.index(messages.next_map(next_map))
+            told = anna.reliable[change:]
+            await slow.until(lambda: len(slow.reliable) == 2 + len(told))
+            # The players of the map before, then what everybody else was told.
+            names = (b"Anna", b"Slow", b"Quick")
+            players = {n: (1001 + n, name, messages.Score(), None) for n, name in enumerate(names)}
+            assert slow.reliable[1] == messages.roster(players, AFRICA1.world)
+            assert slow.reliable[2:] == told
+            assert len(slow.spawns()) == 1
+            assert slow.other_round and host._peers[1].other_round
+            await slow.choose()
+            await slow.say(for_slot(CHOICE, 1))
+            await anna.until(lambda: len(anna.spawns()) == 3)
+            assert host._peers[1].in_game
+
+            await quick.ack()
+            await quick.wait_for(0)
+            await quick.say(_loaded(quick, 101))
+            await quick.wait_for(21)
             assert not quick.other_round
+
+    run_exchange(exchange)
+
+
+def test_kept_roster_has_the_objectives_of_the_map_before() -> None:
+    async def exchange() -> None:
+        async with hosting(style=Style.OBJECTIVES) as host:
+            host.set_map(SETTINGS, AFRICA1, objectives=(new_objective(), new_objective()))
+            host._occupation.set_objective(2, messages.DONE)
+            slow = ScriptedClient(host, "Slow", 1001)  # Nobody else is there.
+            await slow.ack()
+            await slow.wait_for(0)
+            next_map = build_settings(replace(AFRICA1_ENTRY, name="Burma1"))
+            host.set_map(next_map, AFRICA1, objectives=(new_objective(),) * 3)
+            await slow.say(_loaded(slow))
+            await slow.wait_for(12)
+            # The client reads as many statuses as the settings of that map have objectives.
+            world = replace(AFRICA1.world, objectives=(messages.OPEN, messages.DONE))
+            players = {0: (1001, b"Slow", messages.Score(), None)}
+            assert slow.reliable[1:3] == [
+                messages.roster(players, world),
+                messages.next_map(next_map),
+            ]
+
+    run_exchange(exchange)
+
+
+def test_player_who_loads_when_the_same_map_begins_again_just_joins() -> None:
+    async def exchange() -> None:
+        async with hosting() as host:
+            slow = ScriptedClient(host, "Slow", 1001)
+            await slow.ack()
+            await slow.wait_for(0)
+            host.set_map(SETTINGS, AFRICA1)
+            await slow.say(_loaded(slow))
+            await slow.wait_for(21)
+            assert not slow.other_round
+            assert not any(subtype_of(body) == 6 for body in slow.reliable)
+
+    run_exchange(exchange)
+
+
+def test_player_with_another_version_of_the_map_is_dropped() -> None:
+    async def exchange() -> None:
+        async with hosting() as host:
+            dropped: list[int] = []
+            host.on_dropped = dropped.append
+            other = ScriptedClient(host, "Other", 1001)
+            await other.ack()
+            await other.wait_for(0)
+            await other.send(
+                datagram.encode_datagram(
+                    other.received, (datagram.Record(2, 8, 0, _loaded(other, 55)),), other.number
+                )
+            )
+            async with asyncio.timeout(3):
+                while not dropped:
+                    await asyncio.sleep(0.01)
+            assert dropped == [1001]
 
     run_exchange(exchange)
 

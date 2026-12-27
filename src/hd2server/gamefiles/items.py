@@ -23,6 +23,7 @@ _CANNON_LOADING = 0xB8
 _POWER, _REACH, _FALLOFF = 0x94, 0xBC, 0xC0  # Of a weapon, a knife, a mine.
 _BLAST, _FUSE = 0xE0, 0xD0  # Of a grenade or what a cannon fires: power and radius; milliseconds.
 _MINE_RADIUS = 0xAC
+_BAG, _BAG_LIMITS = 0x90, 0x94  # Of what is worn on the back: 0 if it holds things, and how many.
 _LAUNCHER = 5  # The form of what is no grenade.
 _FIXED = 4  # The size of what nobody carries.
 _MOST_ROUNDS = 255  # 8 bits in the messages.
@@ -89,10 +90,12 @@ class Item:
     blast: tuple[float, float, float] | None = None  # Power, radius, and seconds until it goes off.
     # Of what fires shells: metres a second, and the power with which they go through things.
     launch: tuple[float, float] | None = None
+    # Of a backpack: the kilograms and the volume of what fits in, and the largest size.
+    room: tuple[float, float, int] | None = None
 
     @property
     def volume(self) -> int:
-        """Return the room it takes in the holsters."""
+        """Return the room it takes in the holsters or a backpack."""
         return 2 * self.size or 1
 
 
@@ -128,6 +131,7 @@ def read_items(data: bytes, shots: Sequence[float] = ()) -> dict[int, Item]:
                 _damage(record, kind),
                 _blast(record, kind),
                 _launch(record, kind),
+                _room(record, kind),
             )
             at += _RECORD
         at += _FLAG
@@ -190,6 +194,13 @@ def _launch(record: bytes, kind: int) -> tuple[float, float] | None:
         return None
     speed, power = _real(record, _REACH), _real(record, _POWER)
     return (speed, power) if speed > 0 and power >= 0 else None
+
+
+def _room(record: bytes, kind: int) -> tuple[float, float, int] | None:
+    if kind != Kind.BACK or unpack_from("<I", record, _BAG)[0]:
+        return None  # A radio, say, holds nothing.
+    kilograms, volume = _real(record, _BAG_LIMITS), _real(record, _BAG_LIMITS + 4)
+    return kilograms, volume, int(unpack_from("<I", record, _BAG_LIMITS + 8)[0])
 
 
 def _firearm(record: bytes, kind: int) -> Firearm | None:

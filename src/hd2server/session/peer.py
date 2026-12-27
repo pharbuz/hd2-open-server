@@ -62,6 +62,7 @@ class Peer(Body):
     last_seen: float
     address: Address | None = None  # Unknown until the first game-session datagram.
     record_zero: bytes | None = None  # Built once; a repetition must not change it.
+    things: int = 0  # What the client will report of the map in record 0; 0: not known.
     known_rules: int = 0  # Those in record 0, as numbers of a message.
     record_zero_sent_at: float = 0.0
     questions: int = 0  # Probes sent to measure the ping.
@@ -77,8 +78,10 @@ class Peer(Body):
     acked: int = -1
     other_round: bool = False  # The bit of this peer's present round.
     changed_map: bool = False  # The present round is the first one on a map.
-    missed_map: bool = False  # Was still loading a map when the next one came.
     loaded: bool = False  # The client has the map and the roster is on its way.
+    # What everybody was told since the map changed under a client that still loads the one before,
+    # with the bit of the round.
+    missed: list[tuple[bytes, bool]] = field(default_factory=list)
     team: int | None = None
     last_uniform: int = reports.AUTO_TEAM  # The side of the newest life, kept without one.
     spawn: messages.Spawn | None = None
@@ -103,7 +106,7 @@ class Peer(Body):
 
     def begin_round(self, *, new_map: bool) -> None:
         """Forget what belongs to the round that is over; the client does the same."""
-        if self.loaded:
+        if self.loaded or self.missed:
             self.other_round = not self.other_round
         self.changed_map = new_map
         self.has_soldier = False
@@ -111,13 +114,12 @@ class Peer(Body):
             # The client asks for a new life when the round starts.
             self.health, self.awaits_round = 0, True
             self.loadout, self.first_object = self.loadout.emptied(), 0
-            self.items, self.worn, self.seat = {}, {}, None
+            self.items, self.worn, self.packed, self.seat = {}, {}, frozenset(), None
             self.quick_throws, self.laying = 0, None
         if new_map:
             # The client chooses its team and equipment as if it had just joined.
             self.spawn, self.loadout, self.awaits_round = None, None, False
             self.announced.clear()
-            self.missed_map = not self.loaded and self.record_zero is not None
 
     @property
     def in_game(self) -> bool:
@@ -144,15 +146,17 @@ class Peer(Body):
         looks_well = self.awaits_round or self.loadout.only_watches
         health = self.loadout.person.health if looks_well else self.health
         thrown = self.thrown()
+        items = {number: item for number, item in self.items.items() if number not in thrown}
         return messages.Soldier(
             self.number,
             self.position,
             self.loadout,
             self.first_object,
             health,
-            {number: item for number, item in self.items.items() if number not in thrown},
-            dict(self.worn),
+            items,
+            {place: number for place, number in self.worn.items() if number in items},
             self.seat,
+            [number for number in items if number in self.packed],
         )
 
     def begin_life(
@@ -165,6 +169,7 @@ class Peer(Body):
         self.last_uniform = messages.ALLIES if loadout.is_allied else messages.AXIS
         self.items = loadout.objects(first_object)
         self.worn = loadout.worn(first_object)
+        self.packed = loadout.in_backpack(first_object)
         self.quick_throws, self.laying, self.seat = 0, None, None
         self.health = 0 if loadout.only_watches else loadout.person.health
         self.has_soldier, self.awaits_round = True, False

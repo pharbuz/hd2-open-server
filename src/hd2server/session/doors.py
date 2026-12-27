@@ -31,7 +31,9 @@ class Doors:
         self._moving: dict[int, float] = {}  # For how many passes of the scripts still.
         self._closing: dict[int, int] = {}  # After how many passes the open ones close.
         self._world: World | None = None  # With these locks.
-        self._leaves: dict[int, GameMap] = {}  # The boxes of the closed doors.
+        self._leaves: dict[int, GameMap] = {}  # The boxes of the closed doors
+        self._costs: dict[int, float] = {}  # with what a bullet loses to them,
+        self._arms: dict[int, GameMap] = {}  # and of the barriers that are down.
 
     def clear(self) -> None:
         """Put the locks back as the map begins."""
@@ -39,14 +41,26 @@ class Doors:
         self._moving.clear()
         self._closing.clear()
         self._leaves.clear()
+        self._costs.clear()
+        self._arms.clear()
         points = self._fight.points
         self._world = None if points is None else points.world
         if points is None:
             return
-        for part in points.doors:
-            if (entity := points.entities.get(part.owner)) is not None:
-                leaf = self._leaves.setdefault(entity, GameMap())
-                leaf.add_box(part.places, part.low, part.high)
+        for boxes, parts in ((self._leaves, points.doors), (self._arms, points.barriers)):
+            for part in parts:
+                if (entity := points.entities.get(part.owner)) is not None:
+                    leaf = boxes.setdefault(entity, GameMap())
+                    leaf.add_box(part.places, part.low, part.high)
+                    self._costs[entity] = max(part.cost, self._costs.get(entity, 0.0))
+
+    def bars(self, origin: Vector, direction: Vector, length: float) -> bool:
+        """Tell whether a barrier that is down stands in the way of a car."""
+        return any(
+            arm.first_surface(origin, direction, length) is not None
+            for entity, arm in self._arms.items()
+            if entity not in self._fight.used
+        )
 
     def hides(self, origin: Vector, direction: Vector, length: float) -> bool:
         """Tell whether a closed door stands in the way of a look [CONFIRMED: experiment on Burgundy2].
@@ -54,10 +68,24 @@ class Doors:
         One that is open hides nobody here, wherever its leaf is now.
         """
         return any(
-            leaf.first_surface(origin, direction, length) is not None
-            and self.state(entity) in (_IS_CLOSED, _IS_LOCKED)
+            leaf.first_surface(origin, direction, length) is not None and self._is_shut(entity)
             for entity, leaf in self._leaves.items()
         )
+
+    def _is_shut(self, entity: int) -> bool:
+        return self.state(entity) in (_IS_CLOSED, _IS_LOCKED)
+
+    def closed(self) -> list[tuple[GameMap, float]]:
+        """Return the doors that take something from a bullet, and how much [CONFIRMED: experiment].
+
+        One that is open takes nothing here. On the original its leaf does, where it stands then, and
+        many doors of Africa5 and Burma1 go on where they stood closed; [UNKNOWN] why.
+        """
+        return [
+            (leaf, cost)
+            for entity, leaf in self._leaves.items()
+            if (cost := self._costs[entity]) and self._is_shut(entity)
+        ]
 
     def now(self, world: World) -> World:
         """Return the world with the locks as they are, for somebody who joins."""

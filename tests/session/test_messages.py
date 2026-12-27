@@ -216,8 +216,8 @@ def test_variable_names_keep_the_following_fields() -> None:
 def test_client_messages() -> None:
     # hd2_v4_loopback.pcapng (slot 0), and slot 2 from "join-leave".
     parse = reports.parse_client_message
-    assert parse(bytes.fromhex("3401000000d800cc")) == reports.MapLoaded(0)
-    assert parse(bytes.fromhex("3401000040d800cc")) == reports.MapLoaded(2)
+    assert parse(bytes.fromhex("3401000000d800cc")) == reports.MapLoaded(0, 54)
+    assert parse(bytes.fromhex("3401000040d800cc")) == reports.MapLoaded(2, 54)
     assert parse(bytes.fromhex("b400000000000000400000006003")) == reports.TeamChoice(0, 2)
     assert parse(bytes.fromhex("b4000000400000004000000060ce")) == reports.TeamChoice(2, 2)
     # "chat": the original server returns a line with the next subtype to everybody.

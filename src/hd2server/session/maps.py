@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
-from math import acos, atan2, cos, sin, sqrt
+from math import acos, atan2, sqrt
 from struct import Struct, unpack_from
 
 from hd2server.bits import BitWriter
@@ -22,8 +22,8 @@ from hd2server.session import messages
 from hd2server.session.loadout import IN_BACKPACK
 from hd2server.session.map_soldiers import Carried, MapSoldier, Stationed
 from hd2server.session.messages import ALLIES, AXIS, Spawn
-from hd2server.session.script_calls import Weather
 from hd2server.session.snapshot import Geometry
+from hd2server.session.weather import read_weather
 from hd2server.session.world import (
     FIRST_ENTITY,
     Animation,
@@ -87,38 +87,18 @@ _BLAST_HEIGHT = 1.0  # Metres above its place [CONFIRMED: static, 0x639820].
 _BOX_FLAGS = 0b110111  # [CONFIRMED: experiment] The original does not tell the fourth.
 
 
-@dataclass(frozen=True, slots=True)
-class _Scripted:
-    """What the scripts of a map have set up before anybody comes."""
-
-    weather: Weather | None = None
-    sounds: tuple[str, ...] = ()
-
-
-# [CONFIRMED: experiment] From the roster of the original server, in its order.
-_SCRIPTED = {
-    "burma1_mp": _Scripted(
-        Weather(
-            settings=(2, 4),
-            inner_color=(37, 37, 37, 128),
-            outer_color=(41, 48, 44, 0),
-            speed=20.000002,
-            size=(1.2, 0.040000003),
-            space=(25.0, 12.0),
-            count=2000,
-            direction=(sin(0.2), -cos(0.2), 0.0),
-        ),
-        tuple(
-            f"S_dorcon{number}"
-            for number in (
-                *("_16", "_15", "_05", "_14", "_13", "_12", "_11", "_10", "_09", "_08"),
-                *("_07", "_04", "_06", "02", "_03", "_01", "_17"),
-            )
-        ),
+# [CONFIRMED: experiment] Sounds that the scripts of Burma1 have set before anybody comes, from the roster
+# of the original server, in its order.
+_SOUNDS = {
+    directory: tuple(
+        f"S_dorcon{number}"
+        for number in (
+            *("_16", "_15", "_05", "_14", "_13", "_12", "_11", "_10", "_09", "_08"),
+            *("_07", "_04", "_06", "02", "_03", "_01", "_17"),
+        )
     )
+    for directory in ("burma1_mp", "burma1_mp_zone")
 }
-_SCRIPTED["burma1_mp_zone"] = _SCRIPTED["burma1_mp"]
-_SCRIPTED["burma1_obj"] = _Scripted(_SCRIPTED["burma1_mp"].weather)
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,6 +119,8 @@ class SpawnPoints:
     ways: Ways = field(default_factory=Ways)  # Where the soldiers walk
     roads: Ways = field(default_factory=Ways)  # and drive.
     scenery: tuple[Scenery, ...] = ()  # What breaks.
+    thing_count: int = 0  # What a client reports that has loaded this map; 0: not known.
+    barriers: tuple[Part, ...] = ()  # The boxes around their arms while they are down.
 
     @property
     def objectives(self) -> frozenset[int]:
@@ -173,15 +155,14 @@ def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
             for entity, actor in enumerate(objects.actors, FIRST_ENTITY)
             if actor.kind == ActorType.START
         )
-        scripted = _SCRIPTED.get(directory.lower(), _Scripted())
         world = World(
             tuple(_things(objects, geometry)),
             first_start,
             len(objects.scenery),
             objects.can_fall,
             objects.wires,
-            scripted.weather,
-            scripted.sounds,
+            read_weather(objects.programs.values()),
+            _SOUNDS.get(directory.lower(), ()),
             tuple(_lying(objects)),
             object_count=len(objects.items),
         )
@@ -207,6 +188,8 @@ def playable(objects: MapObjects, directory: str = "") -> SpawnPoints:
         objects.ways,
         objects.roads,
         objects.scenery,
+        len(objects.actors),
+        objects.barriers,
     )
 
 
@@ -430,4 +413,5 @@ AFRICA1 = SpawnPoints(
         groups=53,
         object_count=37,
     ),
+    thing_count=54,
 )

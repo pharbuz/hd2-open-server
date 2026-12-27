@@ -2,7 +2,7 @@
 
 [CONFIRMED: experiment] The driver's client works out the movement of the car and the server
 passes it on. Docs/reference/session-transport-31568.md, "Vehicles", has the messages and what is
-different here: only the driver moves a car, and without one it stays where it is.
+different here: only the driver moves a car. What it does without one: ``drivers``.
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ _DRIVER = 0  # The driver's seat.
 _NOTHING = 0xFFFF  # The target that the game names when a player gets out.
 # [CONFIRMED: experiment] The original looks where the wheels of a car are ten times a second.
 _STEP = 0.1
+_HARMLESS = 3.0  # [CONFIRMED: static, 0x4C19B0] Seconds after somebody got out.
 _LONGEST_WAY = 1.0  # Local policy: seconds between two states in which steps are counted.
 _POSE_INTERVAL = 1.0  # Seconds; the original server repeats where a car is about that often.
 
@@ -43,7 +44,9 @@ class Vehicles:
         self._turned_at: dict[int, float] = {}
         self._drivers: dict[tuple[int, int], Peer] = {}  # Of this round, by car and number.
         self._followed_at: dict[int, float] = {}  # When the last state of a driver came, by car.
+        self._velocities: dict[int, tuple[Peer, tuple[float, float]]] = {}  # As the driver said.
         self._soldiers: dict[tuple[int, int], MapBody] = {}  # Those of the map, by the seat.
+        self._left_at: dict[int, float] = {}  # When somebody last got out of a car.
 
     def set_world(self, world: World | None) -> None:
         """Take the cars and guns of another map."""
@@ -59,7 +62,9 @@ class Vehicles:
         self._turned_at.clear()
         self._followed_at.clear()
         self._drivers.clear()
+        self._velocities.clear()
         self._soldiers.clear()
+        self._left_at.clear()
 
     def now(self, world: World) -> World:
         """Return the map with the cars where they are, for a player who joins."""
@@ -116,6 +121,7 @@ class Vehicles:
                 return
             known = report.target in (0, _NOTHING, peer.seat[0])
             report = replace(report, target=report.target if known else peer.seat[0], seat=0)
+            self._left_at[peer.seat[0]] = monotonic()
             peer.seat = None
         else:
             seat = report.target, report.seat
@@ -194,8 +200,14 @@ class Vehicles:
 
     def leave(self, body: MapBody) -> None:
         self.before_look(body)
+        if body.seat is not None:
+            self._left_at[body.seat[0]] = monotonic()
         body.seat, body.pitch, body.told = None, 0.0, None
         self._broadcast(messages.rode(body.number, reports.Riding(reports.GET_OUT, 0, 0)))
+
+    def was_just_left(self, entity: int) -> bool:
+        """Tell whether somebody has just got out, when a car runs nobody over [CONFIRMED: static]."""
+        return monotonic() < self._left_at.get(entity, -_HARMLESS) + _HARMLESS
 
     def use_fuel(self, peer: Peer, left: reports.FuelLeft) -> None:
         """Believe who has driven the car what is left in the tank, and tell everybody.
@@ -279,11 +291,28 @@ class Vehicles:
         now = monotonic()
         before = max(self._followed_at.get(car.entity, now), now - _LONGEST_WAY)
         self._followed_at[car.entity] = now
+        if state.velocity is not None:
+            for seat, who in self.riders(car.entity):
+                if seat == _DRIVER and isinstance(who, Peer):
+                    self._velocities[car.entity] = who, state.velocity
         return tuple(
             replace(after, position=_between(car.position, after.position, share))
             for step in range(floor(before / _STEP) + 1, floor(now / _STEP) + 1)
             for share in ((step * _STEP - before) / (now - before),)
         )
+
+    def abandoned(self) -> list[tuple[Car, Peer, float]]:
+        """Return the cars whose driver has just left them, with him and the speed to the front."""
+        found = []
+        for entity, (peer, (x, z)) in list(self._velocities.items()):
+            if any(seat == _DRIVER for seat, _ in self.riders(entity)):
+                continue
+            del self._velocities[entity]
+            car = self._cars[entity]
+            # Who has not said anything for a while was not driving any more.
+            if not car.is_wrecked and monotonic() - self._followed_at[entity] < _LONGEST_WAY:
+                found.append((car, peer, x * cos(car.heading) + z * sin(car.heading)))
+        return found
 
     def put(self, entity: int, position: Vector) -> None:
         """Let a car be where it was a moment ago, or back again."""

@@ -34,13 +34,25 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
+- Backpacks, B65 (2026-12-27, `session/loadout.py`, `session/things.py`, `docs/reference/session-transport-31568.md`, "Equipment"): a real client with rockets in the backpack never started, because the server refused every such choice.
+  Numbers, what does not fit, moves, dropping and taking are as recorded on the original with scripted players: all 15 answers to the last bit, unit tests with three of them. Seen with two real clients (INTEROP B65, second record).
+- Two real clients on Africa5 and Burgundy1, B65 (2026-12-27, INTEROP B65): cars that collide, closed and open doors, the same objective for both, cars that hide a player from soldiers. The truck that stayed at the open barrier did
+  what its scripts say: the guard saw a player whom the helper had put 91 m away in the open, and his alarm ends the script that sends it on. With nobody in his sight it drove all its road (INTEROP B65, second record).
+- A car that hits another one pushes it, B64 (2026-12-27, `session/wrecks.py`, `docs/reference/session-transport-31568.md`, "Collisions"): the report of one driver's client goes on to all, at most once a second for each car, as recorded on the original. Not seen with real clients.
+- Closed doors take from a bullet what their material costs, B63 (2026-12-27, `session/doors.py`, `docs/reference/session-transport-31568.md`, "Doors in the way"): recorded on both original servers with scripted players, unit tests with the same doors. Not matched: many open doors go on
+  stopping bullets on the original, here none. Not with a real client.
+- Doors and calls for help alarm no soldier, B41 closed (2026-12-27, `docs/reference/soldiers.md`, "What alarms nobody"): recorded on the original, which is silent as this server was; no code changed.
+- Two missions with two real clients, B62 (2026-12-27, INTEROP B62, parts 1 and 2). Two faults came out and are corrected: cars hide who stands behind them from soldiers (`session/senses.py`, `session/wrecks.py`),
+  and in a mission every objective is hidden until a script opens it (`session/cooperative.py`). Both by unit tests and recordings or code of the original, not yet seen again with real clients.
+- Cars run people over and hurt who sits in them when they hit something, B61 (2026-12-27, `session/wrecks.py`, `session/drivers.py`, `docs/reference/session-transport-31568.md`, "Collisions"): the report of the driver's client was ignored before. For cars that no player drives the server
+  works it out, by four recordings of the original; barriers and borders of the map stop those at the same places. Seen with two real clients (INTEROP B62, part 1).
 - Scenery breaks, B54 and B29, and all nine missions can be won, B42 (2026-12-27, `gamefiles/scenery.py`, `session/scenery.py`, `docs/reference/map-objects.md`, "Scenery that breaks"): shots and grenades break the same pieces as in recordings of the original on Libya1,
   Sicily1 and Czech1; a new round makes all whole. Libya1 could not be won before, because its radio did not break. The line of an explosion begins at the origin of a part, not in its middle. A charge laid by a script burns, and hurts nothing. Scripted
-  players won every mission here (they cannot be hurt; the tests place soldiers and cars). No real client yet.
+  players won every mission here (they cannot be hurt; the tests place soldiers and cars). Two real clients saw drawers shot out of a cabinet and the burnt radio (INTEROP B43), not glass, chairs or a late player.
 - What weapons do comes from the item table of the played game, B52, and launchers work (2026-12-27, `session/arms.py`, `session/shells.py`, `docs/reference/session-transport-31568.md`, "Shells and launchers"): Sabre Squadron has its own numbers for four
   weapons; the cannon of the Panzer and the Pak hurt now, and so do Panzerfaust, bazooka and Panzerschreck, which did nothing here. Shells need time and fall. Two launchers fired by scripted players on the original and here kill at the same time (0.05 s apart). No real client yet.
 - Shots faster than the weapon can fire or out of an empty one do not count, B53 (2026-12-27, `session/magazines.py`, `docs/reference/session-transport-31568.md`, "Shells and launchers"): four recordings of the original with scripted players; the times of the
-  shots of a real client (2026-12-24) all count. Not played with a real client since.
+  shots of a real client (2026-12-24) all count. In INTEROP B43 the rounds of two real clients fitted their hits, a small sample.
 - Soldiers fire the guns of tanks and cars, `HUMAN_Attack`, parked cars settle on the ground, B42 part (d) (2026-12-27, `session/gunners.py`, `session/attacks.py`, `docs/reference/soldiers.md`, "At the gun of a car"): verified with recordings of the original and the same scripts on this
   server (scripted players). Not with a real client.
 - Soldiers of the missions drive cars and tanks, B42 part (c) (2026-12-27, `session/drivers.py`, `session/driving.py`, `docs/reference/cooperative.md`, "Driving"): the way over the roads of the map, wheel, pedals and the end of an order as in the program; how a car answers
@@ -57,7 +69,7 @@ is unchanged (`docs/workflows/hermes.md`).
   aggressive ones, the search at a point near the last place, `OnAlarmDone` when all is over. One recorded fight for each of the three modes on the original, and the same three with a scripted player on this server. No real client was there yet.
   On the way a mistake of B40 was found: the reach of ways is the cost by 256, not by 224, so soldiers now find points up to an eighth farther away, as in the program.
 - Wounds, near misses and the dead alarm soldiers of the missions, B41 part (d2) (2026-12-27, `session/senses.py`, `docs/reference/soldiers.md`, "What happens to him or beside him"): recorded on the original with a scripted player on
-  Burgundy3. Not here: doors, calls for help. Not seen with a real client.
+  Burgundy3. Not seen with a real client.
 - Soldiers of the missions shoot, B41 part (d1) (2026-12-27, `session/minds.py`, `docs/reference/soldiers.md`): whom his script hands over with `EndScript` takes the weapon into the hands, lies down or crouches, holds his fire as his mode says, shoots in bursts by class of
   weapon and distance, loads, and lowers the weapon when nobody is left. Compared with about 45 fights of two soldiers (Kar 98, MP 40) on the original at 20 to 93 m with a scripted player, six of them with `coopdifficulty` 1. The share of hits comes from a simulation with the game's files beside those recordings.
   He stays in his place, does not search, and his script does not get him back (`OnAlarmDone`): d3 to d5.
@@ -86,6 +98,11 @@ is unchanged (`docs/workflows/hermes.md`).
   `k7`). In every style switches now turn, and a charge without a fuse (Arctic1, laid again) stays instead of exploding at once. The scripts of all nine missions ran with 8 players and random events, 7.5 minutes of game time each, without an error of theirs. A real client was later on Libya1 and Burgundy2 only; Brest with its radio and switches was not seen with one.
 - B4 (2026-12-26): heartbeats have the same bytes as the original's, with `gamemode`, players and teams, and a sign of life every 20 s; the original ran with `-domain internet` as a copy whose master was 127.0.0.1. The human was not asked
   about this run beforehand: the general yes of 2026-12-24 is for starting the original server, and until then it was used with `-domain local` only.
+- Rain on the mission Brest, B57 (2026-12-27): read from the scripts of the map, and the same as in the rosters of Burma1 and Brest on the original to the last bit. Not seen with a real client.
+- A car whose driver gets out under way brakes, B58 (2026-12-27): 26 cases with four cars recorded on the original with scripted drivers; the ways here differ by at most 1 m, but for two cases (2.4 and 3.6 m). Not seen with a real client.
+- A player who still loads a map when the next one comes is taken along, B60 (2026-12-27, unit tests, two real clients; the original leaves that
+  player waiting on the old map for good).
+- Maps that this server cannot play are refused in every style, B59 (2026-12-27, unit tests and a start by hand).
 - B49, the code (2026-12-26): the exchange on UDP base + 2 before a client of the internet list connects; CD keys are not checked. Not seen with a real client.
 - Cooperative games, B38 parts 2 and 3 (2026-12-26, `docs/reference/cooperative.md`): `--style cooperative`. The scripts of a mission run (`gamefiles/script_language.py`, `session/script_machine.py`) and
   decide who is hidden and who wakes, as in 14 recordings of the original; soldiers of the map are in the states and can be shot, for a point and a kill; common lives, the end of the round and the
@@ -546,12 +563,28 @@ capture: local only
   Scripted games on `HD2DS_SabreSquadron.exe` in LAN mode and here; what still differs is written there.
 
 ```text
+INTEROP B62, part 2 2026-12-27 windows/native, two HD2_SabreSquadron.exe on this server at 76b209e, --sabre-squadron, --style cooperative, Burgundy1 and Brest, --master none; operated by the game-operator
+reached, Burgundy1: hud-stable-90s; a truck drives to the barrier and stops; soldiers fight; wounds and deaths by the players' bullets; panes; a grenade; objective 1 on both screens; objective 2 by two charges that a player laid (one screen); the mission lost, the next round
+reached, Brest: rain on both, none indoors; lightning; four objectives with texts; a soldier shot while he sat; a grenade that killed two and broke a window; the warning at the edge of the mission
+in the log only: the second truck, the barrier up, the motorcycle and its riders getting off
+wrong, corrected afterwards and not yet seen again: soldiers saw and shot through cars, so they destroyed their own trucks with the crews; hidden objectives were told as open to who joined, so the two clients showed different icons
+as on the original: hits on a car's part that is gone are told again; a box that gives nothing is silent; the fuses of Burgundy1 wait until both charges are laid (its script)
+[UNKNOWN]: the fuse on the screen was about 5 s behind; the charges went off after 180 s, as the map says
+how: a helper set start places and at times kept the players from losing health; it did no deed of the missions
+not seen: the truck beyond the barrier, the end of the motorcycle's way, a launcher, the last two objectives of Burgundy1, those of Brest
+
+INTEROP B62, part 1 2026-12-27 windows/native, two HD2_SabreSquadron.exe on this server at efc75a9, --sabre-squadron, --style occupation, Africa5, --master none; operated by the game-operator
+reached: hud-stable-90s; a player run over by a jeep at 11 m/s (1st try; the kill in both HUDs and on both scoreboards); four crashes of the driver, health 515, 490, 463, 441, 409 in the HUD; a jeep left at 12 m/s rolls on for 3 and 5 m and stands
+how: a helper set the start places; the driving was key presses
+not tried: a building's outer wall at full speed, a crash with passengers. No recording of the original beside it
+warnings: "part of the map was not found" (1 triangle)
+
 INTEROP B43 2026-12-27 windows/native, two HD2_SabreSquadron.exe on this server at 120da29, --sabre-squadron, --style cooperative, Libya1, --master none; operated by the game-operator
 reached: hud-stable-90s; the mission from start to end on both screens (966 s), the next round, one client left and joined again
 seen on both: each other, a wound and what came back to the shooter, both deaths and the way back, 4 drawers shot out of the same cabinet (B54), the burnt radio, two wrecked lorries, all six objectives done on the scoreboard, four of them with their texts in the pictures;
   who joined again knew the objectives done meanwhile and saw the wrecks; the rounds in the HUD fitted the hits (B53)
 how: a helper on the server did the deeds of the mission (explosions, deaths of the officers, the sniper and nearly all guards, photographs, players beside the prisoners); the players shot one guard; nobody lost health for most of the time. So not shown: that players win it by play alone
-not seen: the texts of the sniper and of the photographs. The server sends them (tried without clients): the first gave way to that of the officers after 0.6 s, the second came as the round ended
+not seen: the texts of the sniper and of the photographs. The server sends them (tried without clients): the first gave way to that of the officers after 0.6 s, the second probably came as the round ended
 not judged: sound, so no voices (B30, B56); whether an explosion hurts one thing after the other (B45); no text "won" in the pictures; falls, glass and chairs, a late player beside broken scenery
 warnings: none new
 
@@ -584,9 +617,25 @@ capture: local only
 
 ## In progress
 
-Nothing. B42 and B53 to B55 are done.
+Nothing.
 
 ## Blockers
+
+```text
+INTEROP B65 (second record) 2026-12-27 windows/native, HD2_SabreSquadron.exe 1.12.0 on this server at 04e6a06, --sabre-squadron, LAN, --master none, --max-inactivity 0; Burgundy1 cooperative with two clients, then Czech6 occupation with one; operated by the game-operator. A helper set start places, capped the respawn time at 5 s and switched loss of health off for part of the time
+reached: start with bazooka, backpack and two spare rockets: seen; rockets shown in the backpack: seen; two reloads from it, 1/2 to 0/0: seen; first aid kit from the holsters into the backpack and back: seen; second client that joined later sees backpack and bazooka: seen; backpack dropped and taken again with both rockets: seen; la_opele_02 goes on 20 s after the barrier opened and parks in the depot: seen (server state, picture of the parked truck); one Panzerfaust shot wrecks an empty Krupp at 18 m: seen
+warnings: a backpack left on the ground vanished with its content after 38 s, as things do; the civilian ci_03 died about 3 s after the first rocket: the script of the guard bu1_01 kills him at an alarm (HUMAN_Kill)
+not tried: backpack taken by another player; client joining while it lies on the ground; mixed content taken back; Panzerfaust against a manned or moving truck
+capture: none (datagram logs kept locally, not committed)
+```
+
+```text
+INTEROP B65 2026-12-27 windows/native, two HD2_SabreSquadron.exe 1.12.0 on this server at 668eb3e, --sabre-squadron, LAN, --master none, --max-inactivity 0; Africa5 occupation (one run), Burgundy1 cooperative (three runs); operated by the game-operator. A helper set all start places, took away loss of health in the crash tests and in most of Burgundy1 (off for the door shots and own grenades), and capped the respawn time at 5 s
+reached: car hit with its driver inside, relayed, moves on both screens: seen; part 11 also for an empty car: seen, not relayed; closed doors cost 90, 300 and 0, open doors (90 and 0) cost nothing: seen; same objective for both clients, also who joins second or again: seen; soldiers in front of a truck do not shoot at a player hidden behind it: seen; barrier opens: seen in 1 of 3 runs; bazooka wrecks a truck: seen
+warnings: the truck does not go on through the open barrier (explained above); a player with rockets in the backpack never starts (corrected afterwards); a truck was still shot to a wreck by bullets that missed a player who could not die
+not tried: last two objectives, Panzerfaust, open door of cost 300
+capture: none (datagram logs kept locally, not committed)
+```
 
 ```text
 BLOCKER B8 on macOS - needs a human at the game menu (done on Windows, record below)
@@ -606,7 +655,8 @@ capture: local only
 
 ## Next actions
 
-1. Release `develop` into `main`. Then the known limitations below; with real clients: voices with sound (B30, B56), explosions with several people (B45), glass, falls.
+1. A session with real clients: the last objectives of Burgundy1 and Brest; then a release into `main` (the last one: 2026-12-27, pull request 79).
+   After that the known limitations below; with real clients: voices with sound (B30, B56), explosions with several people (B45), glass, falls.
 2. For the human, B49: start this server with its default `--master` and join it with a real client from the internet list; UDP ports 31567 to 31570 have to be reachable from outside.
 - For the human: `win_play/ServerList.bin` (2606 bytes, a list of community servers, used by no code) is in the public repository since b01c3d8. Removing it leaves it in
   the history; rewriting that needs the human's yes. Holds up nothing.
@@ -615,33 +665,31 @@ capture: local only
 
 - An explosion of 20 m in the middle of much scenery holds the server up for 5 to 13 ms (measured on london_mp, africa1_mp and africa5_mp, Windows), a shot beside it for 0.3 to 1.7 ms.
 - In one of the recorded lives the original gave two magazines for the Bren the object number 65535 and skipped their own (56 and 57). The cause is not known; this server always numbers them.
-- Bullets go through walls without `--game-dir`, and always through doors that players open or close: only
-  the static shape of the map is known. The body for shots is the one of the game's files at rest: walking, turning slowly and
+- Bullets go through walls and doors without `--game-dir`. With it they go through an open door, as on
+  Burgundy3; on Africa5 and Burma1 the original's go on being stopped. Shells and grenades pass closed doors too. The body for shots is the one of the game's files at rest: walking, turning slowly and
   flinching are not followed; without the files it is made of cylinders. A client tells itself how hard it fell.
   Items that a player moves to the back or the head are not shown to others (nor by the original).
 - Laid explosives (items 67 and 68) work only at the places for charges of the maps with objectives, as on the original.
 - Objectives: Africa3, Africa4 and Arctic1 were not played with a real client, Africa1 and Arctic3 only entered; who leaves the game with the documents of Burma1 takes them along, as on the original.
+- Nobody who joins later is told what is in a backpack that lies there; what the original does is not known.
+- An empty car that another one hits stays where it is; on the original it goes up to 2 m (B64).
 - Tanks and
   barrels explode only with `--game-dir`. A grenade ends about where the clients see it, not exactly, and
   without `--game-dir` there is no ground, so grenades do no damage on contact and those with a fuse go off far below.
-- A client that is still loading when the map changes is dropped once it reports the old map (the original leaves it waiting).
 - When the last player leaves within seconds after a map change, reading the next map can stop all answers for 1-3 s.
 - The weather of Normandy, which stays off, is not sent.
 - Without `--game-dir` Africa1 has room for 16 players and the other maps cannot be played.
 - Of the maps besides Africa1 only some were tried with a real client, among them Burma1, Africa5, Czech4 and Czech1 (objectives).
-- After a map change a client that still loads the next map can get the states of its cars; the effect is not known.
 - Damage to cars: a player who joins late sees no broken windows or parts (as on the original), and parked
   cars can stand up to 14 cm higher or lower than on the original. All differences: "Damage to cars" in the
   transport document.
-- Cars, mounted guns and taking things need `--game-dir`. A car without a driver stands still at once; the original lets it roll. The rate of fire of mounted guns is not checked. Things do not go into a backpack, whose limits are unknown.
+- Cars, mounted guns and taking things need `--game-dir`. A car whose driver gets out brakes about as on the original, but does not roll down a slope. The rate of fire of mounted guns is not checked. Things do not go into a backpack, whose limits are unknown.
 - GameSpy requests are answered at most 5 times a second per address and 50 times in all, because their sender can be forged; a flood can
   keep the server out of browsers meanwhile.
 - One address can hold all slots with handshakes for 30 s.
 - The ping on the scoreboard is measured with the game's probes, not by DirectPlay as on the original. More than two real clients at once were not tested.
-- A map that is refused (or any other than Africa1 without `--game-dir`) can be chosen with `--map`; clients then get the
-  world state of Africa1 and cannot start.
-- When a script changes the weather during a round, nobody is told: the weather is the one of the beginning.
 - Who destroys a car with a friend in it dies too: recorded with scripted clients, not seen with a real one.
+- Cars that the server moves go through other cars, and a car that a player drives pushes no other one (`docs/reference/session-transport-31568.md`, "Collisions").
 - Differences with an entry of their own in `PLAN.md`: none open but B49, which needs a real client from the internet list.
 - Locking and unlocking doors was not seen with a real client; HD2.exe did not offer it on Czech4. Picking a lock is only told to the others (`docs/reference/map-objects.md`, "Locks").
 - Public listing, GameSpy answers with players against a recording, ISD1 audio,

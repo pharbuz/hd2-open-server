@@ -148,7 +148,7 @@ class Fight:
         [CONFIRMED: experiment] A mounted gun takes nothing from them when the shooter or the one
         who is hit sits at it.
         """
-        solids = self.solids
+        solids = replace(self.solids, doors=self.doors.closed())
         manned = {peer.seat[0] - FIRST_ENTITY for peer in (shooter, victim) if peer and peer.seat}
         if not manned:
             return solids
@@ -461,26 +461,41 @@ class Fight:
         )
         self.deaths.count(by, victim)
 
-    def kill_in_wreck(self, victim: Fighter, by: Fighter | None) -> None:
-        """Let somebody die in a car that is destroyed.
+    def hurt_by_car(
+        self,
+        victim: Fighter,
+        by: Fighter | None,
+        damage: int | None = None,
+        *,
+        by_soldier: bool = False,
+    ) -> None:
+        """Hurt who is run over or sits in a car that hits something, or is destroyed.
 
-        [CONFIRMED: static, 0x5AE520; experiment] The damage is "whatever is left", and so is what comes
-        back to who did that to a friend. Without friendly fire friends die as well [static]. Who has just begun a life survives.
+        [CONFIRMED: static, 0x5AE520; experiment] ``damage``: None for "whatever is left", and so is what
+        comes back to who did that to a friend. Without friendly fire friends are hurt as well [static].
+        Who has just begun a life is not.
         """
-        if monotonic() < victim.protected_until:
+        if not victim.health or monotonic() < victim.protected_until:
             return
-        if by is not None and self._comes_back(by, victim, None):
-            lost = self._lost_things(by)
-            self.broadcast(
-                messages.killed_in_wreck(by.number, by.number, lost, is_heard=self.voices.cries(by))
-            )
-            self.deaths.count(by, by)
-        victim.lose_health(victim.health)
-        self._lost_things(victim)  # Nothing in a car, but the seat is free again.
+        if by is not None and self._comes_back(by, victim, damage):
+            self._tell_of_car(by, by)
+        victim.lose_health(victim.health if damage is None else damage)
+        self._tell_of_car(victim, by, by_soldier=by_soldier)
+
+    def _tell_of_car(
+        self, victim: Fighter, by: Fighter | None, *, by_soldier: bool = False
+    ) -> None:
+        lost = self._lost_things(victim)  # Nothing in a car, but the seat is free again.
+        cries = self.voices.cries(victim)
         cause = victim if by is None else by
         self.broadcast(
-            messages.killed_in_wreck(
-                victim.number, cause.number, is_heard=self.voices.cries(victim)
+            messages.hurt_by_car(
+                victim.number,
+                victim.health,
+                cause.number,
+                lost,
+                is_heard=cries,
+                by_soldier=by_soldier,
             )
         )
         self.deaths.count(by, victim)

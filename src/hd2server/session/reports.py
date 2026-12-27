@@ -22,7 +22,10 @@ _MAX_COMMAND = 127  # Also of a password: the program has 128 bytes for each.
 # Parts of an entity message, u5 each.
 ACTION_PART, ITEM_MOVED, ITEMS_SWAPPED, _DAMAGE_REPORT = 3, 7, 8, 17
 TAKEN_PART, DROPPED_PART, SUPPLIES_PART, END_OF_PARTS = 9, 10, 11, 24
-_CAR_LOST_PART, _CAR_FUEL_PART = 8, 10  # The parts of cars have numbers of their own, in 4 bits.
+# The parts of cars have numbers of their own, in 4 bits.
+_CAR_LOST_PART, _CAR_HURTS_PART, _CAR_FUEL_PART, _CAR_PUSHED_PART = 8, 9, 10, 11
+_EVERYBODY_INSIDE = 0xFFFF
+_WHATEVER_IS_LEFT = 0xFFFF  # As a damage.
 FALL = 0  # A kind of hit.
 USE = 3  # What it does depends on the target; a car is entered.
 GET_IN, CHANGE_SEAT, GET_OUT = USE, 4, 5  # Numbers of actions. The second one moves nobody.
@@ -36,6 +39,7 @@ _DOOR_REQUEST_SIZE = 8  # See session-transport-31568.md, "Player action request
 @dataclass(frozen=True, slots=True)
 class MapLoaded:
     slot: int
+    things: int  # How many the map has that the client loaded.
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,6 +163,24 @@ class LostCar:
 
 
 @dataclass(frozen=True, slots=True)
+class CarHurts:
+    """A car has run into somebody, or into something hard."""
+
+    entity: int
+    victim: int | None  # None: everybody inside.
+    damage: int | None  # None: whatever is left.
+
+
+@dataclass(frozen=True, slots=True)
+class CarPushed:
+    """A car has run into another one."""
+
+    entity: int  # The other one.
+    by: int
+    place: tuple[int, int | None, int]  # In the scale of the map.
+
+
+@dataclass(frozen=True, slots=True)
 class FuelLeft:
     """The driver's client says what is in the tank."""
 
@@ -185,6 +207,8 @@ type Report = (
     | Taking
     | TakingSupplies
     | LostCar
+    | CarHurts
+    | CarPushed
     | FuelLeft
 )
 
@@ -222,11 +246,13 @@ def used_door(body: bytes, slot: int) -> tuple[int, int] | None:
     return (door, action) if FIRST_ENTITY <= door < 1 << 10 else None
 
 
-def parse_reports(body: bytes, slot: int) -> tuple[Report, ...]:
+def parse_reports(
+    body: bytes, slot: int, widths: tuple[int, int, int] | None = None
+) -> tuple[Report, ...]:
     """Read what a client tells about its own player, and which car the ground destroyed.
 
     A record holds one message or several. Anything not understood ends the reading; what came
-    before it counts.
+    before it counts. ``widths`` are those of a place on the map.
     """
     reader = BitReader(body)
     reports: list[Report] = []
@@ -239,6 +265,10 @@ def parse_reports(body: bytes, slot: int) -> tuple[Report, ...]:
                 part = reader.take(4)
                 if part == _CAR_LOST_PART:
                     found.append(LostCar(entity))
+                elif part == _CAR_HURTS_PART:
+                    found.append(_read_car_hurts(reader, entity))
+                elif part == _CAR_PUSHED_PART and widths is not None:
+                    found.append(_read_push(reader, entity, widths))
                 elif part == _CAR_FUEL_PART:
                     found.append(FuelLeft(entity, reader.take(16) / FUEL_SCALE))
                 else:
@@ -257,6 +287,26 @@ def parse_reports(body: bytes, slot: int) -> tuple[Report, ...]:
     except EOFError:
         pass
     return tuple(reports)
+
+
+def _read_car_hurts(reader: BitReader, entity: int) -> CarHurts:
+    """[CONFIRMED: static, 0x4CF5B0; experiment; real client]"""
+    victim, damage = reader.take(16), reader.take(16)
+    for _ in range(6):
+        reader.take(32)  # The push and its place; nobody is told.
+    return CarHurts(
+        entity,
+        None if victim == _EVERYBODY_INSIDE else victim,
+        None if damage == _WHATEVER_IS_LEFT else damage,
+    )
+
+
+def _read_push(reader: BitReader, entity: int, widths: tuple[int, int, int]) -> CarPushed:
+    """[CONFIRMED: static, 0x4CFE50; experiment]"""
+    x = reader.take(widths[0])
+    y = reader.take(widths[1]) if reader.take(1) else None
+    place = x, y, reader.take(widths[2])
+    return CarPushed(entity, reader.take(10), place)
 
 
 def _read_part(reader: BitReader, part: int, slot: int) -> Report | None:
@@ -307,9 +357,7 @@ def parse_client_message(
             return None
         subtype = reader.take(32)
         if subtype == _MAP_LOADED:
-            slot = reader.take(5)
-            reader.take(16)  # The number of objects of the map.
-            return MapLoaded(slot)
+            return MapLoaded(reader.take(5), reader.take(16))
         if subtype == _TEAM_CHOICE:
             choice = TeamChoice(reader.take(32), reader.take(32))
             return choice if choice.team <= AUTO_TEAM else None
