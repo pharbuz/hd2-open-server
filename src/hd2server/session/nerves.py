@@ -39,7 +39,7 @@ _FLEES_FROM = 20.0  # After he has run away once.
 _SAFE = 40.0
 # Seconds:
 _LOOKS_AGAIN = 6.0
-_RAISES_HANDS = 0.3  # After he let the weapon fall [CONFIRMED: experiment, eight times].
+_RAISES_HANDS = 0.3  # After he let the weapon fall [CONFIRMED: experiment, six times].
 
 
 class _State(Enum):

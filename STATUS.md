@@ -36,7 +36,7 @@ is unchanged (`docs/workflows/hermes.md`).
 
 - B3 (2026-12-27, allowed by the human): the list of the community master had one entry more while this server ran (one start and stop, the entry was not decrypted). For that the list was asked for a few times over TCP, which goes beyond the heartbeat that was allowed; not to be repeated without the human's yes. Open: a real client that joins from the internet list (B49).
 - Soldiers of the missions give up, B41 part (d5) (2026-12-27, `session/nerves.py`, `docs/reference/soldiers.md`, "Giving up"): hits, near misses and the dead wear out their reactions; then a last stand, raised hands or flight.
-  Recorded on the original with a changed copy of one map (seventeen runs) and played with a scripted player on this server; the four recorded flights end at the same points. No real client was there yet.
+  Recorded on the original with a changed copy of one map (twenty short runs) and played with a scripted player on this server; the four recorded flights end at the same points. No real client was there yet.
 - Soldiers of the missions attack, defend, search and come back, B41 parts (d3) and (d4) (2026-12-27, `session/tactics.py`, `docs/reference/soldiers.md`, "A fight on the original and here"): the target by points, a sprint of the
   aggressive ones, the search at a point near the last place, `OnAlarmDone` when all is over. One recorded fight for each of the three modes on the original, and the same three with a scripted player on this server. No real client was there yet.
   On the way a mistake of B40 was found: the reach of ways is the cost by 256, not by 224, so soldiers now find points up to an eighth farther away, as in the program.

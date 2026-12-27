@@ -307,7 +307,7 @@ is free for that; otherwise standing.
 
 * **a last stand**: who has a weapon and began with 75 to 89, as most enemies do on difficulty 3. He stands up, runs for the enemy if that one is more than 10 m away, shoots on the way, and stops nearer than 10 m. He chooses anew every 6 s and when he
   does not see that one any more. Recorded with 76 at 40 m: 80 shots past him, 0.12 s apart, and he got up after 3.7 s, by the numbers above the 29th or 30th; he ran 31 m and stopped 9.1 m away;
-* **he surrenders**: `_Zombie`, or an enemy nearer than 15 m. The weapon flies ahead, he stands up, and 0.3 s later he raises his hands (part 23 of the message about a soldier, 1 bit). Recorded eight times. He stays so. Once he was shot past again: he took his pistol,
+* **he surrenders**: `_Zombie`, or an enemy nearer than 15 m. The weapon flies ahead, he stands up, and 0.3 s later he raises his hands (part 23 of the message about a soldier, 1 bit). Recorded six times. He stays so. Once he was shot past again: he took his pistol,
   the bit went back to 0, and he ran for the player;
 * **he runs away** (3.87 m/s, upright, weapon down) to the point with the cheapest way that is at least 40 m away from the enemy, but not to the one at which he is [CONFIRMED: experiment, all four recorded flights, from 20, 30, 40 and 60 m]. There he waits, and runs on
   if an enemy comes nearer than 20 m. That he surrenders when there is no such point is read from the program only.
