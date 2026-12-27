@@ -23,38 +23,36 @@ class Works:
 
     def __init__(self, fight: Fight) -> None:
         self._fight = fight
-        self._now: dict[int, object] = {}  # By the number of the player.
         self.cut: list[int] = []  # The wires that are cut, in this order.
 
     def clear(self) -> None:
         """Begin the map again; what was timed before does nothing."""
-        self._now.clear()
+        for peer in self._fight.peers.values():
+            peer.work = None
         self.cut.clear()
 
     def stop(self, peer: Peer) -> None:
-        self._now.pop(peer.number, None)
-
-    def is_busy(self, peer: Peer) -> bool:
-        return peer.number in self._now
+        peer.work = None
 
     def begin(self, peer: Peer, seconds: float, done: Callable[[], None]) -> None:
-        work = self._now[peer.number] = object()
-        asyncio.get_running_loop().call_later(seconds, self._finish, peer, peer.spawn, work, done)
+        work = peer.work = object()
+        asyncio.get_running_loop().call_later(seconds, self._finish, peer, work, done)
 
-    def _finish(
-        self, peer: Peer, life: messages.Spawn | None, work: object, done: Callable[[], None]
-    ) -> None:
-        # Another life has another start.
-        if self._now.get(peer.number) is not work:
+    @staticmethod
+    def _finish(peer: Peer, work: object, done: Callable[[], None]) -> None:
+        if peer.work is not work:  # Also in another life.
             return
-        del self._now[peer.number]
-        if peer.health and peer.spawn is life:
+        peer.work = None
+        if peer.health:
             done()
 
     # --- What lies on the map ----------------------------------------------
 
     def cut_wire(self, peer: Peer, number: int) -> None:
-        """Without pliers nobody sees anything; a wire that is cut can be cut again, as there."""
+        """Begin to cut, from any distance, as on the original.
+
+        Without pliers nobody sees anything; a wire that is cut can be cut again.
+        """
         points = self._fight.points
         has_pliers = _PLIERS in peer.items.values()
         if points is None or not 0 <= number < points.world.wires or not has_pliers:

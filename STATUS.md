@@ -34,7 +34,7 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
-- Two missions won by real clients, Burgundy1 and Brest, B68 (2026-12-27, INTEROP B68). A helper set start places and loss of health; the players did every deed. What stood in their way on Brest, each recorded on the original with scripted players first:
+- Two missions won by real clients, Burgundy1 and Brest, B68 (2026-12-27, INTEROP B68). A helper set start places and loss of health; the players did every deed. What stood in their way on Brest, recorded on the original with scripted players first, but for the walls, which come from the map's file:
   no locked gate opened, because a picked lock did not begin the script of the door (`session/doors.py`); once a box that never refills was empty nobody could join (`session/supplies.py`); nobody could cut the fence around the place of the radio, nor disarm
   a player's mine (`session/works.py`); walls that stand along the axes of a map were not read (`gamefiles/game_map.py`, 61 on Brest). All seen with real clients but the disarming of a mine to its end and those walls.
 - Backpacks, B65 (2026-12-27, `session/loadout.py`, `session/things.py`, `docs/reference/session-transport-31568.md`, "Equipment"): a real client with rockets in the backpack never started, because the server refused every such choice.

@@ -103,6 +103,8 @@ class Peer(Body):
     unacked: deque[Unacked] = field(default_factory=deque)
     # The reliable record that announces each player in the game to this peer, by slot.
     announced: dict[int, int] = field(default_factory=dict)
+    # What takes some seconds, for ``Works``; another object for each time.
+    work: object | None = None
 
     def begin_round(self, *, new_map: bool) -> None:
         """Forget what belongs to the round that is over; the client does the same."""
@@ -171,6 +173,7 @@ class Peer(Body):
         self.worn = loadout.worn(first_object)
         self.packed = loadout.in_backpack(first_object)
         self.quick_throws, self.laying, self.seat = 0, None, None
+        self.work = None
         self.health = 0 if loadout.only_watches else loadout.person.health
         self.has_soldier, self.awaits_round = True, False
 
