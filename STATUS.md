@@ -34,6 +34,7 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
+- B3 (2026-12-27, allowed by the human): the community master lists this server while it runs. Open: a real client that joins from the internet list (B49).
 - Wounds, near misses and the dead alarm soldiers of the missions, B41 part (d2) (2026-12-27, `session/senses.py`, `docs/reference/soldiers.md`, "What happens to him or beside him"): recorded on the original with a scripted player on
   Burgundy3. Not here: doors, calls for help; the space around a soldier who crouches or lies. Not seen with a real client.
 - Soldiers of the missions shoot, B41 part (d1) (2026-12-27, `session/minds.py`, `docs/reference/soldiers.md`): whom his script hands over with `EndScript` takes the weapon into the hands, lies down or crouches, holds his fire as his mode says, shoots in bursts by class of
@@ -551,16 +552,6 @@ capture: local only
 B41 (d2), pull request open; then (d3) his mind takes over and ends: `OnAlarmDone`, choice of target, posture.
 
 ## Blockers
-
-```text
-BLOCKER M3 — community master does not answer QR2
-Needed: a confirmed, responding master address (or community confirmation of 78.47.255.224)
-Tried: heartbeat captured leaving the host (246 B, 2026-12-18); no reply in 130 s captures
-Evidence: captures/qr2_clean.pcapng (local), docs/knowledge/history.md §4
-  2026-12-22: https://www.rprclan.com/hd2/play-online still lists this address
-Impact: public listing unverifiable; LAN play unaffected
-Unblock action for the human: run the server with its default --master and look for a challenge
-```
 
 ```text
 BLOCKER B8 on macOS - needs a human at the game menu (done on Windows, record below)

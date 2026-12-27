@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from collections.abc import Collection
 from dataclasses import dataclass
-from math import atan2, cos, degrees, dist, hypot, pi, sin
+from math import atan2, cos, degrees, dist, hypot, inf, pi, sin
 from typing import TYPE_CHECKING, NamedTuple
 
 from hd2server.gamefiles.figures import CROUCHING, LYING, STANDING
@@ -45,6 +45,7 @@ _POINTS, _EYES = 5, 1  # Of a body, and which one is the head [CONFIRMED: static
 # How far somebody can be seen, in metres, and how much further in motion [CONFIRMED: experiment].
 _VISIBLE = {STANDING: 100.0, CROUCHING: 70.0, LYING: 50.0}
 _IN_MOTION = 1.6
+_TALLEST = 2.0  # Metres that a head can be above a place, and more.
 _DEAD_VISIBLE = 50.0  # [CONFIRMED: static, 0x571850]
 # Degrees to both sides of where the head looks [CONFIRMED: static, 0x571850], and how far it is turned to
 # the left [HYPOTHESIS]: that makes the -60 to +43 degrees that were measured.
@@ -144,6 +145,8 @@ class Senses:
             for other in dead
             for body in troops.awake()
             if (body.number, other.number) not in self._known_dead
+            # Not quite the distance that counts, but without most of those who are too far away.
+            and dist(body.position, other.position) <= _DEAD_VISIBLE + _TALLEST
         ]
 
     # --- Sight -------------------------------------------------------------
@@ -295,25 +298,37 @@ def _has_body(peer: Peer) -> bool:
 
 
 def _passes(shot: Shot, place: Vector) -> float | None:
-    """Return after how many metres a bullet meets the space around somebody who stands, if it does."""
+    """Return after how many metres a bullet is nearest to somebody who stands, if that is near enough.
+
+    That a steep shot counts like the recorded level ones is a [HYPOTHESIS].
+    """
     x, y, z = (a - b for a, b in zip(shot.muzzle, place, strict=True))
     along, up, across = shot.direction
-    flat = along * along + across * across
-    at = -(x * along + z * across) / flat if flat else -1.0
-    height = y + at * up
-    if at < 0 or height < 0:
+    # Only the part of the way above the feet.
+    ground = -y / up if up else inf
+    first, last = (max(0.0, ground), inf) if up > 0 else (0.0, ground)
+    if last < 0 or (not up and y < 0):
         return None
-    above = max(0.0, height - (_ROUND_TOP - _ROUND))
-    return at if hypot(x + at * along, z + at * across, above) <= _ROUND else None
+    top, flat = _ROUND_TOP - _ROUND, along * along + across * across
+
+    def beside(at: float) -> float:
+        above = max(0.0, y + at * up - top)
+        return hypot(x + at * along, z + at * across, above)
+
+    # Nearest from above, nearest to the middle of the round top, and as high as that middle.
+    level = -(x * along + z * across)
+    ways = [level / flat if flat else 0.0, level - (y - top) * up, (top - y) / up if up else 0.0]
+    at = min((min(max(way, first), last) for way in ways), key=beside)
+    return at if beside(at) <= _ROUND else None
 
 
 def _is_noticeable(body: MapBody, other: Body) -> bool:
     """Tell whether somebody is near enough and in front, whatever stands between."""
     is_moving = other.walk is not None if isinstance(other, MapBody) else other.is_moving
     far = _VISIBLE.get(STANDING if other.seat else other.stance, _VISIBLE[STANDING])
-    if not other.health:
-        far = _DEAD_VISIBLE
     far *= _IN_MOTION if is_moving else 1.0
+    if not other.health:  # However he was going when he died.
+        far = _DEAD_VISIBLE
     eyes = combat.head(body.position, body.stance)
     there = combat.head(other.position, other.stance)
     if dist(eyes, there) > min(far, body.sight):

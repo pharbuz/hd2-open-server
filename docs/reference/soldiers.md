@@ -155,7 +155,7 @@ Same soldier, same way of recording (2026-12-27), each type of alarm on its own.
 
 The same scripted player got the same twelve answers to shots past the soldier here, and the same health (209, 28, 0), parts and alarms for the three hits.
 
-* **A shot past him:** the bullet meets the space around the soldier but no part of his body (0x4655A0, 0x467A20, 0x5B30A0) [CONFIRMED: static], and the shooter is an enemy. The space is about an upright cylinder of 0.5 m with a round top at 2.05 m [CONFIRMED: experiment, fits 29 of 31 shots; 0.55 m at 1.6 m
+* **A shot past him:** the bullet meets the space around the soldier but no part of his body (0x4655A0, 0x467A20, 0x5B30A0) [CONFIRMED: static]. That only an enemy's bullet counts is [HYPOTHESIS]: 0x467A20 asks for that, 0x4655A0 does not, and which bullets go through which one is [UNKNOWN]. The space is about an upright cylinder of 0.5 m with a round top at 2.05 m [CONFIRMED: experiment, fits 29 of 31 shots; 0.55 m at 1.6 m
   still alarmed, 0.45 m at 0.9 m did not]. That of a soldier who crouches or lies is [UNKNOWN], here such a one does not notice it.
 * **The dead** (0x5B27C0, 0x5B1B00) [CONFIRMED: static]: the looks at others fall on the dead too, of any side, up to 50 m away. Each one is found once by each soldier, also when the alarm is off or he is alarmed already. The free line goes to the body in the stance in which he died [CONFIRMED: experiment]: lying, nobody would have been visible in these three cases.
   Whether a player's next death counts anew is [UNKNOWN]; here it does.

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
-from math import cos, inf, pi, radians, sin
+from math import cos, dist, inf, pi, radians, sin
 
 import pytest
 
@@ -12,6 +12,7 @@ from hd2server.gamefiles.figures import CROUCHING, LYING, STANDING, Figures, loa
 from hd2server.gamefiles.game_map import GameFiles, GameMap, MapModels, load_map
 from hd2server.gamefiles.items import ITEM_TABLE, Item, Kind, read_items
 from hd2server.gamefiles.map_objects import load_objects
+from hd2server.gamefiles.scene import Vector
 from hd2server.gamefiles.script_language import read_code
 from hd2server.gamefiles.stands import Stand
 from hd2server.session import combat, messages
@@ -19,7 +20,7 @@ from hd2server.session.loadout import IN_HANDS
 from hd2server.session.map_soldiers import MapSoldier, Stationed
 from hd2server.session.maps import AFRICA1, SpawnPoints, playable
 from hd2server.session.peer import Peer
-from hd2server.session.senses import SEEN
+from hd2server.session.senses import SEEN, _passes
 from hd2server.session.snapshot import Shot, VehicleState
 from hd2server.session.troops import MapBody
 from hd2server.session.world import Car, Door, Gun
@@ -425,6 +426,32 @@ def test_how_near_a_bullet_has_to_pass(aside: float, height: float, is_noticed: 
     assert _alarm(stage) == (1 if is_noticed else 0)
 
 
+@pytest.mark.parametrize(
+    ("start", "end", "is_near"),
+    [
+        ((-5.0, 6.0, 0.3), (-0.25, 0.0, 0.3), True),
+        ((-2.0, 8.0, 0.0), (-0.2, 0.0, 0.45), True),
+        ((-5.0, 6.0, 0.3), (-0.8, 0.0, 0.3), False),
+        ((-5.0, 6.0, 0.0), (5.0, 6.0, 0.0), False),
+        ((0.0, 8.0, 0.0), (0.0, 0.0, 0.0), True),
+        ((0.2, 8.0, 0.0), (0.2, 12.0, 0.0), False),
+        ((-2.0, -3.0, 0.0), (0.0, -1.0, 0.0), False),  # Below his feet there.
+        ((-2.0, -3.0, 0.0), (0.0, -3.0, 0.0), False),
+    ],
+)
+def test_steep_bullets(start: Vector, end: Vector, is_near: bool) -> None:
+    away = dist(start, end)
+    way = tuple((b - a) / away for a, b in zip(start, end, strict=True))
+    shot = Shot((way[0], way[1], way[2]), start)
+    assert (_passes(shot, (0.0, 0.0, 0.0)) is not None) == is_near
+
+
+def test_a_wound_by_a_grenade_alarms() -> None:
+    stage = _stage(_TYPE)
+    run_action(lambda: stage.fight.hurt_by_blast(_guard(stage), 50.0, _behind(stage)))
+    assert _alarm(stage) == 0x40
+
+
 def test_a_bullet_that_ends_before_or_flies_away_alarms_nobody(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -456,6 +483,45 @@ def test_a_dead_comrade_in_sight_alarms_once() -> None:
     assert found(38.0, 17.0) == [0, 1, 1]
     assert found(38.0, 180.0) == [0, 0, 0]
     assert found(60.0, 0.0) == [0, 0, 0]
+
+
+_ONLY_DEAD = "SetAlarmType(1023, false); SetAlarmType(512, true); " + _ONCE
+
+
+def _finds(stage: Stage, seconds: float = 3.0) -> int:
+    """Return how often the soldier has found the player, who lies dead."""
+    peer = stage.peers[0]
+    peer.health, peer.has_soldier = 0, True
+    stage.play(seconds)
+    _guard(stage).is_alarmed = False
+    return stage.fight.scripts._saved.get(1, 0)
+
+
+@pytest.mark.parametrize(("distance", "found"), [(45.0, 1), (70.0, 0)])
+def test_who_died_in_motion_is_not_seen_from_farther_away(distance: float, found: int) -> None:
+    stage = _stage(_ONLY_DEAD)
+    _put(stage, distance).is_moving = True
+    assert _finds(stage, _READY + 2) == found
+
+
+def test_a_player_who_dies_again_is_found_again() -> None:
+    stage = _stage(_ONLY_DEAD)
+    peer = _put(stage, 20.0)
+    assert _finds(stage, _READY + 2) == 1
+    assert _finds(stage) == 1
+    peer.health = 100
+    stage.play(1)
+    assert _finds(stage) == 2
+
+
+def test_who_leaves_dead_is_not_found() -> None:
+    stage = _stage(_ONLY_DEAD)
+    _put(stage, 20.0)
+    peer = stage.fight.peers[0]
+    peer.health, peer.has_soldier = 0, True
+    del stage.peers[0]
+    stage.play(_READY + 2)
+    assert stage.fight.scripts._saved.get(1, 0) == 0
 
 
 @pytest.mark.skipif(not (GAME_DIR / "Patch.dta").exists(), reason="game dir not present")
