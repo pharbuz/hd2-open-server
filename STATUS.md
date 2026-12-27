@@ -35,9 +35,9 @@ is unchanged (`docs/workflows/hermes.md`).
 ## Done (cumulative)
 
 - Backpacks, B65 (2026-12-27, `session/loadout.py`, `session/things.py`, `docs/reference/session-transport-31568.md`, "Equipment"): a real client with rockets in the backpack never started, because the server refused every such choice.
-  Numbers, what does not fit, moves, dropping and taking are as recorded on the original with scripted players: all 15 answers to the last bit, unit tests with three of them. Not yet with a real client.
+  Numbers, what does not fit, moves, dropping and taking are as recorded on the original with scripted players: all 15 answers to the last bit, unit tests with three of them. Seen with two real clients (INTEROP B65, second record).
 - Two real clients on Africa5 and Burgundy1, B65 (2026-12-27, INTEROP B65): cars that collide, closed and open doors, the same objective for both, cars that hide a player from soldiers. The truck that stayed at the open barrier did
-  what its scripts say: the guard saw a player whom the helper had put 91 m away in the open, and his alarm ends the script that sends it on. With nobody in his sight it drives all its road here (simulated, no client).
+  what its scripts say: the guard saw a player whom the helper had put 91 m away in the open, and his alarm ends the script that sends it on. With nobody in his sight it drove all its road (INTEROP B65, second record).
 - A car that hits another one pushes it, B64 (2026-12-27, `session/wrecks.py`, `docs/reference/session-transport-31568.md`, "Collisions"): the report of one driver's client goes on to all, at most once a second for each car, as recorded on the original. Not seen with real clients.
 - Closed doors take from a bullet what their material costs, B63 (2026-12-27, `session/doors.py`, `docs/reference/session-transport-31568.md`, "Doors in the way"): recorded on both original servers with scripted players, unit tests with the same doors. Not matched: many open doors go on
   stopping bullets on the original, here none. Not with a real client.
@@ -622,6 +622,14 @@ Nothing.
 ## Blockers
 
 ```text
+INTEROP B65 (second record) 2026-12-27 windows/native, HD2_SabreSquadron.exe 1.12.0 on this server at 04e6a06, --sabre-squadron, LAN, --master none, --max-inactivity 0; Burgundy1 cooperative with two clients, then Czech6 occupation with one; operated by the game-operator. A helper set start places, capped the respawn time at 5 s and switched loss of health off for part of the time
+reached: start with bazooka, backpack and two spare rockets: seen; rockets shown in the backpack: seen; two reloads from it, 1/2 to 0/0: seen; first aid kit from the holsters into the backpack and back: seen; second client that joined later sees backpack and bazooka: seen; backpack dropped and taken again with both rockets: seen; la_opele_02 goes on 20 s after the barrier opened and parks in the depot: seen (server state, picture of the parked truck); one Panzerfaust shot wrecks an empty Krupp at 18 m: seen
+warnings: a backpack left on the ground vanished with its content after 38 s, as things do; the civilian ci_03 died about 3 s after the first rocket: the script of the guard bu1_01 kills him at an alarm (HUMAN_Kill)
+not tried: backpack taken by another player; client joining while it lies on the ground; mixed content taken back; Panzerfaust against a manned or moving truck
+capture: none (datagram logs kept locally, not committed)
+```
+
+```text
 INTEROP B65 2026-12-27 windows/native, two HD2_SabreSquadron.exe 1.12.0 on this server at 668eb3e, --sabre-squadron, LAN, --master none, --max-inactivity 0; Africa5 occupation (one run), Burgundy1 cooperative (three runs); operated by the game-operator. A helper set all start places, took away loss of health in the crash tests and in most of Burgundy1 (off for the door shots and own grenades), and capped the respawn time at 5 s
 reached: car hit with its driver inside, relayed, moves on both screens: seen; part 11 also for an empty car: seen, not relayed; closed doors cost 90, 300 and 0, open doors (90 and 0) cost nothing: seen; same objective for both clients, also who joins second or again: seen; soldiers in front of a truck do not shoot at a player hidden behind it: seen; barrier opens: seen in 1 of 3 runs; bazooka wrecks a truck: seen
 warnings: the truck does not go on through the open barrier (explained above); a player with rockets in the backpack never starts (corrected afterwards); a truck was still shot to a wreck by bullets that missed a player who could not die
@@ -647,7 +655,7 @@ capture: local only
 
 ## Next actions
 
-1. A session with real clients: a start with a full backpack (B65), a truck beyond the barrier (nobody in the guard's sight), a Panzerfaust, the last objectives of Burgundy1 and Brest; then a release into `main` (the last one: 2026-12-27, pull request 79).
+1. A session with real clients: the last objectives of Burgundy1 and Brest; then a release into `main` (the last one: 2026-12-27, pull request 79).
    After that the known limitations below; with real clients: voices with sound (B30, B56), explosions with several people (B45), glass, falls.
 2. For the human, B49: start this server with its default `--master` and join it with a real client from the internet list; UDP ports 31567 to 31570 have to be reachable from outside.
 - For the human: `win_play/ServerList.bin` (2606 bytes, a list of community servers, used by no code) is in the public repository since b01c3d8. Removing it leaves it in
