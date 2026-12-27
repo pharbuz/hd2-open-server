@@ -14,10 +14,8 @@ from typing import TYPE_CHECKING
 from hd2server.gamefiles.figures import CROUCHING, STANDING
 from hd2server.gamefiles.items import FirearmClass
 from hd2server.gamefiles.scene import Vector
-from hd2server.session import combat
 from hd2server.session.bodies import Body
 from hd2server.session.charges import GUN_DESTROYED
-from hd2server.session.explosions import SHELLS
 from hd2server.session.script_machine import PASS
 from hd2server.session.snapshot import Shot, encode_snapshots, gun_state
 from hd2server.session.troops import MapBody
@@ -50,6 +48,7 @@ _LOW = 0.3  # So much below the head he aims at who does not stand.
 # For every metre of the way [CONFIRMED: static, 0x545950]: aside, and how much of it up and down.
 _MACHINE_GUN, _CANNON = (0.06, 0.2, 1.0), (0.04, 0.7, 0.3)
 _LESS_SKILLED = 0.04  # More for who does not shoot well.
+_PAKS = {41, 259}  # Item numbers, of the base game and of Sabre Squadron.
 _KINDS = {FirearmClass.MOUNTED, FirearmClass.CANNON}
 
 
@@ -344,11 +343,11 @@ class Gunner:
         # He goes on at who has just died, and at who is not seen for a moment [CONFIRMED: experiment].
         self._look_at(target)
         x, y, z = (b - a for a, b in zip(gun.mount.origin, self._aim(target), strict=True))
-        ammunition = self._fight.guns.ammunition(gun)
-        if ammunition not in combat.MOUNTED and ammunition not in SHELLS:
+        if gun.weapon in _PAKS:
             # [CONFIRMED: experiment, two recordings] Who sits at a Pak aims at people, but never fires.
             self._turn(gun.mount.held((x, y, z)))
             return
+        ammunition = self._fight.guns.ammunition(gun)
         if not self._is_line_free:
             return
         r = self._fight.random.random

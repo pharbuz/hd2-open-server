@@ -201,7 +201,7 @@ def test_shots_that_do_not_count(monkeypatch: pytest.MonkeyPatch) -> None:
             await shoot_record(anna, shot)
             assert victim.health == 585
             shooter.position = here
-            monkeypatch.setattr(fight.combat, "WEAPONS", {})  # Not a gun.
+            monkeypatch.setattr(host._fight.arms, "weapons", {})  # Not a gun.
             await shoot_record(anna, shot)
             assert victim.health == 585
             monkeypatch.undo()

@@ -232,7 +232,7 @@ class Minds:
             return None, None
         if not self._rounds(body):
             return None, None
-        return known.firearm, combat.WEAPONS.get(item)
+        return known.firearm, self._fight.arms.weapons.get(item)
 
     def _take_weapon(self, mind: _Mind) -> bool:
         """[CONFIRMED: experiment] He takes the weapon from the shoulder first, or a pistol out of the

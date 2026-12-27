@@ -40,7 +40,7 @@ _FLOAT = Struct("<f")
 
 @dataclass(frozen=True, slots=True)
 class Weapon:
-    power: int
+    power: float
     reach: float  # Metres without loss.
     falloff: float  # Loss per metre after that.
 
@@ -48,7 +48,8 @@ class Weapon:
         return max(0.0, self.power - self.falloff * max(0.0, distance - self.reach))
 
 
-# By item number: the firearms that fit into a soldier's hands.
+# By item number: the firearms that fit into a soldier's hands, with the numbers of the base game. Those of
+# the game that is played come first (``arms.py``).
 WEAPONS = {
     0: Weapon(300, 15, 14),  # Parabellum P08
     1: Weapon(216, 15, 8),  # Enfield .38

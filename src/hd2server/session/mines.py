@@ -113,4 +113,4 @@ class Mines:
     def _set_off(self, mine: explosions.Mine, owner: Peer) -> None:
         self._fight.things.mines.remove((mine, owner))
         self._fight.broadcast(messages.mine_gone(mine.number))
-        self._fight.explode(mine.blast, explosions.MINES[mine.item], owner)
+        self._fight.explode(mine.blast, self._fight.arms.mines[mine.item], owner)

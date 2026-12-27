@@ -146,7 +146,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
 
     def set_items(self, table: Mapping[int, Item], figures: Figures | None = None) -> None:
         """Tell about items, without which nobody can take anything, and the shape of soldiers."""
-        self._fight.things.table, self._fight.figures = table, figures
+        self._fight.set_items(table)
+        self._fight.figures = figures
 
     def set_map(
         self,
