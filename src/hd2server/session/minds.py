@@ -163,8 +163,10 @@ class Minds:
             if self._take_weapon(mind):
                 return
         firearm, weapon = self._weapon(body)
-        if seen and body.held is not None and (firearm is None or weapon is None):
-            return  # [UNKNOWN] What he does with a weapon that is not known here.
+        if seen and (firearm is None or weapon is None):
+            # [UNKNOWN] What he does with a weapon that is not known here, or who never had one.
+            if body.held is not None or not mind.tactics.giving_up.is_possible:
+                return
         sight = mind.tactics.go(seen, _NO_WEAPON if firearm is None else firearm.kind)
         if seen:
             mind.alone = 0.0

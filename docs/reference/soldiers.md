@@ -314,6 +314,9 @@ is free for that; otherwise standing.
 
 On difficulty 1 and 2 the reactions of the file are multiplied by 0.9 and 0.95, so nearly everybody falls below 75 and surrenders or runs away instead of the last stand [HYPOTHESIS: that the limits are asked after that].
 
+Who never had a firearm is asked about vehicles first (0x53F3B2 before 0x53F3CF); only `tiger_gunner` and `tiger_mg` on Libya3 are such. Until they get into their tank here, they stand still while they see somebody (local policy). `af2_54` and `af2_59` on Libya2 (Panzerschreck) neither shoot
+nor give up here while they see somebody [UNKNOWN on the original]. [UNKNOWN] too: what a shot does between the fall of the weapon and the raised hands (here nothing), and whether a player who joins later is told of raised hands (here he is not).
+
 **What counts as a shot past him** by stance, a space with a round top [CONFIRMED: experiment, shots from the front]: standing 0.5 m aside and 2.05 m high; lying between 0.63 and 0.65 m aside and between 0.82 and 0.86 m high; crouching between 0.30 and 0.35 m aside and less than 1.18 m high.
 How far it reaches along somebody who lies is [UNKNOWN]. The first shot past him also makes him say line 122; how often he says it again is [UNKNOWN], this server does not send it.
 

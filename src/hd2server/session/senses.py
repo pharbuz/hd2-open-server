@@ -38,7 +38,7 @@ _WOUND = 0x40  # [CONFIRMED: static, 0x599F90; experiment]
 _DEAD = 0x200  # [CONFIRMED: static, 0x5B27C0, 0x599A50; experiment]
 # A bullet goes past somebody if it meets this and no part of the body: an upright cylinder with a round
 # top, by the stance: its radius and height in metres [CONFIRMED: experiment]. How far the space reaches along
-# somebody who lies was not measured, and of who crouches only that the height is less than 1.18.
+# somebody who lies was not measured. Of who crouches only that the height is less than 1.18 [HYPOTHESIS: 1.15].
 _AROUND = {STANDING: (0.5, 2.05), CROUCHING: (0.33, 1.15), LYING: (0.64, 0.84)}
 _EARS = 0.25  # Metres above the place of a soldier [CONFIRMED: static, 0x45A8A0].
 _FIRST_LOOK = 4.0  # Seconds after the start of the map [CONFIRMED: static, 0x48ACA0].

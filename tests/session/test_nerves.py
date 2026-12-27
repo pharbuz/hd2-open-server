@@ -9,9 +9,10 @@ import pytest
 from test_tactics import _FAR, _HOME, _is_done, _play, _soldier, _stage
 
 from conftest import GAME_DIR
-from hd2server.gamefiles.figures import LYING, STANDING
+from hd2server.gamefiles.figures import CROUCHING, LYING, STANDING
 from hd2server.session import combat, messages
 from hd2server.session.nerves import DEAD, HIT, SHOT_PAST, Nerves
+from hd2server.session.senses import _passes
 from hd2server.session.snapshot import Shot
 from hd2server.session.troops import MapBody
 from hd2server.session.walking import Gait
@@ -136,6 +137,64 @@ def test_who_is_firm_never_gives_up() -> None:
     _shake(stage, body, 1000)
     _play(stage, 5)
     assert (body.stance, body.walk) == (LYING, None)
+
+
+def test_a_burst_does_not_cost_him_both_weapons() -> None:
+    stage, body = _fight("Zombie", 10, 14.0)
+    weapons = len(body.items)
+    _play(stage, 3, lambda: len(body.items) < weapons)
+    _shake(stage, body, SHOT_PAST)
+    assert _play(stage, 1, lambda: _UP in stage.sent) < 1
+    _play(stage, 3)
+    assert len(body.items) == weapons - 1
+
+
+def test_who_never_had_a_weapon_does_not_give_up() -> None:
+    stage = _stage("Defensive")
+    body = _soldier(stage)
+    body.items.clear()
+    body.worn.clear()
+    _play(stage, 6)
+    stage.peers[0].position = _HOME[0], _HOME[1] - 0.03, _HOME[2] - 12.0
+    stage.sent.clear()
+    _play(stage, 8)
+    assert body.number in stage.fight.minds._minds
+    assert _UP not in stage.sent
+    assert body.position == pytest.approx(_HOME, abs=0.1)
+
+
+def test_he_recovers_and_takes_his_pistol() -> None:
+    stage, body = _fight("Zombie", 80, 14.0)
+    body.reactions = 80
+    nerves = stage.fight.minds._minds[body.number].tactics._nerves
+    nerves.is_proud = False
+    _shake(stage, body, 70)
+    assert _play(stage, 3, lambda: _UP in stage.sent) < 3
+    stage.peers[0].position = _FAR
+    assert _play(stage, 200, lambda: _is_done(stage)) < 199
+    assert _DOWN in stage.sent
+
+
+def test_he_runs_on_when_somebody_comes_near() -> None:
+    stage, body = _fight("Defensive", 10)
+    _play(stage, 3, lambda: body.walk is not None)
+    _play(stage, 15, lambda: body.walk is None)
+    x, y, z = hidden = body.position
+    body.yaw = 0.0
+    stage.peers[0].position = x + 10.0, y, z
+    _play(stage, 4, lambda: body.walk is not None)
+    if body.walk is None:  # He faces away, so he has to hear of him.
+        run_action(lambda: stage.fight.minds.notices(body, stage.peers[0], stage.peers[0].position))
+        _play(stage, 4, lambda: body.walk is not None)
+    _play(stage, 15, lambda: body.walk is None)
+    assert dist(body.position, hidden) > 5
+
+
+def test_bullets_beside_who_crouches_as_recorded() -> None:
+    shot = Shot((0.0, 0.0, 1.0), (0.0, 0.6, -10.0))
+    for aside, up, is_near in ((0.30, 0.6, True), (0.35, 0.6, False), (0.0, 1.18, False)):
+        past = replace(shot, muzzle=(aside, up, -10.0))
+        assert (_passes(past, (0.0, 0.0, 0.0), CROUCHING) is not None) == is_near
 
 
 def test_a_dead_one_shakes_him_but_does_not_end_the_surrender() -> None:

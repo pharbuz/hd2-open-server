@@ -78,6 +78,9 @@ class GivingUp:
         self._state: _State | None = None
         self._left = 0.0  # Seconds.
         self._has_raised_hands = False
+        # Only the crew of the Tiger on Libya3 never has a weapon. On the original the rule about vehicles
+        # comes first; until they get in here, they stand still instead of giving up (local policy).
+        self.is_possible = self._is_armed()
 
     @property
     def is_on(self) -> bool:
@@ -92,6 +95,8 @@ class GivingUp:
         nerves, was_on = self._nerves, self.is_on
         is_armed = self._is_armed()
         if not was_on:
+            if not self.is_possible:
+                return False
             if not is_armed or (nerves.left < _TOO_FEW and not nerves.is_firm):
                 self._state = _State.CHOOSES
         elif is_armed and nerves.left > _ENOUGH:
@@ -107,8 +112,11 @@ class GivingUp:
         return any(item in table and table[item].firearm for item in body.items.values())
 
     def shot_at(self) -> None:
-        """Take up the fight again, if he still has another weapon [CONFIRMED: experiment, once]."""
-        if self.has_surrendered and self._is_armed():
+        """Take up the fight again, if he still has another weapon [CONFIRMED: experiment, once].
+
+        [UNKNOWN] What a shot does before his hands are up. Here nothing.
+        """
+        if self._state is _State.SURRENDERED and self._is_armed():
             self._state = _State.CHOOSES
 
     def go(self, seen: list[Sight]) -> Sight | None:
