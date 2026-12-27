@@ -34,6 +34,8 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
+- Cars run people over and hurt who sits in them when they hit something, B61 (2026-12-27, `session/wrecks.py`, `session/drivers.py`, `docs/reference/session-transport-31568.md`, "Collisions"): the report of the driver's client was ignored before. For cars that no player drives the server
+  works it out, by four recordings of the original; barriers and borders of the map stop those at the same places. Seen with two real clients (INTEROP B62, part 1).
 - Scenery breaks, B54 and B29, and all nine missions can be won, B42 (2026-12-27, `gamefiles/scenery.py`, `session/scenery.py`, `docs/reference/map-objects.md`, "Scenery that breaks"): shots and grenades break the same pieces as in recordings of the original on Libya1,
   Sicily1 and Czech1; a new round makes all whole. Libya1 could not be won before, because its radio did not break. The line of an explosion begins at the origin of a part, not in its middle. A charge laid by a script burns, and hurts nothing. Scripted
   players won every mission here (they cannot be hurt; the tests place soldiers and cars). Two real clients saw drawers shot out of a cabinet and the burnt radio (INTEROP B43), not glass, chairs or a late player.
@@ -551,6 +553,12 @@ capture: local only
   Scripted games on `HD2DS_SabreSquadron.exe` in LAN mode and here; what still differs is written there.
 
 ```text
+INTEROP B62, part 1 2026-12-27 windows/native, two HD2_SabreSquadron.exe on this server at efc75a9, --sabre-squadron, --style occupation, Africa5, --master none; operated by the game-operator
+reached: hud-stable-90s; a player run over by a jeep at 11 m/s (1st try; the kill in both HUDs and on both scoreboards); four crashes of the driver, health 515, 490, 463, 441, 409 in the HUD; a jeep left at 12 m/s rolls on for 3 and 5 m and stands
+how: a helper set the start places; the driving was key presses
+not tried: a building's outer wall at full speed, a crash with passengers. No recording of the original beside it
+warnings: "part of the map was not found" (1 triangle)
+
 INTEROP B43 2026-12-27 windows/native, two HD2_SabreSquadron.exe on this server at 120da29, --sabre-squadron, --style cooperative, Libya1, --master none; operated by the game-operator
 reached: hud-stable-90s; the mission from start to end on both screens (966 s), the next round, one client left and joined again
 seen on both: each other, a wound and what came back to the shooter, both deaths and the way back, 4 drawers shot out of the same cabinet (B54), the burnt radio, two wrecked lorries, all six objectives done on the scoreboard, four of them with their texts in the pictures;
@@ -589,7 +597,7 @@ capture: local only
 
 ## In progress
 
-B61 — cars run people over and are hurt in crashes, whoever drives — in review.
+B62 — two missions played by real clients themselves — part 1 (a player run over, crashes, a car left under way) is seen; the missions are next.
 
 ## Blockers
 
@@ -642,7 +650,7 @@ capture: local only
 - One address can hold all slots with handshakes for 30 s.
 - The ping on the scoreboard is measured with the game's probes, not by DirectPlay as on the original. More than two real clients at once were not tested.
 - Who destroys a car with a friend in it dies too: recorded with scripted clients, not seen with a real one.
-- Cars that the server moves go through other cars, and a car that a player drives pushes no other one (`docs/reference/session-transport-31568.md`, "Collisions"). That a real client reports whom it runs over has not been seen.
+- Cars that the server moves go through other cars, and a car that a player drives pushes no other one (`docs/reference/session-transport-31568.md`, "Collisions").
 - Differences with an entry of their own in `PLAN.md`: none open but B49, which needs a real client from the internet list.
 - Locking and unlocking doors was not seen with a real client; HD2.exe did not offer it on Czech4. Picking a lock is only told to the others (`docs/reference/map-objects.md`, "Locks").
 - Public listing, GameSpy answers with players against a recording, ISD1 audio,

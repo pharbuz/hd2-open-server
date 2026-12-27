@@ -640,11 +640,13 @@ are [UNKNOWN].
     damage from the victim, or from everybody inside, and tells the usual hit with cause 5, the trunk and the player in seat 0. By the program a client names 1000 from 4 m/s on for who is run over; for a crash 5 times
     the speed that is lost (the push divided by the mass), nothing up to 20, 1000 for a car that lands on its roof. Recorded: 50 left 535 of 585; a friend's damage came back to the driver as with bullets, so 15 for a driver with
     a friend beside cost the driver 30. Who has just begun a life is not hurt [static]. The original believes everybody: a passenger and an enemy outside were obeyed too. This server believes only who sits in seat 0, and only for victims within 5 m of
-    the box around the car, and tells nothing of a damage of 0 (local policy). Not seen from a real client yet.
+    the box around the car, and tells nothing of a damage of 0 (local policy).
+    Two real clients on this server (2026-12-27): the jeep of Africa5 at 11 m/s, the driver's client reported 1000 for the other player; four crashes cost the driver 25, 27, 22 and 32. Each push times 5 divided by the damage gives 1201 to 1233 kg, so the rule holds to the point.
   * *A soldier of the map or nobody drives*: the server works it out. A car faster than 2 m/s kills who is in its way, whatever the side, with cause **13**: the truck of Burgundy1 at 11 and at 7 m/s killed two players when its middle was
     3.4 to 3.8 m from theirs; the box around it ends at 3.1 m. Here who is inside of that box is hit [HYPOTHESIS for the exact shape]. For 3 s after somebody got out nobody is [static].
   * *It hits a wall or a barrier*: it stands, and everybody inside loses 5 times the speed that is lost, nothing up to 20. In four crashes at 6.4 to 8.4 m/s drivers lost 27, 29, 30 and 30, so 0.7 to 0.85 of the speed counted; here 0.8.
-    The front of the car's box is what stops, also at the invisible borders of the map (`Camera_Border_00` of Burgundy1 at z = 185.5 stands across the road of `La_OpelE_03`: its middle stayed at z = 182.4 on the original).
+    The front of the car's box is what stops, also at the invisible borders of the map (`Camera_Border_00` of Burgundy1 at z = 185.5 stands across the road of `La_OpelE_03`: its middle stayed at z = 182.4 on the original
+    for the 3 s that were recorded; whether it goes back later, as here, is [UNKNOWN]).
     A barrier is the box around its arm in the map's model, while it is down. On Burgundy1 the truck stood at x = -0.4, went back and drove round the barrier at z = 15 to 17; here it does the same from x = -0.3, and its driver loses 25.
   * Not here: part 11, a push for the driver of another car [static], cars that a car of the server's runs into, and what becomes of a car that turns over.
 * *Guns.* The guns are the nodes `BARRELnn_mm`: nn is the seat that fires it and the number in the shot, mm the `u2` after it, always 0.

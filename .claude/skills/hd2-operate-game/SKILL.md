@@ -95,6 +95,7 @@ At most 25 lessons (checked by the gates): merge or drop the least useful one in
 - 2026-12-23 windows: closing the server before the client left froze the client; it had to be stopped and started again — screenshot.
 - 2026-12-23 windows: with no mouse attached (`GetSystemMetrics(19)` is 0) the menu's pointer does not move; check before the start — screenshots.
 - 2026-12-24 windows: in the menus `click:.15` is safer than `click`; side box, list arrow and scroll arrow of the equipment screen can still lose clicks: pointer away and back, `click:.25`, look before going on — screenshots.
+- 2026-12-27 windows: to drive, a script can import `tools/game_input.py` and nest `window.press` for the throttle with left or right; steer by the way between two positions of the car on the server, since the player's yaw lags. A jeep rolls on for many metres after the keys are up — two clients and server state.
 - 2026-12-23 windows: the seat menu of a car opens only from close by with the cross on the hull; in a Tiger `move:3200,0` turns about 2 rad and the turret needs seconds to follow — screenshots and server state.
 - 2026-12-24 windows: to hit a mine at speed, let a script lay it about 9 m ahead of the wheel from the truck's live position; holding "up" alone drifts by half a metre within 10 m — server state.
 - 2026-12-24 windows: the Bren fires only lying down, like the ZB 26 — the round count and the server's records.

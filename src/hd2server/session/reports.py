@@ -276,10 +276,10 @@ def parse_reports(body: bytes, slot: int) -> tuple[Report, ...]:
 
 
 def _read_car_hurts(reader: BitReader, entity: int) -> CarHurts:
-    """[CONFIRMED: static, 0x4CF5B0; experiment]"""
+    """[CONFIRMED: static, 0x4CF5B0; experiment; real client]"""
     victim, damage = reader.take(16), reader.take(16)
     for _ in range(6):
-        reader.take(32)  # The place and the way of the push; nobody is told.
+        reader.take(32)  # The push and its place; nobody is told.
     return CarHurts(
         entity,
         None if victim == _EVERYBODY_INSIDE else victim,

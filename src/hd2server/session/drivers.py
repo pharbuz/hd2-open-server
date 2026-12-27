@@ -242,7 +242,8 @@ class Drivers:
         start = x, y + _BUMPER_HEIGHT, z
         length = _BUMPER
         if car.model.armour is not None:
-            # [CONFIRMED: experiment on Burgundy1] The bumper stops at a wall and at a barrier.
+            # [CONFIRMED: experiment on Burgundy1] The bumper stops at a wall and at a barrier;
+            # [HYPOTHESIS] so does the rear when a car goes backwards.
             low, high = car.model.armour.bodywork.outside
             length = -low[2] if back < 0 else high[2]
         if walls is not None and walls.first_surface(start, way, length) is not None:
