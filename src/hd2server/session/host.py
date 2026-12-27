@@ -40,7 +40,7 @@ from hd2server.session.datagram import (
     split_datagram,
 )
 from hd2server.session.fight import Fight
-from hd2server.session.loadout import ON_SHOULDER, Loadout, parse_loadout
+from hd2server.session.loadout import IN_BACKPACK, ON_BACK, ON_SHOULDER, Loadout, parse_loadout
 from hd2server.session.maps import AFRICA1, SpawnPoints
 from hd2server.session.objectives import Objectives
 from hd2server.session.occupation import Occupation
@@ -538,7 +538,8 @@ class GameSessionHost(asyncio.DatagramProtocol):
             if peer.loadout is not None and peer.loadout.object_count
         ]
         # What lies on the ground or was taken by others can be from a life that is over.
-        elsewhere = {thing.object for thing in self._fight.things.lying.values()}
+        lying = self._fight.things.lying.values()
+        elsewhere = {number for thing in lying for number in (thing.object, *thing.inside)}
         for peer in self._peers.values():
             elsewhere |= peer.items.keys()
         for soldier in self._fight.troops.bodies.values():
@@ -577,6 +578,7 @@ class GameSessionHost(asyncio.DatagramProtocol):
             loadout, spawn = start
         else:
             loadout = replace(loadout, side=messages.AXIS)
+        loadout = replace(loadout, refused=self._fight.things.refused(loadout))
         first_object = self._free_objects(loadout.object_count)
         if first_object is None:
             _LOG.warning("no object numbers left", extra={"slot": peer.number})
@@ -715,6 +717,16 @@ class GameSessionHost(asyncio.DatagramProtocol):
 
         The hands count in any case, but others only see what real clients are known to send.
         """
+        bag = peer.worn.get(ON_BACK)
+        if bag is not None and bag in (move.item, move.other) and peer.packed:
+            return  # The original moves nothing to or from the back.
+        places = {peer.place_of(n) for n in (move.item, move.other) if n is not None}
+        if IN_BACKPACK in {move.start, move.end, *places}:
+            done = self._fight.things.moved(peer, move)
+            if done is not None:
+                peer.move_item(done)
+                self._broadcast(messages.handled(peer.number, done))
+            return
         moved = {peer.items[n] for n in (move.item, move.other) if n is not None}
         fits_shoulder = moved <= combat.WEAPONS.keys() - combat.PISTOLS
         if move.end == messages.ANYWHERE and fits_shoulder:

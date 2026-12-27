@@ -45,7 +45,7 @@ from hd2server.session.world import DELIVERED, Ground, World, write_mine
 
 AXIS, ALLIES = maplist.AXIS, maplist.ALLIES  # AUTO_TEAM, the next number, stands for no side.
 # Places of the equipment. The original server moved a gun that was to go anywhere to the shoulder.
-# IN_BAGS are the holsters; the backpack, 6, is a place of its own that no player has used yet.
+# IN_BAGS are the holsters; the backpack, 6, is a place of its own.
 ANYWHERE = 7
 _SETTINGS, _PLAYER_LEFT, _CLOCK, _PLAYER_JOINED, _ROUND_STARTED = 0, 2, 8, 9, 11
 _TEAM_ASSIGNED, _MAP_READY, _ROSTER = 14, 20, 21
@@ -103,6 +103,7 @@ class Soldier:
     items: Mapping[int, int]  # Item number of each object that the player has.
     worn: Mapping[int, int]  # The objects in the fixed places of the equipment.
     seat: tuple[int, int] | None = None  # The entity of a car or gun, and the place in it.
+    backpack: Sequence[int] = ()  # The objects in it.
 
 
 @dataclass(slots=True)
@@ -392,6 +393,7 @@ def roster(
                     soldier.health,
                     soldier.items,
                     soldier.worn,
+                    soldier.backpack,
                 )
             )
     seats = [soldier.seat for *_, soldier in entries if soldier is not None]

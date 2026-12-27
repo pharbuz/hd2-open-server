@@ -114,7 +114,7 @@ class Peer(Body):
             # The client asks for a new life when the round starts.
             self.health, self.awaits_round = 0, True
             self.loadout, self.first_object = self.loadout.emptied(), 0
-            self.items, self.worn, self.seat = {}, {}, None
+            self.items, self.worn, self.packed, self.seat = {}, {}, frozenset(), None
             self.quick_throws, self.laying = 0, None
         if new_map:
             # The client chooses its team and equipment as if it had just joined.
@@ -146,15 +146,17 @@ class Peer(Body):
         looks_well = self.awaits_round or self.loadout.only_watches
         health = self.loadout.person.health if looks_well else self.health
         thrown = self.thrown()
+        items = {number: item for number, item in self.items.items() if number not in thrown}
         return messages.Soldier(
             self.number,
             self.position,
             self.loadout,
             self.first_object,
             health,
-            {number: item for number, item in self.items.items() if number not in thrown},
-            dict(self.worn),
+            items,
+            {place: number for place, number in self.worn.items() if number in items},
             self.seat,
+            [number for number in items if number in self.packed],
         )
 
     def begin_life(
@@ -167,6 +169,7 @@ class Peer(Body):
         self.last_uniform = messages.ALLIES if loadout.is_allied else messages.AXIS
         self.items = loadout.objects(first_object)
         self.worn = loadout.worn(first_object)
+        self.packed = loadout.in_backpack(first_object)
         self.quick_throws, self.laying, self.seat = 0, None, None
         self.health = 0 if loadout.only_watches else loadout.person.health
         self.has_soldier, self.awaits_round = True, False

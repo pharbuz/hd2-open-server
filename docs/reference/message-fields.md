@@ -165,7 +165,7 @@ Not here, because nothing would follow them: `allowrespawn`, `floodprotect`, `al
   uniforms 114 and 119 (Allied), 139, 143 and 157; the item table has the side at 0x90 (`u32`, 0 Allied).
 * ***soldier***: name, `u1` side (1 Allied; the original sends 0 in deathmatch),  `u8` soldier, `u10` zone (`3ff` none), `u1`, `u1` VIP, `u10` health; five places of `s16` object, `u16`
   item, `u8` count: head, uniform, back, shoulder, hands; `u8` number and as many entries for the holsters; the same for the
-  backpack (always empty so far); eight `u32` that the server only copies.
+  backpack; eight `u32` that the server only copies.
 * ***abilities***: `u10` health, then `u7` stamina, strength, reactions, shooting, morale, stealth, first aid, lock picking, and
   50, 80, 0. The names reactions and morale follow from the program's list and from which numbers grow with experience.
 * ***things***: `s16` the number of the next thing, then `u6` kind and `s16` number of each, 0 ends. 2 (mine) and 11 (item): `s16` owner, `s16`
