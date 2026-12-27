@@ -14,7 +14,7 @@ round for something new while he is on his way.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum, auto
 from math import atan2, cos, dist, hypot, inf, sin
 from typing import TYPE_CHECKING
@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING
 from hd2server.gamefiles.figures import CROUCHING, LYING, STANDING
 from hd2server.gamefiles.scene import Vector
 from hd2server.session.bodies import Body
+from hd2server.session.gunners import Gunner
 from hd2server.session.nerves import GivingUp, Nerves
 from hd2server.session.script_machine import PASS
 from hd2server.session.snapshot import LOWERS, RAISES, Deed
@@ -31,6 +32,7 @@ from hd2server.session.walking import Gait, Walk
 if TYPE_CHECKING:
     from hd2server.session.fight import Fight
     from hd2server.session.senses import Sight
+    from hd2server.session.world import Gun
 
 # All numbers are [CONFIRMED: static] unless something else is said. Seconds:
 _LOOKS_AGAIN = 0.2  # After he saw nobody, before he searches.
@@ -73,6 +75,7 @@ class _State(Enum):
     FIRST_SHOTS = auto()
     SHOOTS = auto()
     CHARGES = auto()
+    GOES_TO_GUN = auto()
     HESITATES = auto()  # From here on he searches.
     GOES_THERE = auto()
     LOOKS_ROUND = auto()
@@ -89,6 +92,7 @@ _IN_FIGHT = {
     _State.FIRST_SHOTS,
     _State.SHOOTS,
     _State.CHARGES,
+    _State.GOES_TO_GUN,
 }
 
 
@@ -102,7 +106,11 @@ class _News:
     about: Body
     place: Vector
     weight: int  # The first digit of its kind.
-    life: float
+    life: float  # Seconds.
+    fresh: float = field(init=False)  # Half of it.
+
+    def __post_init__(self) -> None:
+        self.fresh = self.life / 2
 
 
 class Tactics:
@@ -115,6 +123,8 @@ class Tactics:
         self._is_weakened = False
         self._nerves = Nerves(body.reactions)
         self.giving_up = GivingUp(fight, body, self, self._nerves)
+        self.gunner = Gunner(fight, body, self)
+        self._gun: Gun | None = None  # The one to which he goes.
         self.is_new = False  # Whether he has just begun to shoot from where he is.
         self._state = _State.CHOOSES
         self._left = 0.0  # Seconds until the state may end,
@@ -130,6 +140,13 @@ class Tactics:
     @property
     def is_over(self) -> bool:
         return self._state is _State.ENDS and not self._left
+
+    def goes_on(self) -> None:
+        """Fight without the gun that he has left."""
+        self._begin(_State.CHOOSES)
+
+    def end(self) -> None:
+        self._begin(_State.ENDS)
 
     # --- What he learns ------------------------------------------------------
 
@@ -152,6 +169,12 @@ class Tactics:
         if old is not None:
             news.life = max(news.life, old.life)
         self._news[news.about.number] = news
+
+    def remembered(self) -> list[Body]:
+        """Return whom he does not see any more, but of whom his news is still fresh."""
+        return [
+            one.about for one in self._news.values() if one.about.health and one.life >= one.fresh
+        ]
 
     def _next_news(self) -> _News | None:
         """[CONFIRMED: static, 0x5BE280] Return what is new, near and important."""
@@ -178,6 +201,9 @@ class Tactics:
         self._remember(seen)
         self._seen_for = self._seen_for + PASS if seen else 0.0
         self._nerves.recover(len(seen))
+        if self.gunner.is_on:
+            self.gunner.go(seen)
+            return None
         if self.giving_up.begins_or_ends() and not self.giving_up.is_on:
             self.stop()
             self._begin(_State.LOOKS_AGAIN)
@@ -232,6 +258,9 @@ class Tactics:
                     self._begin(_State.CHOOSES)
             case _State.CHARGES:
                 self._charge(seen, kind)
+            case _State.GOES_TO_GUN if self._body.walk is None:
+                if self._gun is None or not self.gunner.board(self._gun):
+                    self._begin(_State.SHOOTS, _DEFENDS)
         if self._state is _State.CHOOSES:
             self._choose(seen, kind)
 
@@ -248,6 +277,8 @@ class Tactics:
         away = dist(self.target.position, body.position)
         if not self._is_aggressive:
             self.stop()
+            if self._goes_to_gun(seen):
+                return
             self._begin(_State.SHOOTS, _DEFENDS_NEAR if away < _NEAR else _DEFENDS)
         elif self._seen_for < _FIRST_SHOTS:
             self.stop()
@@ -257,6 +288,17 @@ class Tactics:
             self._begin(_State.SHOOTS, _SHOOTS)
         else:
             self._begin(_State.CHARGES, _STEP)
+
+    def _goes_to_gun(self, seen: list[Sight]) -> bool:
+        """[CONFIRMED: static, 0x53F840, 0x546B00] Take a mounted gun at one of his places."""
+        self._gun = self.gunner.find(seen, self._own_places())
+        if self._gun is None:
+            return False
+        self.lowers()
+        self._body.stance = STANDING
+        self.go_to(dict(self._gun.seats)[0], Gait.RUN)
+        self._begin(_State.GOES_TO_GUN)
+        return True
 
     @property
     def _is_aggressive(self) -> bool:
@@ -461,13 +503,17 @@ class Tactics:
         points = self._fight.points
         if points is None:
             return None
+        around = self._own_places()
+        if self.temper is Temper.ZOMBIE:
+            around = tuple(n for n in around if n in points.ways.covered)
+        return min(around, key=lambda n: dist(self._points[n], place), default=None)
+
+    def _own_places(self) -> tuple[int, ...]:
+        """Return the points around the place where his fight began; how far is drawn once."""
         if self._posts is None:
             metres = self._between(_POSTS.get(self.temper, _POSTS[Temper.DEFENSIVE]))
-            around = self._around(self._home, metres)
-            if self.temper is Temper.ZOMBIE:
-                around = tuple(n for n in around if n in points.ways.covered)
-            self._posts = around
-        return min(self._posts, key=lambda n: dist(self._points[n], place), default=None)
+            self._posts = self._around(self._home, metres)
+        return self._posts
 
     def _way_round(self) -> int | None:
         """[CONFIRMED: static, 0x54DF40] Return a point farther on, and not back."""

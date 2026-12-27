@@ -16,6 +16,7 @@ from hd2server.gamefiles.turrets import Turns
 from hd2server.session import messages, reports, snapshot
 from hd2server.session.peer import Peer
 from hd2server.session.snapshot import Form, Geometry, Vector, VehicleState
+from hd2server.session.troops import MapBody
 from hd2server.session.world import Car, Gun, World, car_fuel
 
 _DRIVER = 0  # The driver's seat.
@@ -40,6 +41,7 @@ class Vehicles:
         self._turned_at: dict[int, float] = {}
         self._drivers: dict[tuple[int, int], Peer] = {}  # Of this round, by car and number.
         self._followed_at: dict[int, float] = {}  # When the last state of a driver came, by car.
+        self._soldiers: dict[tuple[int, int], MapBody] = {}  # Those of the map, by the seat.
 
     def set_world(self, world: World | None) -> None:
         """Take the cars and guns of another map."""
@@ -55,6 +57,7 @@ class Vehicles:
         self._turned_at.clear()
         self._followed_at.clear()
         self._drivers.clear()
+        self._soldiers.clear()
 
     def now(self, world: World) -> World:
         """Return the map with the cars where they are, for a player who joins."""
@@ -124,7 +127,7 @@ class Vehicles:
                 car = self._cars.get(report.target)
                 if car is not None and car.is_wrecked:
                     return
-                if any(other.seat == seat for other in self._peers.values()):
+                if not self.is_free(seat):
                     return
                 if car is not None:
                     self.turns(car)  # The gun begins to turn now.
@@ -138,6 +141,40 @@ class Vehicles:
         car = self._cars.get(report.target)
         if car is not None and report.action == reports.GET_IN:
             self._broadcast(car_fuel(car.entity, car.fuel))
+
+    def is_free(self, seat: tuple[int, int]) -> bool:
+        """Tell whether neither a player nor a living soldier of the map sits there."""
+        soldier = self._soldiers.get(seat)
+        return not (
+            any(other.seat == seat for other in self._peers.values())
+            or (soldier is not None and soldier.health and soldier.seat == seat)
+        )
+
+    # --- Soldiers of the map ---------------------------------------------------
+
+    @property
+    def guns(self) -> Collection[Gun]:
+        return self._guns.values()
+
+    def gun(self, entity: int) -> Gun | None:
+        return self._guns.get(entity)
+
+    def board(self, body: MapBody, seat: tuple[int, int]) -> bool:
+        """Let a soldier of the map sit down at a gun; tell whether he does."""
+        gun = self._guns.get(seat[0])
+        place = None if gun is None else dict(gun.seats).get(seat[1])
+        if gun is None or place is None or not self.is_free(seat):
+            return False
+        body.seat, body.position, body.walk, body.told = seat, place, None, None
+        if gun.posture is not None:
+            body.stance, body.yaw = gun.posture
+        self._soldiers[seat] = body
+        self._broadcast(messages.rode(body.number, reports.Riding(reports.GET_IN, *seat)))
+        return True
+
+    def leave(self, body: MapBody) -> None:
+        body.seat, body.pitch, body.told = None, 0.0, None
+        self._broadcast(messages.rode(body.number, reports.Riding(reports.GET_OUT, 0, 0)))
 
     def use_fuel(self, peer: Peer, left: reports.FuelLeft) -> None:
         """Believe who has driven the car what is left in the tank, and tell everybody.

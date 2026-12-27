@@ -115,7 +115,7 @@ class MapBody(Body):
                 self.told = step[1]
                 return Motion(velocity, step[0])
         self.told = geometry.position(*geometry.nearest(self.position))
-        return Motion(velocity, place=(geometry, self.position, self.yaw))
+        return Motion(velocity, place=(geometry, self.position, self.yaw), pitch=self.pitch)
 
     @property
     def side(self) -> int:
@@ -244,6 +244,7 @@ class Troops:
                     face=body.face,
                     animation=body.animation,
                     body=None if body.health else lying_at(geometry, body.position),
+                    seat=body.seat if body.health else None,
                 )
             things.append(thing)
         return replace(world, things=tuple(things))

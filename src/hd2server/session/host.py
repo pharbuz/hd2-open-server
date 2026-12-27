@@ -406,8 +406,9 @@ class GameSessionHost(asyncio.DatagramProtocol):
         for peer in self._loaded_peers():
             self._send(peer, (self._next_update(peer),))
             self._resend_oldest(peer, now)
-        states = self._fight.troops.states()
-        if states is not None:
+        for states in (self._fight.troops.states(), self._fight.guns.states()):
+            if states is None:
+                continue
             for peer in self._loaded_peers():
                 self._send(peer, (self._next_update(peer, states),))
         if self._spawn_points is not None:

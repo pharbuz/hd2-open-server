@@ -18,6 +18,7 @@ from hd2server.session import combat, explosions, messages, reports
 from hd2server.session.bodies import Body
 from hd2server.session.charges import Charges
 from hd2server.session.doors import Doors
+from hd2server.session.gunners import Guns
 from hd2server.session.map_scripts import MapScripts
 from hd2server.session.maps import AFRICA1, SpawnPoints
 from hd2server.session.minds import Minds
@@ -64,7 +65,7 @@ class Fight:
     ) -> None:
         self.peers = peers  # The host's own, by connection number.
         self.broadcast = broadcast
-        self._vehicles = vehicles
+        self.vehicles = vehicles
         self.occupation = occupation
         self._counts = counts  # Whether a death changes the score now.
         self.points: SpawnPoints | None = None
@@ -86,6 +87,7 @@ class Fight:
         self.doors = Doors(self)
         self.senses = Senses(self)
         self.minds = Minds(self)
+        self.guns = Guns(self)
         self.scripts = MapScripts(self)
 
     @property
@@ -132,6 +134,7 @@ class Fight:
         self.doors.clear()
         self.senses.clear()
         self.minds.clear()
+        self.guns.clear()
         self.scripts.clear()
 
     def forget(self, peer: Peer) -> None:
@@ -169,7 +172,7 @@ class Fight:
         self._strike(shooter, shot, weapon, None)
 
     def fire(
-        self, gunner: Peer, shot: Shot, ammunition: int | None, weapon: int | None = None
+        self, gunner: Peer | MapBody, shot: Shot, ammunition: int | None, weapon: int | None = None
     ) -> None:
         """Let a mounted gun or the gun of a car fire."""
         if ammunition is None or not combat.is_plausible(
@@ -179,7 +182,7 @@ class Fight:
         self.senses.hear_shot(gunner, weapon, shot.muzzle)
         if ammunition in combat.MOUNTED:
             self._strike(gunner, shot, combat.MOUNTED[ammunition], None)
-        elif ammunition in explosions.SHELLS:
+        elif ammunition in explosions.SHELLS and isinstance(gunner, Peer):
             self._hit_by_shell(gunner, shot, explosions.SHELLS[ammunition])
 
     def _hit_by_shell(self, gunner: Peer, shot: Shot, shell: explosions.Explosive) -> None:
@@ -355,7 +358,7 @@ class Fight:
             )
         else:
             # [CONFIRMED: experiment] A gunner's hands are empty, and turning the gun moves nothing.
-            posture = self._vehicles.posture(victim.seat[0])
+            posture = self.vehicles.posture(victim.seat[0])
             if posture is None:
                 return combat.trace(shot, combat.Pose(victim.position, victim.stance))
             pose = combat.Pose(victim.position, *posture, helmet=victim.helmet)
@@ -729,7 +732,7 @@ class Fight:
             self.explode(target.bomb.position, target.explosive, None)
 
     def car(self, entity: int) -> Car | None:
-        return self._vehicles.car(entity)
+        return self.vehicles.car(entity)
 
     @property
     def geometry(self) -> Geometry:
@@ -744,7 +747,7 @@ class Fight:
         self.count_death(None, victim)
 
     def set_fuel(self, entity: int, litres: float) -> None:
-        self._vehicles.set_fuel(entity, litres)
+        self.vehicles.set_fuel(entity, litres)
 
     def _count_soldier(self, shooter: Peer | MapBody | None, victim: MapBody) -> None:
         """Count the death of a soldier of the map.

@@ -502,6 +502,7 @@ class Motion(NamedTuple):
     velocity: Vector = (0.0, 0.0, 0.0)  # Metres a second; the original sends no height.
     step: tuple[int, int | None, int] | None = None
     place: tuple[Geometry, Vector, float] | None = None
+    pitch: float = 0.0  # Comes with the place; only somebody at a gun has one.
 
 
 def step_between(old: Vector, new: Vector) -> tuple[tuple[int, int | None, int], Vector] | None:
@@ -546,7 +547,8 @@ def soldier_state(
         if motion.place is not None:
             writer.add(0, 1)
             angle = int((motion.place[2] / pi + 1) * _HALF_TURN)
-            _write_vector(writer, (angle, None, _NO_DIRECTION[2]), _ABSOLUTE_DIRECTION)
+            pitch = int((motion.pitch / pi + 1) * _HALF_TURN) if motion.pitch else None
+            _write_vector(writer, (angle, pitch, _NO_DIRECTION[2]), _ABSOLUTE_DIRECTION)
     writer.add(_APPEARED_MODE, 2)
     writer.add(int(bool(deeds)), 1)
     for deed in deeds:
@@ -559,6 +561,32 @@ def soldier_state(
         writer.add(_END_OF_EVENTS, 2)
     writer.add(1, 1)
     writer.add(gait << _STANCE_BITS | stance, _ITEM_BITS)
+    return writer.value, writer.width
+
+
+def gun_state(
+    seat: int, shots: int = 0, rounds: int | None = None, *, is_empty: bool = False
+) -> tuple[int, int]:
+    """Return the state of a mounted gun that a soldier of the map fires, and its width.
+
+    [CONFIRMED: experiment] ``rounds`` is what is in the gun when he sits down. After the last shot it says
+    that it is empty; that he loads it is not said.
+    """
+    writer = BitWriter()
+    writer.add(0, 1)  # It stays where it is.
+    writer.add(1, 1)
+    if rounds is not None:
+        writer.add(_GUN_VALUE, 3)
+        writer.add(seat, 3)
+        writer.add(rounds, 10)
+    for _ in range(shots):
+        writer.add(_GUN_SHOT, 3)
+        writer.add(seat, 3)
+        writer.add(0, 2)
+    if is_empty:
+        writer.add(_GUN_STOPS, 3)
+        writer.add(seat, 3)
+    writer.add(_END_OF_GUN_EVENTS, 3)
     return writer.value, writer.width
 
 

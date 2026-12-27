@@ -159,6 +159,9 @@ class Minds:
         seen = self._fight.senses.seen_by(body)
         if self._is_on_errand(mind, seen):
             return
+        if mind.tactics.gunner.is_on:
+            mind.tactics.go(seen, _NO_WEAPON)
+            return
         if seen and body.held is None and not mind.tactics.giving_up.has_surrendered:
             if self._take_weapon(mind):
                 return

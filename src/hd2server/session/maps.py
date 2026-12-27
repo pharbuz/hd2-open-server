@@ -283,7 +283,8 @@ def _things(objects: MapObjects, geometry: Geometry) -> Iterator[Thing]:
             posture = objects.postures.get(actor.name)
             weapon = objects.weapons.get(actor.name)
             item = own[0].item if own else 0
-            yield Gun(entity, item, numbers, seats, posture=posture, weapon=weapon)
+            mount = objects.mounts.get(actor.name)
+            yield Gun(entity, item, numbers, seats, posture=posture, weapon=weapon, mount=mount)
         elif actor.kind == ActorType.ANIMATION:
             yield Animation(entity)
         elif actor.kind == ActorType.BLAST:

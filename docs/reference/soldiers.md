@@ -225,7 +225,7 @@ and the script goes on from there. He looks for a target and shoots on his own o
 
 **While he has no goal** (0x53F0C0), the first of these that fits:
 
-1. at a mounted weapon or in a vehicle of kind 4, 0x14, 0x15 or 0x22 that he works: goal 6, not read yet;
+1. at a mounted weapon or in a vehicle of kind 4, 0x14, 0x15 or 0x22 that he works: goal 6, see "At a mounted machine gun"; the part for cannons and vehicles is not built yet;
 2. somebody of the enemy is seen: **attack** (goal 3) in `_Aggressive`, otherwise **defence** (goal 1);
 3. nobody is seen: **search** (goal 2).
 
@@ -277,7 +277,7 @@ By these numbers class 2 is a pistol, 3 a submachine gun, 4 a rifle, 6 a weapon 
 **Defence** (0x53F840), over and over:
 
 * no target: 0.2 s later he searches;
-* a free mounted weapon within the same distance: he goes there (0x546B00; a point of the kind 0x0B in the network, 0x54AED0; that it is a mounted weapon is [HYPOTHESIS]);
+* a free mounted weapon within the same distance: he goes there (0x546B00; a point of the kind 0x0B in the network, 0x54AED0; [CONFIRMED: static; game files]: such a point lies at each of the 32 mounted weapons of the nine missions);
 * otherwise he picks **at random one of his places** (points of the map's network, his list at `+0x16C`; 0x54AE60: those within 20 to 30 m, `_Zombie` 7 to 12 m, drawn once, of the point `+0x190`, the nearest one to him if nothing else set it) that is at least 6 m from the target and goes there: walking and shooting when the nearest enemy is too
   near or in range, running when he is too far (0x5525B0, 0x54D920);
 * there, or if there is no such place, he takes a posture and **shoots for 6 s**, 3 s when the nearest enemy is nearer than 10 m; then from the beginning. When the target gets out of sight or dies, at once.
@@ -339,7 +339,37 @@ One soldier with a Kar 98 on Burgundy3 (`bur03_26`), a player put 45 m before hi
 
 **This server** (`session/tactics.py`) follows these rules. In the same `_Aggressive` run he shoots 1.9 s, sprints, stops 13.1 m from the player and goes home afterwards. Differences that are known: he goes about 5 m on after the kill, where the original went 2.
 Giving up is in `session/nerves.py`; the same three cases were played here with a scripted player: hands up 0.3 s after the weapon fell, the last stand after 3.5 s and up to 9.7 m from the player, the flight by the same rule.
-Left out: turning back for news on the way, a longer stay at a point with good cover, running instead of sprinting indoors [HYPOTHESIS], vehicles and mounted weapons; and in the choice of the target the points for who fights him, for comrades and for shots just fired.
+Left out: turning back for news on the way, a longer stay at a point with good cover, running instead of sprinting indoors [HYPOTHESIS], vehicles (the Tiger crew of Libya3 therefore searches on foot when it loses sight of the player) and cannons; and in the choice of the target the points for who fights him, for comrades and for shots just fired.
+
+## At a mounted machine gun [CONFIRMED: static, 0x544E50, 0x5477E0, 0x545950, 0x546B00; experiment, 2026-12-27]
+
+Recorded on Burgundy3 at `w_mg42stand_` (object 104) with changed copies of one script and of `actors.bin`; `session/gunners.py`.
+
+**How he gets there.** `HUMAN_BoardVehicle(gun, true, seat)` puts him there at once from anywhere, `false` takes him away. By himself he goes there only while he defends himself: the nearest free gun with a point of the
+kind 0x0B among his own places. If the gun is nearer than 6 m, the nearest enemy must be at least 12 m away and the gun must reach all within 30 m; from 6 to 10 m, the nearest enemy must be at least 30 m away and the gun must reach one of them. He runs there [HYPOTHESIS: the gait].
+The clients get action 3 with the gun and the seat, and a state of the gun with event 2 and what is in it (75). Leaving is action 5 with target 0.
+
+**What he does there**
+
+| When | What |
+|---|---|
+| he sees somebody whom the gun reaches | he fires for 0.5 to 3.5 s, then waits 70 to 200 ms for every two metres to the nearest enemy, half a second if he sees nobody |
+| the first shot | 0.4 to 0.7 s after he sees somebody |
+| the target dies | he goes on until the end of the burst |
+| an enemy is nearer than 8 m, or nearer than 20 m and out of reach of the gun | he leaves and fights with his own weapon |
+| nobody is there for 15 to 25 s | the fight is over; if he sat there when it began he stays, else he leaves |
+| he has to give up | he does not, this goal never asks |
+
+*Reach*: the feet of who stands, or half a metre above them, lie inside the limits in the names of the model's nodes (`up15 down5 left30 right30 hs180`). From 18 m, 7.6 degrees below him, he left at once.
+*Free points*: `_Aggressive` fires with one free point of the target, `_Defensive` with three, `_Zombie` never.
+*Aim*: at the head, plus (0.06 + 0.04 * (1 - shooting / 100)) * distance times -1 to 1 sideways and -1 to 0.2 upwards. Recorded with a shooting of 1: 84 to 96 degrees, spread 3.5; here 84 to 96 and 3.5.
+*Loading*: 75 shots; the last state says "empty", then nothing for 6.9 s (4.5 s of loading and the wait), and he fires on.
+
+**The same case here** (scripted player, 36 m, then 18 m): bursts of 2.6 to 3.3 s with 18 to 23 shots, waits of 2.4 to 3.2 s, action 5 0.1 s after the player came to 18 m.
+
+**[UNKNOWN]: how often he hits.** At 36 m the edge of the sandbags stops nearly all shots, there (1 hit in 68 shots) as here (none in 679). At 71 m the original hit a lone player with 6 of 106 shots, and this server with none of 448, although the soldier
+looks about as widely to all sides. The barrel itself turns with 15 times the wanted turn a second, at most as fast as the model's name says, 45 degrees where it names nothing (0x4AB510, 0x4AA840) [CONFIRMED: static]; who gives it the wanted turn for a soldier was not found, and by a rough estimate this alone does not explain the difference. Until then a gunner is less dangerous here at a distance.
+Left out: that he leads a target that moves, that a wounded target and one whom he only remembers can come first, that he looks around while he waits.
 
 ## How an alarm is passed on [CONFIRMED: static, 0x5BDD30, 0x5BE280]
 
@@ -367,7 +397,7 @@ Who shoots at his own side and is no player does no harm.
 
 ## What is still [UNKNOWN]
 
-* Goal 6 (mounted weapons), what kind 3 does, the events 0x20000004 and 0x10000003, what else sets the point `+0x190` besides the start, what makes a point a good one (0x54B1F0, 0x54CF80, 0x551FE0).
+* The part of goal 6 for cannons and vehicles, how often a gunner hits far away, what kind 3 does, the events 0x20000004 and 0x10000003, what else sets the point `+0x190` besides the start, what makes a point a good one (0x54B1F0, 0x54CF80, 0x551FE0).
 * When a player who stops is lost.
 * When somebody who moves gets another factor than 1.6, and where the head of a soldier points while he stands.
 * Whether a hidden soldier can be hit, and what killing a comrade costs: not looked for in this search.

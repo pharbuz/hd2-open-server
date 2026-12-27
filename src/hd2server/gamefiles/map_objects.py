@@ -50,6 +50,7 @@ from hd2server.gamefiles.script_language import Code, read_code
 from hd2server.gamefiles.scripts import load_sources
 from hd2server.gamefiles.sounds import load_speech_lengths
 from hd2server.gamefiles.stands import Stand, load_stands
+from hd2server.gamefiles.turrets import Mount, read_mount
 from hd2server.gamefiles.ways import Ways, read_ways
 
 _ACTORS, _ACTOR, _ACTOR_TYPE, _ACTOR_NAME, _ACTOR_DATA = 0xAE20, 0xAE21, 0xAE22, 0xAE23, 0xAE24
@@ -179,7 +180,8 @@ class MapObjects:
     speeches: dict[int, float] = field(default_factory=dict)  # seconds the spoken lines take.
     switches: dict[str, int] = field(default_factory=dict)  # How many positions each one has.
     ways: Ways = field(default_factory=Ways)  # Where soldiers walk; only on maps that have some.
-    weapons: dict[str, int] = field(default_factory=dict)  # Which item a mounted gun is, by name.
+    weapons: dict[str, int] = field(default_factory=dict)  # Which item a mounted gun is, by name,
+    mounts: dict[str, Mount] = field(default_factory=dict)  # and how it turns.
 
 
 def load_objects(models: MapModels) -> MapObjects:
@@ -219,6 +221,7 @@ def load_objects(models: MapModels) -> MapObjects:
             dict(_switches(models, actors, places)),
             _ways(models, actors),
             dict(_weapons(models, actors, places)),
+            dict(_mounts(models, actors, places)),
         )
 
 
@@ -314,6 +317,18 @@ def _weapons(
             model = models.model(places[actor.name].model.removesuffix(".i3d"))
             for weapon in read_weapons(model.nodes).values() if model is not None else ():
                 yield actor.name, weapon
+
+
+def _mounts(
+    models: MapModels, actors: tuple[Actor, ...], places: dict[str, SceneObject]
+) -> Iterator[tuple[str, Mount]]:
+    for actor in actors:
+        if actor.kind == ActorType.GUN and actor.name in places:
+            gun = places[actor.name]
+            model = models.model(gun.model.removesuffix(".i3d"))
+            mount = None if model is None else read_mount(model, gun.place)
+            if mount is not None:
+                yield actor.name, mount
 
 
 def _postures(

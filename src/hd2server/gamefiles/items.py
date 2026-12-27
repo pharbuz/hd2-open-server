@@ -51,6 +51,7 @@ class FirearmClass(IntEnum):
     SUBMACHINE_GUN = 3  # The shotgun too.
     RIFLE = 4
     MACHINE_GUN = 5
+    MOUNTED = 8  # A machine gun on a stand.
     AUTOMATIC_RIFLE = 12  # MP 44 and BAR.
 
 
@@ -58,7 +59,7 @@ class FirearmClass(IntEnum):
 class Firearm:
     """What the table says about a weapon that somebody shoots from the hands."""
 
-    kind: int  # A ``FirearmClass``, or that of a mounted one.
+    kind: int  # A ``FirearmClass``.
     interval: float  # Seconds between two shots, and those that it takes
     loading: float  # to load it.
     scatter: float  # Degrees.
