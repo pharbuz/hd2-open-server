@@ -208,7 +208,7 @@ def test_nobody_gains_when_a_soldier_kills_a_player() -> None:
     player = _player(stage)
     before = player.score.points, player.score.deaths
     player.health = 0
-    stage.fight.count_death(_guard(stage), player)
+    stage.fight.deaths.count(_guard(stage), player)
     assert (player.score.points, player.score.deaths) == (before[0], before[1] + 1)
 
 

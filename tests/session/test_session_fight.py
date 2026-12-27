@@ -55,7 +55,7 @@ def test_rank_follows_the_points(monkeypatch: pytest.MonkeyPatch) -> None:
             victim.health = 0
             for points, sent in ((8, 0), (9, 1), (10, 1)):
                 shooter.score.points = points
-                host._fight.count_death(shooter, victim)
+                host._fight.deaths.count(shooter, victim)
                 await bert.until(lambda: not host._peers[1].unacked)
                 assert bert.reliable.count(messages.promoted(0, 1)) == sent
             # Who joins now sees the rank before the name, and the side of the uniform.
@@ -69,7 +69,7 @@ def test_rank_follows_the_points(monkeypatch: pytest.MonkeyPatch) -> None:
             )
             # The own grenade takes the point and the rank.
             shooter.score.points, shooter.health = 10, 0
-            host._fight.count_death(shooter, shooter)
+            host._fight.deaths.count(shooter, shooter)
             await anna.until(lambda: messages.promoted(0, 0) in anna.reliable)
 
     run_exchange(exchange)

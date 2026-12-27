@@ -207,7 +207,7 @@ class MapScripts:
                 self._explode(script, thing, Explosive(power / _THOUSANDTHS, radius / _THOUSANDTHS))
             case "car_setfuel", (str() as thing, int() | float() as fuel):
                 if (entity := self._entity(thing)) is not None:
-                    fight.set_fuel(entity, fuel / 10)
+                    fight.vehicles.set_fuel(entity, fuel / 10)
             case _ if name in _WALKS:
                 self._walk(script, name, arguments)
             case "human_setanim", (str() as animation, int() as one, int() as two, goes_on):
@@ -371,7 +371,7 @@ class MapScripts:
         if entity is not None:
             if (body := self._fight.troops.bodies.get(entity)) is not None:
                 return body.position
-            if (car := self._fight.car(entity)) is not None:
+            if (car := self._fight.vehicles.car(entity)) is not None:
                 return car.position
         points = self._fight.points
         stand = None if points is None else points.stands.get(name)
@@ -398,7 +398,7 @@ class MapScripts:
             return 0
         if (body := fight.troops.bodies.get(entity)) is not None:
             return int(body.health > 0)  # Also while it is hidden [CONFIRMED: experiment].
-        if (car := fight.car(entity)) is not None:
+        if (car := fight.vehicles.car(entity)) is not None:
             return int(not car.is_wrecked)
         if (door := fight.doors.state(entity)) is not None:
             return door

@@ -199,12 +199,12 @@ def test_grenade_that_needs_no_fuse_goes_off_at_a_car() -> None:
         grenade = explosions.Grenade.thrown(
             explosions.GRENADES[_GRENADE], (-2.0, 1.0, 0.0), (1.0, 0.0, 0.0), 15
         )
-        assert stage.fight._touches_player(grenade, stage.peers[3])
+        assert stage.fight.grenades.touches_player(grenade, stage.peers[3])
         assert grenade.position[0] == pytest.approx(-1)
         away = explosions.Grenade.thrown(
             explosions.GRENADES[_GRENADE], (-4.0, 1.0, 0.0), (1.0, 0.0, 0.0), 15
         )
-        assert not stage.fight._touches_player(away, stage.peers[3])
+        assert not stage.fight.grenades.touches_player(away, stage.peers[3])
 
     run_action(action)
 

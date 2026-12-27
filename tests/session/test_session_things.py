@@ -31,6 +31,7 @@ from hd2server.session.maps import AFRICA1
 from hd2server.session.peer import Peer
 from hd2server.session.snapshot import (
     Shot,
+    Throw,
     VehicleState,
 )
 from hd2server.session.world import Car, Ground, Gun, Lying, World, car_fuel
@@ -145,7 +146,7 @@ def test_wall_protects_from_a_grenade_and_a_restart_removes_it(
             def fly(restarts: int) -> None:
                 thrower.flying = 1
                 falling = fight.explosions.Grenade(mighty, (x, y + 0.2, z), (0, -5, 0))
-                host._fight._fly(falling, thrower, restarts, 0)
+                host._fight.grenades.fly(falling, thrower, restarts, 0)
                 assert thrower.flying == 0
 
             fly(host._fight.restarts - 1)
@@ -289,7 +290,7 @@ def test_grenade_passes_the_body_in_which_it_begins() -> None:
                 start = (x + ahead, y + 1.2, z)
                 grenade = throw(fight.explosions.GRENADES[60], start, (1.0, 0.0, 0.0), 15)
                 host._fight.walls = None
-                assert host._fight._touches_player(grenade, thrower) is meets
+                assert host._fight.grenades.touches_player(grenade, thrower) is meets
 
     run_exchange(exchange)
 
@@ -484,9 +485,9 @@ def test_quick_throws_are_counted_but_not_guessed() -> None:
             peer = host._peers[0]
             grenades = peer.bagged_grenades()
             assert len(grenades) >= 2
-            throw = fight.Throw((1.0, 0.0, 0.0), peer.position, 5, quick=True)
+            throw = Throw((1.0, 0.0, 0.0), peer.position, 5, quick=True)
             for _ in range(len(grenades) + 1):
-                host._fight.throw(peer, throw)
+                host._fight.grenades.throw(peer, throw)
             assert peer.quick_throws == peer.flying == len(grenades)
             assert peer.items.keys() >= set(grenades)
             soldier = peer.soldier()
@@ -497,13 +498,13 @@ def test_quick_throws_are_counted_but_not_guessed() -> None:
             host._handle_report(peer, move)
             assert peer.held == grenades[0]
             peer.flying = 99
-            host._fight.throw(peer, replace(throw, quick=False))
+            host._fight.grenades.throw(peer, replace(throw, quick=False))
             assert peer.held == grenades[0]  # Too many are in the air.
             # With fewer in the bags than were thrown nothing is left either.
             peer.flying = 0
             peer.items |= {900: 60, 901: 60}
             before = peer.quick_throws = len(peer.bagged_grenades()) + 1
-            host._fight.throw(peer, throw)
+            host._fight.grenades.throw(peer, throw)
             assert (peer.flying, peer.quick_throws) == (0, before)
 
     run_exchange(exchange)

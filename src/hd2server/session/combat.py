@@ -36,6 +36,9 @@ STAB_REACH = 1.2  # Metres [CONFIRMED: static].
 _HELMET_FACTOR, _HELMET_ABSORBS = 0.2, 30
 _MAX_DISTANCE = 1000.0  # Metres; far beyond the point where every weapon's damage is zero.
 _FLOAT = Struct("<f")
+# Metres between a shooter and the muzzle: the weapon's height and length, and what the last
+# known position may be behind.
+MAX_MUZZLE_DISTANCE = 4.0
 
 
 @dataclass(frozen=True, slots=True)
