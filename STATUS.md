@@ -34,6 +34,7 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
+- Closed doors stop grenades and shells, B73 (2026-12-28, "Doors in the way"): recorded on both original servers with a No. 69 and a bazooka at doors of four materials and without one; a unit test with three of the doors. Doors give no shelter from explosions, on both. Not matched: a rocket at one open armoured door goes off there on the original.
 - What a late player hears of a backpack on the ground is recorded, B72 (2026-12-28): the backpack without what is in it, as here. A round thing of a map without a size is refused while loading.
 - Bushes, street lamps and columns of a map stop shots and looks, B71 (2026-12-28, `gamefiles/game_map.py`, `docs/reference/map-geometry.md`): the spheres and cylinders of its collision file are read, on Sicily1, Sicily2, London, Libya1, Burma1, Czech1 and others. Rule from the program,
   numbers from the files; neither tried on the original nor seen with a real client.
@@ -698,7 +699,7 @@ capture: local only
 - An explosion of 20 m in the middle of much scenery holds the server up for 5 to 13 ms (measured on london_mp, africa1_mp and africa5_mp, Windows), a shot beside it for 0.3 to 1.7 ms.
 - In one of the recorded lives the original gave two magazines for the Bren the object number 65535 and skipped their own (56 and 57). The cause is not known; this server always numbers them.
 - Bullets go through walls and doors without `--game-dir`. With it they go through an open door, as on
-  Burgundy3; on Africa5 and Burma1 the original's go on being stopped. Shells and grenades pass closed doors too. The body for shots is the one of the game's files at rest: walking, turning slowly and
+  Burgundy3; on Africa5 and Burma1 the original's go on being stopped. The body for shots is the one of the game's files at rest: walking, turning slowly and
   flinching are not followed; without the files it is made of cylinders. A client tells itself how hard it fell.
   Items that a player moves to the back or the head are not shown to others (nor by the original).
 - Laid explosives (items 67 and 68) work only at the places for charges of the maps with objectives, as on the original.

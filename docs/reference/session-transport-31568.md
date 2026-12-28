@@ -575,7 +575,20 @@ Fuel tanks, a plane and barrels, all read from the map files by `map_bombs.py`:
 * *Open* doors: on Burgundy3 (cooperative) two took nothing any more. On Africa5 and Burma1 (occupation) ten others went on taking the same at the place where they had stood closed, up to 2.7 s after the message (`mu_dv14` 90 once and 270 once [UNKNOWN] why). Only `m_b_budv_05` let shots pass, two of two 2.7 s after the message; 0.4 s after it one lost 90, and its open leaf took 90 once from one side and nothing from the other. Two shots at `vrata86` after opening hit nobody [UNKNOWN] why. Africa5 was the same on
   the Sabre Squadron server. The program stops a door whose leaf touches something and tries again every 0.2 s (0x625AB0, 0x624F80) [CONFIRMED: static]; that this keeps those doors closed on the server while the clients see them open is a [HYPOTHESIS]. Here an open door takes nothing, and its leaf neither.
 * Here a door is the box around its node, also a fence with gaps [HYPOTHESIS]: nearly all recorded shots went through the middle.
-* Shells of launchers and cannons, grenades and explosions at doors were not recorded; here doors do not stop them.
+* *Grenades and shells* [CONFIRMED: experiment, both original servers, scripted players, 2026-12-28]: No. 69 thrown and an M1 Bazooka fired straight at the middle of doors, a player on each side:
+
+| Material | Doors, closed | No. 69 | Bazooka |
+|---|---|---|---|
+| 25 | `h_dvere68`, `mu_dv46` (Africa5) | goes off at it, 1 throw at the first | goes off at it, 2 shots at each, though a wall of 90 would let it through (99) |
+| 12 | `f_dvere_hang05` (Africa5) | goes off at it, 1 throw | not tried |
+| 26 | `f_door_wood09` (Burgundy3) | goes off at it, 1 throw | goes off at it, 1 shot |
+| 14 | `f_b_door_02` (Burgundy3) | goes off at it, 2 throws | goes off at it, 4 shots |
+| none | `h_dvere85`, `h_dvere86` (Africa5) | flies through both | flies through `h_dvere86`; nobody was hurt at the other |
+
+  So a closed door that names a material stops them, whatever it costs, and one without a material does not; the same here. Open, both doors of Burgundy3 let the grenade pass and the wooden one the
+  rocket. The rocket at the open `f_b_door_02` went off at the same moment as at the closed one and killed the player before it, three of three, [UNKNOWN] why; here it flies through. Not tried:
+  grenades with a fuse, which bounce off such a door here as off a wall [HYPOTHESIS], other launchers and cannons.
+* *Explosions* [CONFIRMED: experiment, the same recordings]: a closed door is no shelter. Behind closed doors of 25, 12, 26 and 14 players died of the grenade that went off before it. The same here.
 
 **Laid explosives 66 to 68** [CONFIRMED: experiment, `original-explosives-*-2026-12-23.log`]. The action that lays a mine does
 nothing with them; places for them exist only in the missions. Twice the original server even stopped answering

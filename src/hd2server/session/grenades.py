@@ -62,7 +62,7 @@ class Grenades:
             thrower.flying -= 1
             return
         touched = grenade.explosive.fuse is None and self.touches_player(grenade, thrower)
-        if touched or grenade.advance(self._fight.solids):
+        if touched or grenade.advance(self._fight.solids_and_doors):
             thrower.flying -= 1
             self._fight.blasts.explode(grenade.position, grenade.explosive, thrower)
         else:
@@ -76,7 +76,7 @@ class Grenades:
         is_new = grenade.age < explosions.LEAVES_THROWER_AFTER
         direction, length = grenade.way(explosions.THROW_STEP)
         start = Shot(direction, grenade.position)
-        surface = self._fight.solids.first_surface(grenade.position, direction, length)
+        surface = self._fight.solids_and_doors.first_surface(grenade.position, direction, length)
         length = length if surface is None else surface.distance
         reached = [
             hit.reached
