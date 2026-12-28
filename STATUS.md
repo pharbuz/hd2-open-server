@@ -686,8 +686,8 @@ capture: local only
 
 ## Next actions
 
-1. Small leftovers under "Known limitations". The last release into `main`: 2026-12-28, pull request 93.
-   After that the known limitations below; with real clients: voices with sound (B30, B56), explosions with several people (B45), glass, falls.
+1. The known limitations below. The last release into `main`: 2026-12-28, pull request 93.
+   With real clients: voices with sound (B30, B56), explosions with several people (B45), glass, falls.
 2. For the human, B49: start this server with its default `--master` and join it with a real client from the internet list; UDP ports 31567 to 31570 have to be reachable from outside.
 - For the human: `win_play/ServerList.bin` (2606 bytes, a list of community servers, used by no code) is in the public repository since b01c3d8. Removing it leaves it in
   the history; rewriting that needs the human's yes. Holds up nothing.

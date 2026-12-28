@@ -19,6 +19,7 @@ from hd2server.gamefiles.game_map import (
     GameMap,
     Grid,
     MapModels,
+    _read_round,
     _Triangle,
     load_map,
     read_costs,
@@ -236,6 +237,16 @@ def test_what_a_look_goes_through(
     small: GameMap, origin: Vector, direction: Vector, length: float, is_clear: bool
 ) -> None:
     assert small.is_clear(origin, direction, length) == is_clear
+
+
+@pytest.mark.parametrize("radius", [0.0, -1.0, nan])
+def test_round_thing_without_size_is_refused(radius: float) -> None:
+    for record in (
+        pack("<4BI6f", 0x82, 0, 0, 0, 0, radius, 0, 0, 0, 0, 1),
+        pack("<4BI3f12x", 0x84, 0, 0, 0, 0, 0, 0, radius),
+    ):
+        with pytest.raises(ValueError, match="no size"):
+            _read_round(GameMap(), record, 0, (0.0,))
 
 
 def test_surface_of_round_things(small: GameMap) -> None:

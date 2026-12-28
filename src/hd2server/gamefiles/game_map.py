@@ -520,6 +520,8 @@ def _read_round(game_map: GameMap, data: bytes, at: int, costs: Sequence[float])
         radius, x, y, z = unpack_from("<f4x3f", data, at + 8)
     else:
         x, z, radius = unpack_from("<3f", data, at + 8)
+    if not radius > 0:
+        raise ValueError("a round thing of the map has no size")
     corners = [(x + side, y or 0.0, z + side) for side in (-radius, radius)]
     sees = bool(data[at + 2] & _SEE_THROUGH)
     game_map.add(_Round(x, y, z, radius, costs[data[at + 3]], sees), corners)
