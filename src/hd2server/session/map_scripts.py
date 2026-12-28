@@ -117,8 +117,6 @@ class MapScripts:
         if name.startswith("_"):
             return self._answer(script, name, arguments)
         self._do(script, name, arguments)
-        if name == "endscript":  # A soldier has a mind of his own from here on, also a dead one.
-            return int(self._fight.troops.is_soldier(script.thing))
         return None
 
     def seconds(self, script: Script, name: str, arguments: tuple[Value, ...]) -> float:

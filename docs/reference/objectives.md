@@ -77,9 +77,9 @@ This server does the same (`session/script_machine.py`). The same plans on Arden
 and the same objectives and winners. Those were played with the reader that came before; when it was replaced (2026-12-26), both got the same events on all 24 maps with scripts and sent the same messages, but for
 Arctic3 (the lights above) and Burgundy3 (`map-objects.md`, "Scripts"), where the new one is like the recordings. Not the same:
 the explosion of a destroyed thing keeps its own time (0.3 s, barrels 0.2 s), so the charge can be hidden and the objective be
-reached just before it; tanks of Africa1 that the original loses one after the other are lost at once here. After `EndScript` a soldier has a mind of his own (`soldiers.md`), and
-no `OnSignal` begins any more, for a living and for a dead one, until his alarm is done; whether a comrade or a prisoner, who has no alarm here, ever hears one again is [UNKNOWN] [CONFIRMED: static, 0x435410 asks for the mind that only carries out calls; experiment on Burgundy3, 2026-12-28, three soldiers with the same `OnSignal`: only the
-one without `EndScript` did it]. What a `Whenever` waits for still counts here [HYPOTHESIS]. The guard `bur03_32` therefore kills no prisoners after his death.
+reached just before it; tanks of Africa1 that the original loses one after the other are lost at once here. `EndScript` ends a script of a soldier or of a thing wholly: no
+`OnSignal` begins any more and no `Whenever` is looked at [CONFIRMED: experiment on Burgundy3, 2026-12-28, four recordings with scripts of our own on soldiers, two points and the radio]. Only its death wakes it, or the end of an alarm (0x43E600): then `OnDeath` is gone
+through and what stands behind it, up to the next `EndScript`; a `Whenever` that holds by then can come first, as recorded once. So the detonator of Sicily2 does nothing to charges that were taken away. The guard `bur03_32` therefore kills no prisoners after his death.
 
 **A goal of Burgundy3 that can be lost** [CONFIRMED: experiment, 2026-12-28, two recordings]: whoever comes within 7 m of `bur3_obj3` while a guard of the bunker lives uses up the `Whenever` of the third objective, because `SetWhenever` stands inside its `if`.
 Coming back with both guards dead reaches nothing; without the early visit the objective came 1.3 s after the player. The same here.
