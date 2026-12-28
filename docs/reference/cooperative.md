@@ -222,8 +222,9 @@ looked at from the last to the first, of two equal points the later one comes fi
 
 **Doors on the way** [CONFIRMED: experiment, Burgundy3 on the original, a soldier sent by our own script through four doors, three recordings, 2026-12-28; `session/troops.py`]. Before a closed door a soldier stops, 0.6 m from its middle (0.57 to 0.64). 0.55 s
 later everybody hears that the door is open, and nothing of his hand. He goes on when it has opened, 1.0 to 1.2 s after that. A door that stands open does not stop him. A door that was locked by `Door_Lock` opens in the same way; who joins
-then hears that it is open and locked. The first three closed by themselves after 15 s, as after a player; the recordings end before the fourth would. While a door opens he goes 0.2 to 0.8 m back, from one that opens towards him before it is told; here he stands, so that he was 1.3 to 1.8 s ahead after four
-doors. That soldiers who fight or search do the same is a [HYPOTHESIS]: they go the same ways. Until 2026-12-28 soldiers here walked through closed doors.
+then hears that it is open and locked. The first three closed by themselves after 15 s, as after a player; the recordings end before the fourth would. From a leaf that opens to his side he steps back: 0.5 s after the message, 0.55 m at 1.16 m/s, along
+the line through the door and past the point of the way there; he returns at 1.0 s. Four passages at two doors; at the two others, whose leaves open away from him, he stood still in all six. At the first door he was 0.6 m farther back than elsewhere already before the message, once
+[UNKNOWN] why. A double door, a slower one and a door that somebody else opens were not recorded: here he steps back from the leaf that his way names, as long as it moves, and only when he opened it himself. Here he was 1.1 to 1.3 s ahead after four doors. That soldiers who fight or search do the same is a [HYPOTHESIS]: they go the same ways. Until 2026-12-28 soldiers here walked through closed doors.
 
 ### Animations and faces [CONFIRMED: static, 0x59B190; experiment]
 

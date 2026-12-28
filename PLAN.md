@@ -103,7 +103,8 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
 | B71 | DONE 2026-12-28. Spheres and cylinders of a map's collision file stop shots and looks | B68 | static reading of the program; unit tests; all maps read |
 | B72 | DONE 2026-12-28. What a late player is told of a backpack on the ground; damaged round things refused | B71 | recording of the original; unit test |
 | B73 | DONE 2026-12-28. Closed doors stop grenades and shells | B63 | recordings of the original with doors of four materials and without one; a test with the same doors |
-| B74 | DONE 2026-12-28, but for goal 3 of Burgundy3 with real clients. Sicily1 and Burgundy3 with real clients; soldiers open doors, no signal reaches them after `EndScript` | B73 | INTEROP B74; recordings of the original; tests with the same soldier and doors |
+| B74 | DONE 2026-12-28. Sicily1 and Burgundy3 with real clients; soldiers open doors, no signal reaches them after `EndScript` | B73 | INTEROP B74; recordings of the original; tests with the same soldier and doors |
+| B76 | DONE 2026-12-28. Burgundy3 won with real clients; soldiers step back from a leaf that opens to their side | B74 | INTEROP B76; the recordings of B74 measured again; a test with the same soldier and four doors |
 | B11 | ~~Normalize line endings~~ DONE 2026-12-21 (`.gitattributes`, `* text=auto`) | — | no CRLF-only diffs across Windows/macOS |
 
 ## Cross-cutting risks
