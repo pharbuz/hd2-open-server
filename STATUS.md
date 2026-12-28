@@ -34,10 +34,12 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
+- Who gets out of a car stands beside it, B82 (2026-12-28). The live check of B81 showed a driver of Burgundy2 who stood in the hull: here he kept the place of the seat. On the original he stands on the ground beside his seat at once, or at a corner of the tail when he comes from the load area of a truck
+  (three recordings, 21 cars). How far off is fitted to the width of the car, not read: within 0.12 m of what was recorded, but 0.5 m too far for the Kübelwagen of Libya2 (`cooperative.md`). Not yet seen with a real client.
 - All nine missions are won by real clients, B79 (2026-12-28, INTEROP B80): Sicily2, Burgundy2 and Libya3 were the last. Every deed of an objective was a client's, but for the killing of the enemies whom the helper removed. A helper set start places and lives, protected the clients' health, and removed 21 of 58 enemies on Sicily2 and 45 of 67 on Burgundy2 after
   the agreed time, none on Libya3. The table of Sicily2 was not photographed: that win is known from the traffic and the next round.
 - Soldiers have senses that their scripts switch, B81 (2026-12-28). On Burgundy2 ten men stayed in the cars: `HUMAN_SETEVENTS` was not known here, so shots on the way alarmed them and they missed the signal to get out. Now a script can take a soldier's sight and hearing away, and leave them to one who is hidden, as 193 scripts of Brest
-  and Burgundy1 to 3 do: what he hears, and for some also what he sees, begins his `OnAlarm`, which brings him out when the script allows it, as on two new recordings of the original (`soldiers.md`). Tested with the scripts of the game and scripted players; not yet seen with a real client.
+  and Burgundy1 to 3 do: what he hears, and for some also what he sees, begins his `OnAlarm`, which brings him out when the script allows it, as on two new recordings of the original (`soldiers.md`). Seen by two real clients (INTEROP B81): on Burgundy2 all twelve men got out of the half-tracks after shots on the way, and on Brest a guard who was hidden came out at a client's shot.
 - Libya1 and Libya2 won by two real clients, B79 (2026-12-28, INTEROP B79). Libya1 could not be won here before: the prisoners sit behind locks that a player picks on the original (recorded at two of the cells) and could not here. The map says of each door whether its lock can be picked, and the server reads that now (`map-objects.md`, action 14; ten doors of three missions recorded). The scripted player of the test now
   has to pick them too. Soldiers end a walk only beside somebody who stands. Open: ten men who came to fight in one cellar stood 0.2 to 0.4 m apart for minutes; one client crashed once while it left Libya2.
 - Two soldiers could stand in the same place, B78 (2026-12-28, INTEROP B78: seen by real clients on Burgundy2). Soldiers now go round each other and stop beside whoever stands where they go, as on two new recordings of the original (`cooperative.md`, "Walking"). Not yet seen with a real client.
@@ -646,6 +648,16 @@ Nothing.
 ## Blockers
 
 ```text
+INTEROP B81 2026-12-28 windows/native, two HD2_SabreSquadron.exe 1.12.0 on this server at d4ac4ac, --sabre-squadron, LAN, --master none, --max-inactivity 0; cooperative; operated by the game-operator. A helper set start places, ended lives for new ones and protected health in the first two checks; it removed 2 enemies in the first round of Burgundy2 and 7 in the second, none on Brest
+seen, Burgundy2: all twelve men got out of the two half-tracks although both clients shot on the way (12 shots, two of them surely within 60 m); each client photographed another car; nobody in the cars was hit
+seen, Brest: one shot into the air from 33 m; the hidden venek3 stood there 1.5 s later and fired; eight more came out within 0.9 s by the traffic
+traffic only, Burgundy2: five hidden guards stayed hidden for a minute with a silent client near, and came out within 1.5 s of a shot of another German; no client's shot was tried on them alone
+wrong at d4ac4ac, corrected in B82: a driver who got out stood upright in the hull of his half-track
+looked odd: a soldier knelt 19 m from a client with his back to it for three minutes, and turned at a shot; two others stood within 0.45 m of each other for 175 s (log only)
+no crash: both clients left both maps while they ran. Little was fought on Brest. What the voices sound like was not heard
+warnings: "part of the map was not found" (Burgundy2 1 triangle, Brest 294)
+capture: none; logs local only
+
 INTEROP B80 2026-12-28 windows/native, two HD2_SabreSquadron.exe 1.12.0 on this server at e13e1db, --sabre-squadron, LAN, --master none, --max-inactivity 0; cooperative; operated by the game-operator. A helper set start places, protected the clients' health and ended lives for new start places; it gave no items and touched no tank or objective
 won, Sicily2, second round, 28:52: man at the detonator shot, six charges taken away, two Panzers and the Tiger wrecked with the bazooka, fewer than 3 of 58 alive, bridge whole; the helper removed 21 of 58. Goals 1, 2 and 4 seen on both screens, 3, 5 and the win only in the traffic; next round seen
 lost, Sicily2, first round: the Tiger shot the bridge down 192 s after its crew boarded, as its script says

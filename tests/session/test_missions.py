@@ -25,6 +25,7 @@ from hd2server.gamefiles.scene import Vector
 from hd2server.session import messages, vehicles
 from hd2server.session.cooperative import Cooperative
 from hd2server.session.explosions import Explosive
+from hd2server.session.gunners import get_in, get_out
 from hd2server.session.loadout import parse_loadout
 from hd2server.session.maps import playable
 from hd2server.session.messages import ALLIES, FAILED
@@ -264,6 +265,38 @@ async def _ride(game: _Game) -> None:
         player.position = _NOWHERE
         await game.wait(1)
     assert [one.post.name for one in soldiers if one.seat is not None] == []
+
+
+# Where the original put who got out of hakl2 on Burgundy2, by the seat (recorded on 2026-12-28).
+_BESIDE_HAKL2 = (
+    (221.51, -1.97, -30.36),
+    (218.40, -1.34, -28.20),
+    (218.83, -1.31, -27.51),
+    (222.16, -1.95, -29.35),
+    (219.33, -1.28, -26.80),
+    (222.64, -1.91, -28.61),
+)
+
+
+@pytest.mark.skipif(not (GAME_DIR / "SabreSquadron.dta").exists(), reason="game dir not present")
+def test_who_gets_out_stands_beside_the_car(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def play() -> None:
+        game = _Game("co_burgundy2", monkeypatch)
+        body = game.fight.troops.named("gumak")
+        entity = game.points.entities["hakl2"]
+        assert body is not None
+        for seat, place in enumerate(_BESIDE_HAKL2):
+            get_in(game.fight, body, entity, seat)
+            assert body.seat == (entity, seat)
+            get_out(game.fight, body)
+            assert body.seat is None
+            assert body.position == pytest.approx(place, abs=0.25)
+
+    loop = _QuickLoop()
+    try:
+        loop.run_until_complete(play())
+    finally:
+        loop.close()
 
 
 @pytest.mark.skipif(not (GAME_DIR / "SabreSquadron.dta").exists(), reason="game dir not present")

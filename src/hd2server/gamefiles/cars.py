@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from itertools import product
 from math import tau
 from struct import unpack_from
 
@@ -37,7 +38,15 @@ _RESISTANCES = {
 }
 _SEAT = re.compile(r"seat(\d\d)$", re.IGNORECASE)
 _BARREL = re.compile(r"barrel(\d\d)_\d\d$", re.IGNORECASE)  # The number of the seat.
+_HULL = re.compile(r"bodycolb\d*$", re.IGNORECASE)  # The boxes that things run into.
+_WAY_OUT = re.compile(r"seat(\d+)", re.IGNORECASE)  # In the properties of a seat: its marks.
 _WEAPON = re.compile(r"itemid(\d+)", re.IGNORECASE)  # In the properties of a barrel.
+# [CONFIRMED: experiment, 2026-12-28, 21 cars of ten models] Who gets out stands beside his seat, or at a
+# corner of the tail if the seat has the mark 9. How far off is fitted to nine of them, from half of the
+# width: within 0.12 m, but 0.5 m too far for one Kübelwagen. The rule of the original is [UNKNOWN].
+_BESIDE = 1.564, 0.414
+_TAIL_MARK = "9"
+_BEHIND = 0.59, 0.63  # Metres beside and behind the hull; only seen with the Opel truck.
 _WHEELS = ("dwhl", "dwhr")  # Starts of the names of the nodes around the left and right wheels.
 
 
@@ -63,6 +72,8 @@ class CarModel:
     power: float = 0.0  # 110 for a truck, 550 for the Tiger [UNKNOWN in what].
     gears: tuple[Gear, ...] = ()
     reverse: float = 0.0  # The ratio.
+    # Where who leaves a seat stands: to the right and to the front, in the car's coordinates.
+    exits: Mapping[int, tuple[float, float]] = field(default_factory=dict, compare=False)
 
     def engine(self, speed: float, gear: int) -> float:
         """Return the share of its top speed at which the engine turns; gear -1 is backwards."""
@@ -115,6 +126,7 @@ def read_car(data: bytes, nodes: Sequence[Node], armour: Armour | None = None) -
         _real(definition, _POWER),
         gears,
         _real(definition, _REVERSE_GEAR),
+        read_exits(nodes),
     )
 
 
@@ -127,6 +139,44 @@ def read_weapons(nodes: Sequence[Node]) -> dict[int, int]:
     }
 
 
+def read_exits(nodes: Sequence[Node]) -> dict[int, tuple[float, float]]:
+    """Return where who leaves each seat of a car stands, if the model tells its size."""
+    hull = [
+        _in_car(nodes, node, place)
+        for node in nodes
+        if _HULL.match(node.name)
+        for place in (*node.vertices, *(product(*zip(*node.box, strict=True)) if node.box else ()))
+    ]
+    if not hull:
+        return {}
+    half = (max(x for x, _, _ in hull) - min(x for x, _, _ in hull)) / 2
+    tail = min(z for _, _, z in hull)
+    marks = {
+        int(found[1]): said[1]
+        for node in nodes
+        if (found := _SEAT.match(node.name)) and (said := _WAY_OUT.match(node.properties))
+    }
+    exits = {}
+    for seat, (x, _, z) in read_seats(nodes):
+        side = -1 if x < 0 else 1  # From the middle to the right.
+        if _TAIL_MARK in marks.get(seat, ""):
+            exits[seat] = side * (half + _BEHIND[0]), tail - _BEHIND[1]
+        else:
+            exits[seat] = side * (_BESIDE[0] * half + _BESIDE[1]), z
+    return exits
+
+
+def _in_car(nodes: Sequence[Node], node: Node, place: Vector) -> Vector:
+    """Turn a place in a node into the car's coordinates."""
+    place, parent = node.place.apply(place), node.parent
+    for _ in nodes:  # A damaged model could go round in circles.
+        if not parent:
+            break
+        place = nodes[parent - 1].place.apply(place)
+        parent = nodes[parent - 1].parent
+    return place
+
+
 def read_seats(nodes: Sequence[Node]) -> tuple[tuple[int, Vector], ...]:
     """Return the seats of a car or mounted gun and where they are, in the model's coordinates.
 
@@ -135,14 +185,7 @@ def read_seats(nodes: Sequence[Node]) -> tuple[tuple[int, Vector], ...]:
     seats = {}
     for node in nodes:
         if found := _SEAT.match(node.name):
-            place = node.place.position
-            parent = node.parent
-            for _ in nodes:  # A damaged model could go round in circles.
-                if not parent:
-                    break
-                place = nodes[parent - 1].place.apply(place)
-                parent = nodes[parent - 1].parent
-            seats[int(found[1])] = place
+            seats[int(found[1])] = _in_car(nodes, node, (0.0, 0.0, 0.0))
     return tuple(sorted(seats.items()))
 
 
