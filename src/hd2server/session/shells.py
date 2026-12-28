@@ -2,7 +2,7 @@
 
 [CONFIRMED: static, 0x4670C0, 0x4655A0; experiment] A shell leaves with the speed of its weapon, flies
 straight for one pass and falls faster with every pass. It goes through what costs less than its power, such
-as leaves and glass, and goes off at everything else. One that has flown 600 m is gone. That of a gun on
+as leaves and glass, and goes off at everything else, also at a closed door that costs less. One that has flown 600 m is gone. That of a gun on
 wheels or on the ground flies the first tenth of a second at once.
 """
 
@@ -120,7 +120,20 @@ class Shells:
     def _wall(
         self, shell: _Shell, shot: Shot, length: float, first: float
     ) -> tuple[float, Vector] | None:
-        """Return how far it is to a wall that stops the shell, and where it goes off there.
+        """Return how far it is to a wall or closed door that stops the shell, and where it goes off."""
+        doors = self._fight.solids_and_doors
+        door = doors.first_door(shot.muzzle, shot.direction, min(first, length))
+        if door is None:
+            return self._fixed(shell, shot, length, first)
+        found = self._fixed(shell, shot, length, door.distance)
+        if found is not None and found[0] <= door.distance:
+            return found
+        return door.distance, _before(shot, door.distance, door.normal)
+
+    def _fixed(
+        self, shell: _Shell, shot: Shot, length: float, first: float
+    ) -> tuple[float, Vector] | None:
+        """Return the same for the walls and the scenery alone.
 
         [CONFIRMED: static, 0x4655A0] Scenery on the way stops it like a wall, and breaks in any case.
         Nothing breaks behind ``first``, where the shell meets something else.
@@ -148,9 +161,15 @@ class Shells:
             start += surface.distance + _PAST
         else:
             return None
-        x, y, z = _along(shot, start + surface.distance)
-        a, b, c = (part * _FROM_SURFACE for part in surface.normal)
-        return start + surface.distance, (x + a, y + b, z + c)
+        distance = start + surface.distance
+        return distance, _before(shot, distance, surface.normal)
+
+
+def _before(shot: Shot, way: float, normal: Vector) -> Vector:
+    """Return where a shell goes off that meets a surface."""
+    x, y, z = _along(shot, way)
+    a, b, c = (part * _FROM_SURFACE for part in normal)
+    return x + a, y + b, z + c
 
 
 def _along(shot: Shot, way: float) -> Vector:

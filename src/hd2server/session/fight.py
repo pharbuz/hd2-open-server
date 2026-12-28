@@ -145,13 +145,18 @@ class Fight:
         obstacles = self.points.obstacles if self.points else ()
         return Solids(self.walls, self.targets, obstacles, self.scenery.things)
 
+    @property
+    def solids_and_doors(self) -> Solids:
+        """Return also the closed doors, which cost more to find."""
+        return replace(self.solids, doors=self.doors.closed())
+
     def in_the_way_of(self, shooter: Body, victim: Body | None = None) -> Solids:
         """Return what can stop the shots of a player.
 
         [CONFIRMED: experiment] A mounted gun takes nothing from them when the shooter or the one
         who is hit sits at it.
         """
-        solids = replace(self.solids, doors=self.doors.closed())
+        solids = self.solids_and_doors
         manned = {peer.seat[0] - FIRST_ENTITY for peer in (shooter, victim) if peer and peer.seat}
         if not manned:
             return solids

@@ -2,7 +2,7 @@
 
 ``tree.klz`` has only the walls. Barrels, mounted guns, ladders and the like stand in the way by the shapes
 of their own models; tanks, planes and barrels until they are destroyed. A wreck stops only grenades. Evidence:
-docs/reference/session-transport-31568.md, "Things in the way".
+docs/reference/session-transport-31568.md, "Things in the way" and "Doors in the way".
 """
 
 from __future__ import annotations
@@ -29,10 +29,14 @@ class Solids:
         """Return what a grenade meets first; it touches the boxes around a thing."""
         maps = [body for target in self.targets if (body := target.body) is not None]
         maps += (obstacle.body for obstacle in self.obstacles)
+        maps += (leaf for leaf, _ in self.doors)
         if self.walls is not None:
             maps.append(self.walls)
-        met = (solid.first_surface(origin, direction, length) for solid in maps)
-        return min((it for it in met if it is not None), key=lambda it: it.distance, default=None)
+        return _first(maps, origin, direction, length)
+
+    def first_door(self, origin: Vector, direction: Vector, length: float) -> Surface | None:
+        """Return the closed door that a shell meets first; it stops there, whatever that costs."""
+        return _first([leaf for leaf, _ in self.doors], origin, direction, length)
 
     def power_lost(self, origin: Vector, direction: Vector, length: float) -> float:
         """Return what a bullet loses on its way, ``inf`` when something stops it."""
@@ -90,6 +94,13 @@ class Solids:
                     found = _nearest(fragment.skins, origin, direction, length)
                     if found is not None:
                         yield (*found, fragment)
+
+
+def _first(
+    solids: Sequence[GameMap], origin: Vector, direction: Vector, length: float
+) -> Surface | None:
+    met = (solid.first_surface(origin, direction, length) for solid in solids)
+    return min((it for it in met if it is not None), key=lambda it: it.distance, default=None)
 
 
 def _nearest(
