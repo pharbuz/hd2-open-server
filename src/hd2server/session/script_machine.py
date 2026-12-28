@@ -180,7 +180,7 @@ class Machine:
                 "onuse",
                 "onalarm",
             }:  # Like a signal, they do not wake one that is over.
-                script.is_over = False  # [CONFIRMED: static, 0x43E600]
+                script.is_over = False  # [CONFIRMED: static, 0x43E540, 0x43E710]
             script.begin(handler)
 
     def waits_for(self, thing: str, errand: object) -> bool:
@@ -286,6 +286,7 @@ class Machine:
             case "endscript":
                 # [CONFIRMED: experiment on Burgundy3, soldiers and things] No signal and nothing that
                 # it waits for counts any more; its death, or the end of an alarm, wakes it again.
+                # The original still does the rest of a ``block``; no script of the game has any there.
                 script.at, script.is_over = None, True
                 self._game.call(script, name, ())
             case "disablewhenevers":

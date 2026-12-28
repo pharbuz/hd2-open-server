@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 
 from hd2server.gamefiles.script_language import Value
 from hd2server.gamefiles.sounds import NO_SPEECH_LENGTH
-from hd2server.session import gunners, script_calls
+from hd2server.session import explosions, gunners, script_calls
 from hd2server.session.bodies import Body
 from hd2server.session.explosions import Explosive
 from hd2server.session.messages import ALLIES, AXIS, Animation
@@ -30,6 +30,7 @@ if TYPE_CHECKING:
 
 _TOO_LATE = 1.0  # Seconds that are not made up for when the server stood still; local policy.
 _THOUSANDTHS = 1000  # Of a second, a metre and a unit of power.
+_KNEE = 0.5  # Metres above the ground at which a wall counts for a step aside; local policy.
 _NOWHERE = 1000  # Metres to somebody dead [CONFIRMED: static, 0x43F320].
 _PLAYER = "player "  # Before the slot, where a script keeps somebody in a variable.
 _ENEMY = 2  # The party.
@@ -73,12 +74,20 @@ class MapScripts:
         """Make the passes that are due."""
         if self._next is None or now - self._next > _TOO_LATE:
             self._next = now
-        walked = self._fight.troops.walk(now, self._fight.doors)
+        walked = self._fight.troops.walk(now, self._fight.doors, self._is_open)
         for thing, errand in (*walked, *self._fight.drivers.go(now)):
             self.go_on(thing, errand)
         while self._next <= now:
             self._next += PASS
             self.go_through()
+
+    def _is_open(self, start: Vector, end: Vector) -> bool:
+        """Tell whether somebody can step from one place to another beside him."""
+        walls = self._fight.walls
+        x, y, z = start
+        return walls is None or explosions.is_clear(
+            walls, (x, y + _KNEE, z), (end[0], y + _KNEE, end[2])
+        )
 
     def go_on(self, thing: str, errand: object) -> None:
         """Let a script go on that waits for something that will not end any more."""
