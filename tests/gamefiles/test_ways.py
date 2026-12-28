@@ -16,15 +16,19 @@ _MARK = 0x7ED00109
 def _file(
     points: list[tuple[tuple[float, float, float], list[tuple[int, int]]]],
     names: list[tuple[int, bytes]],
+    doors: list[tuple[int, bytes]] | None = None,
 ) -> bytes:
-    body = b""
-    for place, links in points:
+    body, doors = b"", doors or []
+    at_doors = {point for point, _ in doors}
+    for number, (place, links) in enumerate(points):
         # A radius of 1.5 metres, and a flag besides the number of links.
-        body += pack("<3f7xBH10x", *place, 24, len(links) | 0x40)
+        kind = number in at_doors
+        body += pack("<3f7xBHB9x", *place, 24, len(links) | 0x40, kind)
         body += b"".join(pack("<2H", *link) for link in links)
     body += b"".join(pack("<H16s", point, name) for point, name in names)
+    body += b"".join(pack("<H", point) + name + b"\0" for point, name in doors)
     count = sum(len(links) for _, links in points)
-    return pack("<7I", _MARK, 28 + len(body), len(points), count, len(names), 0, 0) + body
+    return pack("<7I", _MARK, 28 + len(body), len(points), count, len(names), 0, len(doors)) + body
 
 
 # A square whose third side is long: 0 - 1 - 2, and 0 - 3 - 2.
@@ -48,6 +52,14 @@ def test_points_links_and_names() -> None:
     assert (ways.named("GUARD_01"), ways.named("guard_02")) == (2, None)
     # The program compares sixteen characters.
     assert ways.named("A_Name_of_16_bytes_and_more") == 0
+
+
+def test_doors_between_two_points() -> None:
+    line = [((x, 0.0, 0.0), [(n, 224) for n in ends]) for x, ends in ((0, [1]), (2, [0]), (9, []))]
+    # The last point is beside the door too, but no way leads there from the others.
+    ways = read_ways(_file(line, [], [(0, b"F_Door"), (1, b"F_Door"), (2, b"F_Door")]))
+    assert ways.doors == {(0, 1): "f_door", (1, 0): "f_door"}
+    assert read_ways(_SQUARE).doors == {}
 
 
 def test_nearest_point() -> None:
@@ -100,11 +112,12 @@ def test_points_within_reach() -> None:
         b"\0" + _SQUARE[1:],
         _file([((0.0, 0.0, 0.0), [(1, 224)])], []),
         _file([((0.0, 0.0, 0.0), [])], [(1, b"nowhere")]),
+        _file([((0.0, 0.0, 0.0), [])], [], [(0, b"a door without an end")])[:-1],
         _file([((0.0, float("nan"), 0.0), [])], []),
     ],
 )
 def test_damaged_file(data: bytes) -> None:
-    with pytest.raises(ValueError, match="way|name"):
+    with pytest.raises(ValueError, match="way|name|subsection"):
         read_ways(data)
 
 

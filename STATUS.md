@@ -34,6 +34,8 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
+- Sicily1 won by two real clients, Burgundy3 played to the end of the round twice, B74 (2026-12-28, INTEROP B74). What it showed, each compared with recordings of the original: a guard executed prisoners after his death, because signals still reached a soldier
+  after `EndScript`; soldiers walked through closed doors, now they open them (`cooperative.md`, "Doors on the way"). That the third objective of Burgundy3 is lost by an early visit is so on the original too (`objectives.md`). Verified by recordings and unit tests; not yet seen again with a real client.
 - Closed doors stop grenades and shells, B73 (2026-12-28, "Doors in the way"): recorded on both original servers with a No. 69 and a bazooka at doors of four materials and without one; a unit test with three of the doors. Doors give no shelter from explosions, on both. Not matched: a rocket at one open armoured door goes off there on the original.
 - What a late player hears of a backpack on the ground is recorded, B72 (2026-12-28): the backpack without what is in it, as here. A round thing of a map without a size is refused while loading.
 - Bushes, street lamps and columns of a map stop shots and looks, B71 (2026-12-28, `gamefiles/game_map.py`, `docs/reference/map-geometry.md`): the spheres and cylinders of its collision file are read, on Sicily1, Sicily2, London, Libya1, Burma1, Czech1 and others. Rule from the program,
@@ -631,6 +633,19 @@ Nothing.
 ## Blockers
 
 ```text
+INTEROP B74 2026-12-28 windows/native, two HD2_SabreSquadron.exe 1.12.0 on this server at 6d800c2, --sabre-squadron, LAN, --master none, --max-inactivity 0; Sicily1 and Burgundy3 cooperative; operated by the game-operator. A helper set start places and loss of health; every deed of the missions was done by a client
+reached, Sicily1: ten charges laid by both players, flags and texts of the fuel, the ammunition and a gun, mission won after 744 s, table on both screens, next round after 15.6 s with everything back; a client that joins again has the right flags, clock and dynamite. Soldiers took two charges away, which had to be laid again
+reached, Burgundy3: radio blown up, code tables taken, both prisoners of the farm found, end of the round and table twice, everything back in the new round
+not reached, Burgundy3: the third objective, prisoners in the bunker: once shot by the player himself, once executed by a dead guard (fault of this server), once by the living guard
+wrong, corrected afterwards and not yet seen again: the dead guard; soldiers walk through the closed door f_door_wood09
+seen: a dropped M1 Garand lies at the same place on both screens (floor nearly even; no slope tried)
+seen on one screen: a grenade goes off at the closed wooden door, which stays whole; a soldier behind it is wounded
+not tried: a rocket at a door; joining late on Burgundy3
+warnings: "part of the map was not found" (Sicily1, 1 triangle)
+capture: none; logs local only
+```
+
+```text
 INTEROP B69 2026-12-28 windows/native, two HD2_SabreSquadron.exe 1.12.0 on this server at cc9c975 and f900115, --sabre-squadron, LAN, --master none, --max-inactivity 0; Africa1 deathmatch, Arctic1, Africa3 and Africa4 objectives, --round-limit 25; operated by the game-operator. A helper set start places, respawn time and loss of health; it did no deed of an objective
 reached: a mine disarmed by another player and by its owner (4.0 s, gone without going off, nobody hurt afterwards; for the owner's one on the other screen by the log only)
   Arctic1: five charges taken away by the menu, 4.0 s each, one by an Axis player (it counts for the Allies); flags, texts, 15 points, won, table, next round with the charges back (two looked at, three by the state and the maps); fence cut with pliers; also won by the Axis when the only attacker died
@@ -712,7 +727,7 @@ capture: local only
 - When the last player leaves within seconds after a map change, reading the next map can stop all answers for 1-3 s.
 - The weather of Normandy, which stays off, is not sent.
 - Without `--game-dir` Africa1 has room for 16 players and the other maps cannot be played.
-- Of the maps besides Africa1 only some were tried with a real client, among them Burma1, Africa5, Czech4 and Czech1 (objectives).
+- Not every map was tried with a real client. Won with real clients: the missions Burgundy1, Brest and Sicily1, and with objectives Arctic1, Africa3 and Africa4; the other six missions were won by scripted players only.
 - Damage to cars: a player who joins late sees no broken windows or parts (as on the original), and parked
   cars can stand up to 14 cm higher or lower than on the original. All differences: "Damage to cars" in the
   transport document.

@@ -9,7 +9,8 @@ docs/reference/cooperative.md, "Walking".
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from enum import IntEnum
 from math import atan2, degrees, hypot, pi
 
@@ -65,7 +66,10 @@ class Walk:
     """Somebody on the way."""
 
     route: list[tuple[Vector, float]]  # The points that are still ahead, with their radii.
-    waits: float  # Seconds until the turn is over.
+    waits: float  # Seconds until the turn is over, or what it does at a door.
+    doors: Mapping[Vector, int] = field(default_factory=dict)  # Places on the way before doors.
+    door: int | None = None  # The one that it stands at.
+    opens: bool = False  # Its hand is on that.
 
     @classmethod
     def begin(
@@ -75,8 +79,9 @@ class Walk:
         route: list[tuple[Vector, float]],
         gait: Gait,
         stance: int,
+        doors: Mapping[Vector, int] | None = None,
     ) -> Walk:
-        walk = cls(route, 0.0)
+        walk = cls(route, 0.0, doors or {})
         walk.waits = _turning_time(angle_between(walk.heading(position, yaw), yaw), gait, stance)
         return walk
 
@@ -87,9 +92,14 @@ class Walk:
         return atan2(z, x) if x or z else yaw
 
     def go(self, position: Vector, metres_a_second: float, seconds: float) -> Vector:
-        """Return where somebody is after some seconds; the route is empty at the end."""
+        """Return where somebody is after some seconds; the route is empty at the end.
+
+        It ends at a door, which somebody else has to look after.
+        """
         turning = min(self.waits, seconds)
         self.waits -= turning
+        if self.door is not None:
+            return position
         left = metres_a_second * (seconds - turning)
         while self.route and left > 0:
             aim = self._aim(position)
@@ -103,6 +113,9 @@ class Walk:
                 position = (x, y, z)
             if part == way:
                 del self.route[: aim + 1]
+                if (door := self.doors.get(end)) is not None:
+                    self.door = door
+                    break
             elif aim and _is_behind(self.route[0][0], position, end):
                 del self.route[0]
         return position
@@ -113,7 +126,7 @@ class Walk:
         [CONFIRMED: experiment] To the second one as soon as the straight line there passes the
         first one within its radius.
         """
-        if len(self.route) == 1:
+        if len(self.route) == 1 or self.route[0][0] in self.doors:
             return 0
         (first, radius), (second, _) = self.route[:2]
         return int(_beside(first, position, second) <= radius)

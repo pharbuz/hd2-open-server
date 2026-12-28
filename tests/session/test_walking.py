@@ -344,3 +344,35 @@ def test_guards_on_the_walls_of_libya1_as_recorded() -> None:
                     at_x, _, at_z = bodies[number].position
                     # At most a metre beside the track, and a second late.
                     assert dist((at_x, at_z), (x, z)) < 1.0
+
+
+@pytest.mark.skipif(not (GAME_DIR / "SabreSquadron.dta").exists(), reason="game dir not present")
+def test_soldier_opens_the_doors_on_his_way_as_recorded() -> None:
+    """The original on Burgundy3, 2026-12-28: the second door was locked, and stayed so."""
+    with GameFiles(GAME_DIR, sabre=True) as files:
+        points = playable(load_objects(MapModels(files, "co_burgundy3")), "co_burgundy3")
+    names = {points.entities[name]: name for name in ("f_door_wood09", "f_door_wood06")}
+    names |= {points.entities[name]: name for name in ("f_door_wood07", "f_door_wood10")}
+    script = 'Door_Lock("f_door_wood06", true); Delay(500); HUMAN_Move("19_ad");'
+    stage = Stage(players=0)
+    stage.set_points(replace(points, programs={"bur03_20": read_code(script)}))
+    fight, opened = stage.fight, dict[int, float]()
+    soldier = next(b for b in fight.troops.bodies.values() if b.post.name == "bur03_20")
+    stood: dict[int, tuple[float, float]] = {}
+    for _ in range(50 * 20):
+        stage.play(0.05)
+        for entity in names:
+            if entity in fight.used and entity not in opened:
+                opened[entity] = stage.now
+                stood[entity] = (soldier.position[0], soldier.position[2])
+    assert [names[entity] for entity in opened] == list(names.values())
+    first, *later = opened.values()
+    # 15.6, 21.7 and 29.8 seconds after the first one there, where he goes a step back from a leaf.
+    assert [time - first for time in later] == pytest.approx([15.6, 21.7, 29.8], abs=2.0)
+    assert list(stood.values())[1:] == [
+        pytest.approx(place, abs=0.2) for place in ((-3.18, 1.52), (0.06, -3.99), (5.9, 2.19))
+    ]
+    second = points.entities["f_door_wood06"]
+    assert next(d for d in fight.doors.now(points.world).things if d.entity == second).locked  # type: ignore[union-attr]
+    end = points.ways.named("19_ad")
+    assert end is not None and dist(soldier.position, points.ways.points[end]) < 0.1

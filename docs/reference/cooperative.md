@@ -213,11 +213,17 @@ Little-endian. Header of seven `u32`: mark `0x7ED00109`, length, number of point
 
 * **Points**, 32 bytes each: position (3 `f32`), 7 bytes [UNKNOWN], `u8` radius in 1/16 m (0x5692C0), `u16` flags whose low six bits count the links, a byte [UNKNOWN], three bytes of cover, 6 bytes [UNKNOWN]. The bytes of cover (0x17 to 0x19) have a bit for each of eight directions (0x5125A0): something hides somebody there who lies, who crouches, who stands [CONFIRMED: static, 0x474F90; 97 to 99 % of the marked directions of 250 points are blocked within 20 m; who stands is only hidden where the other two are too]. The links follow at once: `u16` point, `u16` cost, about 224 for a metre. How far one can walk is the sum of the costs by 256 (0x50CD30).
 * **Names**, 18 bytes each: `u16` point and 16 characters. They are what `HUMAN_Move` names; the program compares 16 characters without regard to capitals (0x507F60). All of the more than 1300 such calls of the nine missions name a point of their map.
-* Then the names of frames (ladders, doors, machine guns) and actors with their points; not used here.
+* Then the names of frames and of actors with their points: `u16` point and the name up to a zero. They are doors, ladders and mounted guns; a door has two points of the kind 1 (byte 0x16), one on each side,
+  which are linked (gates and cabinets of Africa5 and Arctic more). Read for the doors.
 * **Roads:** behind the length of all this the same begins once more, for vehicles. All points that `HUMAN_Drive` names are there. Libya2 has 500, Libya1 8, Brest none.
 
 **Which way** (0x50E950) [CONFIRMED: static; experiment on Burgundy2]: the search always goes on from the point with the lowest cost so far plus a guess, 256 times the sum of the distances along the three axes. Links are
 looked at from the last to the first, of two equal points the later one comes first, and the search ends when it *sees* the last point. So it is not always the cheapest way.
+
+**Doors on the way** [CONFIRMED: experiment, Burgundy3 on the original, a soldier sent by our own script through four doors, three recordings, 2026-12-28; `session/troops.py`]. Before a closed door a soldier stops, 0.6 m from its middle (0.57 to 0.64). 0.55 s
+later everybody hears that the door is open, and nothing of his hand. He goes on when it has opened, 1.0 to 1.2 s after that. A door that stands open does not stop him. A door that was locked by `Door_Lock` opens in the same way; who joins
+then hears that it is open and locked. All closed by themselves after 15 s, as after a player. While a door opens he goes 0.2 to 0.8 m back, from one that opens towards him before it is told; here he stands, so that he was 1.3 to 1.8 s ahead after four
+doors. That soldiers who fight or search do the same is a [HYPOTHESIS]: they go the same ways. Until 2026-12-28 soldiers here walked through closed doors.
 
 ### Animations and faces [CONFIRMED: static, 0x59B190; experiment]
 

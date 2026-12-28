@@ -25,6 +25,8 @@ _AT_A_GUN = 11  # The kind of a point behind a mounted weapon [CONFIRMED: static
 _LINKS = 0x3F  # The bits of a point's flags that count its links.
 _NAME_LENGTH = 16
 _NAME = Struct(f"<H{_NAME_LENGTH}s")
+_AT_A_DOOR = 1  # The kind of the two points on both sides of a door [CONFIRMED: game files].
+_THING = Struct("<H")  # The point; behind it the name of the thing, up to a zero.
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,6 +39,8 @@ class Ways:
     radii: tuple[float, ...] = ()  # Metres around each point that are as good as the point.
     covered: frozenset[int] = frozenset()  # Points with cover on some side, if only for who lies.
     at_guns: frozenset[int] = frozenset()  # Points behind mounted weapons.
+    # The doors, in lower case, between two points that are linked, in both directions.
+    doors: Mapping[tuple[int, int], str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if len(self.radii) != len(self.points):
@@ -125,11 +129,11 @@ def read_roads(data: bytes) -> Ways:
 def read_ways(data: bytes) -> Ways:
     """Read ``check2.bin`` without the roads."""
     try:
-        mark, length, points, _, names, _, _ = _HEADER.unpack_from(data)
+        mark, length, points, _, names, *things = _HEADER.unpack_from(data)
         if mark != _MARK or length > len(data):
             raise ValueError("invalid file of ways")
         at, places, links, radii, covered = _HEADER.size, [], [], [], set()
-        at_guns = set()
+        at_guns, at_doors = set(), set()
         for number in range(points):
             x, y, z, radius, flags, kind, *cover = _POINT.unpack_from(data, at)
             at += _POINT.size
@@ -143,6 +147,8 @@ def read_ways(data: bytes) -> Ways:
             radii.append(radius * _RADIUS)
             if kind == _AT_A_GUN:
                 at_guns.add(number)
+            if kind == _AT_A_DOOR:
+                at_doors.add(number)
             if any(cover):
                 covered.add(number)
             links.append(tuple(ends))
@@ -154,8 +160,34 @@ def read_ways(data: bytes) -> Ways:
             if point >= points:
                 raise ValueError("a name of no point")
             named[name.split(b"\0")[0].decode("cp1250", "replace").lower()] = point
+        beside = _read_things(data[:length], at, sum(things))
     except error:
         raise ValueError("invalid file of ways") from None
+    doors = {
+        (a, b): name
+        for name, ends in beside.items()
+        for a in ends
+        for b in ends
+        if {a, b} <= at_doors and any(end == b for end, _ in links[a])
+    }
     return Ways(
-        tuple(places), tuple(links), named, tuple(radii), frozenset(covered), frozenset(at_guns)
+        tuple(places),
+        tuple(links),
+        named,
+        tuple(radii),
+        frozenset(covered),
+        frozenset(at_guns),
+        doors,
     )
+
+
+def _read_things(data: bytes, at: int, number: int) -> dict[str, list[int]]:
+    """Return the points at doors, ladders and mounted guns by the names of those."""
+    found: dict[str, list[int]] = {}
+    for _ in range(number):
+        (point,) = _THING.unpack_from(data, at)
+        end = data.index(b"\0", at + _THING.size)
+        name = data[at + _THING.size : end].decode("cp1250", "replace").lower()
+        found.setdefault(name, []).append(point)
+        at = end + 1
+    return found
