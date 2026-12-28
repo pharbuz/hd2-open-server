@@ -290,7 +290,14 @@ def test_who_gets_out_stands_beside_the_car(monkeypatch: pytest.MonkeyPatch) -> 
             assert body.seat == (entity, seat)
             get_out(game.fight, body)
             assert body.seat is None
-            assert body.position == pytest.approx(place, abs=0.25)
+            assert dist(body.position, place) < 0.25
+            assert body.position[1] == pytest.approx(place[1], abs=0.06)
+        # So does who leaves the gun of a car by himself.
+        get_in(game.fight, body, entity, 1)
+        game.fight.minds.begin(body)
+        game.fight.minds._minds[body.number].tactics.gunner._leave()
+        assert body.seat is None
+        assert dist(body.position, _BESIDE_HAKL2[1]) < 0.25
 
     loop = _QuickLoop()
     try:

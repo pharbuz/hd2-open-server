@@ -109,7 +109,7 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
 | B78 | DONE 2026-12-28, but for a real client. Soldiers do not stand in each other | B77 | INTEROP B78; two recordings of the original; tests with the same scripts |
 | B79 | The five missions that no real client had won. DONE 2026-12-28; the helper removed part of the enemies on Sicily2 and Burgundy2; the table of Sicily2 was not photographed | B78 | the table of the win on two screens; what stood in the way compared with the original |
 | B81 | DONE 2026-12-28. Scripts switch a soldier's senses, also of one who is hidden (`HUMAN_SETEVENTS`) | B79 | read in the program; two recordings of the original; the ride of Burgundy2 in a test that failed before; INTEROP B81 |
-| B82 | DONE 2026-12-28, but for a real client. Who gets out of a car stands beside it, not in it. Open: how the original finds the distance (fitted here), and what it does when the place is taken | B81 | three recordings of the original with 21 cars; the places of one of them in a test |
+| B82 | DONE 2026-12-28, but for a real client. Who gets out of a car stands beside it, not in it. Open: how the original finds the distance (fitted here), and what it does when the place is taken | B81 | three recordings of the original with 27 cars; the places of one of them in a test |
 | B11 | ~~Normalize line endings~~ DONE 2026-12-21 (`.gitattributes`, `* text=auto`) | — | no CRLF-only diffs across Windows/macOS |
 
 ## Cross-cutting risks

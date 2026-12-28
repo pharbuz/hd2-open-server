@@ -41,9 +41,10 @@ _BARREL = re.compile(r"barrel(\d\d)_\d\d$", re.IGNORECASE)  # The number of the 
 _HULL = re.compile(r"bodycolb\d*$", re.IGNORECASE)  # The boxes that things run into.
 _WAY_OUT = re.compile(r"seat(\d+)", re.IGNORECASE)  # In the properties of a seat: its marks.
 _WEAPON = re.compile(r"itemid(\d+)", re.IGNORECASE)  # In the properties of a barrel.
-# [CONFIRMED: experiment, 2026-12-28, 21 cars of ten models] Who gets out stands beside his seat, or at a
+# [CONFIRMED: experiment, 2026-12-28, 27 cars of ten models] Who gets out stands beside his seat, or at a
 # corner of the tail if the seat has the mark 9. How far off is fitted to nine of them, from half of the
-# width: within 0.12 m, but 0.5 m too far for one Kübelwagen. The rule of the original is [UNKNOWN].
+# width: within 0.12 m, but 0.5 m too far for one Kübelwagen. The width does not decide it alone: three models
+# as wide as each other had 1.41, 1.75 and 1.89 m. The rule of the original is [UNKNOWN].
 _BESIDE = 1.564, 0.414
 _TAIL_MARK = "9"
 _BEHIND = 0.59, 0.63  # Metres beside and behind the hull; only seen with the Opel truck.
