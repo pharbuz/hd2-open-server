@@ -27,7 +27,7 @@ Early development. Implemented and covered by tests:
 - All eight deathmatch maps and all twelve occupation maps with their own start positions, doors, guns, cars and weather, read from your copy of the game.
 - Driving cars and firing mounted guns, cars that can be shot and blown up, also by heavy mines (with `--game-dir`); weapons that players drop, lose and take up.
 - Cooperative missions of Sabre Squadron with soldiers who walk where their scripts send them, who fight, search for the players and go back to their work, or give up (`--style cooperative`).
-- Doors that are locked and unlocked with a key or a lock pick, and things taken from the dead (these tried with scripted clients only).
+- Doors that are locked and unlocked with a key or a lock pick (real clients did both), and things taken from the dead (tried with scripted clients only).
 - Rounds that end by time or points and begin again after a warm-up; the next map after some rounds.
 
 Verified with real clients: two Windows clients on one LAN played Africa1 deathmatch together,

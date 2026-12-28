@@ -34,7 +34,7 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
-- Libya1 and Libya2 won by two real clients, B79 (2026-12-28, INTEROP B79). Libya1 could not be won here before: the prisoners sit behind locks that a player picks on the original (recorded at two of the cells) and could not here. The map says of each door whether its lock can be picked, and the server reads that now (`map-objects.md`, action 14; nine doors of three missions recorded). The scripted player of the test now
+- Libya1 and Libya2 won by two real clients, B79 (2026-12-28, INTEROP B79). Libya1 could not be won here before: the prisoners sit behind locks that a player picks on the original (recorded at two of the cells) and could not here. The map says of each door whether its lock can be picked, and the server reads that now (`map-objects.md`, action 14; ten doors of three missions recorded). The scripted player of the test now
   has to pick them too. Soldiers end a walk only beside somebody who stands. Open: ten men who came to fight in one cellar stood 0.2 to 0.4 m apart for minutes; one client crashed once while it left Libya2.
 - Two soldiers could stand in the same place, B78 (2026-12-28, INTEROP B78: seen by real clients on Burgundy2). Soldiers now go round each other and stop beside whoever stands where they go, as on two new recordings of the original (`cooperative.md`, "Walking"). Not yet seen with a real client.
   The same live check: no crash on Libya1, Libya2, Libya3 and Burgundy2, and the detonator of Sicily2 does nothing without charges.
@@ -648,6 +648,7 @@ won, Libya2, twice: crews of the guns dead, both at af2_obj, a car (opel4) broug
 wrong at 1dc1005, corrected: the cells of Libya1 could not be opened
 wrong: men who fight in one narrow place stand in each other
 crash: one client once, 2.4 s after it chose to leave Libya2 after three rounds, access violation at 0x006105B5; not again in one short try. Cause [UNKNOWN]
+not played with a real client: the last commit (711eef1, the byte that says which locks can be picked); the cells open under both rules
 warnings: "part of the map was not found" (Libya2, 71 triangles)
 capture: none; logs local only
 ```
