@@ -18,6 +18,11 @@ MASTER_ADDRESS = ("78.47.255.224", 27900)
 # divide them: the original sent one 20 s and 40 s after each.
 HEARTBEAT_INTERVAL = 60.0
 _PARTS = 3
+# [CONFIRMED: experiment, 2026-12-28] The original says up to three times that it is new, 10 s apart.
+# A query of anybody or a challenge of the master ends that; the signs of life begin 20 s after the
+# last time it said so.
+_ANNOUNCEMENTS, _ANNOUNCED_IN = 3, 6  # How often, and into how many parts the interval is divided.
+_MOST_LOCAL_IPS = 8  # Local policy; the original told all four of a computer.
 _SIGN_OF_LIFE = b"\x08"
 QUERY_PORT_OFFSET = 3
 _GAME_KEY = b"sK8pQ9"
@@ -121,6 +126,8 @@ class GameSpyMaster(asyncio.DatagramProtocol):
         self._local_ips: tuple[str, ...] = ()
         self._transport: asyncio.DatagramTransport | None = None
         self._timer: asyncio.TimerHandle | None = None
+        self._is_announcing = False
+        self._announced_at = 0.0  # In the loop's time.
 
     async def start(self) -> None:
         """Bind the query socket and announce a new server instance."""
@@ -132,8 +139,8 @@ class GameSpyMaster(asyncio.DatagramProtocol):
             lambda: self, local_addr=self._bind_address, family=socket.AF_INET
         )
         self._transport = transport
-        self._send_heartbeat(3)
-        self._timer = loop.call_later(self._interval / _PARTS, self._tick, 1)
+        self._is_announcing = True
+        self._announce(_ANNOUNCEMENTS)
 
     async def _discover_local_ips(self) -> tuple[str, ...]:
         host = self._bind_address[0]
@@ -141,25 +148,23 @@ class GameSpyMaster(asyncio.DatagramProtocol):
             return (host,)
         if self._master_address is None:
             return ()
-        addresses: dict[str, None] = {}
-        # UDP connect chooses the route's local interface without sending data.
+        # [CONFIRMED: experiment] The same addresses in the same order as the original told.
+        try:
+            _, _, known = await asyncio.to_thread(socket.gethostbyname_ex, socket.gethostname())
+        except OSError, UnicodeError:
+            known = []
+        found = [ip for ip in known if ip != "0.0.0.0" and not ip.startswith("127.")]
+        found = found[:_MOST_LOCAL_IPS]
+        # Some systems know their name only as 127.x or by an old address. UDP connect chooses the
+        # route's local interface without sending data.
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as route:
             try:
                 route.connect(self._master_address)
-                addresses[route.getsockname()[0]] = None
+                if (ip := route.getsockname()[0]) not in found:
+                    found = [*found[: _MOST_LOCAL_IPS - 1], ip]
             except OSError:
                 pass  # The host may be temporarily offline.
-        try:
-            results = await asyncio.get_running_loop().getaddrinfo(
-                socket.gethostname(), None, family=socket.AF_INET, type=socket.SOCK_DGRAM
-            )
-        except OSError:
-            results = []
-        for _, _, _, _, address in results:
-            ip = address[0]
-            if isinstance(ip, str) and ip != "0.0.0.0" and not ip.startswith("127."):
-                addresses[ip] = None
-        return tuple(addresses)[:2]
+        return tuple(found)
 
     def _send_heartbeat(self, statechanged: int) -> None:
         if self._transport is not None and self._master_address is not None:
@@ -167,6 +172,25 @@ class GameSpyMaster(asyncio.DatagramProtocol):
                 self._instance_id, self._info, self._local_ips, statechanged=statechanged
             )
             self._transport.sendto(packet, self._master_address)
+
+    def _announce(self, left: int) -> None:
+        self._send_heartbeat(3)
+        loop = asyncio.get_running_loop()
+        self._announced_at = loop.time()
+        if left > 1:
+            self._timer = loop.call_later(self._interval / _ANNOUNCED_IN, self._announce, left - 1)
+        else:
+            self._stop_announcing()
+
+    def _stop_announcing(self) -> None:
+        if not self._is_announcing:
+            return
+        self._is_announcing = False
+        if self._timer is not None:
+            self._timer.cancel()
+        self._timer = asyncio.get_running_loop().call_at(
+            self._announced_at + self._interval / _PARTS, self._tick, 1
+        )
 
     def _tick(self, part: int) -> None:
         if part == _PARTS:
@@ -185,6 +209,7 @@ class GameSpyMaster(asyncio.DatagramProtocol):
             response = build_challenge_response(data, self._instance_id)
         if response is not None:
             self._transport.sendto(response, addr)
+            self._stop_announcing()
 
     def _may_answer(self, data: bytes, ip: str) -> bool:
         """Keep forged requests from flooding whoever they name as their sender."""

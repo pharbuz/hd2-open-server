@@ -57,7 +57,7 @@ uv run python -m hd2server.server --port 31567 --name testgame
 
 The server uses UDP `port` (DirectPlay 8), `port + 1` (game session), `port + 3`
 (GameSpy), and with a master also `port + 2` (players of the internet list, before they join). On hosts with several network interfaces, bind the LAN address with `--host`.
-It announces itself to a community master server; use `--master none` to stay unlisted. For the announcement nothing has to be opened. Players from outside connect straight to your computer,
+It announces itself to a community master server; use `--master none` to stay unlisted. For the announcement nothing has to be opened. It names the local addresses of the computer (up to 8, also those of VPNs), as the original does; with `--host` only that one. Players from outside connect straight to your computer,
 so behind a router the four UDP ports usually have to be forwarded to it and allowed in its firewall. That a player from outside gets in was not tested yet.
 Events are logged to stderr as JSON lines. Ctrl+C or SIGTERM stops the server cleanly.
 
