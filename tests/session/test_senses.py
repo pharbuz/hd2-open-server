@@ -171,6 +171,35 @@ def test_without_senses_only_a_wound_alarms() -> None:
     assert _guard(stage).health < 400 and _alarm(stage) == 0x40
 
 
+_WAKES = "OnAlarm() { HUMAN_Suspend(0); }"
+
+
+@pytest.mark.parametrize(("switch", "wakes"), [("HUMAN_SETEVENTS(1); ", True), ("", False)])
+def test_a_hidden_soldier_with_senses_sees_and_hears(switch: str, wakes: bool) -> None:
+    """Recorded on Burgundy3 with scripts of our own, 2026-12-28."""
+    stage = _stage("HUMAN_Suspend(1); " + switch + _WAKES)
+    stage.play(0.5)
+    assert _guard(stage).is_hidden
+    assert _shoot_behind(stage, 10.0) == wakes
+    stage.play(0.5)
+    assert _guard(stage).is_hidden != wakes
+    stage = _stage("HUMAN_Suspend(1); " + switch + _WAKES)
+    _put(stage, 14.0)
+    stage.play(_READY + 1)
+    assert _guard(stage).is_hidden != wakes
+
+
+def test_a_bullet_past_a_hidden_soldier_does_not_wake_him() -> None:
+    """Recorded on Burgundy3: the same shot alarmed him when he was not hidden."""
+    past = Shot((1.0, 0.0, 0.0), (-19.0, 1.4, 0.35))
+    for hidden, alarm in (("HUMAN_Suspend(1); HUMAN_SETEVENTS(1); ", 0), ("", 1)):
+        stage = _stage(hidden + _ONLY_SHOTS_PAST)
+        stage.play(0.5)
+        _behind(stage)
+        _fire(stage, past)
+        assert _alarm(stage) == alarm
+
+
 def test_without_senses_nobody_dead_is_found() -> None:
     stage = _stage(_OFF + _ONLY_DEAD)
     _put(stage, 45.0)
@@ -206,13 +235,13 @@ def test_nobody_waits_longer_because_others_wake_up(phase: int) -> None:
     others = [stage.fight.troops.bodies[number] for number in range(95, 102)]
     last = stage.fight.troops.bodies[102]
     for body in others:
-        body.is_hidden = True
+        body.is_hidden, body.has_senses = True, False
     _put(stage, 500.0)
     stage.play(_READY + 2 + phase / 10)
     _put(stage, 20.0)
     stage.play(0.5)
     for body in others:
-        body.is_hidden = False
+        body.is_hidden, body.has_senses = False, True
     stage.play(0.7)
     assert last.is_alarmed
 

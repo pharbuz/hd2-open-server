@@ -129,21 +129,21 @@ class Senses:
 
     def _pairs(self) -> list[tuple[MapBody, Body]]:
         """Return who can look at whom, and hear him."""
-        awake = self._fight.troops.awake()
+        troops = self._fight.troops
         by_side: dict[frozenset[int], list[Body]] = {
             _ALLIES: [peer for peer in self._fight.peers.values() if peer.health],
             _ENEMIES: [],
         }
-        for body in awake:
+        for body in troops.awake():
             for side, members in by_side.items():
                 if body.post.party in side:
                     members.append(body)
         against = {_ALLIES: by_side[_ENEMIES], _ENEMIES: by_side[_ALLIES]}
         return [
             (body, other)
-            for body in awake
+            for body in troops.alert()
             for side, others in against.items()
-            if body.has_senses and body.post.party in side
+            if body.post.party in side
             for other in others
         ]
 
@@ -158,8 +158,8 @@ class Senses:
         return [
             (body, other)
             for other in dead
-            for body in troops.awake()
-            if body.has_senses and (body.number, other.number) not in self._known_dead
+            for body in troops.alert()
+            if (body.number, other.number) not in self._known_dead
             # Not quite the distance that counts, but without most of those who are too far away.
             and dist(body.position, other.position) <= _DEAD_VISIBLE + _TALLEST
         ]
@@ -290,8 +290,8 @@ class Senses:
         target = self._fight.minds.target_of(shooter)
         if target is None:
             return
-        for body in self._fight.troops.awake():
-            if body is not shooter and body.has_senses and _are_comrades(body, shooter):
+        for body in self._fight.troops.alert():
+            if body is not shooter and _are_comrades(body, shooter):
                 if self._hears(body, weapon, place):
                     # [HYPOTHESIS] Who fights already learns nothing new from it.
                     self._alarm(body, _COMRADE, target)
@@ -321,8 +321,8 @@ class Senses:
         """Alarm the enemies whom a bullet only just misses before it ends."""
         met = [body for _, body in hits]
         for body, other in self._pairs():
-            if other is not shooter or body in met:
-                continue
+            if other is not shooter or body in met or body.is_hidden:
+                continue  # Past a hidden one nothing flies [CONFIRMED: experiment on Burgundy3].
             away = _passes(shot, body.position, body.stance)
             if away is not None and away <= reach:
                 if self._fight.left_at(away, shooter, shot, weapon) > 0:

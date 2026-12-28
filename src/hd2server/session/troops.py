@@ -110,7 +110,7 @@ class MapBody(Body):
     temper: Temper = Temper.DEFENSIVE
     deeds: list[Deed] = field(default_factory=list)  # Since the last state.
     ignores: int = 0  # The types of alarm that its script does not want.
-    has_senses: bool = True  # Its script can take them away; a wound alarms it all the same.
+    has_senses: bool = True  # Its script switches them, also of one who is hidden.
     alarm: int = 0  # The type of the last one.
     is_raised: bool = False  # His weapon.
     alarmed_by: tuple[Body, Vector] | None = None  # Whoever it was, and where.
@@ -309,6 +309,10 @@ class Troops:
     def awake(self) -> list[MapBody]:
         """Return who can be seen and hit."""
         return [body for body in self.bodies.values() if body.health and not body.is_hidden]
+
+    def alert(self) -> list[MapBody]:
+        """Return who sees and hears [CONFIRMED: experiment on Burgundy3], hidden or not."""
+        return [body for body in self.bodies.values() if body.health and body.has_senses]
 
     def tell(self) -> None:
         """Tell everybody who was hidden or shown in this pass of the scripts, and who plays what."""

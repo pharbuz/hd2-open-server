@@ -34,10 +34,10 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
-- All nine missions are won by real clients, B79 (2026-12-28, INTEROP B80): Sicily2, Burgundy2 and Libya3 were the last. Every deed of an objective was a client's. A helper set start places and lives, protected the clients' health, and removed 21 of 58 enemies on Sicily2 and 45 of 67 on Burgundy2 after
+- All nine missions are won by real clients, B79 (2026-12-28, INTEROP B80): Sicily2, Burgundy2 and Libya3 were the last. Every deed of an objective was a client's, but for the killing of the enemies whom the helper removed. A helper set start places and lives, protected the clients' health, and removed 21 of 58 enemies on Sicily2 and 45 of 67 on Burgundy2 after
   the agreed time, none on Libya3. The table of Sicily2 was not photographed: that win is known from the traffic and the next round.
-- Passengers get out of their half-tracks, B81 (2026-12-28). On Burgundy2 ten men stayed in the cars: `HUMAN_SETEVENTS` was not known here, so shots on the way alarmed them and they missed the signal to get out. Now a script can take a soldier's sight and hearing away (`soldiers.md`). Tested with
-  the scripts of the game and scripted players; not yet seen with a real client.
+- Soldiers have senses that their scripts switch, B81 (2026-12-28). On Burgundy2 ten men stayed in the cars: `HUMAN_SETEVENTS` was not known here, so shots on the way alarmed them and they missed the signal to get out. Now a script can take a soldier's sight and hearing away, and give them to one who is hidden: those of 193 scripts of Brest
+  and Burgundy1 to 3 come out when they see or hear somebody, as on two new recordings of the original (`soldiers.md`). Tested with the scripts of the game and scripted players; not yet seen with a real client.
 - Libya1 and Libya2 won by two real clients, B79 (2026-12-28, INTEROP B79). Libya1 could not be won here before: the prisoners sit behind locks that a player picks on the original (recorded at two of the cells) and could not here. The map says of each door whether its lock can be picked, and the server reads that now (`map-objects.md`, action 14; ten doors of three missions recorded). The scripted player of the test now
   has to pick them too. Soldiers end a walk only beside somebody who stands. Open: ten men who came to fight in one cellar stood 0.2 to 0.4 m apart for minutes; one client crashed once while it left Libya2.
 - Two soldiers could stand in the same place, B78 (2026-12-28, INTEROP B78: seen by real clients on Burgundy2). Soldiers now go round each other and stop beside whoever stands where they go, as on two new recordings of the original (`cooperative.md`, "Walking"). Not yet seen with a real client.
