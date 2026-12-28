@@ -244,15 +244,15 @@ and the script goes on from there. He looks for a target and shoots on his own o
 * **`HUMAN_SETEVENTS(False)`** (0xF8, 0x4444D3, 0x598D30) [CONFIRMED: static] sets the bit 0x40000000 of `+0x50`: he neither sees nor hears, no bullet that passes alarms him (0x5B27C0, 0x5B2A20, 0x5B30A0).
   A wound still does, 0x599F90 does not ask for it. `True` (0x598D60) and `EndScript` (0x598E30) take the bit away. `HUMAN_Suspend` (0x5993A0) sets it when it hides him and takes it away when it wakes him. Both branches act only on a mind of kind 5, one that a script leads (0x5BF840, 0x5BF870); here they always do.
   On Burgundy2 it is for a ride: without it a shot on the way began the `OnAlarm` of the passengers, which takes the signal to get out from them (INTEROP B80).
-* **Hidden, but with senses:** 193 scripts of Brest and Burgundy1 to 3 say `HUMAN_Suspend(1); HUMAN_SETEVENTS(1);`. Such a one is not on the map, but what he sees or hears begins his `OnAlarm`, which wakes him.
+* **Hidden, but with senses:** 193 scripts of Brest and Burgundy1 to 3 say `HUMAN_Suspend(1); HUMAN_SETEVENTS(1);`. Such a one is not on the map, but what he sees or hears begins his `OnAlarm`, which wakes him in the end. Many on Brest and Burgundy2 heed only noises (types 2, 16, 256) and wait for a condition of their script.
   [CONFIRMED: experiment] on Burgundy3, 2026-12-28, scripts of our own:
 
-  | Soldier | A player 3 m away | A shot into the air 10 to 54 m away | A bullet 0.35 m beside him |
+  | Soldier | A player 3 m away | A shot into the air 10 to 54 m away | A bullet 0.3 to 0.35 m beside him |
   |---|---|---|---|
   | hidden, senses on | woke (`bur03_26`) | woke (`bur03_22`) | stayed hidden (`bur03_34`) |
-  | hidden | not tried | stayed hidden (`bur03_23`) | stayed hidden (`bur03_35`) |
+  | hidden | not tried | stayed hidden (`bur03_23`) | stayed hidden (`bur03_35`, no control) |
   | on the map | alarmed (`bur03_26`) | alarmed (`bur03_24`) | alarmed (`bur03_34`) |
-  | on the map, senses off | not tried | nothing (`bur03_25`) | nothing (`bur03_35`) |
+  | on the map, senses off | not tried | nothing (`bur03_25`) | nothing (`bur03_35`, no control) |
 
 * `HUMAN_SETAIMODE_Aggressive`, `_Defensive`, `_Zombie` (0xCD, 0xCE, 0xCF; 0x4444FD, 0x444510, 0x444523) set bit 0x100, 0x200 or 0x400, one of them at a time.
 
