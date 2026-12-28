@@ -106,8 +106,9 @@ of the other one: from byte 39 chunks (`u16` number, `u32` size with this header
 [CONFIRMED: experiment, five pairs of Czech4; the files of Arctic2, Czech5 and Africa5 have such pairs too]. Each wing obeys its own lock
 [CONFIRMED: static, 0x624CC0]; with both locked the message names both with 2 [CONFIRMED: experiment].
 
-**To which side a door opens** [CONFIRMED: experiment, four doors of Burgundy3, 2026-12-28, by the side to which soldiers step back; two real clients saw one of them open]. Three `f32` at 16 of a door's data are its axis, mostly 0, 1 or -1, 0. With 1 the
-closed leaf, seen as an arrow x, z from the hinge (the origin of its frame), turns towards -z, x; with -1 towards z, -x.
+**To which side a door opens** [CONFIRMED: experiment, four doors of Burgundy3, 2026-12-28, by the side to which soldiers step back; two real clients saw one of them open]. Three `f32` at 16 of a door's data are its axis in the coordinates of its node, 0, 1 or -1, 0. With 1 the
+closed leaf, seen on the map as an arrow x, z from the hinge (the origin of the node), turns towards -z, x; with -1 towards z, -x. Where the node stands on its head, as with nine of the fifteen doors of Co_Sicily1, it is the other way round
+[CONFIRMED: static, the map's files: so no leaf of Sicily1 runs into a wall on its way, otherwise eight do; not recorded].
 
 **Doors that close by themselves** [CONFIRMED: static, 0x624CC0, 0x625AB0; experiment, 2026-12-26]. Chunk 0x68 of a door's data, one byte, says whether it does (0x627B70). If so it closes 15 s after it was opened, whoever opened it,
 a player or a script: 15.06 to 15.12 s between the two messages in five recordings on Burgundy1, Burgundy2 and Burgundy3, one of them counted from a second opening; a pair on Burgundy2 with 0 was still open after 37 s. The message is the same as for a player's use, and the script of the door gets its `OnUse`.

@@ -186,7 +186,7 @@ def _places_at_doors(
         place = _between(start, end, part)
         back = None
         door = doors.get(entity)
-        if door is not None and door.comes_to(place, leaf.hinge, middle):
+        if door is not None and leaf.opens_to(place, door.axis):
             # Also past the first point, as recorded: there is room, since the leaf needs it.
             step = _STEP_BACK / whole
             back = (place[0] - x * step, place[1], place[2] - z * step)
@@ -403,10 +403,12 @@ class Troops:
         return route
 
     def _set_out(self, body: MapBody, route: list[Stretch], gait: Gait) -> None:
-        body.walk = None
+        before, body.walk = body.walk, None
         if route:
             body.gait = gait
             body.walk = Walk.begin(body.position, body.yaw, route, gait, body.stance)
+            if before is not None:
+                body.walk.keep_door(before)
             body.yaw, body.told = body.walk.heading(body.position, body.yaw), None
 
     def turn(self, name: str, there: Vector | None) -> None:

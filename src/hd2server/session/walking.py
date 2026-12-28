@@ -101,6 +101,14 @@ class Walk:
         walk.waits = _turning_time(angle_between(walk.heading(position, yaw), yaw), gait, stance)
         return walk
 
+    def keep_door(self, before: Walk) -> None:
+        """Go on with the door that somebody is opening, if the new way leads through it at once."""
+        for at, stretch in enumerate(self.route[:2]):
+            if len(stretch) == 3 and stretch[2] == before.door:
+                del self.route[: at + 1]
+                self.door, self.opens, self.back = before.door, before.opens, before.back
+                self.waits = before.waits
+
     def heading(self, position: Vector, yaw: float) -> float:
         """Return where it goes from here; where somebody looks who is there."""
         end = self.route[self._aim(position)][0]

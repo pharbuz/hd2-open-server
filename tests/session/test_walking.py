@@ -26,6 +26,7 @@ from hd2server.session.snapshot import (
     step_between,
 )
 from hd2server.session.walking import Gait, Walk, speed
+from hd2server.session.world import Door
 from stage import Stage
 
 _GUARD = MapSoldier(95, messages.AXIS, 0xFF, 400, ())
@@ -416,3 +417,45 @@ def test_who_passes_by_a_door_leaves_it_shut(
         stage.play(30)
         assert soldier.walk is None
         assert points.entities[door] not in stage.fight.used
+
+
+@pytest.mark.skipif(not (GAME_DIR / "SabreSquadron.dta").exists(), reason="game dir not present")
+def test_new_order_does_not_end_the_step_back() -> None:
+    with GameFiles(GAME_DIR, sabre=True) as files:
+        points = playable(load_objects(MapModels(files, "co_burgundy3")), "co_burgundy3")
+    script = 'HUMAN_Move("19_ad");'
+    stage = Stage(players=0)
+    stage.set_points(replace(points, programs={"bur03_20": read_code(script)}))
+    fight, second = stage.fight, points.entities["f_door_wood06"]
+    soldier = next(b for b in fight.troops.bodies.values() if b.post.name == "bur03_20")
+    while second not in fight.used:
+        stage.play(0.05)
+    start, farthest = soldier.position, 0.0
+    end = points.ways.points[points.ways.named("19_ad") or 0]
+    for _ in range(19):
+        assert fight.troops.lead(soldier, end, Gait.RUN, to_the_place=False)
+        stage.play(0.05)
+        farthest = max(farthest, dist(soldier.position, start))
+    assert farthest == pytest.approx(0.55, abs=0.06)
+    stage.play(20)
+    assert dist(soldier.position, end) < 0.1
+
+
+@pytest.mark.skipif(not (GAME_DIR / "SabreSquadron.dta").exists(), reason="game dir not present")
+def test_door_whose_node_stands_on_its_head() -> None:
+    """Opened to the other side, it would run into a wall; from the files, not recorded."""
+    with GameFiles(GAME_DIR, sabre=True) as files:
+        points = playable(load_objects(MapModels(files, "co_sicily1")), "co_sicily1")
+    assert sum(leaf.is_upside_down for leaf in points.doors) == 9
+    name = "b_dvere_02"
+    leaf = next(leaf for leaf in points.doors if leaf.owner == name)
+    door = next(
+        thing
+        for thing in points.world.things
+        if isinstance(thing, Door) and thing.entity == points.entities[name]
+    )
+    sides = [points.ways.points[a] for (a, _), owner in points.ways.doors.items() if owner == name]
+    assert {side[2] > leaf.middle[2]: leaf.opens_to(side, door.axis) for side in sides} == {
+        True: True,
+        False: False,
+    }

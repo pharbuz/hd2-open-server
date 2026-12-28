@@ -43,9 +43,6 @@ _CHANGES = ("setactorstate", "setobjectivestatus", "sendsignal")
 _THOUSANDTHS = 1000
 
 
-_ORIGIN = (0.0, 0.0, 0.0)
-
-
 @dataclass(frozen=True, slots=True)
 class Part:
     """A box in the coordinates of one node of a model."""
@@ -57,7 +54,18 @@ class Part:
     armour: float = 0.0  # What its material takes from every explosion.
     owner: str = ""  # The door that it is around, in lower case.
     cost: float = 0.0  # What a bullet loses to that door.
-    hinge: Vector = (0.0, 0.0, 0.0)  # Where on the map that door turns.
+    hinge: Vector = (0.0, 0.0, 0.0)  # Where on the map that door turns,
+    is_upside_down: bool = False  # and whether its node stands on its head there.
+
+    def opens_to(self, place: Vector, axis: float) -> bool:
+        """Tell whether the closed door opens to the side of a place.
+
+        [CONFIRMED: experiment, four doors of Burgundy3] Which way each axis turns. The axis is of
+        the node: turned the other way, half the doors of Sicily1 would run into walls.
+        """
+        x, z = self.middle[0] - self.hinge[0], self.middle[2] - self.hinge[2]
+        side = (place[2] - self.hinge[2]) * x - (place[0] - self.hinge[0]) * z
+        return side * (-axis if self.is_upside_down else axis) > 0
 
     @property
     def middle(self) -> Vector:
@@ -217,17 +225,24 @@ def load_doors(
     for node in models.scene.nodes:
         if node.vertices and node.name.lower() in names:
             part = around(node, tuple(models.scene.places(node)), in_metres=False)
-            hinge = replace(part, low=_ORIGIN, high=_ORIGIN).middle
-            cost = materials.of_door(node)
-            yield replace(part, owner=node.name.lower(), cost=cost, hinge=hinge)
+            part = replace(part, owner=node.name.lower(), cost=materials.of_door(node))
+            yield _hang(part, part.places)
     for name, thing in objects.items():
         if name.lower() in names and (model := models.model(thing.model.removesuffix(".i3d"))):
             for node in model.nodes:
                 if node.vertices:
                     part = around(node, (*model.places(node), thing.place), in_metres=False)
                     cost = materials.of_door(node)
-                    hinge = thing.place.position
-                    yield replace(part, owner=name.lower(), cost=cost, hinge=hinge)
+                    part = replace(part, owner=name.lower(), cost=cost)
+                    yield _hang(part, (thing.place,))
+
+
+def _hang(door: Part, places: tuple[Place, ...]) -> Part:
+    """Say where on the map the frame is that a door turns with."""
+    hinge, above = (0.0, 0.0, 0.0), (0.0, 1.0, 0.0)
+    for place in places:
+        hinge, above = place.apply(hinge), place.apply(above)
+    return replace(door, hinge=hinge, is_upside_down=above[1] < hinge[1])
 
 
 def load_barriers(
