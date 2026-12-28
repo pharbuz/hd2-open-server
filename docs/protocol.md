@@ -152,11 +152,20 @@ the original stops when the player has joined. A real client in internet mode we
 [CONFIRMED: experiment, 2026-12-26] Behind `gamename` a heartbeat has the same bytes as the answer to a query, players and teams included. One is sent every 60 s; 20 s and 40 s
 after it comes a sign of life, `08 | instance_id[4]`.
 
-[CONFIRMED: experiment, 2026-12-28, HD2DS_SabreSquadron.exe with `domain internet`, three starts recorded from outside, the longest for 150 s] At its start the original says three times that it is new
-(`statechanged` 3), at 0, 10 and 20 s; signs of life follow at 40 and 60 s, a heartbeat at 80 s, and so on. It got no answer at all.
-  All that its process sent on the network card in another start, of about 40 s, was this and four UDP packets to port 1900 of an address in the LAN (UPnP, which DirectPlay uses to ask a router for an open port; nothing answered). What it would ask of a router that answers is [UNKNOWN]; this server asks none.
-The master listed it like this server, one entry of 7 bytes. Killed without a shutdown heartbeat, its entry was still there 30 s later. It names all four local addresses of the computer, in the order of `gethostbyname`.
-This server sent the same bytes but for that list, of which it told two, and said only once that it was new; since B84 it does both like the original. Whether an answer of the master ends the three announcements sooner is [UNKNOWN]. More than 8 addresses are not told (local policy).
+[CONFIRMED: experiment, HD2DS_SabreSquadron.exe with `domain internet`] At its start the original says up to three times that it is new (`statechanged` 3), 10 s apart. Whoever makes it answer ends that:
+
+| Recorded | Heard by the original | `statechanged` 3 at | Then |
+|---|---|---|---|
+| 2026-12-28, three starts with the community master and one with a silent listener on the same computer | nothing | 0, 10, 20 s | signs of life at 40 and 60 s, a heartbeat at 80 s, and so on (the longest start, 150 s) |
+| 2026-12-28, listener on the same computer | one query at 3 s | 0 s | sign of life at 20 s |
+| 2026-12-28, listener on the same computer | a challenge from it at 3 s, answered | 0 s | sign of life at 20 s |
+| 2026-12-26, listener on the same computer | a query every second | 0 s | signs of life at 20 and 40 s, a heartbeat at 60 s |
+
+Since B84 this server does the same; before, it said so once. Whether a packet that it does not answer also ends the announcements is [UNKNOWN]; here it does not.
+
+The community master never answered. It listed the original like this server (section 2c), and an entry left without a shutdown heartbeat was there 30 s later too.
+The original names all four local addresses of the computer, in the order of `gethostbyname`; before B84 this server named two. Here the address of the route to the master is added when that list lacks it, and no more than 8 are named (local policy).
+In a start of about 40 s all that its process sent on the network card was three heartbeats and four UDP packets to port 1900 of an address in the LAN; nothing answered those. Port 1900 is that of UPnP, seen before from DirectPlay (`docs/platforms.md`). That it asks for open ports, and which, is [HYPOTHESIS]; this server asks for none.
 
 The server sends QR2 heartbeats from `base + 3` to the community master on UDP 27900:
 `03 | instance_id[4] | NUL-separated key/value pairs | NUL | player/team sections`.

@@ -222,24 +222,40 @@ def test_server_qr2_registration_lifecycle(bind_host: str, monkeypatch: pytest.M
     asyncio.run(exercise())
 
 
-def test_order_of_what_the_master_gets(monkeypatch: pytest.MonkeyPatch) -> None:
-    """As recorded from the original on 2026-12-28, at 0, 10, 20, 40, 60, 80, 100 and 120 s."""
+@pytest.mark.parametrize(
+    ("heard", "expected"), [("nothing", "NNNsshss"), ("query", "Nsshss"), ("challenge", "Nrsshss")]
+)
+def test_order_of_what_the_master_gets(
+    heard: str, expected: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """As recorded from the original on 2026-12-28; N says that the server is new, s is a sign of
+    life, h a later heartbeat and r the answer to a challenge."""
     addresses = ["192.0.2.4", "192.0.2.1", "192.0.2.3", "192.0.2.2"]
     monkeypatch.setattr(socket, "gethostbyname_ex", lambda name: (name, [], addresses))
 
     async def exercise() -> list[bytes]:
         loop = asyncio.get_running_loop()
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as listener:
+        with (
+            socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as listener,
+            socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as player,
+        ):
             listener.bind(("127.0.0.1", 0))
             listener.setblocking(False)
             info = ServerInfo(host_port=_free_game_port("0.0.0.0"))
             server = GameSpyMaster(
-                "0.0.0.0", info, master_address=listener.getsockname(), heartbeat_interval=0.3
+                "0.0.0.0", info, master_address=listener.getsockname(), heartbeat_interval=0.6
             )
             await server.start()
             try:
                 async with asyncio.timeout(5):
-                    return [await loop.sock_recv(listener, 2048) for _ in range(8)]
+                    first, address = await loop.sock_recvfrom(listener, 2048)
+                    if heard == "query":
+                        player.sendto(QUERY_PACKET, address)
+                    elif heard == "challenge":
+                        listener.sendto(CHALLENGE[:3] + first[1:5] + CHALLENGE[7:], address)
+                    return [first] + [
+                        await loop.sock_recv(listener, 2048) for _ in range(len(expected) - 1)
+                    ]
             finally:
                 server.close()
 
@@ -249,10 +265,35 @@ def test_order_of_what_the_master_gets(monkeypatch: pytest.MonkeyPatch) -> None:
     for packet in packets:
         if packet[:1] == b"\x08":
             kinds += "s"
+        elif packet[:1] == b"\x01":
+            kinds += "r"
         else:
-            assert packet[5:].startswith(told + b"localport\0")
+            assert packet[5:].startswith(told)
             kinds += "N" if b"statechanged\x003\0" in packet else "h"
-    assert kinds == "NNNsshss"
+    assert kinds == expected
+
+
+@pytest.mark.parametrize(
+    ("known", "expected"),
+    [
+        (["127.0.1.1"], ("127.0.0.1",)),
+        (["192.0.2.4", "192.0.2.1"], ("192.0.2.4", "192.0.2.1", "127.0.0.1")),
+        ([f"192.0.2.{n}" for n in range(12)], (*(f"192.0.2.{n}" for n in range(7)), "127.0.0.1")),
+        (UnicodeError(), ("127.0.0.1",)),
+        (OSError(), ("127.0.0.1",)),
+    ],
+)
+def test_local_addresses_include_the_route_to_the_master(
+    known: list[str] | Exception, expected: tuple[str, ...], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def look_up(name: str) -> tuple[str, list[str], list[str]]:
+        if isinstance(known, Exception):
+            raise known
+        return name, [], known
+
+    monkeypatch.setattr(socket, "gethostbyname_ex", look_up)
+    server = GameSpyMaster("0.0.0.0", ServerInfo(), master_address=("127.0.0.1", 9))
+    assert asyncio.run(server._discover_local_ips()) == expected
 
 
 @pytest.mark.parametrize("is_announced", [True, False])
