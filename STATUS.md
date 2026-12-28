@@ -88,7 +88,8 @@ is unchanged (`docs/workflows/hermes.md`).
   original (three recordings). A `_Zombie` fires a mounted gun too: that he does not was a wrong reading, and all gunners of Sicily1 were silent here. Bullets begin at the muzzle. Scripts move the barrier of Burgundy1; its message and that of the original are equal byte for byte. Verified by recordings and unit tests, not with a real client.
 - Soldiers of the missions use mounted machine guns, B42 part (a) (2026-12-27, `session/gunners.py`, `docs/reference/soldiers.md`, "At a mounted machine gun"): by script or, when they defend themselves, by themselves; bursts, waits, loading and leaving as in
   six recordings of the original with scripted players; the same case played with one on this server. Not matched: at 71 m the original hits more often (6 of 106 shots, here none of 412). No real client was there yet.
-- B3 (2026-12-27, allowed by the human): the list of the community master had one entry more while this server ran (one start and stop, the entry was not decrypted). For that the list was asked for a few times over TCP, which goes beyond the heartbeat that was allowed; not to be repeated without the human's yes. Open: a real client that joins from the internet list (B49).
+- B3 (2026-12-27, allowed by the human): the list of the community master had one entry more while this server ran (one start and stop, the entry was not decrypted). For that the list was asked for a few times over TCP, which goes beyond the heartbeat that was allowed; not to be repeated without the human's yes.
+  On 2026-12-28 the human asked the agent to do the joining from the internet list itself; for that this server ran with the default `--master` and a real client asked for the list. To find out why this server was missing there, the agent also asked for the list 11 times with a script. It took the request to cover that; the human had not named it. The limit stands for other tasks. Open: a real client that joins from the internet list (B49).
 - Soldiers of the missions give up, B41 part (d5) (2026-12-27, `session/nerves.py`, `docs/reference/soldiers.md`, "Giving up"): hits, near misses and the dead wear out their reactions; then a last stand, raised hands or flight.
   Recorded on the original with a changed copy of one map (twenty short runs) and played with a scripted player on this server; the four recorded flights end at the same points. No real client was there yet.
 - Soldiers of the missions attack, defend, search and come back, B41 parts (d3) and (d4) (2026-12-27, `session/tactics.py`, `docs/reference/soldiers.md`, "A fight on the original and here"): the target by points, a sprint of the
@@ -649,16 +650,16 @@ Nothing.
 
 ```text
 INTEROP B83 2026-12-28 windows/native, one HD2_SabreSquadron.exe 1.12.0 in internet mode on this server at c5a17ff, --sabre-squadron, Africa1, deathmatch, default --master; same computer; operated by the game-operator
-traffic: heartbeats sent, no answer of the master, as before; its list was one entry longer while the server ran, in two starts, and shorter again within 6 s of a clean stop
+traffic: heartbeats sent, no answer of the master, as before; its list was one entry longer while the server ran, in two starts, and shorter again about 6 s after a clean stop
 not seen: this server in the list of the client, which showed ten others
 seen: with the server's private address typed in, the row, joining, shots and leaving; the exchange on base + 2 (c, challenge, r, m) for the first time with a real client, then the connection on base
 not tested: a client behind another router. No firewall, router or game file was changed
 capture: none; logs local only
 
 INTEROP B82 2026-12-28 windows/native, two HD2_SabreSquadron.exe 1.12.0 on this server at c5a17ff, --sabre-squadron, LAN, --master none, --max-inactivity 0; cooperative; operated by the game-operator
-seen, Burgundy2: both drivers stood on the ground beside their half-tracks, 1.90 m from the middle, nobody in a hull; the two spolujezd by the log only. Health protected, 15 enemies removed by the helper
-seen, Burgundy2: five hidden guards stayed hidden for 12 s with two clients near, and came out within 1 s of a client's shot into the air; two of them seen, three by the traffic
-played, Brest: 16 min without protection and with nobody removed; start places from the helper in the last 3.5 min. The clients killed 3 and died 19 times, and got no farther than the east gate and its yard. Guards came out of hiding in groups, opened their gate, came out after the players and went back to their posts. No objective was tried
+seen, Burgundy2: both drivers stood on the ground beside their half-tracks, about 1.9 m from the middle, nobody in a hull; the two spolujezd by the log only. Health protected, 15 enemies removed by the helper
+seen, Burgundy2: five hidden guards stayed hidden for 12 s with two clients near, and came out within about 1.2 s of a client's shot into the air, with three others; two of the five seen, the rest by the traffic
+played, Brest: 16 min without protection and with nobody removed; start places from the helper in the last 4 min. The clients killed 3 and died 21 times, and got no farther than the east gate and its yard. Guards came out of hiding in groups, opened their gate, came out after the players and went back to their posts. No objective was tried
 no crash: both clients left both maps while they ran
 warnings: "part of the map was not found" (Burgundy2 1 triangle, Brest 294)
 capture: none; logs local only
