@@ -175,7 +175,7 @@ Message 4, then the number of the call in 9 bits (`session/script_calls.py`):
 | Number | Call | Fields |
 |---|---|---|
 | 95 | `FRM_SetOn` | name with the capitals of the file, `u1` [CONFIRMED: experiment] |
-| 108, 115 | `FRM_MorphSpeech`, `FRM_MorphSpeechDelayed` | name, `u32` line, two `u8` [CONFIRMED: static] |
+| 108 | `FRM_MorphSpeech` and also `FRM_MorphSpeechDelayed` | name, `u32` line, two `u8` [CONFIRMED: experiment, Sicily2 and Burgundy3; the original sent 108 for every line of the second call and never its number 115] |
 | 126 | `FRM_SetLightMap` | name, `u8` [CONFIRMED: static] |
 | 131 | `FRM_SetGroupLightMap` | name of the group, `u8` [CONFIRMED: experiment, Czech4] |
 | 127 | `FRM_CreateParticle` | `u8` which one, name [CONFIRMED: static] |

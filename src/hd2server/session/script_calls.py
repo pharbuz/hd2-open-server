@@ -20,7 +20,6 @@ class Function(IntEnum):
 
     FRM_SET_ON = 95
     FRM_MORPH_SPEECH = 108
-    FRM_MORPH_SPEECH_DELAYED = 115
     FRM_SET_LIGHT_MAP = 126
     FRM_CREATE_PARTICLE = 127
     FRM_SET_GROUP_LIGHT_MAP = 131
@@ -61,12 +60,14 @@ def frame_on(name: str, *, is_on: bool) -> bytes:
     return _finish(writer)
 
 
-def speech(name: str, line: int, how: tuple[int, int], *, is_awaited: bool) -> bytes:
-    """Build the message that lets somebody speak a line. [UNKNOWN] what the last two numbers do."""
+def speech(name: str, line: int, how: tuple[int, int]) -> bytes:
+    """Build the message that lets somebody speak a line. [UNKNOWN] what the last two numbers do.
+
+    ``FRM_MorphSpeechDelayed`` is told by the same number [CONFIRMED: experiment on Sicily2 and
+    Burgundy3]. Its own, 115, the original never sends, and with it clients crashed on Sicily2.
+    """
     writer = BitWriter()
-    write_call(
-        writer, Function.FRM_MORPH_SPEECH_DELAYED if is_awaited else Function.FRM_MORPH_SPEECH
-    )
+    write_call(writer, Function.FRM_MORPH_SPEECH)
     write_name(writer, name)
     writer.add(line % (1 << 32), 32)
     for number in how:

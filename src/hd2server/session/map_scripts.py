@@ -319,10 +319,7 @@ class MapScripts:
                 (str() as thing, int() as line, int() as first, int() as second),
             ):
                 if (shown := self._written(thing)) is not None:
-                    is_awaited = name == "frm_morphspeechdelayed"
-                    self._fight.broadcast(
-                        script_calls.speech(shown, line, (first, second), is_awaited=is_awaited)
-                    )
+                    self._fight.broadcast(script_calls.speech(shown, line, (first, second)))
             case "frm_setlightmap", (str() as thing, int() as number):
                 if (shown := self._written(thing)) is not None:
                     self._fight.broadcast(script_calls.light_map(shown, number))
