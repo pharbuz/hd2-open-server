@@ -204,6 +204,7 @@ class MapScripts:
                 self._set_sense(script.thing, name, arguments)
             case "endscript", ():
                 if (soldier := fight.troops.named(script.thing)) is not None:
+                    soldier.has_senses = True  # [CONFIRMED: static, 0x598E30]
                     fight.minds.begin(soldier)
             case "human_kill", (str() as thing, *_):
                 self._kill(thing)

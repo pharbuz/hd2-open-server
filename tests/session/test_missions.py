@@ -11,6 +11,7 @@ import asyncio
 import random
 import selectors
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from math import dist, inf
 
 import pytest
@@ -35,6 +36,7 @@ from stage import Stage
 
 _NOWHERE = (0.0, -500.0, 0.0)
 _CAMERA, _EXPLOSIVE = 229, Explosive(20000, 4.0)
+_THOMPSON = 20
 _IS_CLOSED, _IS_LOCKED = 0, 4  # The states of a door.
 _ENEMIES = 2  # The party of the soldiers whom the players fight.
 
@@ -239,6 +241,43 @@ async def _burgundy3(game: _Game) -> None:
     await game.blow_up("la_b1_radio_", seconds=5)
     game.players[0].items[900] = 280
     await game.wait(20)
+
+
+async def _ride(game: _Game) -> None:
+    """Bring the reinforcement while somebody shoots at the road."""
+    machine = game.fight.scripts._machine
+    assert machine is not None
+    table = game.fight.things.table
+    game.fight.things.table = {**table, _THOMPSON: replace(table[_THOMPSON], heard=200.0)}
+    player, passengers = game.players[0], ("spolujezd", *(f"vojak{n}" for n in range(1, 5)))
+    names = [f"{car}_{one}" for car in ("hakl", "hakl3") for one in passengers]
+    soldiers = [soldier for name in names if (soldier := game.fight.troops.named(name)) is not None]
+    await game.wait(8)
+    for driver in ("hakl_ridic", "hakl3_ridic"):
+        machine.signal(driver, 1)
+    await game.wait(5)
+    assert len(soldiers) == 10 and all(one.seat is not None for one in soldiers)
+    for _ in range(45):
+        for car in ("hakl2", "hakl3"):
+            player.position = place = game.place(car)
+            game.fight.senses.hear_shot(player, _THOMPSON, place)
+        player.position = _NOWHERE
+        await game.wait(1)
+    assert [one.post.name for one in soldiers if one.seat is not None] == []
+
+
+@pytest.mark.skipif(not (GAME_DIR / "SabreSquadron.dta").exists(), reason="game dir not present")
+def test_who_hears_shots_on_the_way_still_gets_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Burgundy2, seen by real clients on 2026-12-28: ten men stayed in their half-tracks."""
+
+    async def play() -> None:
+        await _ride(_Game("co_burgundy2", monkeypatch))
+
+    loop = _QuickLoop()
+    try:
+        loop.run_until_complete(play())
+    finally:
+        loop.close()
 
 
 @pytest.mark.skipif(not (GAME_DIR / "SabreSquadron.dta").exists(), reason="game dir not present")
