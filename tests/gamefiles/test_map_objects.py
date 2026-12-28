@@ -20,7 +20,7 @@ from archives import write_archive
 from conftest import GAME_DIR
 from hd2server.bits import BitWriter
 from hd2server.gamefiles.bodywork import PartKind
-from hd2server.gamefiles.cars import read_car, unpack
+from hd2server.gamefiles.cars import read_car, read_exits, unpack
 from hd2server.gamefiles.default_map import AFRICA1 as DEFAULT_MAP
 from hd2server.gamefiles.dta import ISD0_KEYS
 from hd2server.gamefiles.game_map import GameFiles, MapModels
@@ -229,6 +229,22 @@ def test_cars_of_the_game() -> None:
         cars = load_objects(MapModels(files, "Africa5_mp")).cars
     found = {(car.wheels, car.fuel, round(car.top_speed, 1)) for car in cars.values()}
     assert found == {(4, 50, 25.6), (18, 450, 12.0)}
+
+
+@pytest.mark.skipif(not (GAME_DIR / "SabreSquadron.dta").exists(), reason="game dir not present")
+def test_where_who_leaves_a_car_stands() -> None:
+    """Recorded on the original on Libya3: beside the seat, or behind the tail from the load area."""
+    with GameFiles(GAME_DIR, sabre=True) as files:
+        objects = load_objects(MapModels(files, "co_libye3"))
+    (truck,) = {
+        id(it): it for car in objects.cars.values() if (it := car.exits).get(5, (0, 0))[1] < -3
+    }.values()
+    assert truck[0] == pytest.approx((-2.26, 1.04), abs=0.05)
+    assert truck[1] == pytest.approx((2.26, 1.04), abs=0.05)
+    assert truck[3] == pytest.approx((-1.75, -3.71), abs=0.05)
+    for seat in (2, 4, 5):  # Who sits in the middle goes to the right.
+        assert truck[seat] == pytest.approx((1.76, -3.71), abs=0.05)
+    assert read_exits([]) == {}
 
 
 def _zone(name: str, order: int, shape: int, owner: int) -> bytes:
