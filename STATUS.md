@@ -783,6 +783,7 @@ capture: local only
 - When the last player leaves within seconds after a map change, reading the next map can stop all answers for 1-3 s.
 - The weather of Normandy, which stays off, is not sent.
 - Without `--game-dir` Africa1 has room for 16 players and the other maps cannot be played.
+- Soldiers who stop to fight in one narrow place can stand in each other for minutes (ten men in the cellar of Libya1, 0.2 to 0.4 m; INTEROP B79). In the recordings of fights on the original living soldiers of a map mostly keep 0.45 m and more, but none shows such a crowd: what they do there is [UNKNOWN].
 - Not every map was tried with a real client. Won with real clients: the missions Burgundy1, Burgundy3, Brest, Libya1, Libya2 and Sicily1, and with objectives Arctic1, Africa3 and Africa4; the other three missions were won by scripted players only.
 - Who notices a player while the door before him opens begins to fight and leaves out the step back, so that the leaf goes through him (INTEROP B77); a door counts as open for looks from the first moment. What the original does then is [UNKNOWN].
 - When a door closes by itself 15 s after a soldier opened it, one who stands in it is not asked: the client's leaf stops at him while the server calls it closed (INTEROP B76). What the original does is [UNKNOWN].
