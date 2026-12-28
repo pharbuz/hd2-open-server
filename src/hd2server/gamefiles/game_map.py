@@ -17,7 +17,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from math import floor, hypot, inf
+from math import floor, hypot, inf, sqrt
 from pathlib import Path
 from struct import Struct, error, unpack_from
 from typing import NamedTuple
@@ -94,6 +94,17 @@ class _Box(NamedTuple):
     is_see_through: bool = False
 
 
+class _Round(NamedTuple):
+    """A sphere, such as a street lamp, or a pole from the bottom of the map to its top."""
+
+    x: float
+    y: float | None  # None for a pole.
+    z: float
+    radius: float
+    cost: float
+    is_see_through: bool = False
+
+
 class Surface(NamedTuple):
     distance: float  # Metres along the ray.
     normal: Vector  # Of length one, against the ray.
@@ -132,13 +143,16 @@ class GameMap:
 
     triangles: list[_Triangle] = field(default_factory=list)
     boxes: list[_Box] = field(default_factory=list)
+    rounds: list[_Round] = field(default_factory=list)
     lost: int = 0  # Triangles whose vertices were not found.
     grid: Grid = field(default_factory=Grid)
-    _cells: dict[tuple[int, int], list[_Triangle | _Box]] = field(default_factory=dict)
+    _cells: dict[tuple[int, int], list[_Triangle | _Box | _Round]] = field(default_factory=dict)
 
-    def add(self, thing: _Triangle | _Box, corners: Sequence[Vector]) -> None:
+    def add(self, thing: _Triangle | _Box | _Round, corners: Sequence[Vector]) -> None:
         if isinstance(thing, _Box):
             self.boxes.append(thing)
+        elif isinstance(thing, _Round):
+            self.rounds.append(thing)
         else:
             self.triangles.append(thing)
         # Also refuses NaN. Damaged files must not fill the memory with cells.
@@ -185,8 +199,8 @@ class GameMap:
                 if id(thing) in seen:
                     continue
                 seen.add(id(thing))
-                if isinstance(thing, _Box):
-                    if _enters_box(thing, origin, direction, length) is not None:
+                if not isinstance(thing, _Triangle):
+                    if _enters(thing, origin, direction, length) is not None:
                         lost += thing.cost
                 elif (distance := _enters_triangle(thing, origin, direction, length)) is not None:
                     # A shot through the common edge of two triangles enters once.
@@ -209,6 +223,12 @@ class GameMap:
                         continue
                     x, y, z = (thing.inverse[4 * n + entry[1]] for n in range(3))
                     nearest = Surface(entry[0], _against(direction, (x, y, z)))
+                elif isinstance(thing, _Round):
+                    distance = _enters_round(thing, origin, direction, length)
+                    if distance is not None and not (nearest and nearest.distance <= distance):
+                        x, y, z = (a + distance * b for a, b in zip(origin, direction, strict=True))
+                        out = (x - thing.x, 0.0 if thing.y is None else y - thing.y, z - thing.z)
+                        nearest = Surface(distance, _against(direction, out))
                 else:
                     distance = _enters_triangle(thing, origin, direction, length)
                     if distance is not None and not (nearest and nearest.distance <= distance):
@@ -221,10 +241,7 @@ class GameMap:
             for thing in self._cells.get(cell, ()):
                 if thing.is_see_through:
                     continue
-                if isinstance(thing, _Box):
-                    if _enters_box(thing, origin, direction, length) is not None:
-                        return False
-                elif _enters_triangle(thing, origin, direction, length) is not None:
+                if _enters(thing, origin, direction, length) is not None:
                     return False
         return True
 
@@ -232,8 +249,7 @@ class GameMap:
         """Tell whether a shot loses nothing on its way; quicker than ``power_lost``."""
         for cell in self._way(origin, direction, length):
             for thing in self._cells.get(cell, ()):
-                enters = _enters_box if isinstance(thing, _Box) else _enters_triangle
-                if thing.cost and enters(thing, origin, direction, length) is not None:  # type: ignore[arg-type]
+                if thing.cost and _enters(thing, origin, direction, length) is not None:
                     return False
         return True
 
@@ -328,10 +344,38 @@ def _enters_box(
     return (near, side) if 0 <= near <= min(far, length) else None
 
 
+def _enters_round(it: _Round, origin: Vector, direction: Vector, length: float) -> float | None:
+    """Return the distance to the surface, None also from inside [CONFIRMED: static, 0x741A00]."""
+    ways = [(it.x - origin[0], direction[0]), (it.z - origin[2], direction[2])]
+    if it.y is not None:
+        ways.append((it.y - origin[1], direction[1]))
+    size = sum(way * way for _, way in ways)
+    if size < 1e-9:  # Straight up or down beside or in a pole.
+        return None
+    middle = sum(gap * way for gap, way in ways)
+    under = middle * middle - size * (sum(gap * gap for gap, _ in ways) - it.radius * it.radius)
+    if under < 0:
+        return None
+    distance = (middle - sqrt(under)) / size
+    return distance if 0 <= distance <= length else None
+
+
+def _enters(
+    it: _Triangle | _Box | _Round, origin: Vector, direction: Vector, length: float
+) -> float | None:
+    if isinstance(it, _Triangle):
+        return _enters_triangle(it, origin, direction, length)
+    if isinstance(it, _Round):
+        return _enters_round(it, origin, direction, length)
+    entry = _enters_box(it, origin, direction, length)
+    return None if entry is None else entry[0]
+
+
 _COLLISION_VERSION = 0x00010005
 _TWO_SIDED = 4  # Flag of a triangle, such as the canvas of a tent.
 # Of a triangle or a box: soldiers see through it, such as barbed wire [CONFIRMED: static, 0x4896C0].
 _SEE_THROUGH = 0x10
+_SPHERE = 0x82  # The first byte; that of a pole is 0x84.
 _FACE = Struct("<4B6H4f")
 _BOX_SIZE, _TURNED_BOX_SIZE, _OTHER_SIZE = 192, 160, 32
 _UNTURNED = (1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0)
@@ -410,7 +454,7 @@ def _read_map(data: bytes, meshes: MapModels, costs: Sequence[float]) -> GameMap
         names.append(data[offset + 4 : end].decode("cp1250", "replace"))
     columns, rows = unpack_from("<2I", data, grid + 24)
     (layers,) = unpack_from("<I", data, grid + 48)
-    faces, boxes, plain, _spheres, turned, cylinders = unpack_from("<12I", data, grid + 72)[::2]
+    faces, boxes, plain, spheres, turned, cylinders = unpack_from("<12I", data, grid + 72)[::2]
     at = grid + 164 + 4 * (columns + rows + layers + 3) + 16
     x, z, far_x, far_z = unpack_from("<4f", data, grid)
     (size,) = unpack_from("<f", data, grid + 32)
@@ -423,10 +467,16 @@ def _read_map(data: bytes, meshes: MapModels, costs: Sequence[float]) -> GameMap
     at += _OTHER_SIZE * plain
     for number in range(boxes):
         _read_box(game_map, data, at + _BOX_SIZE * number, costs, extents=(32, 48), matrices=64)
-    at += _BOX_SIZE * boxes + _OTHER_SIZE * cylinders
+    at += _BOX_SIZE * boxes
+    for number in range(cylinders):
+        _read_round(game_map, data, at + _OTHER_SIZE * number, costs)
+    at += _OTHER_SIZE * cylinders
     for number in range(turned):
         start = at + _TURNED_BOX_SIZE * number
         _read_box(game_map, data, start, costs, extents=(8, 20), matrices=32)
+    at += _TURNED_BOX_SIZE * turned
+    for number in range(spheres):
+        _read_round(game_map, data, at + _OTHER_SIZE * number, costs)
     return game_map
 
 
@@ -462,6 +512,19 @@ def _read_plain_box(game_map: GameMap, data: bytes, at: int, costs: Sequence[flo
     corners = [(p, q, r) for p in (a, x) for q in (b, y) for r in (c, z)]
     sees = bool(data[at + 2] & _SEE_THROUGH)
     game_map.add(_Box(_UNTURNED, (a, b, c), (x, y, z), costs[data[at + 3]], sees), corners)
+
+
+def _read_round(game_map: GameMap, data: bytes, at: int, costs: Sequence[float]) -> None:
+    y: float | None = None
+    if data[at] == _SPHERE:
+        radius, x, y, z = unpack_from("<f4x3f", data, at + 8)
+    else:
+        x, z, radius = unpack_from("<3f", data, at + 8)
+    if not radius > 0:
+        raise ValueError("a round thing of the map has no size")
+    corners = [(x + side, y or 0.0, z + side) for side in (-radius, radius)]
+    sees = bool(data[at + 2] & _SEE_THROUGH)
+    game_map.add(_Round(x, y, z, radius, costs[data[at + 3]], sees), corners)
 
 
 def _read_box(

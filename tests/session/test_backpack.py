@@ -9,6 +9,7 @@ from random import Random
 
 import pytest
 
+from hd2server.bits import BitWriter
 from hd2server.gamefiles.items import Item, Kind
 from hd2server.session import messages, reports
 from hd2server.session.loadout import (
@@ -25,7 +26,7 @@ from hd2server.session.maps import AFRICA1
 from hd2server.session.messages import ANYWHERE
 from hd2server.session.peer import Allowance, Peer
 from hd2server.session.things import Things
-from hd2server.session.world import Lying
+from hd2server.session.world import Ground, Lying
 from scripted_players import ScriptedClient, for_slot, hosting, run_exchange
 from stage import Stage
 
@@ -360,6 +361,18 @@ def test_numbers_inside_a_lying_backpack_are_in_use() -> None:
             assert not {45, 60} & {*range(first, first + 20)}
 
     run_exchange(exchange)
+
+
+def test_who_joins_later_does_not_hear_what_is_in_a_lying_backpack() -> None:
+    """[CONFIRMED: experiment] Two late joiners on the original got no word of four things."""
+    geometry = AFRICA1.geometry
+    full = Lying(5, _BAG, 45, geometry.position(9, 9, 9), 0, None, {60: _KIT, 61: _GRENADE})
+    told = []
+    for lying in (full, replace(full, inside={})):
+        writer = BitWriter()
+        Ground(6, (lying,), geometry).write(writer)
+        told.append(writer.to_bytes())
+    assert told[0] == told[1]
 
 
 def test_false_moves_change_nothing() -> None:

@@ -93,6 +93,16 @@ def _is_done(stage: Stage) -> bool:
     return stage.fight.scripts._saved.get(1, 0) > 0
 
 
+def _interrupt(stage: Stage) -> None:
+    """Let the script do something in the middle of a fight, when no signal comes through any more."""
+    machine = stage.fight.scripts._machine
+    assert machine is not None
+    script = machine.scripts["bur03_26"]
+    event = script.event("onsignal")
+    assert event is not None
+    script.begin(event)
+
+
 def test_an_aggressive_one_shoots_and_then_runs_for_the_player() -> None:
     stage = _stage("Aggressive")
     _alarm(stage)
@@ -234,7 +244,7 @@ def test_orders_of_the_script_do_not_stop_the_search_for_good() -> None:
             _alarm(stage)
             stage.peers[0].position = _FAR
             _play(stage, seconds)
-            stage.fight.scripts._machine.signal("bur03_26", 1)  # type: ignore[union-attr]
+            _interrupt(stage)
             assert _play(stage, 130, lambda stage=stage: _is_done(stage)) < 129
             assert stage.fight.scripts._saved.get(2) == 1
 
@@ -270,7 +280,7 @@ def test_an_aggressive_one_goes_after_the_player_himself() -> None:
 def test_the_script_can_change_how_he_fights() -> None:
     stage = _stage("Defensive", script="OnSignal(1) { HUMAN_SETAIMODE_Aggressive(); }")
     _alarm(stage)
-    stage.fight.scripts._machine.signal("bur03_26", 1)  # type: ignore[union-attr]
+    _interrupt(stage)
     _play(stage, 12)
     assert dist(_soldier(stage).position, _HOME) > 5
 

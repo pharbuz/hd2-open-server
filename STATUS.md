@@ -34,6 +34,12 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
+- Sicily1 won by two real clients, Burgundy3 played to the end of the round twice, B74 (2026-12-28, INTEROP B74). What it showed, each compared with recordings of the original: a guard executed prisoners after his death, because signals still reached a soldier
+  after `EndScript`; soldiers walked through closed doors, now they open them (`cooperative.md`, "Doors on the way"). That the third objective of Burgundy3 is lost by an early visit is so on the original too (`objectives.md`). Verified by recordings and unit tests; not yet seen again with a real client.
+- Closed doors stop grenades and shells, B73 (2026-12-28, "Doors in the way"): recorded on both original servers with a No. 69 and a bazooka at doors of four materials and without one; a unit test with three of the doors. Doors give no shelter from explosions, on both. Not matched: a rocket at one open armoured door goes off there on the original.
+- What a late player hears of a backpack on the ground is recorded, B72 (2026-12-28): the backpack without what is in it, as here. A round thing of a map without a size is refused while loading.
+- Bushes, street lamps and columns of a map stop shots and looks, B71 (2026-12-28, `gamefiles/game_map.py`, `docs/reference/map-geometry.md`): the spheres and cylinders of its collision file are read, on Sicily1, Sicily2, London, Libya1, Burma1, Czech1 and others. Rule from the program,
+  numbers from the files; neither tried on the original nor seen with a real client.
 - Arctic1, Africa3 and Africa4 with objectives played to the end by real clients, B69 (2026-12-28, INTEROP B69). HD2.exe sends the parameter 22 when somebody takes a charge away; only 0 was accepted, so that the Allies could not win Arctic1 nor anybody save a radio. The original takes any
   parameter and repeats it, as recorded with scripted players. Disarming a mine was seen to its end. A work of some seconds now ends with the life of its player also when the next one begins at the same start (`session/works.py`).
 - Two missions won by real clients, Burgundy1 and Brest, B68 (2026-12-27, INTEROP B68). A helper set start places and loss of health; the players did every deed. What stood in their way on Brest, recorded on the original with scripted players first, but for the walls, which come from the map's file:
@@ -627,6 +633,19 @@ Nothing.
 ## Blockers
 
 ```text
+INTEROP B74 2026-12-28 windows/native, two HD2_SabreSquadron.exe 1.12.0 on this server at 6d800c2, --sabre-squadron, LAN, --master none, --max-inactivity 0; Sicily1 and Burgundy3 cooperative; operated by the game-operator. A helper set start places and loss of health; every deed of the missions was done by a client
+reached, Sicily1: ten charges laid by both players, flags and texts of the fuel, the ammunition and a gun, mission won after 744 s, table on both screens, next round after 15.6 s with everything back; a client that joins again has the right flags, clock and dynamite. Soldiers took two charges away, which had to be laid again
+reached, Burgundy3: radio blown up, code tables taken, both prisoners of the farm found, end of the round and table twice, everything back in the new round
+not reached, Burgundy3: the third objective, prisoners in the bunker: once shot by the player himself, once executed by a dead guard (fault of this server), once by the living guard
+wrong, corrected afterwards and not yet seen again: the dead guard; soldiers walk through the closed door f_door_wood09
+seen: a dropped M1 Garand lies at the same place on both screens (floor nearly even; no slope tried)
+seen on one screen: a grenade goes off at the closed wooden door, which stays whole; a soldier behind it is wounded
+not tried: a rocket at a door; joining late on Burgundy3
+warnings: "part of the map was not found" (Sicily1, 1 triangle)
+capture: none; logs local only
+```
+
+```text
 INTEROP B69 2026-12-28 windows/native, two HD2_SabreSquadron.exe 1.12.0 on this server at cc9c975 and f900115, --sabre-squadron, LAN, --master none, --max-inactivity 0; Africa1 deathmatch, Arctic1, Africa3 and Africa4 objectives, --round-limit 25; operated by the game-operator. A helper set start places, respawn time and loss of health; it did no deed of an objective
 reached: a mine disarmed by another player and by its owner (4.0 s, gone without going off, nobody hurt afterwards; for the owner's one on the other screen by the log only)
   Arctic1: five charges taken away by the menu, 4.0 s each, one by an Axis player (it counts for the Allies); flags, texts, 15 points, won, table, next round with the charges back (two looked at, three by the state and the maps); fence cut with pliers; also won by the Axis when the only attacker died
@@ -684,8 +703,8 @@ capture: local only
 
 ## Next actions
 
-1. A release to `main` with B68 and B69. The last release into `main`: 2026-12-27, pull request 88.
-   After that the known limitations below; with real clients: voices with sound (B30, B56), explosions with several people (B45), glass, falls.
+1. The known limitations below. The last release into `main`: 2026-12-28, pull request 93.
+   With real clients: voices with sound (B30, B56), explosions with several people (B45), glass, falls.
 2. For the human, B49: start this server with its default `--master` and join it with a real client from the internet list; UDP ports 31567 to 31570 have to be reachable from outside.
 - For the human: `win_play/ServerList.bin` (2606 bytes, a list of community servers, used by no code) is in the public repository since b01c3d8. Removing it leaves it in
   the history; rewriting that needs the human's yes. Holds up nothing.
@@ -695,12 +714,12 @@ capture: local only
 - An explosion of 20 m in the middle of much scenery holds the server up for 5 to 13 ms (measured on london_mp, africa1_mp and africa5_mp, Windows), a shot beside it for 0.3 to 1.7 ms.
 - In one of the recorded lives the original gave two magazines for the Bren the object number 65535 and skipped their own (56 and 57). The cause is not known; this server always numbers them.
 - Bullets go through walls and doors without `--game-dir`. With it they go through an open door, as on
-  Burgundy3; on Africa5 and Burma1 the original's go on being stopped. Shells and grenades pass closed doors too. The body for shots is the one of the game's files at rest: walking, turning slowly and
+  Burgundy3; on Africa5 and Burma1 the original's go on being stopped. The body for shots is the one of the game's files at rest: walking, turning slowly and
   flinching are not followed; without the files it is made of cylinders. A client tells itself how hard it fell.
   Items that a player moves to the back or the head are not shown to others (nor by the original).
 - Laid explosives (items 67 and 68) work only at the places for charges of the maps with objectives, as on the original.
 - Objectives: Africa1 and Arctic3 were only entered with a real client; who leaves the game with the documents of Burma1 takes them along, as on the original.
-- Nobody who joins later is told what is in a backpack that lies there; what the original does is not known.
+- The original tells everybody where a dropped thing has come to rest; this server does not, because it does not follow the flight (`docs/reference/session-transport-31568.md`, "Dropped things"). It can lie at slightly different places for two clients [HYPOTHESIS].
 - An empty car that another one hits stays where it is; on the original it goes up to 2 m (B64).
 - Tanks and
   barrels explode only with `--game-dir`. A grenade ends about where the clients see it, not exactly, and
@@ -708,7 +727,7 @@ capture: local only
 - When the last player leaves within seconds after a map change, reading the next map can stop all answers for 1-3 s.
 - The weather of Normandy, which stays off, is not sent.
 - Without `--game-dir` Africa1 has room for 16 players and the other maps cannot be played.
-- Of the maps besides Africa1 only some were tried with a real client, among them Burma1, Africa5, Czech4 and Czech1 (objectives).
+- Not every map was tried with a real client. Won with real clients: the missions Burgundy1, Brest and Sicily1, and with objectives Arctic1, Africa3 and Africa4; the other six missions were won by scripted players only.
 - Damage to cars: a player who joins late sees no broken windows or parts (as on the original), and parked
   cars can stand up to 14 cm higher or lower than on the original. All differences: "Damage to cars" in the
   transport document.
@@ -721,7 +740,7 @@ capture: local only
 - Cars that the server moves go through other cars (`docs/reference/session-transport-31568.md`, "Collisions").
 - Differences with an entry of their own in `PLAN.md`: none open but B49, which needs a real client from the internet list.
 - HD2.exe did not offer to lock or unlock doors on Czech4; on Brest a real client used a key and picked locks (INTEROP B68).
-- Spheres and cylinders of a map's collision file are not read (73 bushes on Sicily1, 7 cylinders on Burma1): shots and looks pass them (`docs/reference/map-geometry.md`). Objects other than wires do not fall over.
+- Objects other than wires do not fall over.
 - Public listing, GameSpy answers with players against a recording, ISD1 audio,
   most of the equipment that Sabre Squadron adds, other maps/styles: not verified.
 - The repeat timing (0.25 s, doubling to 2 s) is local policy; the original server's is not measured.

@@ -6,11 +6,13 @@ Their scripts (``map_scripts``) send them along the ways of the map (``walking``
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import KW_ONLY, dataclass, field, replace
 from enum import Enum
-from math import atan2, cos, dist, sin
+from itertools import zip_longest
+from math import atan2, cos, dist, hypot, sin
 from struct import pack, unpack
+from typing import Protocol
 
 from hd2server.gamefiles.figures import CROUCHING, LYING, STANDING
 from hd2server.gamefiles.scene import Vector
@@ -22,6 +24,7 @@ from hd2server.session.map_soldiers import NO_NUMBER, Carried, MapSoldier, Stati
 from hd2server.session.maps import SpawnPoints
 from hd2server.session.messages import Animation
 from hd2server.session.peer import Peer
+from hd2server.session.script_machine import PASS
 from hd2server.session.snapshot import (
     Deed,
     Geometry,
@@ -31,7 +34,7 @@ from hd2server.session.snapshot import (
     soldier_state,
     step_between,
 )
-from hd2server.session.walking import Gait, Walk, angle_between, speed
+from hd2server.session.walking import Gait, Stretch, Walk, angle_between, speed
 from hd2server.session.world import World
 
 # The part of the health that is left for ``coopdifficulty`` 1 and 2; 3 and 4 leave all of it.
@@ -57,6 +60,9 @@ _GAITS = {
     "human_setmode_run": Gait.RUN,
 }
 _THERE = 0.1  # Metres from a place that are no way any more; local policy.
+# [CONFIRMED: experiment on Burgundy3, 2026-12-28, ten doors] How far from a closed door somebody stops,
+# and how long it takes until that opens.
+_BEFORE_DOOR, _HAND_ON_DOOR = 0.6, 0.55
 _LONGEST_WAY = 1.0  # Seconds of walking at once when the server stood still; local policy.
 
 
@@ -145,6 +151,36 @@ class MapBody(Body):
         )
 
 
+class Openable(Protocol):
+    """The doors, for who walks."""  # Not ``Doors`` itself, which needs the whole fight.
+
+    def is_in_the_way(self, entity: int) -> bool:
+        """Tell whether a door is not open yet, or not any more."""
+
+    def is_moving(self, entity: int) -> bool: ...
+
+    def move(self, entity: int, *, opening: bool, by_soldier: bool = False) -> bool: ...
+
+
+def _places_at_doors(points: SpawnPoints) -> Iterator[tuple[tuple[int, int], tuple[Vector, int]]]:
+    """Yield where to stop before each door on the way from one point to the next, and its number."""
+    middles = {door.owner: door.middle for door in points.doors}
+    ways = points.ways
+    for (a, b), name in ways.doors.items():
+        if name not in middles or name not in points.entities:
+            continue
+        start, end = ways.points[a], ways.points[b]
+        x, z = end[0] - start[0], end[2] - start[2]
+        whole = hypot(x, z)
+        if not whole:
+            continue
+        middle = middles[name]
+        ahead = ((middle[0] - start[0]) * x + (middle[2] - start[2]) * z) / whole
+        part = min(max(ahead - _BEFORE_DOOR, 0.0) / whole, 1.0)
+        place = (start[0] + x * part, start[1] + (end[1] - start[1]) * part, start[2] + z * part)
+        yield (a, b), (place, points.entities[name])
+
+
 def _check_text(text: str) -> None:
     """Stop the script that has it, and not the game when the text is sent."""
     if "\0" in text or len(text) > _LONGEST_TEXT:
@@ -158,6 +194,9 @@ class Troops:
         self._peers = peers  # The host's own, by connection number.
         self._broadcast = broadcast
         self._points: SpawnPoints | None = None
+        self._doors: dict[tuple[int, int], tuple[Vector, int]] = (
+            {}
+        )  # On the way between two points.
         self.bodies: dict[int, MapBody] = {}  # By entity.
         self._by_name: dict[str, MapBody] = {}
         self._news: dict[int, bool] = {}  # Who was hidden or shown in this pass.
@@ -172,6 +211,7 @@ class Troops:
 
     def set_points(self, points: SpawnPoints | None) -> None:
         self._points = points
+        self._doors = {} if points is None else dict(_places_at_doors(points))
         self.clear()
 
     def clear(self) -> None:
@@ -267,7 +307,7 @@ class Troops:
 
     # --- Walking -----------------------------------------------------------
 
-    def walk(self, now: float) -> list[tuple[str, Walk]]:
+    def walk(self, now: float, doors: Openable | None = None) -> list[tuple[str, Walk]]:
         """Let everybody go on their way; return who has come to its end, and which way it was."""
         seconds = 0.0 if self._walked_at is None else min(now - self._walked_at, _LONGEST_WAY)
         self._walked_at = now
@@ -276,6 +316,8 @@ class Troops:
             if (walk := body.walk) is None:
                 continue
             body.position = walk.go(body.position, speed(body.gait, body.stance), seconds)
+            if walk.door is not None and walk.waits <= 0:
+                self._at_door(body, walk, doors)
             if not walk.route:
                 body.walk = body.told = None
                 arrived.append((body.post.name, walk))
@@ -284,6 +326,24 @@ class Troops:
                 if angle_between(heading, body.yaw) > _STRAIGHT_ON:
                     body.yaw, body.told = heading, None
         return arrived
+
+    def _at_door(self, body: MapBody, walk: Walk, doors: Openable | None) -> None:
+        """Let somebody open the door that he stands at, locked or not, and wait until it is open.
+
+        [CONFIRMED: experiment on Burgundy3] Nobody hears of the hand, only of the door. The original's
+        goes a step back meanwhile; here he stands. That who fights does the same is a [HYPOTHESIS].
+        """
+        if walk.door is None or doors is None or not doors.is_in_the_way(walk.door):
+            walk.door, walk.opens = None, False
+            return
+        body.told = None  # Where he stands.
+        if doors.is_moving(walk.door):
+            walk.waits = PASS
+        elif not walk.opens:
+            walk.opens, walk.waits = True, _HAND_ON_DOOR
+        else:
+            walk.opens, walk.waits = False, PASS
+            doors.move(walk.door, opening=True, by_soldier=True)
 
     def send(self, name: str, end: int) -> Walk | None:
         """Send a soldier to a point; ``None`` if it is there or no way leads there."""
@@ -308,14 +368,19 @@ class Troops:
         self._set_out(body, route, gait)
         return body.walk is not None
 
-    def _route(self, body: MapBody, end: int) -> list[tuple[Vector, float]]:
+    def _route(self, body: MapBody, end: int) -> list[Stretch]:
         assert self._points is not None
         ways = self._points.ways
         start = ways.nearest(body.position)
         way = () if start is None else ways.between(start, end)
-        return [(ways.points[point], ways.radii[point]) for point in way]
+        route: list[Stretch] = []
+        for point, following in zip_longest(way, way[1:]):
+            route.append((ways.points[point], ways.radii[point]))
+            if following is not None and (door := self._doors.get((point, following))) is not None:
+                route.append((door[0], 0.0, door[1]))
+        return route
 
-    def _set_out(self, body: MapBody, route: list[tuple[Vector, float]], gait: Gait) -> None:
+    def _set_out(self, body: MapBody, route: list[Stretch], gait: Gait) -> None:
         body.walk = None
         if route:
             body.gait = gait
@@ -345,6 +410,9 @@ class Troops:
             body.mode = _GAITS[call]
         elif call == "human_stop":
             body.walk = body.told = None
+
+    def is_soldier(self, name: str) -> bool:
+        return name in self._by_name
 
     def named(self, name: str) -> MapBody | None:
         """Return the soldier with this name, if it lives."""

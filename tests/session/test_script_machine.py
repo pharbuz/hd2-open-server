@@ -15,6 +15,7 @@ class Notes:
         self.done: list[tuple[int, str, tuple[Value, ...]]] = []
         self.answers: dict[str, Value] = {}
         self.ended: list[str] = []
+        self.are_soldiers = False
         self.passes = 0
 
     def call(self, script: Script, name: str, arguments: tuple[Value, ...]) -> Value | None:
@@ -22,7 +23,7 @@ class Notes:
             return self.answers.get(name)
         if name == "endscript":
             self.ended.append(script.thing)
-            return None
+            return int(self.are_soldiers)
         self.done.append((self.passes, name, arguments))
         return None
 
@@ -132,6 +133,27 @@ def test_what_stands_behind_an_event_is_done_after_it() -> None:
     assert [name for _, name in game.run(machine, 9)] == ["one", "behind"]
     game.answers["_w"] = 1
     assert [name for _, name in game.run(machine, 20)] == ["w", "w", "behind", "behind"]
+
+
+@pytest.mark.parametrize("event", ["", "onalarm", "ondeath"])
+def test_who_has_a_mind_of_his_own_hears_no_signal(event: str) -> None:
+    """As recorded on Burgundy3, 2026-12-28, of a living and of a dead one."""
+    game = Notes()
+    game.are_soldiers = True
+    source = "OnDeath() { EndScript(); } OnAlarm() { EndScript(); } OnAlarmDone() { goto rest; }"
+    source += "OnSignal(1) { One(); goto rest; } "
+    source += "goto rest; Label rest:" if event else "EndScript(); Label rest:"
+    machine = _machine(game, a=source)
+    game.run(machine, 5)
+    if event:
+        machine.happen("a", event)
+    game.run(machine, 5)
+    machine.signal("a", 1)
+    assert game.run(machine, 5) == []
+    machine.happen("a", "onalarmdone")
+    game.run(machine, 5)
+    machine.signal("a", 1)
+    assert [name for _, name in game.run(machine, 5)] == ["one"]
 
 
 def test_death_comes_before_a_signal() -> None:

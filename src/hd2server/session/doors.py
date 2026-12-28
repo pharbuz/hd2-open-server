@@ -75,7 +75,18 @@ class Doors:
         )
 
     def _is_shut(self, entity: int) -> bool:
-        return self.state(entity) in (_IS_CLOSED, _IS_LOCKED)
+        return self.is_in_the_way(entity) and not self.is_moving(entity)
+
+    def is_in_the_way(self, entity: int) -> bool:
+        """Tell whether a door is not open yet, or not any more.
+
+        A soldier also opens one that is locked, and that stays locked [CONFIRMED: experiment].
+        """
+        door = self._door(entity)
+        return door is not None and (self.is_moving(entity) or not self._is_open(door))
+
+    def is_moving(self, entity: int) -> bool:
+        return entity in self._moving
 
     def closed(self) -> list[tuple[GameMap, float]]:
         """Return the doors that take something from a bullet, and how much [CONFIRMED: experiment].
@@ -152,8 +163,11 @@ class Doors:
             self._locks[door.other_wing] = is_locked
         self._world = self.now(self._world)
 
-    def move(self, entity: int, *, opening: bool) -> bool:
-        """Open or close a door [CONFIRMED: static, 0x624CC0] or a barrier; False if it is neither."""
+    def move(self, entity: int, *, opening: bool, by_soldier: bool = False) -> bool:
+        """Open or close a door [CONFIRMED: static, 0x624CC0] or a barrier; False if it is neither.
+
+        No lock holds a soldier of the map, nor a door that is open [CONFIRMED: experiment].
+        """
         for thing in () if self._world is None else self._world.things:
             if isinstance(thing, Barrier) and thing.entity == entity:
                 (self._fight.used.add if opening else self._fight.used.discard)(entity)
@@ -162,8 +176,20 @@ class Doors:
                 return True
         if self._door(entity) is None or self._world is None:
             return False
-        self._fight.broadcast(self._world.end_of_use(entity, opening=opening))
-        self._turn(self._world, entity, opening=opening)
+        free = {
+            door.entity
+            for door in self._world.wings(entity)
+            if by_soldier or (not opening and self._is_open(door))
+        }
+        world = replace(
+            self._world,
+            things=tuple(
+                replace(it, locked=False) if isinstance(it, Door) and it.entity in free else it
+                for it in self._world.things
+            ),
+        )
+        self._fight.broadcast(world.end_of_use(entity, opening=opening))
+        self._turn(world, entity, opening=opening)
         return True
 
     def _turn(self, world: World, entity: int, *, opening: bool) -> None:

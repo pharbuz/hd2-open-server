@@ -575,7 +575,20 @@ Fuel tanks, a plane and barrels, all read from the map files by `map_bombs.py`:
 * *Open* doors: on Burgundy3 (cooperative) two took nothing any more. On Africa5 and Burma1 (occupation) ten others went on taking the same at the place where they had stood closed, up to 2.7 s after the message (`mu_dv14` 90 once and 270 once [UNKNOWN] why). Only `m_b_budv_05` let shots pass, two of two 2.7 s after the message; 0.4 s after it one lost 90, and its open leaf took 90 once from one side and nothing from the other. Two shots at `vrata86` after opening hit nobody [UNKNOWN] why. Africa5 was the same on
   the Sabre Squadron server. The program stops a door whose leaf touches something and tries again every 0.2 s (0x625AB0, 0x624F80) [CONFIRMED: static]; that this keeps those doors closed on the server while the clients see them open is a [HYPOTHESIS]. Here an open door takes nothing, and its leaf neither.
 * Here a door is the box around its node, also a fence with gaps [HYPOTHESIS]: nearly all recorded shots went through the middle.
-* Shells of launchers and cannons, grenades and explosions at doors were not recorded; here doors do not stop them.
+* *Grenades and shells* [CONFIRMED: experiment, both original servers, scripted players, 2026-12-28]: No. 69 thrown and an M1 Bazooka fired straight at the middle of doors, a player on each side:
+
+| Material | Doors, closed | No. 69 | Bazooka |
+|---|---|---|---|
+| 25 | `h_dvere68`, `mu_dv46` (Africa5) | goes off at it, 1 throw at the first | goes off at it, 2 shots at each, though a wall of 90 would let it through (99) |
+| 12 | `f_dvere_hang05` (Africa5) | goes off at it, 1 throw | not tried |
+| 26 | `f_door_wood09` (Burgundy3) | goes off at it, 1 throw | goes off at it, 1 shot |
+| 14 | `f_b_door_02` (Burgundy3) | goes off at it, 2 throws | goes off at it, 4 shots; also 2 at `f_b_door_07`, by the map the only thing before the muzzle |
+| none | `h_dvere85`, `h_dvere86` (Africa5) | flies through both | flies through `h_dvere86`; nobody was hurt at the other |
+
+  So a closed door that names a material stops them, whatever it costs, and one without a material does not; the same here. Open, both doors of Burgundy3 let the grenade pass and the wooden one the
+  rocket. The rocket at the open `f_b_door_02` went off at the same moment as at the closed one and killed the player before it, three of three, [UNKNOWN] why; here it flies through. Not tried:
+  grenades with a fuse, which bounce off such a door here as off a wall [HYPOTHESIS], other launchers and cannons.
+* *Explosions* [CONFIRMED: experiment, the same recordings]: a closed door is no shelter. Behind closed doors of 25, 12, 26 and 14 players died of the grenade that went off before it; one behind `f_b_door_02` lived, 3.4 m past it and 1.3 m aside. The same here.
 
 **Laid explosives 66 to 68** [CONFIRMED: experiment, `original-explosives-*-2026-12-23.log`]. The action that lays a mine does
 nothing with them; places for them exist only in the missions. Twice the original server even stopped answering
@@ -617,7 +630,8 @@ clients work out its flight. The server repeats a player's wish with the force n
 32-bit numbers (4 becomes 3), and leaves out a level pitch. Twice, both times straight back (-180°), 1 came back as 1, here as 0: a rounding that seems to depend on the direction. At death the weapon in the hands, and what objectives are about
 (`objectives.md`, "What a dead player drops"), flies with
 `2 * normalize(ahead + up) + random * 0.2 * k`, k = random * 2 for each axis; every hit on the head tears the helmet off with
-`2 * direction of the shot + up`. After 30 to 40 s it vanishes, but for items of kind 10: type 12, `u2` 0, `u10` number, `u3` 0. Things stay when their owner leaves.
+`2 * direction of the shot + up`. The original works out the flight as well and tells everybody where the thing has come to rest and how it is turned (type 12, `u2` 0, `u3` 1): in 204 of 208 recorded drops that could be followed for 12 s,
+half of them within 4.3 s, nine of ten within 6.3 s; at least three of the others fell from somebody who died, [UNKNOWN] why nothing came. **This server does not**; the clients keep what they have worked out themselves. The roster goes on naming the place where the thing left the hand. After 30 to 40 s it vanishes, but for items of kind 10: type 12, `u2` 0, `u10` number, `u3` 0. Things stay when their owner leaves.
 
 *Taking.* The server does not ask how far away the thing is, and says nothing when it refuses. All that is carried plus the thing may
 weigh as many kilograms as the soldier's strength. Head gear goes on an empty head, what is worn on the back on an empty back,
@@ -815,8 +829,8 @@ from the client's choice; for their end see "Hits, death and respawn".
 * *Moves* from and to place 6 follow the same limits without the weight, and the answer names the place that the server chose for 7: a pistol went to the hands, a medical kit to the holsters. A
   pistol did not go to the shoulder, ammunition not to the hands. For 0.92 s after a move of what is in the hands the original refuses the next one there; this server does not (the client waits by itself: [HYPOTHESIS]).
   An exchange with the backpack was not recorded; here both things must fit.
-* *A dropped backpack* keeps what is in it: who took it had the things with their old numbers. That one with a thing for an objective inside does not vanish is local policy. Whether a late player is
-  told what is in one that lies there is [UNKNOWN]; here not.
+* *A dropped backpack* keeps what is in it: who took it had the things with their old numbers. That one with a thing for an objective inside does not vanish is local policy. Who joins later
+  is told of the backpack that lies there and not of what is in it, here too [CONFIRMED: experiment, two late joiners, a backpack with four things, 2026-12-28].
 * Shots are reliable player states, see "Player states".
 * Replaying another preset's spawn record left the player unable to shoot. With the chosen
   equipment and the position from the first capture, shooting works (human at the client, 2026-12-22).
