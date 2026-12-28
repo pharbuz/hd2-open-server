@@ -225,7 +225,8 @@ def test_a_walk_that_the_fight_ends_lets_the_script_go_on() -> None:
     script = machine.scripts["guard"]
     event = script.event("onsignal")
     assert event is not None
-    script.begin(event)  # A signal does not come through in a fight.
+    script.is_over = False  # As one that did not end with the alarm.
+    script.begin(event)
     _deeds(stage, 3)
     assert scripts._saved[1] == 7
     assert _guard(stage).walk is None

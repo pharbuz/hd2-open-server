@@ -1,6 +1,6 @@
 # STATUS.md — current state
 
-Updated: 2026-12-27
+Updated: 2026-12-28
 
 ## Operating model
 
@@ -34,8 +34,13 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
+- Nobody could play Sicily2: every client crashed about a second after the first spoken line, B77 (2026-12-28, INTEROP B77). The line went out with the number 115; the original sends 108 in every recording. Corrected, two real clients then played 50 minutes. They also showed that the
+  detonator blew the bridge up without its charges: `EndScript` ends a script wholly, also of things (`objectives.md`, three new recordings of the original). That replaces the rule of B74, which was for soldiers only. The detonator not yet seen again with a real client. The base game has the
+  same call in its maps with objectives; recorded was only the program of Sabre Squadron.
+- Burgundy3 won by two real clients, B76 (2026-12-28, INTEROP B76): the prisoners lived on after both guards were shot. A soldier stood in the swing of the door that he opened; the original's step back, and now ours do (`cooperative.md`, "Doors on the way"). Verified by recordings and
+  a unit test with the same soldier and four doors; the step itself not yet seen with a real client.
 - Sicily1 won by two real clients, Burgundy3 played to the end of the round twice, B74 (2026-12-28, INTEROP B74). What it showed, each compared with recordings of the original: a guard executed prisoners after his death, because signals still reached a soldier
-  after `EndScript`; soldiers walked through closed doors, now they open them (`cooperative.md`, "Doors on the way"). That the third objective of Burgundy3 is lost by an early visit is so on the original too (`objectives.md`). Verified by recordings and unit tests; not yet seen again with a real client.
+  after `EndScript`; soldiers walked through closed doors, now they open them (`cooperative.md`, "Doors on the way"). That the third objective of Burgundy3 is lost by an early visit is so on the original too (`objectives.md`). Verified by recordings, unit tests and real clients (INTEROP B76).
 - Closed doors stop grenades and shells, B73 (2026-12-28, "Doors in the way"): recorded on both original servers with a No. 69 and a bazooka at doors of four materials and without one; a unit test with three of the doors. Doors give no shelter from explosions, on both. Not matched: a rocket at one open armoured door goes off there on the original.
 - What a late player hears of a backpack on the ground is recorded, B72 (2026-12-28): the backpack without what is in it, as here. A round thing of a map without a size is refused while loading.
 - Bushes, street lamps and columns of a map stop shots and looks, B71 (2026-12-28, `gamefiles/game_map.py`, `docs/reference/map-geometry.md`): the spheres and cylinders of its collision file are read, on Sicily1, Sicily2, London, Libya1, Burma1, Czech1 and others. Rule from the program,
@@ -633,11 +638,34 @@ Nothing.
 ## Blockers
 
 ```text
+INTEROP B77 2026-12-28 windows/native, two HD2_SabreSquadron.exe 1.12.0 on this server at d5baea0 and c9210f9, --sabre-squadron, LAN, --master none, --max-inactivity 0; Sicily2 and Burgundy3 cooperative; operated by the game-operator. A helper set start places and loss of health; every deed of the mission was done by a client
+wrong at d5baea0: Sicily2 closed every client with an access violation about 11 s after it joined, three of three, one without any input; right at c9210f9 for 50 minutes with some 180 spoken lines
+reached, Sicily2: it_7 shot before he blows the bridge up, bridge secured, six charges taken away, texts and icons on both screens, second wave with tanks, two Panzer III destroyed by an M1 Bazooka from behind (three hits from ahead did nothing), bridge destroyed with its text and the table, new rounds
+not reached, Sicily2: objectives 3 to 5 and the win; the bridge was lost four times
+wrong, corrected afterwards and not yet seen again: the detonator blows up charges that were taken away
+wrong: at f_door_wood09 of Burgundy3 the leaf still goes through a soldier who notices the player at that moment; the step back of another in the server's log only
+not tried: a PAK 40 used by a player; the Tiger was in no picture
+warnings: "part of the map was not found" (Sicily2, 87 triangles)
+capture: none; logs local only
+```
+
+```text
+INTEROP B76 2026-12-28 windows/native, two HD2_SabreSquadron.exe 1.12.0 on this server at 09e1d9f, --sabre-squadron, LAN, --master none, --max-inactivity 0; Burgundy3 cooperative; operated by the game-operator. A helper set start places (two inside the bunker) and loss of health, off but for deaths that moved a player; every deed of the mission was done by a client
+reached: both guards of the bunker shot from 7.4 and 8.3 m, all four prisoners alive with a player for 45 s at the dead guard's place, third objective with its text on both screens, radio, code tables, both prisoners of the farm; mission won after 933 s, table on both screens, next round after 15.5 s
+seen: two soldiers in a fight stop at the closed f_door_wood09, the door opens, they shoot from it; whole passages through doors in the server's log only
+seen: rockets of the M1 Bazooka go off at the closed f_door_wood09, which stays whole, once on each screen; the soldier behind it is wounded and by the next one killed
+seen: a dropped M1 Bazooka lies at the same place on both screens, on a slope of about 19 degrees
+wrong, corrected afterwards and not yet seen again: the leaf swings through the soldier who opened the door
+warnings: none of the server; one traceback from a wrong direction that the helper set
+capture: none; logs local only
+```
+
+```text
 INTEROP B74 2026-12-28 windows/native, two HD2_SabreSquadron.exe 1.12.0 on this server at 6d800c2, --sabre-squadron, LAN, --master none, --max-inactivity 0; Sicily1 and Burgundy3 cooperative; operated by the game-operator. A helper set start places and loss of health; every deed of the missions was done by a client
 reached, Sicily1: ten charges laid by both players, flags and texts of the fuel, the ammunition and a gun, mission won after 744 s, table on both screens, next round after 15.6 s with everything back; a client that joins again has the right flags, clock and dynamite. Soldiers took two charges away, which had to be laid again
 reached, Burgundy3: radio blown up, code tables taken, both prisoners of the farm found, end of the round and table twice, everything back in the new round
 not reached, Burgundy3: the third objective, prisoners in the bunker: once shot by the player himself, once executed by a dead guard (fault of this server), once by the living guard
-wrong, corrected afterwards and not yet seen again: the dead guard; soldiers walk through the closed door f_door_wood09
+wrong, corrected afterwards: the dead guard; soldiers walk through the closed door f_door_wood09 (both right in INTEROP B76)
 seen: a dropped M1 Garand lies at the same place on both screens (floor nearly even; no slope tried)
 seen on one screen: a grenade goes off at the closed wooden door, which stays whole; a soldier behind it is wounded
 not tried: a rocket at a door; joining late on Burgundy3
@@ -703,7 +731,7 @@ capture: local only
 
 ## Next actions
 
-1. The known limitations below. The last release into `main`: 2026-12-28, pull request 93.
+1. The known limitations below. The last release into `main`: 2026-12-28, pull request 98.
    With real clients: voices with sound (B30, B56), explosions with several people (B45), glass, falls.
 2. For the human, B49: start this server with its default `--master` and join it with a real client from the internet list; UDP ports 31567 to 31570 have to be reachable from outside.
 - For the human: `win_play/ServerList.bin` (2606 bytes, a list of community servers, used by no code) is in the public repository since b01c3d8. Removing it leaves it in
@@ -727,7 +755,9 @@ capture: local only
 - When the last player leaves within seconds after a map change, reading the next map can stop all answers for 1-3 s.
 - The weather of Normandy, which stays off, is not sent.
 - Without `--game-dir` Africa1 has room for 16 players and the other maps cannot be played.
-- Not every map was tried with a real client. Won with real clients: the missions Burgundy1, Brest and Sicily1, and with objectives Arctic1, Africa3 and Africa4; the other six missions were won by scripted players only.
+- Not every map was tried with a real client. Won with real clients: the missions Burgundy1, Burgundy3, Brest and Sicily1, and with objectives Arctic1, Africa3 and Africa4; the other five missions were won by scripted players only.
+- Who notices a player while the door before him opens begins to fight and leaves out the step back, so that the leaf goes through him (INTEROP B77); a door counts as open for looks from the first moment. What the original does then is [UNKNOWN].
+- When a door closes by itself 15 s after a soldier opened it, one who stands in it is not asked: the client's leaf stops at him while the server calls it closed (INTEROP B76). What the original does is [UNKNOWN].
 - Damage to cars: a player who joins late sees no broken windows or parts (as on the original), and parked
   cars can stand up to 14 cm higher or lower than on the original. All differences: "Damage to cars" in the
   transport document.

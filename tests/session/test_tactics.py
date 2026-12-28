@@ -94,12 +94,13 @@ def _is_done(stage: Stage) -> bool:
 
 
 def _interrupt(stage: Stage) -> None:
-    """Let the script do something in the middle of a fight, when no signal comes through any more."""
+    """Let the script do something in the middle of a fight, as one that did not end with the alarm."""
     machine = stage.fight.scripts._machine
     assert machine is not None
     script = machine.scripts["bur03_26"]
     event = script.event("onsignal")
     assert event is not None
+    script.is_over = False
     script.begin(event)
 
 

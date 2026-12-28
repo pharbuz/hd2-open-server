@@ -497,6 +497,12 @@ def test_calls_for_clients_match_the_recording() -> None:
     assert same("44df09", script_calls.subtitles_on(is_on=True), 20)
     assert same("449f09", script_calls.subtitles_on(is_on=False), 20)
     assert same("645f0e5dc6c004", script_calls.subtitles_text(51999801), 51)
+    # Sicily2, where the script calls ``FRM_MorphSpeechDelayed``.
+    assert same(
+        "840dd9db18dd9bdc570cc0f96fd94080cc04",
+        script_calls.speech("doctor_1", 56999911, (1, 50)),
+        139,
+    )
     both = script_calls.frame_on("k_blesk2", is_on=True), script_calls.lightning(23)
     value = int.from_bytes(bytes.fromhex("e4cbda97185bd9dc9a0c40c2eb02608e"), "little")
     assert int.from_bytes(both[0], "little") ^ value & (1 << 87) - 1 == 19 << 87
@@ -511,10 +517,10 @@ def test_speech_is_waited_for() -> None:
         "FRM_MorphSpeech(g, 8, 3, 4); SUBTITLES_SetOn(1);"
     )
     stage.play(1.1)
-    first = script_calls.speech("Guard", 7, (1, 2), is_awaited=True)
+    first = script_calls.speech("Guard", 7, (1, 2))
     assert stage.sent == [first]
     stage.play(0.2)
-    assert stage.sent[1] == script_calls.speech("Guard", 8, (3, 4), is_awaited=False)
+    assert stage.sent[1] == script_calls.speech("Guard", 8, (3, 4))
 
 
 @pytest.mark.skipif(not (GAME_DIR / "Missions.dta").exists(), reason="game dir not present")
