@@ -42,7 +42,7 @@ Somebody is **noticeable** when he is near enough and in front, both reckoned on
 * **Who looks at whom** (0x5ACED0): the parties 1 and 4 are enemies of 2 and 5; nobody is an enemy of 3.
 * **Free line:** then a ray goes from the head to one point of the other one's body after the other, one at a time, in turn. The five points are the bones `d` (breast), `z` (head), `i` and `m` (arms), `q` (a leg) of the soldier's model (0x48A580). Each point is remembered as seen or not.
   The ray passes faces and boxes of `tree.klz` with the flag 0x10 (0x4896C0, 0x7422B0): barbed wire, borders for enemies, some canvas. Which moving things it leaves out (mask 0x2CC108) was read only for the kinds 0x4000 and 0x800, a ladder and a supply box [HYPOTHESIS]: the first does not count, the second does. Somebody is **seen** from the first free point on, and **lost** when no
-  point is free any more or he is not noticeable. A soldier whom a script has hidden or suspended (bit 0x40000000) neither sees nor hears (0x5B27C0); bit 0x800 blinds as well.
+  point is free any more or he is not noticeable. A soldier without senses (bit 0x40000000, `HUMAN_SETEVENTS` below; hiding him sets it too) neither sees nor hears (0x5B27C0); bit 0x800 blinds as well.
   **A car in between hides him**, unless he sits in it (0x4896C0). The looker's own car has no such exception on the original; here it does not hide, but for the Panzer's cannon ("At the gun of a car"), because the gunner of the Tiger sees. What of a car hides is a [HYPOTHESIS]: here all of its model, also panes and parts that are shot out, and a wreck like the whole car.
 
 **How often** (0x48ACA0): all pairs of one who sees and one who is seen come up in turn, each time in both directions, beginning 4 s after the start of the map. The program aims at as many pairs a second as there are pairs; for the time measured see below.
@@ -241,6 +241,19 @@ and the script goes on from there. He looks for a target and shoots on his own o
   `OnAlarm` handlers of the missions end so, which makes this the normal way into a fight.
 * When this mind has no goal left (0x53E6F0), the mind of the script comes back (0x5BFC60) and **`OnAlarmDone`** starts (0x43E710): 427 of 428 of them call `HUMAN_SetAlarm`, most send him back to his place.
   `HUMAN_SetAlarm(False)` (0x443BE3, 0x597A20) lets the next alarm in; if he sees somebody at that moment, he is alarmed by one of them at once.
+* **`HUMAN_SETEVENTS(False)`** (0xF8, 0x4444D3, 0x598D30) [CONFIRMED: static] sets the bit 0x40000000 of `+0x50`: he neither sees nor hears, no bullet that passes alarms him (0x5B27C0, 0x5B2A20, 0x5B30A0).
+  A wound still does, 0x599F90 does not ask for it. `True` (0x598D60) and `EndScript` (0x598E30) take the bit away. `HUMAN_Suspend` (0x5993A0) sets it when it hides him and takes it away when it wakes him. Both branches act only on a mind of kind 5, one that a script leads (0x5BF840, 0x5BF870); here they always do.
+  On Burgundy2 it is for a ride: without it a shot on the way began the `OnAlarm` of the passengers, which takes the signal to get out from them (INTEROP B80).
+* **Hidden, but with senses:** 193 scripts of Brest and Burgundy1 to 3 say `HUMAN_Suspend(1); HUMAN_SETEVENTS(1);`. Such a one is not on the map, but what he sees or hears begins his `OnAlarm`, which wakes him in the end. Many on Brest and Burgundy2 heed only noises (types 2, 16, 256) and wait for a condition of their script.
+  [CONFIRMED: experiment] on Burgundy3, 2026-12-28, scripts of our own:
+
+  | Soldier | A player 3 m away | A shot into the air 10 to 54 m away | A bullet 0.3 to 0.35 m beside him |
+  |---|---|---|---|
+  | hidden, senses on | woke (`bur03_26`) | woke (`bur03_22`) | stayed hidden (`bur03_34`) |
+  | hidden | not tried | stayed hidden (`bur03_23`) | stayed hidden (`bur03_35`, no control) |
+  | on the map | alarmed (`bur03_26`) | alarmed (`bur03_24`) | alarmed (`bur03_34`) |
+  | on the map, senses off | not tried | nothing (`bur03_25`) | nothing (`bur03_35`, no control) |
+
 * `HUMAN_SETAIMODE_Aggressive`, `_Defensive`, `_Zombie` (0xCD, 0xCE, 0xCF; 0x4444FD, 0x444510, 0x444523) set bit 0x100, 0x200 or 0x400, one of them at a time.
 
 ## The goals of a soldier who fights [CONFIRMED: static, 0x53EC00, 0x53F0C0, 0x53F200]

@@ -244,7 +244,7 @@ class Doors:
     def _picked(self, entity: int) -> None:
         """Open the lock if the map allows it, whatever key it names.
 
-        [CONFIRMED: static, 0x624F30; experiment, nine doors of Brest, Libya1 and Burgundy3] The script
+        [CONFIRMED: static, 0x624F30; experiment, ten doors of Brest, Libya1 and Burgundy3] The script
         of the door does not hear of it.
         """
         if (door := self._door(entity)) is not None and door.can_be_picked:
