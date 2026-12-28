@@ -2,8 +2,8 @@
 
 [CONFIRMED: static, 0x4670C0, 0x4655A0; experiment] A shell leaves with the speed of its weapon, flies
 straight for one pass and falls faster with every pass. It goes through what costs less than its power, such
-as leaves and glass, and goes off at everything else, also at a closed door that costs less. One that has flown 600 m is gone. That of a gun on
-wheels or on the ground flies the first tenth of a second at once.
+as leaves and glass, and goes off at everything else, also at a closed door that costs less. One that has
+flown 600 m is gone. That of a gun on wheels or on the ground flies the first tenth of a second at once.
 """
 
 from __future__ import annotations

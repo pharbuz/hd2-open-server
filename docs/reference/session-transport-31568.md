@@ -582,13 +582,13 @@ Fuel tanks, a plane and barrels, all read from the map files by `map_bombs.py`:
 | 25 | `h_dvere68`, `mu_dv46` (Africa5) | goes off at it, 1 throw at the first | goes off at it, 2 shots at each, though a wall of 90 would let it through (99) |
 | 12 | `f_dvere_hang05` (Africa5) | goes off at it, 1 throw | not tried |
 | 26 | `f_door_wood09` (Burgundy3) | goes off at it, 1 throw | goes off at it, 1 shot |
-| 14 | `f_b_door_02` (Burgundy3) | goes off at it, 2 throws | goes off at it, 4 shots |
+| 14 | `f_b_door_02` (Burgundy3) | goes off at it, 2 throws | goes off at it, 4 shots; also 2 at `f_b_door_07`, by the map the only thing before the muzzle |
 | none | `h_dvere85`, `h_dvere86` (Africa5) | flies through both | flies through `h_dvere86`; nobody was hurt at the other |
 
   So a closed door that names a material stops them, whatever it costs, and one without a material does not; the same here. Open, both doors of Burgundy3 let the grenade pass and the wooden one the
   rocket. The rocket at the open `f_b_door_02` went off at the same moment as at the closed one and killed the player before it, three of three, [UNKNOWN] why; here it flies through. Not tried:
   grenades with a fuse, which bounce off such a door here as off a wall [HYPOTHESIS], other launchers and cannons.
-* *Explosions* [CONFIRMED: experiment, the same recordings]: a closed door is no shelter. Behind closed doors of 25, 12, 26 and 14 players died of the grenade that went off before it. The same here.
+* *Explosions* [CONFIRMED: experiment, the same recordings]: a closed door is no shelter. Behind closed doors of 25, 12, 26 and 14 players died of the grenade that went off before it; one behind `f_b_door_02` lived, 3.4 m past it and 1.3 m aside. The same here.
 
 **Laid explosives 66 to 68** [CONFIRMED: experiment, `original-explosives-*-2026-12-23.log`]. The action that lays a mine does
 nothing with them; places for them exist only in the missions. Twice the original server even stopped answering
