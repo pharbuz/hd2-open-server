@@ -34,6 +34,7 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
+- What a late player hears of a backpack on the ground is recorded, B72 (2026-12-28): the backpack without what is in it, as here. A round thing of a map without a size is refused while loading.
 - Bushes, street lamps and columns of a map stop shots and looks, B71 (2026-12-28, `gamefiles/game_map.py`, `docs/reference/map-geometry.md`): the spheres and cylinders of its collision file are read, on Sicily1, Sicily2, London, Libya1, Burma1, Czech1 and others. Rule from the program,
   numbers from the files; neither tried on the original nor seen with a real client.
 - Arctic1, Africa3 and Africa4 with objectives played to the end by real clients, B69 (2026-12-28, INTEROP B69). HD2.exe sends the parameter 22 when somebody takes a charge away; only 0 was accepted, so that the Allies could not win Arctic1 nor anybody save a radio. The original takes any
@@ -686,8 +687,8 @@ capture: local only
 
 ## Next actions
 
-1. Small leftovers under "Known limitations". The last release into `main`: 2026-12-28, pull request 93.
-   After that the known limitations below; with real clients: voices with sound (B30, B56), explosions with several people (B45), glass, falls.
+1. The known limitations below. The last release into `main`: 2026-12-28, pull request 93.
+   With real clients: voices with sound (B30, B56), explosions with several people (B45), glass, falls.
 2. For the human, B49: start this server with its default `--master` and join it with a real client from the internet list; UDP ports 31567 to 31570 have to be reachable from outside.
 - For the human: `win_play/ServerList.bin` (2606 bytes, a list of community servers, used by no code) is in the public repository since b01c3d8. Removing it leaves it in
   the history; rewriting that needs the human's yes. Holds up nothing.
@@ -702,7 +703,7 @@ capture: local only
   Items that a player moves to the back or the head are not shown to others (nor by the original).
 - Laid explosives (items 67 and 68) work only at the places for charges of the maps with objectives, as on the original.
 - Objectives: Africa1 and Arctic3 were only entered with a real client; who leaves the game with the documents of Burma1 takes them along, as on the original.
-- Nobody who joins later is told what is in a backpack that lies there; what the original does is not known.
+- The original tells everybody where a dropped thing has come to rest; this server does not, because it does not follow the flight (`docs/reference/session-transport-31568.md`, "Dropped things"). It can lie at slightly different places for two clients [HYPOTHESIS].
 - An empty car that another one hits stays where it is; on the original it goes up to 2 m (B64).
 - Tanks and
   barrels explode only with `--game-dir`. A grenade ends about where the clients see it, not exactly, and

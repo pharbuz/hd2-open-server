@@ -101,6 +101,7 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
 | B68 | DONE 2026-12-27. Burgundy1 and Brest won by real clients (INTEROP B68); picking locks, boxes that never refill, cutting fences, disarming mines, plain boxes of a map | B65 | recordings of the original with scripted players; unit tests with the recorded bytes; real clients, but for the end of disarming |
 | B69 | DONE 2026-12-28. Arctic1, Africa3 and Africa4 with objectives played to the end by real clients (INTEROP B69); charges can be taken away with the parameter that HD2.exe sends | B68 | recording of the original; unit tests; real clients |
 | B71 | DONE 2026-12-28. Spheres and cylinders of a map's collision file stop shots and looks | B68 | static reading of the program; unit tests; all maps read |
+| B72 | DONE 2026-12-28. What a late player is told of a backpack on the ground; damaged round things refused | B71 | recording of the original; unit test |
 | B11 | ~~Normalize line endings~~ DONE 2026-12-21 (`.gitattributes`, `* text=auto`) | — | no CRLF-only diffs across Windows/macOS |
 
 ## Cross-cutting risks
