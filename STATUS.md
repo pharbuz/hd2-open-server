@@ -647,7 +647,7 @@ reached, Burgundy2 with two clients: goals 1 (Gestapo officer), 2 (collaborator)
 not reached, Burgundy2: goal 3 (67 dead; 11 were), goal 4, reinforcements, the win
 wrong, corrected afterwards and not yet seen again: ge_cumil and ge_pobocnik in the same place, 0.0 m apart
 looked odd, but is the game's own: a subtitle of Libya3 begins with "NOSUB" (the script shows this text, the word is a mark in the programs)
-not explained: FRM_MorphSpeech with line 0 for ge_dilna and ge_motorka, 63 times in 110 s; their scripts have such calls
+looked odd, but is the script's own: FRM_MorphSpeech with line 0 for ge_dilna and ge_motorka again and again: OnAlarm of ge_motorka says it at every shot that he hears
 warnings: "part of the map was not found" (Libya2 71 triangles, Libya3 138, Burgundy2 1, Sicily2 87)
 capture: none; logs local only
 ```
