@@ -9,7 +9,7 @@ Evidence: docs/reference/cooperative.md, "Walking".
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import IntEnum
 from math import atan2, cos, degrees, dist, hypot, inf, pi, sin
@@ -124,24 +124,32 @@ class Walk:
         return atan2(z, x) if x or z else yaw
 
     def make_way(
-        self, position: Vector, others: list[Vector], is_open: Callable[[Vector], bool]
+        self,
+        position: Vector,
+        others: list[Vector],
+        is_open: Callable[[Vector], bool],
+        walkers: Sequence[Vector] = (),
     ) -> None:
         """Go round those who are in the way, or end beside whoever stands where it leads.
 
+        A point on the way that is taken is left out if the next one can be reached from here.
+
         [CONFIRMED: experiment on Burgundy3, 2026-12-28, two recordings]
         """
-        others = sorted(others, key=lambda one: _apart(one, position))
+        standing, others = others, sorted(
+            (*others, *walkers), key=lambda one: _apart(one, position)
+        )
         while others:
             aim = self._aim(position)
             end = self.route[aim][0]
             if len(self.route[aim]) == 3:
                 return  # At a door everybody stands at the same place; [UNKNOWN] there.
-            there = next((one for one in others if _apart(one, end) < ASIDE), None)
+            there = next((one for one in standing if _apart(one, end) < ASIDE), None)
             if there is None:
                 break
             away, following = _apart(there, position), self.route[aim + 1 : aim + 2]
             goes_past = following and away <= _SEES and is_open(following[0][0])
-            if away > _BESIDE and not goes_past:
+            if not goes_past and (following or away > _BESIDE):
                 return
             del self.route[: aim + 1]
             if not self.route:
@@ -180,7 +188,7 @@ class Walk:
         left = metres_a_second * (seconds - turning)
         if self.aside is not None and self.route:
             whole = _apart(self.aside, position)
-            part = left / whole if whole else 0.0
+            part = min(left / whole, 1.0) if whole else 1.0
             x, y, z = (a + (b - a) * part for a, b in zip(position, self.aside, strict=True))
             return x, y, z
         while self.route and left > 0:
