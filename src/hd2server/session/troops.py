@@ -214,8 +214,22 @@ def _check_text(text: str) -> None:
         raise ValueError("a text of a script that no message can hold")
 
 
+def _is_there_first(body: MapBody, other: MapBody) -> bool:
+    """Tell whether both walk to the same place and the other one is nearer to it."""
+    if not (body.walk and body.walk.route and other.walk and other.walk.route):
+        return False
+    (x, _, z), (its_x, _, its_z) = body.walk.route[-1][0], other.walk.route[-1][0]
+    if hypot(its_x - x, its_z - z) >= ASIDE:
+        return False
+    mine, his = (hypot(one.position[0] - x, one.position[2] - z) for one in (body, other))
+    return (his, other.number) < (mine, body.number)
+
+
 def _in_the_way(body: MapBody, awake: list[MapBody]) -> tuple[list[Vector], list[Vector]]:
-    """Return the places of those near him whom he comes nearer to: who stand, and who walk."""
+    """Return the places of those near him whom he comes nearer to: who stand, and who walk.
+
+    Whoever will take his place before him counts as one who stands.
+    """
     assert body.walk is not None
     x, _, z = body.position
     mine = body.velocity
@@ -226,7 +240,8 @@ def _in_the_way(body: MapBody, awake: list[MapBody]) -> tuple[list[Vector], list
             continue
         its = other.velocity
         if (mine[0] - its[0]) * a + (mine[1] - its[1]) * b > _CLOSES * hypot(a, b):
-            found[other.walk is not None].append(other.position)
+            walks = other.walk is not None and not _is_there_first(body, other)
+            found[walks].append(other.position)
     return found
 
 
