@@ -617,8 +617,8 @@ clients work out its flight. The server repeats a player's wish with the force n
 32-bit numbers (4 becomes 3), and leaves out a level pitch. Twice, both times straight back (-180°), 1 came back as 1, here as 0: a rounding that seems to depend on the direction. At death the weapon in the hands, and what objectives are about
 (`objectives.md`, "What a dead player drops"), flies with
 `2 * normalize(ahead + up) + random * 0.2 * k`, k = random * 2 for each axis; every hit on the head tears the helmet off with
-`2 * direction of the shot + up`. The original works out the flight as well and tells everybody where the thing has come to rest and how it is turned (type 12, `u2` 0, `u3` 1): in 189 of 252 recorded drops,
-half of them within 4.1 s, nine of ten within 5.7 s. **This server does not**; the clients keep what they have worked out themselves. The roster goes on naming the place where the thing left the hand. After 30 to 40 s it vanishes, but for items of kind 10: type 12, `u2` 0, `u10` number, `u3` 0. Things stay when their owner leaves.
+`2 * direction of the shot + up`. The original works out the flight as well and tells everybody where the thing has come to rest and how it is turned (type 12, `u2` 0, `u3` 1): in 204 of 208 recorded drops that could be followed for 12 s,
+half of them within 4.3 s, nine of ten within 6.3 s; at least three of the others fell from somebody who died, [UNKNOWN] why nothing came. **This server does not**; the clients keep what they have worked out themselves. The roster goes on naming the place where the thing left the hand. After 30 to 40 s it vanishes, but for items of kind 10: type 12, `u2` 0, `u10` number, `u3` 0. Things stay when their owner leaves.
 
 *Taking.* The server does not ask how far away the thing is, and says nothing when it refuses. All that is carried plus the thing may
 weigh as many kilograms as the soldier's strength. Head gear goes on an empty head, what is worn on the back on an empty back,
