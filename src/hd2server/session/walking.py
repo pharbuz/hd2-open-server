@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import IntEnum
-from math import atan2, degrees, hypot, pi
+from math import atan2, cos, degrees, dist, hypot, pi, sin
 
 from hd2server.gamefiles.figures import CROUCHING, LYING, STANDING
 from hd2server.gamefiles.scene import Vector
@@ -60,9 +60,22 @@ def speed(gait: Gait, stance: int) -> float:
     return _SPEEDS[stance][gait]
 
 
+# [CONFIRMED: experiment on Burgundy3, 2026-12-28, four times at two doors] Metres a second back from a
+# leaf that opens.
+BACKWARDS = 1.16
+
+
+@dataclass(frozen=True, slots=True)
+class Doorway:
+    """A closed door on the way."""
+
+    entity: int
+    back: Vector | None = None  # Where to stand while it opens, if it opens to this side.
+
+
 # A place on the way with how far from it a corner is cut, and the door that somebody stops at there.
 # The same place can be on another way that does not lead through that door.
-type Stretch = tuple[Vector, float] | tuple[Vector, float, int]
+type Stretch = tuple[Vector, float] | tuple[Vector, float, Doorway]
 
 
 @dataclass(slots=True)
@@ -71,8 +84,9 @@ class Walk:
 
     route: list[Stretch]  # What is still ahead.
     waits: float  # Seconds until the turn is over, or what it does at a door.
-    door: int | None = None  # The one that it stands at.
+    door: Doorway | None = None  # The one that it stands at.
     opens: bool = False  # Its hand is on that.
+    back: Vector | None = None  # Where it steps back to.
 
     @classmethod
     def begin(
@@ -93,6 +107,16 @@ class Walk:
         x, z = end[0] - position[0], end[2] - position[2]
         return atan2(z, x) if x or z else yaw
 
+    def velocity(self, position: Vector, yaw: float, metres_a_second: float) -> tuple[float, float]:
+        """Return how it moves now, along x and z."""
+        if self.waits > 0 or (self.door is not None and self.back is None):
+            return 0.0, 0.0
+        way = self.heading(position, yaw)
+        if self.back is not None:
+            way = atan2(self.back[2] - position[2], self.back[0] - position[0])
+            metres_a_second = BACKWARDS
+        return cos(way) * metres_a_second, sin(way) * metres_a_second
+
     def go(self, position: Vector, metres_a_second: float, seconds: float) -> Vector:
         """Return where somebody is after some seconds; the route is empty at the end.
 
@@ -101,7 +125,14 @@ class Walk:
         turning = min(self.waits, seconds)
         self.waits -= turning
         if self.door is not None:
-            return position
+            if self.back is None or not (left := BACKWARDS * (seconds - turning)):
+                return position
+            whole = dist(position, self.back)
+            if whole <= left:
+                position, self.back = self.back, None
+                return position
+            x, y, z = (a + (b - a) * left / whole for a, b in zip(position, self.back, strict=True))
+            return x, y, z
         left = metres_a_second * (seconds - turning)
         while self.route and left > 0:
             aim = self._aim(position)

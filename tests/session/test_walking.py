@@ -360,16 +360,23 @@ def test_soldier_opens_the_doors_on_his_way_as_recorded() -> None:
     fight, opened = stage.fight, dict[int, float]()
     soldier = next(b for b in fight.troops.bodies.values() if b.post.name == "bur03_20")
     stood: dict[int, tuple[float, float]] = {}
+    steps = dict.fromkeys(names, 0.0)  # How far back from each door.
     for _ in range(50 * 20):
         stage.play(0.05)
+        if opened and stage.now - max(opened.values()) < 1:
+            last = [*opened][-1]
+            place = (soldier.position[0], soldier.position[2])
+            steps[last] = max(steps[last], dist(place, stood[last]))
         for entity in names:
             if entity in fight.used and entity not in opened:
                 opened[entity] = stage.now
                 stood[entity] = (soldier.position[0], soldier.position[2])
     assert [names[entity] for entity in opened] == list(names.values())
     first, *later = opened.values()
-    # 15.6, 21.7 and 29.8 seconds after the first one there, where he goes a step back from a leaf.
-    assert [time - first for time in later] == pytest.approx([15.6, 21.7, 29.8], abs=2.0)
+    # 15.6, 21.7 and 29.8 seconds after the first one there.
+    assert [time - first for time in later] == pytest.approx([15.6, 21.7, 29.8], abs=1.6)
+    # Only the first two open to his side. Recorded: 0.55 metres back from the second.
+    assert list(steps.values()) == pytest.approx([0.55, 0.55, 0.0, 0.0], abs=0.06)
     assert list(stood.values())[1:] == [
         pytest.approx(place, abs=0.2) for place in ((-3.18, 1.52), (0.06, -3.99), (5.9, 2.19))
     ]

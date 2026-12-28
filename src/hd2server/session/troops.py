@@ -10,7 +10,7 @@ from collections.abc import Callable, Iterator, Mapping
 from dataclasses import KW_ONLY, dataclass, field, replace
 from enum import Enum
 from itertools import zip_longest
-from math import atan2, cos, dist, hypot, sin
+from math import atan2, dist, hypot
 from struct import pack, unpack
 from typing import Protocol
 
@@ -34,8 +34,8 @@ from hd2server.session.snapshot import (
     soldier_state,
     step_between,
 )
-from hd2server.session.walking import Gait, Stretch, Walk, angle_between, speed
-from hd2server.session.world import World
+from hd2server.session.walking import Doorway, Gait, Stretch, Walk, angle_between, speed
+from hd2server.session.world import Door, World
 
 # The part of the health that is left for ``coopdifficulty`` 1 and 2; 3 and 4 leave all of it.
 _HEALTH = {1: 0.7, 2: 0.85}
@@ -63,6 +63,8 @@ _THERE = 0.1  # Metres from a place that are no way any more; local policy.
 # [CONFIRMED: experiment on Burgundy3, 2026-12-28, ten doors] How far from a closed door somebody stops,
 # and how long it takes until that opens.
 _BEFORE_DOOR, _HAND_ON_DOOR = 0.6, 0.55
+# How long after that and how far somebody steps back from a leaf that opens to his side.
+_BEFORE_STEP, _STEP_BACK = 0.5, 0.55
 _LONGEST_WAY = 1.0  # Seconds of walking at once when the server stood still; local policy.
 
 
@@ -110,12 +112,12 @@ class MapBody(Body):
 
     def motion(self, geometry: Geometry) -> Motion | None:
         """Return what the next state tells of its way, and remember that it was told."""
-        going = self.walk is not None and self.walk.waits <= 0
-        rate = speed(self.gait, self.stance) if going else 0.0
-        way = self.walk.heading(self.position, self.yaw) if self.walk is not None else self.yaw
-        velocity = (cos(way) * rate, 0.0, sin(way) * rate)
+        x = z = 0.0
+        if self.walk is not None:
+            x, z = self.walk.velocity(self.position, self.yaw, speed(self.gait, self.stance))
+        velocity = (x, 0.0, z)
         if self.told is not None:
-            if not going:
+            if not x and not z:
                 return None
             if (step := step_between(self.told, self.position)) is not None:
                 self.told = step[1]
@@ -162,23 +164,38 @@ class Openable(Protocol):
     def move(self, entity: int, *, opening: bool, by_soldier: bool = False) -> bool: ...
 
 
-def _places_at_doors(points: SpawnPoints) -> Iterator[tuple[tuple[int, int], tuple[Vector, int]]]:
-    """Yield where to stop before each door on the way from one point to the next, and its number."""
-    middles = {door.owner: door.middle for door in points.doors}
+def _places_at_doors(
+    points: SpawnPoints,
+) -> Iterator[tuple[tuple[int, int], tuple[Vector, Doorway]]]:
+    """Yield where to stop before each door on the way from one point to the next."""
+    leaves = {door.owner: door for door in points.doors}
+    doors = {thing.entity: thing for thing in points.world.things if isinstance(thing, Door)}
     ways = points.ways
     for (a, b), name in ways.doors.items():
-        if name not in middles or name not in points.entities:
+        entity = points.entities.get(name)
+        if entity is None or (leaf := leaves.get(name)) is None:
             continue
         start, end = ways.points[a], ways.points[b]
         x, z = end[0] - start[0], end[2] - start[2]
         whole = hypot(x, z)
         if not whole:
             continue
-        middle = middles[name]
+        middle = leaf.middle
         ahead = ((middle[0] - start[0]) * x + (middle[2] - start[2]) * z) / whole
         part = min(max(ahead - _BEFORE_DOOR, 0.0) / whole, 1.0)
-        place = (start[0] + x * part, start[1] + (end[1] - start[1]) * part, start[2] + z * part)
-        yield (a, b), (place, points.entities[name])
+        place = _between(start, end, part)
+        back = None
+        door = doors.get(entity)
+        if door is not None and door.comes_to(place, leaf.hinge, middle):
+            # Also past the first point, as recorded: there is room, since the leaf needs it.
+            step = _STEP_BACK / whole
+            back = (place[0] - x * step, place[1], place[2] - z * step)
+        yield (a, b), (place, Doorway(entity, back))
+
+
+def _between(start: Vector, end: Vector, part: float) -> Vector:
+    x, y, z = (a + (b - a) * part for a, b in zip(start, end, strict=True))
+    return x, y, z
 
 
 def _check_text(text: str) -> None:
@@ -194,7 +211,7 @@ class Troops:
         self._peers = peers  # The host's own, by connection number.
         self._broadcast = broadcast
         self._points: SpawnPoints | None = None
-        self._doors: dict[tuple[int, int], tuple[Vector, int]] = (
+        self._doors: dict[tuple[int, int], tuple[Vector, Doorway]] = (
             {}
         )  # On the way between two points.
         self.bodies: dict[int, MapBody] = {}  # By entity.
@@ -315,9 +332,12 @@ class Troops:
         for body in self.awake():
             if (walk := body.walk) is None:
                 continue
+            before = walk.door, walk.back
             body.position = walk.go(body.position, speed(body.gait, body.stance), seconds)
             if walk.door is not None and walk.waits <= 0:
-                self._at_door(body, walk, doors)
+                self._at_door(walk, walk.door.entity, doors)
+            if before != (walk.door, walk.back):
+                body.told = None  # Where he stops and goes on.
             if not walk.route:
                 body.walk = body.told = None
                 arrived.append((body.post.name, walk))
@@ -327,23 +347,25 @@ class Troops:
                     body.yaw, body.told = heading, None
         return arrived
 
-    def _at_door(self, body: MapBody, walk: Walk, doors: Openable | None) -> None:
+    def _at_door(self, walk: Walk, door: int, doors: Openable | None) -> None:
         """Let somebody open the door that he stands at, locked or not, and wait until it is open.
 
-        [CONFIRMED: experiment on Burgundy3] Nobody hears of the hand, only of the door. The original's
-        goes a step back meanwhile; here he stands. That who fights does the same is a [HYPOTHESIS].
+        [CONFIRMED: experiment on Burgundy3] Nobody hears of the hand, only of the door. He steps back
+        from a leaf that opens to his side. That who fights does the same is a [HYPOTHESIS].
         """
-        if walk.door is None or doors is None or not doors.is_in_the_way(walk.door):
-            walk.door, walk.opens = None, False
+        if doors is None or not doors.is_in_the_way(door):
+            walk.door, walk.opens, walk.back = None, False, None
+        elif walk.back is not None:
             return
-        body.told = None  # Where he stands.
-        if doors.is_moving(walk.door):
+        elif doors.is_moving(door):
             walk.waits = PASS
         elif not walk.opens:
             walk.opens, walk.waits = True, _HAND_ON_DOOR
         else:
             walk.opens, walk.waits = False, PASS
-            doors.move(walk.door, opening=True, by_soldier=True)
+            if walk.door is not None and walk.door.back is not None:
+                walk.back, walk.waits = walk.door.back, _BEFORE_STEP
+            doors.move(door, opening=True, by_soldier=True)
 
     def send(self, name: str, end: int) -> Walk | None:
         """Send a soldier to a point; ``None`` if it is there or no way leads there."""

@@ -43,6 +43,9 @@ _CHANGES = ("setactorstate", "setobjectivestatus", "sendsignal")
 _THOUSANDTHS = 1000
 
 
+_ORIGIN = (0.0, 0.0, 0.0)
+
+
 @dataclass(frozen=True, slots=True)
 class Part:
     """A box in the coordinates of one node of a model."""
@@ -54,6 +57,7 @@ class Part:
     armour: float = 0.0  # What its material takes from every explosion.
     owner: str = ""  # The door that it is around, in lower case.
     cost: float = 0.0  # What a bullet loses to that door.
+    hinge: Vector = (0.0, 0.0, 0.0)  # Where on the map that door turns.
 
     @property
     def middle(self) -> Vector:
@@ -213,14 +217,17 @@ def load_doors(
     for node in models.scene.nodes:
         if node.vertices and node.name.lower() in names:
             part = around(node, tuple(models.scene.places(node)), in_metres=False)
-            yield replace(part, owner=node.name.lower(), cost=materials.of_door(node))
+            hinge = replace(part, low=_ORIGIN, high=_ORIGIN).middle
+            cost = materials.of_door(node)
+            yield replace(part, owner=node.name.lower(), cost=cost, hinge=hinge)
     for name, thing in objects.items():
         if name.lower() in names and (model := models.model(thing.model.removesuffix(".i3d"))):
             for node in model.nodes:
                 if node.vertices:
                     part = around(node, (*model.places(node), thing.place), in_metres=False)
                     cost = materials.of_door(node)
-                    yield replace(part, owner=name.lower(), cost=cost)
+                    hinge = thing.place.position
+                    yield replace(part, owner=name.lower(), cost=cost, hinge=hinge)
 
 
 def load_barriers(

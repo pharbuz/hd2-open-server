@@ -71,6 +71,16 @@ class Door:
     # How long it moves; not known without the game's files.
     seconds: float = field(default=0.0, compare=False)
     closes: bool = field(default=False, compare=False)  # By itself, some time after it opened.
+    # The height of the axis that it turns around: 1 or -1, which says to which side it opens.
+    axis: float = field(default=0.0, compare=False)
+
+    def comes_to(self, place: Vector, hinge: Vector, middle: Vector) -> bool:
+        """Tell whether it opens to the side of a place; the middle is that of the closed leaf.
+
+        [CONFIRMED: experiment, four doors of Burgundy3] Which way each axis turns.
+        """
+        x, z = middle[0] - hinge[0], middle[2] - hinge[2]
+        return self.axis * ((place[2] - hinge[2]) * x - (place[0] - hinge[0]) * z) > 0
 
     def write(self, writer: BitWriter, used: Collection[int]) -> None:
         """Write the state. ``used`` has the doors that are not as when the map began."""
