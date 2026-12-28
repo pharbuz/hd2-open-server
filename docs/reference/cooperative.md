@@ -243,6 +243,10 @@ the line through the door and past the point of the way there; he returns at 1.0
 * `HUMAN_TurnAt` (62) and `TurnAtNearestPlayer` (67) turn without holding up the script.
 * The way begins at the nearest point; the soldier goes straight to the one after it. It stops 0.05 m before the last (0x564AC0).
 * **Corners** are cut [CONFIRMED: experiment, 89 walks]: as soon as the straight line to the point after the next passes the next one within its radius, that is where the soldier goes. The rule was found by comparing; the program's own code for it was not read.
+* **Comrades** [CONFIRMED: experiment, Burgundy3 on the original, scripts of our own for eight soldiers, two recordings, 2026-12-28; the program's own code (0x563C60 and what it calls) was not read]. Nobody walks through another one. Who stands in the way
+  is passed 0.53 m beside, and the turn aside begins 1.6 m before him. Two who met on one line both turned aside, and one of them stood for half a second first; they passed 0.65 to 0.9 m from each other. Whoever comes to a point where somebody stands stops 0.55, 0.68, 0.79 and 0.85 m from him, twice before him and twice behind;
+  a point on the way that is taken is left out. Which point a soldier who fights chooses does not depend on that (0x5529B0, 0x54DB30), so two can choose the same. Here the same (`Walk.make_way`), always before him, and only where no wall is in the way of the step aside. Of two who go side by side to the same point one stands for half a second [HYPOTHESIS].
+  Not at doors, where all stop at the same place [UNKNOWN], and not for players [UNKNOWN]. In a run of 150 s on each of the nine missions some pairs still come nearer than 0.35 m, for 2.4 s at most; before they stood in each other for as long as nothing happened.
 * **The five bits above the stance in a state are how somebody goes**, not what it holds: 0 silent, 1 walking, 2 on guard, 3 running. A soldier who has not walked yet has 3; without a `SETMODE` it walks with 1.
   `HUMAN_WeaponOnArm` changed neither this nor the speed.
 * **Speed** in metres a second:
@@ -258,7 +262,7 @@ the line through the door and past the point of the way there; he returns at 1.0
 
 This server does the same. On Libya1 the four guards on the walls were at most 0.6 m beside the recorded track, and half a second off after a minute. Of 89 recorded walks on four maps 82 stay within 0.3 m of
 the recorded places the whole time (59 without the radii); six are up to 0.9 m off. One, in the first second of the recording of Burgundy2, is 3.5 m off [UNKNOWN why]. Heights are at most 0.14 m beside the recorded ones on Brest, Libya1 and Libya3, and 0.74 m in that one walk of Burgundy2. **Left out:** the height of a point that is cut off (the soldier goes evenly to that of the next one; between points drawn at random that is up to 4.1 m beside the stretch he is on, on Libya3),
-the way that soldiers make for each other and for players (0.5 m beside the track on Libya1), five places on Libya3 and one on Libya1 where they stop already 0.25 to 0.5 m before the point [UNKNOWN], turns of less than 55 degrees [UNKNOWN], `HUMAN_LookAt`, `HUMAN_LookAround`, and heights other than those of the points: the original follows the ground between them.
+the way that soldiers make for players, five places on Libya3 and one on Libya1 where they stop already 0.25 to 0.5 m before the point [UNKNOWN], turns of less than 55 degrees [UNKNOWN], `HUMAN_LookAt`, `HUMAN_LookAround`, and heights other than those of the points: the original follows the ground between them.
 
 ### Driving [CONFIRMED: static for the rules; experiment, 2026-12-27: 18 drives on six maps on the original, where scripts of our own let the drivers start at once]
 

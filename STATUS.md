@@ -34,8 +34,10 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
+- Two soldiers could stand in the same place, B78 (2026-12-28, INTEROP B78: seen by real clients on Burgundy2). Soldiers now go round each other and stop beside whoever stands where they go, as on two new recordings of the original (`cooperative.md`, "Walking"). Not yet seen with a real client.
+  The same live check: no crash on Libya1, Libya2, Libya3 and Burgundy2, and the detonator of Sicily2 does nothing without charges.
 - Nobody could play Sicily2: every client crashed about a second after the first spoken line, B77 (2026-12-28, INTEROP B77). The line went out with the number 115; the original sends 108 in every recording. Corrected, two real clients then played 50 minutes. They also showed that the
-  detonator blew the bridge up without its charges: `EndScript` ends a script wholly, also of things (`objectives.md`, three new recordings of the original). That replaces the rule of B74, which was for soldiers only. The detonator not yet seen again with a real client. Recorded was only the program of
+  detonator blew the bridge up without its charges: `EndScript` ends a script wholly, also of things (`objectives.md`, three new recordings of the original). That replaces the rule of B74, which was for soldiers only. The detonator was seen again with a real client (INTEROP B78). Recorded was only the program of
   Sabre Squadron; the code of the base game's does the same.
 - Burgundy3 won by two real clients, B76 (2026-12-28, INTEROP B76): the prisoners lived on after both guards were shot. A soldier stood in the swing of the door that he opened; the original's step back, and now ours do (`cooperative.md`, "Doors on the way"). Verified by recordings and
   a unit test with the same soldier and four doors; the step itself not yet seen with a real client.
@@ -638,6 +640,19 @@ Nothing.
 ## Blockers
 
 ```text
+INTEROP B78 2026-12-28 windows/native, two HD2_SabreSquadron.exe 1.12.0 on this server at 627acfc, --sabre-squadron, LAN, --master none, --max-inactivity 0; cooperative; operated by the game-operator. A helper set start places and loss of health, and cut the wait for a new life to 5 s
+right, one client for some 3 minutes each: Libya1, Libya2, Libya3, Burgundy2: joined, waited 60 s, started, walked, shot; no crash
+right, Sicily2: six charges taken away, detonator used, no explosion, the bridge stands (two pictures), goal 2 stays reached
+reached, Burgundy2 with two clients: goals 1 (Gestapo officer), 2 (collaborator) and 5 (documents) with their texts; lost when the client's own grenade killed the collaborator, table, new round for both
+not reached, Burgundy2: goal 3 (67 dead; 11 were), goal 4, reinforcements, the win
+wrong, corrected afterwards and not yet seen again: ge_cumil and ge_pobocnik in the same place, 0.0 m apart
+looked odd, but is the game's own: a subtitle of Libya3 begins with "NOSUB" (the script shows this text, the word is a mark in the programs)
+not explained: FRM_MorphSpeech with line 0 for ge_dilna and ge_motorka, 63 times in 110 s; their scripts have such calls
+warnings: "part of the map was not found" (Libya2 71 triangles, Libya3 138, Burgundy2 1, Sicily2 87)
+capture: none; logs local only
+```
+
+```text
 INTEROP B77 2026-12-28 windows/native, two HD2_SabreSquadron.exe 1.12.0 on this server at d5baea0 and c9210f9, --sabre-squadron, LAN, --master none, --max-inactivity 0; Sicily2 and Burgundy3 cooperative; operated by the game-operator. A helper set start places and loss of health; every deed of the mission was done by a client
 wrong at d5baea0: Sicily2 closed every client with an access violation about 11 s after it joined, three of three, one without any input; right at c9210f9 for 50 minutes with some 180 spoken lines
 reached, Sicily2: it_7 shot before he blows the bridge up, bridge secured, six charges taken away, texts and icons on both screens, second wave with tanks, two Panzer III destroyed by an M1 Bazooka from behind (three hits from ahead did nothing), bridge destroyed with its text and the table, new rounds
@@ -731,7 +746,7 @@ capture: local only
 
 ## Next actions
 
-1. The known limitations below. The last release into `main`: 2026-12-28, pull request 98.
+1. The known limitations below. The last release into `main`: 2026-12-28, pull request 101.
    With real clients: voices with sound (B30, B56), explosions with several people (B45), glass, falls.
 2. For the human, B49: start this server with its default `--master` and join it with a real client from the internet list; UDP ports 31567 to 31570 have to be reachable from outside.
 - For the human: `win_play/ServerList.bin` (2606 bytes, a list of community servers, used by no code) is in the public repository since b01c3d8. Removing it leaves it in
