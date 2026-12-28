@@ -14,16 +14,13 @@ class Notes:
     def __init__(self) -> None:
         self.done: list[tuple[int, str, tuple[Value, ...]]] = []
         self.answers: dict[str, Value] = {}
-        self.ended: list[str] = []
-        self.are_soldiers = False
         self.passes = 0
 
     def call(self, script: Script, name: str, arguments: tuple[Value, ...]) -> Value | None:
         if name.startswith("_"):
             return self.answers.get(name)
         if name == "endscript":
-            self.ended.append(script.thing)
-            return int(self.are_soldiers)
+            return None
         self.done.append((self.passes, name, arguments))
         return None
 
@@ -69,9 +66,9 @@ def test_whenever_comes_once_and_ends_what_the_script_does() -> None:
     game = Notes()
     source = """
         SetWheneverTime(slow, 2000);
-        Whenever near (_Near()) { Near(); SetWhenever(near, 1); EndScript(); }
-        Whenever slow (_Slow()) { Slow(); EndScript(); }
-        Label again: Walk(); goto again;
+        Whenever near (_Near()) { Near(); SetWhenever(near, 1); goto end; }
+        Whenever slow (_Slow()) { Slow(); goto end; }
+        Label again: Walk(); goto again; Label end:
     """
     machine = _machine(game, a=source)
     assert game.run(machine, 6) == [(4, "walk")]
@@ -93,9 +90,10 @@ def test_signals() -> None:
     game = Notes()
     receiver = """
         EnableSignal(3, false);
-        OnSignal(1) { One(); EndScript(); Never(); }
+        OnSignal(1) { One(); goto end; }
         OnSignal(3) { Three(); }
         Whenever two (_SignalReceived(2)) { Two(); }
+        Label end:
     """
     machine = _machine(game, a='Frame b; FRM_FindFrame(b, "B");', b=receiver)
     game.run(machine, 5)
@@ -105,8 +103,7 @@ def test_signals() -> None:
     assert game.run(machine, 4) == []
     machine.signal("nobody", 1)
     machine.signal("b", 2)
-    assert game.run(machine, 7) == [(18, "two")]  # EndScript did not end the waiting.
-    assert game.ended == ["b"]
+    assert game.run(machine, 7) == [(18, "two")]
     assert machine.scripts["b"].received == set()
     assert machine.scripts["a"].values == {"b": "b"}
 
@@ -136,10 +133,9 @@ def test_what_stands_behind_an_event_is_done_after_it() -> None:
 
 
 @pytest.mark.parametrize("event", ["", "onalarm", "ondeath"])
-def test_who_has_a_mind_of_his_own_hears_no_signal(event: str) -> None:
+def test_ended_script_hears_no_signal(event: str) -> None:
     """As recorded on Burgundy3, 2026-12-28, of a living and of a dead one."""
     game = Notes()
-    game.are_soldiers = True
     source = "OnDeath() { EndScript(); } OnAlarm() { EndScript(); } OnAlarmDone() { goto rest; }"
     source += "OnSignal(1) { One(); goto rest; } "
     source += "goto rest; Label rest:" if event else "EndScript(); Label rest:"
@@ -154,6 +150,21 @@ def test_who_has_a_mind_of_his_own_hears_no_signal(event: str) -> None:
     game.run(machine, 5)
     machine.signal("a", 1)
     assert [name for _, name in game.run(machine, 5)] == ["one"]
+
+
+def test_only_death_wakes_an_ended_script() -> None:
+    """As recorded on Burgundy3, 2026-12-28, of soldiers and of the radio."""
+    game = Notes()
+    script = "Whenever w (_W()) { W(); goto rest; } OnDeath() { Dead(); } "
+    ended = script + "Delay(300); EndScript(); Label rest:"
+    other = script + "Delay(300); goto rest; Label rest:"
+    machine = _machine(game, a=ended, b=other)
+    game.run(machine, 10)
+    for thing in ("a", "b"):
+        machine.happen(thing, "ondeath")
+    assert [name for _, name in game.run(machine, 10)] == ["dead", "dead", "delay", "delay"]
+    game.answers["_w"] = 1
+    assert [name for _, name in game.run(machine, 20)] == ["w"]  # Of the other one.
 
 
 def test_death_comes_before_a_signal() -> None:
@@ -244,7 +255,7 @@ def test_a_death_without_a_handler_ends_a_script() -> None:
     """As recorded on Arctic3: what waits for something does not come any more."""
     game = Notes()
     source = "OnUse() { Used(); } OnAlarm() { Alarm(); } Whenever it (_It()) { It(); EndScript(); } Walk();"
-    machine = _machine(game, a=source, b=source + " OnDeath() { Dead(); EndScript(); }")
+    machine = _machine(game, a=source, b=source + " OnDeath() { Dead(); goto end; } Label end:")
     game.run(machine, 4)
     game.answers["_it"] = 1
     for thing in "ab":

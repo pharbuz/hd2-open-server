@@ -97,7 +97,6 @@ class Script:
     watches: list[Watch] = field(init=False)
     without_whenevers: bool = False
     without_signals: bool = False
-    is_handed_over: bool = False  # Its soldier does what he wants, until his alarm is done.
     refused: set[int] = field(default_factory=set)  # Signals.
     received: set[int] = field(default_factory=set)  # Those for which it has no event.
 
@@ -171,8 +170,6 @@ class Machine:
             return  # [CONFIRMED: static, 0x43E590]
         if event == "onalarm" and script.is_about_to_die:
             return  # [CONFIRMED: static, 0x43E690]
-        if event == "onalarmdone":
-            script.is_handed_over = False
         handler = script.event(event)
         if event == "ondeath":
             # Nothing more happens, but a ``block`` is gone through to its end
@@ -204,8 +201,7 @@ class Machine:
         for handler in script.code.handlers:
             if handler.name == "onsignal" and handler.arguments:
                 if self.value(script, handler.arguments[0]) == number:
-                    # [CONFIRMED: static, 0x435410; experiment on Burgundy3, a living and a dead one]
-                    if not script.is_handed_over:
+                    if not script.is_over:
                         script.begin(handler)
                     return
         if 0 <= number < _SIGNALS:
@@ -288,8 +284,10 @@ class Machine:
         second = self._argument(script, arguments[1]) if len(arguments) > 1 else 0
         match name:
             case "endscript":
-                script.at = None  # What it waits for still counts.
-                script.is_handed_over = bool(self._game.call(script, name, ()))
+                # [CONFIRMED: experiment on Burgundy3, soldiers and things] No signal and nothing that
+                # it waits for counts any more; its death, or the end of an alarm, wakes it again.
+                script.at, script.is_over = None, True
+                self._game.call(script, name, ())
             case "disablewhenevers":
                 script.without_whenevers = bool(first)
             case "disablesignals":

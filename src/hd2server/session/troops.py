@@ -435,9 +435,6 @@ class Troops:
         elif call == "human_stop":
             body.walk = body.told = None
 
-    def is_soldier(self, name: str) -> bool:
-        return name in self._by_name
-
     def named(self, name: str) -> MapBody | None:
         """Return the soldier with this name, if it lives."""
         body = self._by_name.get(name)
