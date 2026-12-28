@@ -9,8 +9,7 @@ docs/reference/cooperative.md, "Walking".
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import IntEnum
 from math import atan2, degrees, hypot, pi
 
@@ -61,13 +60,17 @@ def speed(gait: Gait, stance: int) -> float:
     return _SPEEDS[stance][gait]
 
 
+# A place on the way with how far from it a corner is cut, and the door that somebody stops at there.
+# The same place can be on another way that does not lead through that door.
+type Stretch = tuple[Vector, float] | tuple[Vector, float, int]
+
+
 @dataclass(slots=True)
 class Walk:
     """Somebody on the way."""
 
-    route: list[tuple[Vector, float]]  # The points that are still ahead, with their radii.
+    route: list[Stretch]  # What is still ahead.
     waits: float  # Seconds until the turn is over, or what it does at a door.
-    doors: Mapping[Vector, int] = field(default_factory=dict)  # Places on the way before doors.
     door: int | None = None  # The one that it stands at.
     opens: bool = False  # Its hand is on that.
 
@@ -76,18 +79,17 @@ class Walk:
         cls,
         position: Vector,
         yaw: float,
-        route: list[tuple[Vector, float]],
+        route: list[Stretch],
         gait: Gait,
         stance: int,
-        doors: Mapping[Vector, int] | None = None,
     ) -> Walk:
-        walk = cls(route, 0.0, doors or {})
+        walk = cls(route, 0.0)
         walk.waits = _turning_time(angle_between(walk.heading(position, yaw), yaw), gait, stance)
         return walk
 
     def heading(self, position: Vector, yaw: float) -> float:
         """Return where it goes from here; where somebody looks who is there."""
-        end, _ = self.route[self._aim(position)]
+        end = self.route[self._aim(position)][0]
         x, z = end[0] - position[0], end[2] - position[2]
         return atan2(z, x) if x or z else yaw
 
@@ -103,7 +105,8 @@ class Walk:
         left = metres_a_second * (seconds - turning)
         while self.route and left > 0:
             aim = self._aim(position)
-            end, is_last = self.route[aim][0], aim == len(self.route) - 1
+            stretch, is_last = self.route[aim], aim == len(self.route) - 1
+            end = stretch[0]
             whole = hypot(end[0] - position[0], end[2] - position[2])
             way = max(whole - _NEAR, 0.0) if is_last else whole
             part = min(left, way, _STEP)
@@ -113,8 +116,8 @@ class Walk:
                 position = (x, y, z)
             if part == way:
                 del self.route[: aim + 1]
-                if (door := self.doors.get(end)) is not None:
-                    self.door = door
+                if len(stretch) == 3:
+                    self.door = stretch[2]
                     break
             elif aim and _is_behind(self.route[0][0], position, end):
                 del self.route[0]
@@ -126,9 +129,10 @@ class Walk:
         [CONFIRMED: experiment] To the second one as soon as the straight line there passes the
         first one within its radius.
         """
-        if len(self.route) == 1 or self.route[0][0] in self.doors:
+        if len(self.route) == 1 or len(self.route[0]) == 3:
             return 0
-        (first, radius), (second, _) = self.route[:2]
+        first, radius = self.route[0][:2]
+        second = self.route[1][0]
         return int(_beside(first, position, second) <= radius)
 
 

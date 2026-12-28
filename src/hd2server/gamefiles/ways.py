@@ -186,7 +186,9 @@ def _read_things(data: bytes, at: int, number: int) -> dict[str, list[int]]:
     found: dict[str, list[int]] = {}
     for _ in range(number):
         (point,) = _THING.unpack_from(data, at)
-        end = data.index(b"\0", at + _THING.size)
+        end = data.find(b"\0", at + _THING.size)
+        if end < 0:
+            raise ValueError("a name of the ways has no end")
         name = data[at + _THING.size : end].decode("cp1250", "replace").lower()
         found.setdefault(name, []).append(point)
         at = end + 1

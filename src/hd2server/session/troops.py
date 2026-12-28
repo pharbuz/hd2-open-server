@@ -34,7 +34,7 @@ from hd2server.session.snapshot import (
     soldier_state,
     step_between,
 )
-from hd2server.session.walking import Gait, Walk, angle_between, speed
+from hd2server.session.walking import Gait, Stretch, Walk, angle_between, speed
 from hd2server.session.world import World
 
 # The part of the health that is left for ``coopdifficulty`` 1 and 2; 3 and 4 leave all of it.
@@ -368,24 +368,23 @@ class Troops:
         self._set_out(body, route, gait)
         return body.walk is not None
 
-    def _route(self, body: MapBody, end: int) -> list[tuple[Vector, float]]:
+    def _route(self, body: MapBody, end: int) -> list[Stretch]:
         assert self._points is not None
         ways = self._points.ways
         start = ways.nearest(body.position)
         way = () if start is None else ways.between(start, end)
-        route = []
+        route: list[Stretch] = []
         for point, following in zip_longest(way, way[1:]):
             route.append((ways.points[point], ways.radii[point]))
             if following is not None and (door := self._doors.get((point, following))) is not None:
-                route.append((door[0], 0.0))
+                route.append((door[0], 0.0, door[1]))
         return route
 
-    def _set_out(self, body: MapBody, route: list[tuple[Vector, float]], gait: Gait) -> None:
+    def _set_out(self, body: MapBody, route: list[Stretch], gait: Gait) -> None:
         body.walk = None
         if route:
             body.gait = gait
-            places = dict(self._doors.values())
-            body.walk = Walk.begin(body.position, body.yaw, route, gait, body.stance, places)
+            body.walk = Walk.begin(body.position, body.yaw, route, gait, body.stance)
             body.yaw, body.told = body.walk.heading(body.position, body.yaw), None
 
     def turn(self, name: str, there: Vector | None) -> None:

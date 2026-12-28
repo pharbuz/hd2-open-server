@@ -117,7 +117,7 @@ def test_points_within_reach() -> None:
     ],
 )
 def test_damaged_file(data: bytes) -> None:
-    with pytest.raises(ValueError, match="way|name|subsection"):
+    with pytest.raises(ValueError, match="way|name"):
         read_ways(data)
 
 

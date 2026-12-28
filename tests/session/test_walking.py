@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from itertools import pairwise
 from math import cos, dist, pi, radians, sin
 
 import pytest
@@ -376,3 +377,35 @@ def test_soldier_opens_the_doors_on_his_way_as_recorded() -> None:
     assert next(d for d in fight.doors.now(points.world).things if d.entity == second).locked  # type: ignore[union-attr]
     end = points.ways.named("19_ad")
     assert end is not None and dist(soldier.position, points.ways.points[end]) < 0.1
+
+
+@pytest.mark.skipif(not (GAME_DIR / "SabreSquadron.dta").exists(), reason="game dir not present")
+@pytest.mark.parametrize(
+    ("name", "way", "door"),
+    [
+        ("co_burgundy1", (5059, 5061, 5063), "f_dr_door26"),
+        ("co_brest", (6472, 6478, 6475), "object42"),
+    ],
+)
+def test_who_passes_by_a_door_leaves_it_shut(
+    name: str, way: tuple[int, int, int], door: str
+) -> None:
+    """The point in the middle is nearer to the door than where somebody stops who goes through."""
+    with GameFiles(GAME_DIR, sabre=True) as files:
+        points = playable(load_objects(MapModels(files, name)), name)
+    ways, stage = points.ways, Stage(players=0)
+    start, beside, end = way
+    assert beside in ways.between(start, end)[1:-1]
+    assert door not in map(ways.doors.get, pairwise(ways.between(start, end)))
+    assert door in {n for (a, _), n in ways.doors.items() if a == beside}
+    stage.set_points(replace(points, programs={}))
+    troops = stage.fight.troops
+    soldier = next(body for body in troops.bodies.values() if not body.is_hidden)
+    for goal, there in ((end, None), (beside, (0.3, 0.0, 0.3))):
+        soldier.position = ways.points[start]
+        x, y, z = ways.points[goal]
+        place = (x, y, z) if there is None else (x + there[0], y, z + there[2])
+        assert troops.lead(soldier, place, Gait.WALK, to_the_place=there is not None)
+        stage.play(30)
+        assert soldier.walk is None
+        assert points.entities[door] not in stage.fight.used

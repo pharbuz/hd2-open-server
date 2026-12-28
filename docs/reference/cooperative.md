@@ -222,7 +222,7 @@ looked at from the last to the first, of two equal points the later one comes fi
 
 **Doors on the way** [CONFIRMED: experiment, Burgundy3 on the original, a soldier sent by our own script through four doors, three recordings, 2026-12-28; `session/troops.py`]. Before a closed door a soldier stops, 0.6 m from its middle (0.57 to 0.64). 0.55 s
 later everybody hears that the door is open, and nothing of his hand. He goes on when it has opened, 1.0 to 1.2 s after that. A door that stands open does not stop him. A door that was locked by `Door_Lock` opens in the same way; who joins
-then hears that it is open and locked. All closed by themselves after 15 s, as after a player. While a door opens he goes 0.2 to 0.8 m back, from one that opens towards him before it is told; here he stands, so that he was 1.3 to 1.8 s ahead after four
+then hears that it is open and locked. The first three closed by themselves after 15 s, as after a player; the recordings end before the fourth would. While a door opens he goes 0.2 to 0.8 m back, from one that opens towards him before it is told; here he stands, so that he was 1.3 to 1.8 s ahead after four
 doors. That soldiers who fight or search do the same is a [HYPOTHESIS]: they go the same ways. Until 2026-12-28 soldiers here walked through closed doors.
 
 ### Animations and faces [CONFIRMED: static, 0x59B190; experiment]
