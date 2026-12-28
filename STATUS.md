@@ -34,6 +34,8 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
+- Bushes, street lamps and columns of a map stop shots and looks, B71 (2026-12-28, `gamefiles/game_map.py`, `docs/reference/map-geometry.md`): the spheres and cylinders of its collision file are read, on Sicily1, Sicily2, London, Libya1, Burma1, Czech1 and others. Rule from the program,
+  numbers from the files; neither tried on the original nor seen with a real client.
 - Arctic1, Africa3 and Africa4 with objectives played to the end by real clients, B69 (2026-12-28, INTEROP B69). HD2.exe sends the parameter 22 when somebody takes a charge away; only 0 was accepted, so that the Allies could not win Arctic1 nor anybody save a radio. The original takes any
   parameter and repeats it, as recorded with scripted players. Disarming a mine was seen to its end. A work of some seconds now ends with the life of its player also when the next one begins at the same start (`session/works.py`).
 - Two missions won by real clients, Burgundy1 and Brest, B68 (2026-12-27, INTEROP B68). A helper set start places and loss of health; the players did every deed. What stood in their way on Brest, recorded on the original with scripted players first, but for the walls, which come from the map's file:
@@ -684,7 +686,7 @@ capture: local only
 
 ## Next actions
 
-1. A release to `main` with B68 and B69. The last release into `main`: 2026-12-27, pull request 88.
+1. Small leftovers under "Known limitations". The last release into `main`: 2026-12-28, pull request 93.
    After that the known limitations below; with real clients: voices with sound (B30, B56), explosions with several people (B45), glass, falls.
 2. For the human, B49: start this server with its default `--master` and join it with a real client from the internet list; UDP ports 31567 to 31570 have to be reachable from outside.
 - For the human: `win_play/ServerList.bin` (2606 bytes, a list of community servers, used by no code) is in the public repository since b01c3d8. Removing it leaves it in
@@ -721,7 +723,7 @@ capture: local only
 - Cars that the server moves go through other cars (`docs/reference/session-transport-31568.md`, "Collisions").
 - Differences with an entry of their own in `PLAN.md`: none open but B49, which needs a real client from the internet list.
 - HD2.exe did not offer to lock or unlock doors on Czech4; on Brest a real client used a key and picked locks (INTEROP B68).
-- Spheres and cylinders of a map's collision file are not read (73 bushes on Sicily1, 7 cylinders on Burma1): shots and looks pass them (`docs/reference/map-geometry.md`). Objects other than wires do not fall over.
+- Objects other than wires do not fall over.
 - Public listing, GameSpy answers with players against a recording, ISD1 audio,
   most of the equipment that Sabre Squadron adds, other maps/styles: not verified.
 - The repeat timing (0.25 s, doubling to 2 s) is local policy; the original server's is not measured.
