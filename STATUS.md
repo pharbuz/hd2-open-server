@@ -34,6 +34,10 @@ is unchanged (`docs/workflows/hermes.md`).
 
 ## Done (cumulative)
 
+- All nine missions are won by real clients, B79 (2026-12-28, INTEROP B80): Sicily2, Burgundy2 and Libya3 were the last. Every deed of an objective was a client's. A helper set start places and lives, protected the clients' health, and removed 21 of 58 enemies on Sicily2 and 45 of 67 on Burgundy2 after
+  the agreed time, none on Libya3. The table of Sicily2 was not photographed: that win is known from the traffic and the next round.
+- Passengers get out of their half-tracks, B81 (2026-12-28). On Burgundy2 ten men stayed in the cars: `HUMAN_SETEVENTS` was not known here, so shots on the way alarmed them and they missed the signal to get out. Now a script can take a soldier's sight and hearing away (`soldiers.md`). Tested with
+  the scripts of the game and scripted players; not yet seen with a real client.
 - Libya1 and Libya2 won by two real clients, B79 (2026-12-28, INTEROP B79). Libya1 could not be won here before: the prisoners sit behind locks that a player picks on the original (recorded at two of the cells) and could not here. The map says of each door whether its lock can be picked, and the server reads that now (`map-objects.md`, action 14; ten doors of three missions recorded). The scripted player of the test now
   has to pick them too. Soldiers end a walk only beside somebody who stands. Open: ten men who came to fight in one cellar stood 0.2 to 0.4 m apart for minutes; one client crashed once while it left Libya2.
 - Two soldiers could stand in the same place, B78 (2026-12-28, INTEROP B78: seen by real clients on Burgundy2). Soldiers now go round each other and stop beside whoever stands where they go, as on two new recordings of the original (`cooperative.md`, "Walking"). Not yet seen with a real client.
@@ -642,6 +646,21 @@ Nothing.
 ## Blockers
 
 ```text
+INTEROP B80 2026-12-28 windows/native, two HD2_SabreSquadron.exe 1.12.0 on this server at e13e1db, --sabre-squadron, LAN, --master none, --max-inactivity 0; cooperative; operated by the game-operator. A helper set start places, protected the clients' health and ended lives for new start places; it gave no items and touched no tank or objective
+won, Sicily2, second round, 28:52: man at the detonator shot, six charges taken away, two Panzers and the Tiger wrecked with the bazooka, fewer than 3 of 58 alive, bridge whole; the helper removed 21 of 58. Goals 1, 2 and 4 seen on both screens, 3, 5 and the win only in the traffic; next round seen
+lost, Sicily2, first round: the Tiger shot the bridge down 192 s after its crew boarded, as its script says
+won, Burgundy2, first round, 24:32: Gestapo officer, collaborator alive, documents, 67 dead, meeting; five times SUKCES and the next round on both screens; the helper removed 45 of 67
+won, Libya3, second round, 19:50: eight goals, Tiger wrecked with hand grenades, both jeeps came; eight times SUKCES and the next round on both screens; nobody removed
+lost, Libya3, first round: a soldier shot Charon_1, by the traffic
+wrong at e13e1db, corrected in B81: ten men stayed in the half-tracks of Burgundy2
+looked odd, but as on the original (recordings): who joins Sicily2 later sees the tanks that wait hidden
+looked odd, but the script's own: the second wave of Sicily2 does not come for three charges taken away; it asks for state 3, hidden
+no crash: six times a client left a map, two of them with wrecks and bodies on it (Libya3); the crash of B79 did not come back
+warnings: "part of the map was not found" (Sicily2 87 triangles, Burgundy2 1, Libya3 138)
+capture: none; logs local only
+```
+
+```text
 INTEROP B79 2026-12-28 windows/native, two HD2_SabreSquadron.exe 1.12.0 on this server at 1dc1005 and a1173ce, --sabre-squadron, LAN, --master none, --max-inactivity 0; cooperative; operated by the game-operator. A helper set start places, protected the clients' health, ended lives for new start places and cut the wait to 5 s; it removed no soldier and gave no items
 won, Libya1: cells picked (2.0 s with 70 % lock picking) and opened, both prisoners alive, three officers, radio, two lorries, three photographs, sniper; six times SUKCES in 7:44, table and next round on both screens
 won, Libya2, twice: crews of the guns dead, both at af2_obj, a car (opel4) brought to the goal; table and next round on both screens. In a third round all eight cars of the hidden objective destroyed, by the log
@@ -785,7 +804,7 @@ capture: local only
 - The weather of Normandy, which stays off, is not sent.
 - Without `--game-dir` Africa1 has room for 16 players and the other maps cannot be played.
 - Soldiers who stop to fight in one narrow place can stand in each other for minutes (ten men in the cellar of Libya1, 0.2 to 0.4 m; INTEROP B79). No recording of the original shows such a crowd: what they do there is [UNKNOWN].
-- Not every map was tried with a real client. Won with real clients: the missions Burgundy1, Burgundy3, Brest, Libya1, Libya2 and Sicily1, and with objectives Arctic1, Africa3 and Africa4; the other three missions were won by scripted players only.
+- Not every map was tried with a real client. Won with real clients: all nine missions, and with objectives Arctic1, Africa3 and Africa4.
 - Who notices a player while the door before him opens begins to fight and leaves out the step back, so that the leaf goes through him (INTEROP B77); a door counts as open for looks from the first moment. What the original does then is [UNKNOWN].
 - When a door closes by itself 15 s after a soldier opened it, one who stands in it is not asked: the client's leaf stops at him while the server calls it closed (INTEROP B76). What the original does is [UNKNOWN].
 - Damage to cars: a player who joins late sees no broken windows or parts (as on the original), and parked

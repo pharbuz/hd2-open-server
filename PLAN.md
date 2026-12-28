@@ -107,7 +107,8 @@ Adaptive working plan. Re-evaluate after each milestone. Current state and task 
 | B76 | DONE 2026-12-28. Burgundy3 won with real clients; soldiers step back from a leaf that opens to their side | B74 | INTEROP B76; the recordings of B74 measured again; a test with the same soldier and four doors |
 | B77 | DONE 2026-12-28, but for the win. Sicily2 with real clients; spoken lines crash nobody; `EndScript` ends a script wholly | B76 | INTEROP B77; three recordings of the original; the bytes of a recorded line in a test |
 | B78 | DONE 2026-12-28, but for a real client. Soldiers do not stand in each other | B77 | INTEROP B78; two recordings of the original; tests with the same scripts |
-| B79 | The five missions that no real client had won. Libya1 and Libya2 DONE 2026-12-28; Sicily2, Burgundy2 and Libya3 open | B78 | the table of the win on two screens; what stood in the way compared with the original |
+| B79 | The five missions that no real client had won. DONE 2026-12-28; the table of Sicily2 was not photographed | B78 | the table of the win on two screens; what stood in the way compared with the original |
+| B81 | DONE 2026-12-28, but for a real client. Scripts can take a soldier's senses away (`HUMAN_SETEVENTS`) | B79 | read in the program; the ride of Burgundy2 in a test that failed before |
 | B11 | ~~Normalize line endings~~ DONE 2026-12-21 (`.gitattributes`, `* text=auto`) | — | no CRLF-only diffs across Windows/macOS |
 
 ## Cross-cutting risks
