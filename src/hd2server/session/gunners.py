@@ -37,6 +37,10 @@ _PAUSE_ALONE = 0.5  # and when he sees nobody.
 # Between two shots it takes one more frame of the original [CONFIRMED: experiment, 41 shots, 0.15 s].
 _FRAME = 0.05
 _FRAME_ON_CAR = 0.01  # [CONFIRMED: experiment, 27 shots of a Panzer in 2.9 s]
+# Local policy: metres above and below the car within which the ground beside it is looked for.
+_OUT_ABOVE, _OUT_BELOW = 1.5, 3.0
+# [CONFIRMED: experiment, 27 cars: 0.03 to 0.06] So far above the ground he is then.
+_OUT_STANDS = 0.05
 # Metres:
 _TOO_NEAR = 8.0
 _NEAR = 20.0  # Too near for whom the gun does not reach.
@@ -299,7 +303,7 @@ class Gunner:
                 self._left = max(self._left, firearm.loading)
 
     def _leave(self) -> None:
-        self._fight.vehicles.leave(self._body)
+        get_out(self._fight, self._body)
         self._was_there = False
         self._idle = 0.0
         self._tactics.goes_on()
@@ -440,5 +444,18 @@ def get_in(fight: Fight, body: MapBody, entity: int | None, seat: int) -> None:
 
 def get_out(fight: Fight, body: MapBody) -> None:
     """Let a script take a soldier away from a gun or out of a car."""
-    if body.seat is not None:
-        fight.vehicles.leave(body)
+    if body.seat is None:
+        return
+    entity, seat = body.seat
+    car = fight.vehicles.car(entity)
+    fight.vehicles.leave(body)
+    if car is None or (beside := car.model.exits.get(seat)) is None:
+        return
+    # [CONFIRMED: experiment] He stands on the ground beside his seat at once. What the original does when
+    # something is in the way there is [UNKNOWN].
+    x, y, z = car.locate((beside[0], 0.0, beside[1]))
+    if fight.walls is not None:
+        top = y + _OUT_ABOVE
+        found = fight.walls.first_surface((x, top, z), (0.0, -1.0, 0.0), _OUT_ABOVE + _OUT_BELOW)
+        y = y if found is None else top - found.distance + _OUT_STANDS
+    body.position = x, y, z
