@@ -18,6 +18,11 @@ MASTER_ADDRESS = ("78.47.255.224", 27900)
 # divide them: the original sent one 20 s and 40 s after each.
 HEARTBEAT_INTERVAL = 60.0
 _PARTS = 3
+# [CONFIRMED: experiment, 2026-12-28, three starts of the original, whose master never answers] It says
+# three times that it is new, 10 s apart; the signs of life begin 20 s after the last. Whether an
+# answer of the master ends that sooner is [UNKNOWN].
+_ANNOUNCEMENTS, _ANNOUNCED_IN = 3, 6  # How often, and into how many parts the interval is divided.
+_MOST_LOCAL_IPS = 8  # Local policy; the original told all four of a computer.
 _SIGN_OF_LIFE = b"\x08"
 QUERY_PORT_OFFSET = 3
 _GAME_KEY = b"sK8pQ9"
@@ -132,8 +137,7 @@ class GameSpyMaster(asyncio.DatagramProtocol):
             lambda: self, local_addr=self._bind_address, family=socket.AF_INET
         )
         self._transport = transport
-        self._send_heartbeat(3)
-        self._timer = loop.call_later(self._interval / _PARTS, self._tick, 1)
+        self._announce(_ANNOUNCEMENTS)
 
     async def _discover_local_ips(self) -> tuple[str, ...]:
         host = self._bind_address[0]
@@ -141,25 +145,21 @@ class GameSpyMaster(asyncio.DatagramProtocol):
             return (host,)
         if self._master_address is None:
             return ()
-        addresses: dict[str, None] = {}
-        # UDP connect chooses the route's local interface without sending data.
+        # [CONFIRMED: experiment] The same addresses in the same order as the original told.
+        try:
+            _, _, known = await asyncio.to_thread(socket.gethostbyname_ex, socket.gethostname())
+        except OSError:
+            known = []
+        if found := [ip for ip in known if ip != "0.0.0.0" and not ip.startswith("127.")]:
+            return tuple(found[:_MOST_LOCAL_IPS])
+        # Some systems know their name only as 127.x. UDP connect chooses the route's local
+        # interface without sending data.
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as route:
             try:
                 route.connect(self._master_address)
-                addresses[route.getsockname()[0]] = None
+                return (route.getsockname()[0],)
             except OSError:
-                pass  # The host may be temporarily offline.
-        try:
-            results = await asyncio.get_running_loop().getaddrinfo(
-                socket.gethostname(), None, family=socket.AF_INET, type=socket.SOCK_DGRAM
-            )
-        except OSError:
-            results = []
-        for _, _, _, _, address in results:
-            ip = address[0]
-            if isinstance(ip, str) and ip != "0.0.0.0" and not ip.startswith("127."):
-                addresses[ip] = None
-        return tuple(addresses)[:2]
+                return ()  # The host may be temporarily offline.
 
     def _send_heartbeat(self, statechanged: int) -> None:
         if self._transport is not None and self._master_address is not None:
@@ -167,6 +167,14 @@ class GameSpyMaster(asyncio.DatagramProtocol):
                 self._instance_id, self._info, self._local_ips, statechanged=statechanged
             )
             self._transport.sendto(packet, self._master_address)
+
+    def _announce(self, left: int) -> None:
+        self._send_heartbeat(3)
+        call_later = asyncio.get_running_loop().call_later
+        if left > 1:
+            self._timer = call_later(self._interval / _ANNOUNCED_IN, self._announce, left - 1)
+        else:
+            self._timer = call_later(self._interval / _PARTS, self._tick, 1)
 
     def _tick(self, part: int) -> None:
         if part == _PARTS:

@@ -149,8 +149,14 @@ the original stops when the player has joined. A real client in internet mode we
 - Challenge/response handshake confirmed by the string
   "No challenge value was received from the master server."
 
-[CONFIRMED: experiment, 2026-12-26] Behind `gamename` a heartbeat has the same bytes as the answer to a query, players and teams included. One is sent at the start and every 60 s; 20 s and 40 s
-after the first came a sign of life, `08 | instance_id[4]`.
+[CONFIRMED: experiment, 2026-12-26] Behind `gamename` a heartbeat has the same bytes as the answer to a query, players and teams included. One is sent every 60 s; 20 s and 40 s
+after it comes a sign of life, `08 | instance_id[4]`.
+
+[CONFIRMED: experiment, 2026-12-28, HD2DS_SabreSquadron.exe with `domain internet`, three starts recorded from outside, the longest for 150 s] At its start the original says three times that it is new
+(`statechanged` 3), at 0, 10 and 20 s; signs of life follow at 40 and 60 s, a heartbeat at 80 s, and so on. It got no answer at all.
+  All that its process sent on the network card in another start, of about 40 s, was this and four UDP packets to port 1900 of an address in the LAN (UPnP, which DirectPlay uses to ask a router for an open port; nothing answered). What it would ask of a router that answers is [UNKNOWN]; this server asks none.
+The master listed it like this server, one entry of 7 bytes. Killed without a shutdown heartbeat, its entry was still there 30 s later. It names all four local addresses of the computer, in the order of `gethostbyname`.
+This server sent the same bytes but for that list, of which it told two, and said only once that it was new; since B84 it does both like the original. Whether an answer of the master ends the three announcements sooner is [UNKNOWN]. More than 8 addresses are not told (local policy).
 
 The server sends QR2 heartbeats from `base + 3` to the community master on UDP 27900:
 `03 | instance_id[4] | NUL-separated key/value pairs | NUL | player/team sections`.

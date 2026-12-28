@@ -143,7 +143,9 @@ def _free_game_port(bind_host: str) -> int:
 
 
 @pytest.mark.parametrize("bind_host", ["127.0.0.1", "0.0.0.0"])
-def test_server_qr2_registration_lifecycle(bind_host: str) -> None:
+def test_server_qr2_registration_lifecycle(bind_host: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(socket, "gethostbyname_ex", lambda name: (name, [], ["127.0.1.1"]))
+
     async def exercise() -> None:
         loop = asyncio.get_running_loop()
         localhost = "127.0.0.1"
@@ -199,6 +201,8 @@ def test_server_qr2_registration_lifecycle(bind_host: str) -> None:
                             seen.add("alive")
                         else:
                             assert packet.startswith(b"\x03" + instance)
+                            if b"statechanged\x003\0" in packet:
+                                continue  # It says so three times.
                             assert b"statechanged\0" not in packet
                             assert b"hostport\0" + str(game_port).encode("ascii") + b"\0" in packet
                             seen.add("periodic")
@@ -216,6 +220,39 @@ def test_server_qr2_registration_lifecycle(bind_host: str) -> None:
                 assert stop.endswith(b"gamename\0hd2\0\0")
 
     asyncio.run(exercise())
+
+
+def test_order_of_what_the_master_gets(monkeypatch: pytest.MonkeyPatch) -> None:
+    """As recorded from the original on 2026-12-28, at 0, 10, 20, 40, 60, 80, 100 and 120 s."""
+    addresses = ["192.0.2.4", "192.0.2.1", "192.0.2.3", "192.0.2.2"]
+    monkeypatch.setattr(socket, "gethostbyname_ex", lambda name: (name, [], addresses))
+
+    async def exercise() -> list[bytes]:
+        loop = asyncio.get_running_loop()
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as listener:
+            listener.bind(("127.0.0.1", 0))
+            listener.setblocking(False)
+            info = ServerInfo(host_port=_free_game_port("0.0.0.0"))
+            server = GameSpyMaster(
+                "0.0.0.0", info, master_address=listener.getsockname(), heartbeat_interval=0.3
+            )
+            await server.start()
+            try:
+                async with asyncio.timeout(5):
+                    return [await loop.sock_recv(listener, 2048) for _ in range(8)]
+            finally:
+                server.close()
+
+    packets = asyncio.run(exercise())
+    told = "".join(f"localip{n}\0{ip}\0" for n, ip in enumerate(addresses)).encode()
+    kinds = ""
+    for packet in packets:
+        if packet[:1] == b"\x08":
+            kinds += "s"
+        else:
+            assert packet[5:].startswith(told + b"localport\0")
+            kinds += "N" if b"statechanged\x003\0" in packet else "h"
+    assert kinds == "NNNsshss"
 
 
 @pytest.mark.parametrize("is_announced", [True, False])
