@@ -242,12 +242,16 @@ class Doors:
             self._fight.works.begin(peer, seconds, lambda: self._picked(door))
 
     def _picked(self, entity: int) -> None:
-        """Let the script of the door open the lock [CONFIRMED: experiment on Brest].
+        """Open a lock that names no key, and begin the script of the door.
 
-        No door of the maps opens without one: their files forbid it.
+        [CONFIRMED: experiment on Libya1, two doors without a script; on Brest a door with a key stayed
+        locked, and one with a key and a script was opened by that]
         """
         # Whether the script of a door that is not locked would begin too is [UNKNOWN].
-        if self.state(entity) == _IS_LOCKED:
+        door = self._door(entity)
+        if door is not None and self.state(entity) == _IS_LOCKED:
+            if door.key == NO_KEY:
+                self.lock(entity, is_locked=False)
             self._fight.scripts.happen(entity, "onuse")
 
     def _turn_key(self, peer: Peer, entity: int, body: bytes, *, is_locked: bool) -> None:

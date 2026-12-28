@@ -356,8 +356,35 @@ def test_door_without_a_key_is_locked_by_everybody() -> None:
     asyncio.run(use())
 
 
+@pytest.mark.parametrize(("key", "state"), [(world.NO_KEY, 0), (240, 4)])
+def test_only_a_lock_without_a_key_can_be_picked(
+    key: int, state: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Recorded at the cells of Libya1 on 2026-12-28 and at ``mesh24`` of Brest: no scripts."""
+    monkeypatch.setattr(doors, "_PICK_TIME", 0.02)
+    monkeypatch.setattr(doors, "_SLOWER", 0.0)
+
+    async def use() -> None:
+        stage = _stage()
+        points = stage.fight.points
+        assert points is not None
+        door = world.Door(38, locked=True, key=key, seconds=1.0)
+        stage.set_points(replace(points, world=World((door,), 200)))
+        player = stage.peers[0]
+        player.loadout = parse_loadout(CHOICE)
+        player.message_allowance = Allowance(100.0, 100.0)
+        pick = messages.acted(0, 14, 38, 0)
+        stage.fight.doors.use(player, pick)
+        await asyncio.sleep(0.05)
+        news = [world.door_locked(38, is_locked=False)] if key == world.NO_KEY else []
+        assert stage.sent == [pick, *news]
+        assert stage.fight.doors.state(38) == state
+
+    asyncio.run(use())
+
+
 def test_picking_a_lock_begins_the_script_of_the_door(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Recorded on Brest on 2026-12-27: only the script of a gate opens its lock."""
+    """Recorded on Brest on 2026-12-27; here the locks name a key, so only the script opens one."""
     monkeypatch.setattr(doors, "_PICK_TIME", 0.02)
     monkeypatch.setattr(doors, "_SLOWER", 0.0)
     pick = messages.acted(0, 14, _LEFT, 0)
@@ -365,6 +392,12 @@ def test_picking_a_lock_begins_the_script_of_the_door(monkeypatch: pytest.Monkey
     async def use() -> None:
         opens = "frame me; FRM_GetMyFrame(me); OnUse() { DOOR_Lock(me, 0); }"
         stage = _stage(left=opens)
+        points = stage.fight.points
+        assert points is not None
+        things = tuple(
+            replace(it, key=240) if isinstance(it, world.Door) else it for it in points.world.things
+        )
+        stage.set_points(replace(points, world=replace(points.world, things=things)))
         own, player = stage.fight.doors, stage.peers[0]
         stage.play(0.5)  # The script learns what it belongs to.
         player.loadout = parse_loadout(CHOICE)

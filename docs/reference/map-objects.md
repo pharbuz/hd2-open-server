@@ -128,7 +128,8 @@ already so, gets the action alone [CONFIRMED: experiment, Czech4, and Brest with
 * From the program only, not recorded: that both wings of a double door get the lock of the one that was named. That a new round puts the locks back here without a message is the same as with doors that
   stood open; what the clients do with locks then was not looked at [UNKNOWN].
 * Action 14 picks a lock. It takes 0.5 s and 5 s less the player's lock picking in hundredths of that: 4.5 s for the 20 of soldier 1 [CONFIRMED: static, 0x58D437]. At the end the door opens its lock
-  if `u8` at 33 allows it, which no door of these maps or of the three missions above does [CONFIRMED: static, 0x624F30; game files], and its script gets `OnUse`. On Brest that is how gates open: the scripts of nine doors, such as
+  if that names no key, and its script gets `OnUse` [CONFIRMED: experiment, 2026-12-28, the cells of Libya1 on the original, `hv01_174` and `hv01_164`: no key, no script, unlocked 4.79 s after the action, then action 27 opens them; `mesh24` of Brest names a key and stays locked].
+  In the program a byte says whether a lock can be picked (`+0x235`, 1 for a new door; 0x624F30); where it is set to 0 was not found. Until 2026-12-28 this server took a byte of the file for it, and nobody could reach the prisoners of Libya1. On Brest the scripts open gates too: those of nine doors, such as
   `Object67` and `fencestake88`, unlock them then. Recorded: 4.72 and 4.66 s from the action to message 3; nothing at `mesh24`, whose script has no `OnUse`; nothing either when the player did something else meanwhile (opened a door, picked another lock)
   [CONFIRMED: experiment, 2026-12-27]. To open such a locked gate (action 27, which HD2.exe does not send there) begins the script too: "stays as it is", 0.16 s later unlocked. The same here (`session/doors.py`). [UNKNOWN]: whether the script begins at a door that is not locked.
 
