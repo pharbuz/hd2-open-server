@@ -35,8 +35,8 @@ is unchanged (`docs/workflows/hermes.md`).
 ## Done (cumulative)
 
 - Nobody could play Sicily2: every client crashed about a second after the first spoken line, B77 (2026-12-28, INTEROP B77). The line went out with the number 115; the original sends 108 in every recording. Corrected, two real clients then played 50 minutes. They also showed that the
-  detonator blew the bridge up without its charges: `EndScript` ends a script wholly, also of things (`objectives.md`, three new recordings of the original). That replaces the rule of B74, which was for soldiers only. The detonator not yet seen again with a real client. The base game has the
-  same call in its maps with objectives; recorded was only the program of Sabre Squadron.
+  detonator blew the bridge up without its charges: `EndScript` ends a script wholly, also of things (`objectives.md`, three new recordings of the original). That replaces the rule of B74, which was for soldiers only. The detonator not yet seen again with a real client. Recorded was only the program of
+  Sabre Squadron; the code of the base game's does the same.
 - Burgundy3 won by two real clients, B76 (2026-12-28, INTEROP B76): the prisoners lived on after both guards were shot. A soldier stood in the swing of the door that he opened; the original's step back, and now ours do (`cooperative.md`, "Doors on the way"). Verified by recordings and
   a unit test with the same soldier and four doors; the step itself not yet seen with a real client.
 - Sicily1 won by two real clients, Burgundy3 played to the end of the round twice, B74 (2026-12-28, INTEROP B74). What it showed, each compared with recordings of the original: a guard executed prisoners after his death, because signals still reached a soldier
