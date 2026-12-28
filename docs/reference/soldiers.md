@@ -241,6 +241,9 @@ and the script goes on from there. He looks for a target and shoots on his own o
   `OnAlarm` handlers of the missions end so, which makes this the normal way into a fight.
 * When this mind has no goal left (0x53E6F0), the mind of the script comes back (0x5BFC60) and **`OnAlarmDone`** starts (0x43E710): 427 of 428 of them call `HUMAN_SetAlarm`, most send him back to his place.
   `HUMAN_SetAlarm(False)` (0x443BE3, 0x597A20) lets the next alarm in; if he sees somebody at that moment, he is alarmed by one of them at once.
+* **`HUMAN_SETEVENTS(False)`** (0xF8, 0x4444D3, 0x598D30) [CONFIRMED: static] sets the bit 0x40000000 of `+0x50`, the one of a suspended soldier: he neither sees nor hears, no bullet that passes alarms him (0x5B27C0, 0x5B2A20, 0x5B30A0).
+  A wound still does, 0x599F90 does not ask for it. `True` (0x598D60), `EndScript` (0x598E30) and waking him (`HUMAN_Suspend`, 0x5993A0) take the bit away. Six missions use it, most for the time in a car: without it a shot on the way began the
+  `OnAlarm` of the passengers of Burgundy2, which takes the signal to get out from them (INTEROP B80).
 * `HUMAN_SETAIMODE_Aggressive`, `_Defensive`, `_Zombie` (0xCD, 0xCE, 0xCF; 0x4444FD, 0x444510, 0x444523) set bit 0x100, 0x200 or 0x400, one of them at a time.
 
 ## The goals of a soldier who fights [CONFIRMED: static, 0x53EC00, 0x53F0C0, 0x53F200]

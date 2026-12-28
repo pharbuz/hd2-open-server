@@ -128,7 +128,7 @@ class Senses:
             self._look(*there[turn])
 
     def _pairs(self) -> list[tuple[MapBody, Body]]:
-        """Return who can look at whom."""
+        """Return who can look at whom, and hear him."""
         awake = self._fight.troops.awake()
         by_side: dict[frozenset[int], list[Body]] = {
             _ALLIES: [peer for peer in self._fight.peers.values() if peer.health],
@@ -143,7 +143,7 @@ class Senses:
             (body, other)
             for body in awake
             for side, others in against.items()
-            if body.post.party in side
+            if body.has_senses and body.post.party in side
             for other in others
         ]
 
@@ -159,7 +159,7 @@ class Senses:
             (body, other)
             for other in dead
             for body in troops.awake()
-            if (body.number, other.number) not in self._known_dead
+            if body.has_senses and (body.number, other.number) not in self._known_dead
             # Not quite the distance that counts, but without most of those who are too far away.
             and dist(body.position, other.position) <= _DEAD_VISIBLE + _TALLEST
         ]
@@ -291,7 +291,7 @@ class Senses:
         if target is None:
             return
         for body in self._fight.troops.awake():
-            if body is not shooter and _are_comrades(body, shooter):
+            if body is not shooter and body.has_senses and _are_comrades(body, shooter):
                 if self._hears(body, weapon, place):
                     # [HYPOTHESIS] Who fights already learns nothing new from it.
                     self._alarm(body, _COMRADE, target)

@@ -146,6 +146,47 @@ def test_a_script_chooses_the_types_of_alarm() -> None:
     assert _guard(stage).is_alarmed and stage.fight.scripts._saved[1] == SEEN
 
 
+_OFF = "HUMAN_SETEVENTS(0); "
+
+
+def test_a_script_takes_the_senses_away_and_gives_them_back() -> None:
+    stage = _stage(_OFF + "Delay(7000); HUMAN_SETEVENTS(1); " + _ONCE)
+    _put(stage, 14.0)
+    stage.play(6.5)
+    assert not _guard(stage).is_alarmed
+    stage.play(2.5)  # Then he sees who stood before him the whole time.
+    assert _guard(stage).is_alarmed
+
+
+def test_without_senses_only_a_wound_alarms() -> None:
+    deaf = _stage(_OFF + _TYPE)
+    deaf.play(0.5)
+    assert not _shoot_behind(deaf, 10.0)
+    stage = _stage(_OFF + _TYPE)
+    stage.play(0.5)
+    _behind(stage)
+    _fire(stage, Shot((1.0, 0.0, 0.0), (-19.0, 1.4, 0.35)))  # Past him.
+    assert _guard(stage).health == 400 and _alarm(stage) == 0
+    _fire(stage, Shot((1.0, 0.0, 0.0), (-19.0, 0.5, 0.1)))
+    assert _guard(stage).health < 400 and _alarm(stage) == 0x40
+
+
+def test_without_senses_nobody_dead_is_found() -> None:
+    stage = _stage(_OFF + _ONLY_DEAD)
+    _put(stage, 45.0)
+    stage.play(_READY)
+    assert _finds(stage) == 0
+
+
+@pytest.mark.parametrize("wakes", ["EndScript();", "HUMAN_Suspend(1); HUMAN_Suspend(0);"])
+def test_what_gives_the_senses_back_too(wakes: str) -> None:
+    stage = _stage(_OFF + "Delay(500); " + wakes)
+    stage.play(0.3)
+    assert not _guard(stage).has_senses
+    stage.play(1)
+    assert _guard(stage).has_senses
+
+
 @pytest.mark.parametrize("phase", range(10))
 def test_nobody_waits_longer_because_others_wake_up(phase: int) -> None:
     stage = Stage(players=1)

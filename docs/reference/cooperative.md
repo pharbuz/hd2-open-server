@@ -187,7 +187,7 @@ Message 4, then the number of the call in 9 bits (`session/script_calls.py`):
 `FRM_RotateY`, `PlaySound` and `printf` are not told to the clients. The original sent one 131 for a group on Czech4 (`whbuild815`, 0) 1.6 s after its start, before anybody did anything: this door is open when the map begins, and the program opens it once more then, which begins its `OnUse` (`map-objects.md`). This server does not.
 
 **Sounds and who joins later** [CONFIRMED: experiment, Africa2, Burma1]. The roster names every sound (kind 4 in `sounds.bin`) that a script has set so far with `FRM_SetOn`, on or off, the last new one first,
-and says of all that they are off: also of a radio that plays. Other things are not in it (the lights of Normandy). A sound that the roster or the beginning of the map has told to be off is not told again here.
+and says of all that they are off: also of a radio that plays. Other things are not in it (the lights of Normandy; the tanks that wait hidden: on Sicily1 who joined after `Tank1` was switched off heard only of `Tank2`, on Sicily2 nobody was told of any), so who joins later sees them. A sound that the roster or the beginning of the map has told to be off is not told again here.
 
 ### What players can do
 

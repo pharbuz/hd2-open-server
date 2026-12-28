@@ -110,6 +110,7 @@ class MapBody(Body):
     temper: Temper = Temper.DEFENSIVE
     deeds: list[Deed] = field(default_factory=list)  # Since the last state.
     ignores: int = 0  # The types of alarm that its script does not want.
+    has_senses: bool = True  # Its script can take them away; a wound alarms it all the same.
     alarm: int = 0  # The type of the last one.
     is_raised: bool = False  # His weapon.
     alarmed_by: tuple[Body, Vector] | None = None  # Whoever it was, and where.
@@ -505,6 +506,8 @@ class Troops:
             body.mode = _GAITS[call]
         elif call == "human_stop":
             body.walk = body.told = None
+        elif call == "human_setevents":
+            body.has_senses = bool(first)  # [CONFIRMED: static, 0x4444D3, 0x598D30, 0x598D60]
 
     def named(self, name: str) -> MapBody | None:
         """Return the soldier with this name, if it lives."""
@@ -516,6 +519,7 @@ class Troops:
         if body is None or not body.health or body.is_hidden == is_hidden:
             return
         body.is_hidden, body.told = is_hidden, None
+        body.has_senses = not is_hidden  # [CONFIRMED: static, 0x5993A0]
         body.was_woken |= not is_hidden
         body.deeds.clear()
         self._news[body.number] = is_hidden
