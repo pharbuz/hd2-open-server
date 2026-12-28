@@ -21,18 +21,21 @@ from hd2server.gamefiles.items import ITEM_TABLE, read_items
 from hd2server.gamefiles.map_objects import load_objects
 from hd2server.gamefiles.maplist import MAP_LIST, parse_map_list
 from hd2server.gamefiles.scene import Vector
-from hd2server.session import vehicles
+from hd2server.session import messages, vehicles
 from hd2server.session.cooperative import Cooperative
 from hd2server.session.explosions import Explosive
+from hd2server.session.loadout import parse_loadout
 from hd2server.session.maps import playable
 from hd2server.session.messages import ALLIES, FAILED
 from hd2server.session.peer import Peer
-from hd2server.session.reports import DEFUSE, LAY_CHARGE, USE
+from hd2server.session.reports import DEFUSE, LAY_CHARGE, PICK_LOCK, USE
 from hd2server.session.world import ChargeState
+from scripted_players import CHOICE
 from stage import Stage
 
 _NOWHERE = (0.0, -500.0, 0.0)
 _CAMERA, _EXPLOSIVE = 229, Explosive(20000, 4.0)
+_IS_CLOSED, _IS_LOCKED = 0, 4  # The states of a door.
 _ENEMIES = 2  # The party of the soldiers whom the players fight.
 
 
@@ -131,6 +134,15 @@ class _Game:
         assert self.fight.charges.act(player, action, entity)
         await self.wait(seconds)
 
+    async def pick_lock(self, name: str) -> None:
+        """Open the way to who is behind a door, as a client has to."""
+        player, entity = self.players[0], self.points.entities[name]
+        player.position, player.loadout = self.place(name), parse_loadout(CHOICE)
+        assert self.fight.doors.state(entity) == _IS_LOCKED
+        self.fight.doors.use(player, messages.acted(player.number, PICK_LOCK, entity, 0))
+        await self.wait(6)
+        assert self.fight.doors.state(entity) == _IS_CLOSED
+
     async def lay(self, name: str, seconds: float) -> None:
         entity = self.points.entities[name]
         charge = next(
@@ -149,8 +161,9 @@ async def _sicily1(game: _Game) -> None:
 
 async def _libya1(game: _Game) -> None:
     """Two prisoners, three officers, the radio, two lorries, three plans and a sniper."""
-    for name in ("npc1", "npc2"):
+    for name, cell in (("npc1", "hv01_174"), ("npc2", "hv01_164")):
         await game.go(name, 3, beside=7)
+        await game.pick_lock(cell)
         await game.go(name, 5, beside=1.5)
     await game.kill("af1_20", "af1_49", "af1_55", "add_9", seconds=5)
     await game.blow_up("radio", seconds=5)

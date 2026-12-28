@@ -495,6 +495,14 @@ def test_a_taken_place_ends_the_way_beside_it() -> None:
     """As recorded on Burgundy3, 2026-12-28: they stand 0.55 to 0.85 m from each other."""
     there = (0.0, 0.0, 5.0)
     assert 0.55 < dist(_pass_by([there], [there])[-1], there) < 0.85
+    # Who only walks through it does not end it, and a server that stood still leads nobody too far.
+    walk = Walk([(there, 0.0)], 0.0)
+    walk.make_way((0.0, 0.0, 4.4), [], lambda _place: True, [there])
+    assert walk.route
+    walk = Walk([((0.0, 0.0, 9.0), 0.0)], 0.0)
+    walk.make_way((0.0, 0.0, 4.0), [there], lambda _place: True)
+    assert walk.aside is not None
+    assert walk.go((0.0, 0.0, 4.0), speed(Gait.RUN, STANDING), 1.0) == walk.aside
     # A point on the way is left out if somebody stands there.
     assert _pass_by([there], [there, (0.0, 0.0, 9.0)])[-1][2] == pytest.approx(8.95, abs=0.01)
 
@@ -548,3 +556,29 @@ def test_of_two_who_go_side_by_side_one_lets_the_other_ahead() -> None:
     stage.play(12)
     assert first.walk is second.walk is None
     assert 0.55 < dist(first.position[::2], second.position[::2]) < 0.85  # It is a slope.
+
+
+@pytest.mark.parametrize("later", [0.0, 0.05, 0.3, 0.6])
+def test_two_who_come_to_one_place_from_both_sides_end_beside_each_other(later: float) -> None:
+    other = replace(_GUARD, entity=96)
+    ends = {"guard": (5.0, 0.0, 0.0), "other": (5.0, 0.0, 10.0 + later)}
+    points = _points("")
+    points = replace(
+        points,
+        programs={},
+        posts=tuple(
+            Stationed(name, soldier, ends[name], 0.0)
+            for name, soldier in (("guard", _GUARD), ("other", other))
+        ),
+        entities={"guard": 95, "other": 96},
+        stands={name: Stand(name.title(), place) for name, place in ends.items()},
+        world=replace(points.world, things=(_GUARD, other)),
+    )
+    stage = Stage(players=0)
+    stage.set_points(points)
+    first, second = stage.fight.troops.bodies.values()
+    for body in (first, second):
+        body.walk = Walk([((5.0, 0.0, 5.0), 0.0)], 0.0)
+    stage.play(10)
+    assert first.walk is second.walk is None
+    assert 0.5 < dist(first.position[::2], second.position[::2]) < 0.85  # Two may step at once.

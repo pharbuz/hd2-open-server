@@ -59,7 +59,8 @@ _WITHOUT_STATE = frozenset(
     }
 )
 _DOOR_CHUNKS = 39  # Where they begin.
-_DOOR_WING, _DOOR_CLOSES = 0x67, 0x68  # The other wing's name; 1 if it closes by itself.
+# The other wing's name; 1 if it closes by itself; 0 if nobody can pick its lock.
+_DOOR_WING, _DOOR_CLOSES, _DOOR_PICKED = 0x67, 0x68, 0x6C
 _DOOR_STATE, _DOOR_KEY, _DOOR_LOCKED = 4, 28, 32  # Places in the data of a door,
 _DOOR_AXIS = 20  # The second of three numbers.
 _DOOR_ANGLE = 8  # Radians, then radians a second [CONFIRMED: static, 0x625AB0].
@@ -258,7 +259,8 @@ def _things(objects: MapObjects, geometry: Geometry) -> Iterator[Thing]:
                 key,
                 angle / speed if speed > 0 else 0.0,
                 any(_of_door(actor.data, _DOOR_CLOSES)),
-                *unpack_from("<f", actor.data, _DOOR_AXIS),
+                axis=unpack_from("<f", actor.data, _DOOR_AXIS)[0],
+                can_be_picked=_of_door(actor.data, _DOOR_PICKED) != b"\0",
             )
         elif actor.kind == ActorType.SWITCH:
             (state,) = unpack_from("<I", actor.fields()[_SWITCH_STATE])

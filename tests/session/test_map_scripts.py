@@ -356,44 +356,60 @@ def test_door_without_a_key_is_locked_by_everybody() -> None:
     asyncio.run(use())
 
 
-def test_picking_a_lock_begins_the_script_of_the_door(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Recorded on Brest on 2026-12-27: only the script of a gate opens its lock."""
+@pytest.mark.parametrize("key", [world.NO_KEY, 240])
+@pytest.mark.parametrize("can_be_picked", [True, False])
+def test_picking_a_lock(key: int, can_be_picked: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Recorded on Brest, Libya1 and Burgundy3 on 2026-12-28.
+
+    The map says whether a lock can be picked, whatever key it names. The script hears nothing.
+    """
     monkeypatch.setattr(doors, "_PICK_TIME", 0.02)
     monkeypatch.setattr(doors, "_SLOWER", 0.0)
-    pick = messages.acted(0, 14, _LEFT, 0)
 
     async def use() -> None:
-        opens = "frame me; FRM_GetMyFrame(me); OnUse() { DOOR_Lock(me, 0); }"
-        stage = _stage(left=opens)
+        stage = _stage(left="frame me; FRM_GetMyFrame(me); OnUse() { DOOR_Lock(me, 0); }")
+        points = stage.fight.points
+        assert points is not None
+        things = tuple(
+            replace(it, key=key, can_be_picked=can_be_picked) if isinstance(it, world.Door) else it
+            for it in points.world.things
+        )
+        stage.set_points(replace(points, world=replace(points.world, things=things)))
         own, player = stage.fight.doors, stage.peers[0]
         stage.play(0.5)  # The script learns what it belongs to.
         player.loadout = parse_loadout(CHOICE)
-        assert player.loadout is not None
         player.message_allowance = Allowance(100.0, 100.0)
 
-        async def state(*actions: tuple[int, int]) -> int | None:
+        async def said(*actions: tuple[int, int], health: int = 1000) -> list[bytes]:
             own.lock(_LEFT, is_locked=True)
+            stage.sent.clear()
             for action, door in actions:
                 own.use(player, messages.acted(0, action, door, 0))
+            player.health = health
             await asyncio.sleep(0.05)
             stage.play(0.5)
-            return own.state(_LEFT)
+            return stage.sent[len(actions) :]
 
-        assert await state((14, _LEFT)) == 0
-        assert stage.sent[-2:] == [pick, world.door_locked(_LEFT, is_locked=False)]
-        own.lock(_LEFT, is_locked=True)
-        own.move(_LEFT, opening=True)  # So does an attempt to open it.
-        stage.play(0.5)
-        assert own.state(_LEFT) == 0
-        assert await state((14, _RIGHT)) == 4  # It has no script.
-        assert await state((14, _LEFT), (0, _RIGHT)) == 4  # Something else ends the work.
-        own.use(player, pick)
-        player.health = 0
-        await asyncio.sleep(0.05)
-        stage.play(0.5)
+        opened = [world.door_locked(_LEFT, is_locked=False)] if can_be_picked else []
+        assert await said((14, _LEFT)) == opened
+        assert own.state(_LEFT) == own.state(_RIGHT) == (0 if can_be_picked else 4)
+        # Something else ends the work, and so does death.
+        assert world.door_locked(_LEFT, is_locked=False) not in await said((14, _LEFT), (0, _RIGHT))
         assert own.state(_LEFT) == 4
+        assert await said((14, _LEFT), health=0) == [] and own.state(_LEFT) == 4
 
     asyncio.run(use())
+
+
+def test_an_attempt_to_open_a_locked_door_begins_its_script() -> None:
+    """Recorded on Brest on 2026-12-27."""
+    stage = _stage(left="frame me; FRM_GetMyFrame(me); OnUse() { DOOR_Lock(me, 0); }")
+    own = stage.fight.doors
+    stage.play(0.5)  # The script learns what it belongs to.
+    own.lock(_LEFT, is_locked=True)
+    own.move(_LEFT, opening=True)
+    stage.play(0.5)
+    assert own.state(_LEFT) == 0
 
 
 def test_a_door_that_a_script_locks_meanwhile_stays(monkeypatch: pytest.MonkeyPatch) -> None:

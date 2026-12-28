@@ -214,19 +214,34 @@ def _check_text(text: str) -> None:
         raise ValueError("a text of a script that no message can hold")
 
 
-def _in_the_way(body: MapBody, awake: list[MapBody]) -> list[Vector]:
-    """Return the places of those near him whom he comes nearer to, as he goes and as they go."""
+def _is_there_first(body: MapBody, other: MapBody) -> bool:
+    """Tell whether both walk to the same place and the other one is nearer to it."""
+    if not (body.walk and body.walk.route and other.walk and other.walk.route):
+        return False
+    (x, _, z), (its_x, _, its_z) = body.walk.route[-1][0], other.walk.route[-1][0]
+    if hypot(its_x - x, its_z - z) >= ASIDE:
+        return False
+    mine, his = (hypot(one.position[0] - x, one.position[2] - z) for one in (body, other))
+    return (his, other.number) < (mine, body.number)
+
+
+def _in_the_way(body: MapBody, awake: list[MapBody]) -> tuple[list[Vector], list[Vector]]:
+    """Return the places of those near him whom he comes nearer to: who stand, and who walk.
+
+    Whoever will take his place before him counts as one who stands.
+    """
     assert body.walk is not None
     x, _, z = body.position
     mine = body.velocity
-    found = []
+    found: tuple[list[Vector], list[Vector]] = ([], [])
     for other in awake:
         a, b = other.position[0] - x, other.position[2] - z
         if other is body or abs(a) > _NEAR_BY or abs(b) > _NEAR_BY or other.seat is not None:
             continue
         its = other.velocity
         if (mine[0] - its[0]) * a + (mine[1] - its[1]) * b > _CLOSES * hypot(a, b):
-            found.append(other.position)
+            walks = other.walk is not None and not _is_there_first(body, other)
+            found[walks].append(other.position)
     return found
 
 
@@ -384,9 +399,8 @@ class Troops:
                 continue
             walk.aside = None
             if walk.waits <= 0 and walk.door is None:
-                walk.make_way(
-                    body.position, _in_the_way(body, awake), partial(is_open, body.position)
-                )
+                standing, walkers = _in_the_way(body, awake)
+                walk.make_way(body.position, standing, partial(is_open, body.position), walkers)
                 if walk.route and any(_lets_ahead(body, other) for other in awake):
                     walk.waits, body.told = _LETS_AHEAD, None
             before = walk.door, walk.back
