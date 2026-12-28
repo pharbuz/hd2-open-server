@@ -127,7 +127,7 @@ followed by a `u32`, the sum over the wire bytes before it of `(c << 16) | c` wi
 Then the client opens its DirectPlay connection. If its address and name are not among those who got `m`, it is declined with reason 5, and with 6 after a `u`.
 This server does the same when it has a master, but it cannot check CD keys: every response gets `m` (`gamespy/admission.py`). Differences, all local policy: 8 ports of one address wait at once; the challenge comes
 5 times at that pace, then once a second; who never responds is ignored for 15 s more, as a forged greeting could otherwise let two such servers talk to each other for ever. `m` is repeated for 15 s, while
-the original stops when the player has joined. No real client has joined it from the internet list yet [UNKNOWN whether that works]; from the LAN list they do.
+the original stops when the player has joined. A real client in internet mode went through these steps with it and joined (2026-12-28, INTEROP B83), but from a row whose address was typed in, on the same computer; nobody has joined from the master's own entry yet.
 
 ## 3. Server discovery (GameSpy)
 
@@ -143,6 +143,8 @@ the original stops when the player has joined. No real client has joined it from
   uses Qtracker, `65.112.87.186`, UDP 27900 instead; whether that one answers is [UNKNOWN].
 - **That master listed one more server while this one ran** [CONFIRMED: experiment, 2026-12-27, one start and one stop]: the answer to a list request (TCP 28910, SDK server browser, no filter) had 282 bytes before, 289 while this server sent its heartbeats, and 282 again within a minute after it had stopped: one entry of flags, address and port.
   It sends **no challenge** and does not answer the SDK's availability check, so a heartbeat without an answer is no fault. The entry itself was not decrypted, so that it is this server follows only from the times; no client has joined from that list yet.
+  Again on 2026-12-28, two starts: 7 bytes more each time while it ran, and 7 less within 6 s of a stop with the shutdown heartbeat. After a stop without one the entry stayed for more than 85 s and was gone at most a minute later. Seven bytes hold no private address. A real client on the same computer showed ten servers of others and not this one [CONFIRMED: experiment].
+  Probably it asks the public address, and the router does not let that back in; then only a client behind another router can show whether joining works [HYPOTHESIS].
 - Challenge/response handshake confirmed by the string
   "No challenge value was received from the master server."
 
