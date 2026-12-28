@@ -12,6 +12,7 @@ from conftest import GAME_DIR
 from hd2server.gamefiles.figures import CROUCHING, STANDING
 from hd2server.gamefiles.game_map import GameFiles, MapModels
 from hd2server.gamefiles.map_objects import load_objects
+from hd2server.gamefiles.scene import Vector
 from hd2server.gamefiles.script_language import read_code
 from hd2server.gamefiles.stands import Stand
 from hd2server.gamefiles.ways import Ways
@@ -459,3 +460,125 @@ def test_door_whose_node_stands_on_its_head() -> None:
         True: True,
         False: False,
     }
+
+
+# --- Comrades ------------------------------------------------------------------
+
+
+def _pass_by(others: list[Vector], route: list[Vector], *, is_open: bool = True) -> list[Vector]:
+    """Return the places of somebody who walks from the start for ten seconds."""
+    walk, position = Walk([(point, 0.0) for point in route], 0.0), (0.0, 0.0, 0.0)
+    places = [position]
+    for _ in range(200):
+        walk.aside = None
+        walk.make_way(position, others, lambda _place: is_open)
+        position = walk.go(position, speed(Gait.WALK, STANDING), 0.05)
+        places.append(position)
+        if not walk.route:
+            break
+    return places
+
+
+def test_somebody_goes_round_who_stands_in_the_way() -> None:
+    """As recorded on Burgundy3, 2026-12-28: 0.53 m beside him, and on to the end."""
+    for x in (-0.1, 0.0, 0.1):
+        places = _pass_by([(x, 0.0, 4.0)], [(0.0, 0.0, 9.0)])
+        assert 0.4 < min(dist(place, (x, 0.0, 4.0)) for place in places) < 0.6
+        assert places[-1] == pytest.approx((0.0, 0.0, 8.95), abs=0.01)
+        assert max(abs(place[0]) for place in places) < 0.75
+    # On another floor he is not in the way, and between walls nobody can go round.
+    for others, is_open in (([(0.0, 3.0, 4.0)], True), ([(0.0, 0.0, 4.0)], False)):
+        assert all(place[0] == 0 for place in _pass_by(others, [(0.0, 0.0, 9.0)], is_open=is_open))
+
+
+def test_a_taken_place_ends_the_way_beside_it() -> None:
+    """As recorded on Burgundy3, 2026-12-28: they stand 0.55 to 0.85 m from each other."""
+    there = (0.0, 0.0, 5.0)
+    assert 0.55 < dist(_pass_by([there], [there])[-1], there) < 0.85
+    # Who only walks through it does not end it, and a server that stood still leads nobody too far.
+    walk = Walk([(there, 0.0)], 0.0)
+    walk.make_way((0.0, 0.0, 4.4), [], lambda _place: True, [there])
+    assert walk.route
+    walk = Walk([((0.0, 0.0, 9.0), 0.0)], 0.0)
+    walk.make_way((0.0, 0.0, 4.0), [there], lambda _place: True)
+    assert walk.aside is not None
+    assert walk.go((0.0, 0.0, 4.0), speed(Gait.RUN, STANDING), 1.0) == walk.aside
+    # A point on the way is left out if somebody stands there.
+    assert _pass_by([there], [there, (0.0, 0.0, 9.0)])[-1][2] == pytest.approx(8.95, abs=0.01)
+
+
+@pytest.mark.skipif(not (GAME_DIR / "SabreSquadron.dta").exists(), reason="game dir not present")
+def test_soldiers_of_burgundy3_meet_as_recorded() -> None:
+    """Scripts of our own on the original, 2026-12-28, two recordings."""
+    with GameFiles(GAME_DIR, sabre=True) as files:
+        points = playable(load_objects(MapModels(files, "co_burgundy3")), "co_burgundy3")
+    orders = {
+        "bur03_07": 'HUMAN_Move("07_02"); Delay(16000); HUMAN_Move("07_03");',
+        "bur03_08": 'Delay(8000); HUMAN_Move("07_03"); Delay(1500); HUMAN_Move("07_01");',
+        "bur03_34": 'HUMAN_Move("05_03");',
+        "bur03_35": 'Delay(7000); HUMAN_Move("05_03");',
+    }
+    programs = {name: read_code(f"HUMAN_SETMODE_Stand(); {code}") for name, code in orders.items()}
+    stage = Stage(players=0)
+    stage.set_points(replace(points, programs=programs))
+    bodies = stage.fight.troops.bodies
+    nearest = 9.0
+    for _ in range(1000):
+        stage.play(0.05)
+        nearest = min(nearest, dist(bodies[61].position, bodies[62].position))
+    # He passes the one who stands, meets him again head-on, and goes home.
+    assert 0.4 < nearest < 0.7
+    assert dist(bodies[61].position, (58.09, -2.2, -34.2)) < 0.3
+    assert dist(bodies[62].position, (60.4, -2.1, -17.2)) < 0.3
+    # The first one stands where the original's did, the second one beside him.
+    assert dist(bodies[88].position[::2], (-64.97, -54.16)) < 0.05
+    assert 0.55 < dist(bodies[88].position, bodies[89].position) < 0.85
+
+
+def test_of_two_who_go_side_by_side_one_lets_the_other_ahead() -> None:
+    other = replace(_GUARD, entity=96)
+    points = replace(
+        _points('HUMAN_Move("far");'),
+        posts=(
+            Stationed("guard", _GUARD, (0.0, 0.0, 0.0), 0.0),
+            Stationed("other", other, (0.0, 0.0, 0.3), 0.0),
+        ),
+        programs={name: read_code('HUMAN_Move("far");') for name in ("guard", "other")},
+        entities={"guard": 95, "other": 96},
+        stands={"guard": Stand("Guard", (0.0, 0.0, 0.0)), "other": Stand("Other", (0.0, 0.0, 0.3))},
+    )
+    points = replace(points, world=replace(points.world, things=(_GUARD, other)))
+    stage = Stage(players=0)
+    stage.set_points(points)
+    stage.play(3)
+    first, second = stage.fight.troops.bodies.values()
+    assert dist(first.position, second.position) > 0.5
+    stage.play(12)
+    assert first.walk is second.walk is None
+    assert 0.55 < dist(first.position[::2], second.position[::2]) < 0.85  # It is a slope.
+
+
+@pytest.mark.parametrize("later", [0.0, 0.05, 0.3, 0.6])
+def test_two_who_come_to_one_place_from_both_sides_end_beside_each_other(later: float) -> None:
+    other = replace(_GUARD, entity=96)
+    ends = {"guard": (5.0, 0.0, 0.0), "other": (5.0, 0.0, 10.0 + later)}
+    points = _points("")
+    points = replace(
+        points,
+        programs={},
+        posts=tuple(
+            Stationed(name, soldier, ends[name], 0.0)
+            for name, soldier in (("guard", _GUARD), ("other", other))
+        ),
+        entities={"guard": 95, "other": 96},
+        stands={name: Stand(name.title(), place) for name, place in ends.items()},
+        world=replace(points.world, things=(_GUARD, other)),
+    )
+    stage = Stage(players=0)
+    stage.set_points(points)
+    first, second = stage.fight.troops.bodies.values()
+    for body in (first, second):
+        body.walk = Walk([((5.0, 0.0, 5.0), 0.0)], 0.0)
+    stage.play(10)
+    assert first.walk is second.walk is None
+    assert 0.5 < dist(first.position[::2], second.position[::2]) < 0.85  # Two may step at once.

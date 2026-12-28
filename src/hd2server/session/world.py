@@ -73,6 +73,7 @@ class Door:
     closes: bool = field(default=False, compare=False)  # By itself, some time after it opened.
     # Of its axis in the coordinates of its node: 1 or -1, which says to which side it opens.
     axis: float = field(default=0.0, compare=False)
+    can_be_picked: bool = field(default=True, compare=False)
 
     def write(self, writer: BitWriter, used: Collection[int]) -> None:
         """Write the state. ``used`` has the doors that are not as when the map began."""

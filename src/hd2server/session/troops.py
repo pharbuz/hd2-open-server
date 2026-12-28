@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import KW_ONLY, dataclass, field, replace
 from enum import Enum
+from functools import partial
 from itertools import zip_longest
 from math import atan2, dist, hypot
 from struct import pack, unpack
@@ -34,7 +35,7 @@ from hd2server.session.snapshot import (
     soldier_state,
     step_between,
 )
-from hd2server.session.walking import Doorway, Gait, Stretch, Walk, angle_between, speed
+from hd2server.session.walking import ASIDE, Doorway, Gait, Stretch, Walk, angle_between, speed
 from hd2server.session.world import Door, World
 
 # The part of the health that is left for ``coopdifficulty`` 1 and 2; 3 and 4 leave all of it.
@@ -65,6 +66,11 @@ _THERE = 0.1  # Metres from a place that are no way any more; local policy.
 _BEFORE_DOOR, _HAND_ON_DOOR = 0.6, 0.55
 # How long after that and how far somebody steps back from a leaf that opens to his side.
 _BEFORE_STEP, _STEP_BACK = 0.5, 0.55
+_NEAR_BY = 2.0  # Metres in which he looks for others; local policy.
+_CLOSES = 0.3  # Metres a second; who goes along with him is not in his way; local policy.
+# Seconds that one of two stood when they met on one line [CONFIRMED: experiment on Burgundy3, once];
+# that he does so for one who goes the same way is a [HYPOTHESIS].
+_LETS_AHEAD = 0.5
 _LONGEST_WAY = 1.0  # Seconds of walking at once when the server stood still; local policy.
 
 
@@ -112,9 +118,7 @@ class MapBody(Body):
 
     def motion(self, geometry: Geometry) -> Motion | None:
         """Return what the next state tells of its way, and remember that it was told."""
-        x = z = 0.0
-        if self.walk is not None:
-            x, z = self.walk.velocity(self.position, self.yaw, speed(self.gait, self.stance))
+        x, z = self.velocity
         velocity = (x, 0.0, z)
         if self.told is not None:
             if not x and not z:
@@ -124,6 +128,12 @@ class MapBody(Body):
                 return Motion(velocity, step[0])
         self.told = geometry.position(*geometry.nearest(self.position))
         return Motion(velocity, place=(geometry, self.position, self.yaw), pitch=self.pitch)
+
+    @property
+    def velocity(self) -> tuple[float, float]:
+        if self.walk is None:
+            return 0.0, 0.0
+        return self.walk.velocity(self.position, self.yaw, speed(self.gait, self.stance))
 
     @property
     def side(self) -> int:
@@ -202,6 +212,55 @@ def _check_text(text: str) -> None:
     """Stop the script that has it, and not the game when the text is sent."""
     if "\0" in text or len(text) > _LONGEST_TEXT:
         raise ValueError("a text of a script that no message can hold")
+
+
+def _is_there_first(body: MapBody, other: MapBody) -> bool:
+    """Tell whether both walk to the same place and the other one is nearer to it."""
+    if not (body.walk and body.walk.route and other.walk and other.walk.route):
+        return False
+    (x, _, z), (its_x, _, its_z) = body.walk.route[-1][0], other.walk.route[-1][0]
+    if hypot(its_x - x, its_z - z) >= ASIDE:
+        return False
+    mine, his = (hypot(one.position[0] - x, one.position[2] - z) for one in (body, other))
+    return (his, other.number) < (mine, body.number)
+
+
+def _in_the_way(body: MapBody, awake: list[MapBody]) -> tuple[list[Vector], list[Vector]]:
+    """Return the places of those near him whom he comes nearer to: who stand, and who walk.
+
+    Whoever will take his place before him counts as one who stands.
+    """
+    assert body.walk is not None
+    x, _, z = body.position
+    mine = body.velocity
+    found: tuple[list[Vector], list[Vector]] = ([], [])
+    for other in awake:
+        a, b = other.position[0] - x, other.position[2] - z
+        if other is body or abs(a) > _NEAR_BY or abs(b) > _NEAR_BY or other.seat is not None:
+            continue
+        its = other.velocity
+        if (mine[0] - its[0]) * a + (mine[1] - its[1]) * b > _CLOSES * hypot(a, b):
+            walks = other.walk is not None and not _is_there_first(body, other)
+            found[walks].append(other.position)
+    return found
+
+
+def _lets_ahead(body: MapBody, other: MapBody) -> bool:
+    """Tell whether somebody waits for one who goes beside him, so that they do not come together."""
+    a, _, b = (there - here for there, here in zip(other.position, body.position, strict=True))
+    if (
+        other is body
+        or hypot(a, b) >= ASIDE
+        or abs(other.position[1] - body.position[1]) > _NEAR_BY
+    ):
+        return False
+    mine, its = body.velocity, other.velocity
+    if mine[0] * its[0] + mine[1] * its[1] <= 0:
+        return False  # He stands, or comes the other way.
+    if hypot(*mine) > hypot(*its) + _CLOSES:
+        return False  # Whoever is faster goes past.
+    is_ahead, am_ahead = mine[0] * a + mine[1] * b > 0, its[0] * a + its[1] * b < 0
+    return is_ahead and (not am_ahead or body.number > other.number)
 
 
 class Troops:
@@ -324,14 +383,26 @@ class Troops:
 
     # --- Walking -----------------------------------------------------------
 
-    def walk(self, now: float, doors: Openable | None = None) -> list[tuple[str, Walk]]:
+    def walk(
+        self,
+        now: float,
+        doors: Openable | None = None,
+        is_open: Callable[[Vector, Vector], bool] = lambda _start, _end: True,
+    ) -> list[tuple[str, Walk]]:
         """Let everybody go on their way; return who has come to its end, and which way it was."""
         seconds = 0.0 if self._walked_at is None else min(now - self._walked_at, _LONGEST_WAY)
         self._walked_at = now
         arrived = []
-        for body in self.awake():
+        awake = self.awake()
+        for body in awake:
             if (walk := body.walk) is None:
                 continue
+            walk.aside = None
+            if walk.waits <= 0 and walk.door is None:
+                standing, walkers = _in_the_way(body, awake)
+                walk.make_way(body.position, standing, partial(is_open, body.position), walkers)
+                if walk.route and any(_lets_ahead(body, other) for other in awake):
+                    walk.waits, body.told = _LETS_AHEAD, None
             before = walk.door, walk.back
             body.position = walk.go(body.position, speed(body.gait, body.stance), seconds)
             if walk.door is not None and walk.waits <= 0:

@@ -127,10 +127,11 @@ already so, gets the action alone [CONFIRMED: experiment, Czech4, and Brest with
 * The other doors of the maps in `mpmaplist.txt` name no key, so the server obeys whoever asks. HD2.exe had the entries of the menu grey at the doors of Czech4 that were tried.
 * From the program only, not recorded: that both wings of a double door get the lock of the one that was named. That a new round puts the locks back here without a message is the same as with doors that
   stood open; what the clients do with locks then was not looked at [UNKNOWN].
-* Action 14 picks a lock. It takes 0.5 s and 5 s less the player's lock picking in hundredths of that: 4.5 s for the 20 of soldier 1 [CONFIRMED: static, 0x58D437]. At the end the door opens its lock
-  if `u8` at 33 allows it, which no door of these maps or of the three missions above does [CONFIRMED: static, 0x624F30; game files], and its script gets `OnUse`. On Brest that is how gates open: the scripts of nine doors, such as
-  `Object67` and `fencestake88`, unlock them then. Recorded: 4.72 and 4.66 s from the action to message 3; nothing at `mesh24`, whose script has no `OnUse`; nothing either when the player did something else meanwhile (opened a door, picked another lock)
-  [CONFIRMED: experiment, 2026-12-27]. To open such a locked gate (action 27, which HD2.exe does not send there) begins the script too: "stays as it is", 0.16 s later unlocked. The same here (`session/doors.py`). [UNKNOWN]: whether the script begins at a door that is not locked.
+* Action 14 picks a lock. It takes 0.5 s and 5 s less the player's lock picking in hundredths of that: 4.5 s for the 20 of soldier 1 [CONFIRMED: static, 0x58D437]. At the end the lock opens
+  if the byte of chunk 0x6C of the door's data is not 0, whatever key it names; both wings, one message 3 for the door that was picked [CONFIRMED: static, 0x627E8F reads it into `+0x235`, 0x624F30 looks at it; experiment, 2026-12-26 to 28].
+  Recorded with 1: `Object67` and `fencestake88` of Brest (33 and 48; 4.72 and 4.66 s from the action to message 3), `hv01_174` and `hv01_164` of Libya1 (no script; 4.79 s) and `f_door_wood08` of Burgundy3, which names key 240 (4.76 s).
+  Recorded with 0, where nothing follows: `mesh24`, `mesh271` and `object508` of Brest, `hv01_135` and `hv01_113` of Libya1. The last two name no key, and the scripts of `mesh271` and `object508` have an `OnUse` that opens the lock: picking does not begin it. Nothing either when the player did something else meanwhile (opened a door, picked another lock).
+* To open a locked gate whose script has an `OnUse` (action 27, which HD2.exe does not send there) begins the script: "stays as it is", 0.16 s later unlocked [CONFIRMED: experiment, 2026-12-27]. The same here (`session/doors.py`).
 
 **After a round** guns and cars are filled: per gun `u5` 13, `u10` number, `u2` 0, its magazines, per car
 `u5` 13, `u10` number, `u4` 7, its magazines, at the end `u5` 19 [CONFIRMED: experiment]; rebuilt exactly for Africa1,
